@@ -37,15 +37,17 @@ export const ConversationStub = defineComponent({
   ]),
 })
 
-/** The Git part: records the project and Flow it got and whether it is the part shown. */
+/** The Git part: records the project and Flow it got and whether it is the part shown; a click asks for the Git station. */
 export const GitStub = defineComponent({
   name: 'DesignerGitPanel',
   props: { projectId: { type: String, default: null }, flow: { type: Object, default: null }, active: { type: Boolean, default: true } },
-  setup: (props) => () => h('section', {
+  emits: ['station'],
+  setup: (props, { emit }) => () => h('section', {
     'data-test': 'designer-git-panel',
     'data-project': props.projectId ?? '',
     'data-group': (props.flow as { groupId?: string } | null)?.groupId ?? '',
     'data-active': String(props.active),
+    onClick: () => emit('station'),
   }),
 })
 

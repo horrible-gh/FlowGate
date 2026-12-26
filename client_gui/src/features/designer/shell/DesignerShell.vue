@@ -118,6 +118,8 @@
           :flow-running="flowRunning"
           :kind-choice="chatKindChoice"
           :file-refresh-token="fileRefreshToken"
+          :git-refresh-token="gitRefreshToken"
+          @git-station="emit('git-station')"
           @update:tool="layout.activeRightTool = $event"
           @reveal="layout.rightCollapsed = false; layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
@@ -125,7 +127,6 @@
         />
       </template>
     </DesignerBody>
-    <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
     <!-- the four dialogs are on dialogProject (their 「Project」 field), not only the active tab's. -->
     <DesignerOpenDialog
@@ -232,8 +233,8 @@
 //
 // the context menu's 11 existing server commands run through the
 // features/project store (the v0.1 contracts; no new API): Group / Flow Rename, Flow Delete = the existing dispose (DC),
-// and the open Flow worktree's New folder / New file / Download / Upload / Delete / Review changes (with the project Base read from the
-// project's Git status). After a success the existing refresh paths show it: the Project Explorer re-reads its tree
+// and the open Flow worktree's New folder / New file / Download / Upload / Delete / Review changes (on the File Explorer's
+// comparison with the Flow's parent branch). After a success the existing refresh paths show it: the Project Explorer re-reads its tree
 // (refreshToken), the recent lists keep the new name (a disposed Flow leaves them), an open tab takes the new name
 // through the Center's open path (the active tab stays), a disposed Flow's tab closes through the Center's close, and
 // the File Explorer re-reads (its refreshToken). A refusal changes nothing; the window shows it.
@@ -247,8 +248,7 @@ import { AiRoleSetupModeless } from '@/features/ai'
 import { RunResultDetailWindow, RunResultWindow } from '@/features/ai'
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import DesignerTaskbar from './DesignerTaskbar.vue'
-import type { TaskbarPin } from './taskbarIcons'
+
 import { useProjectStore, useProjectTreeCommands } from '@/features/project'
 import ToastHost from '../../../components/ui/ToastHost.vue'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.vue'
@@ -299,6 +299,7 @@ import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
 import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { loadFontScale } from '@/core/display/fontScaleSettings'
 import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
 import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
@@ -307,6 +308,8 @@ import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontSc
 const emit = defineEmits<{
   /** File › Designer Close: the App Shell leaves the Designer (this Shell owns no router). */
   'close-designer': []
+  /** The Git tool asked for the Git station, which the workspace shows as a window or a tab. */
+  'git-station': []
 }>()
 
 const projectStore = useProjectStore()
@@ -525,14 +528,38 @@ watch(explorerRequest, (request) => {
   if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
 }, { flush: 'sync' })
 
-// The taskbar's pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
+// The taskbar is under every tab of the workspace, so it is not in this Shell (app/workspace); it reaches this through the port.
+// Its pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
-function onTaskbarPin(pin: TaskbarPin) {
+// The workspace's Git station has changed the repository: the Git tool reads it again.
+const gitRefreshToken = ref(0)
+function onGitChanged() { gitRefreshToken.value += 1 }
+function onTaskbarPin(pin: string) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
   else if (pin === 'files') onTopCommand('view.files')
 }
+// "Open in Designer" of the Project tab: the store's active Project follows the active tab (followActiveTab), so the Project's
+// open Flow tab is activated. Without one the active Flow stays the work target, as on every other opening of a Project.
+function onShowProject(pid: string) {
+  if (center.activeProjectId.value === pid) return
+  const tab = center.state.tabs.find((item) => item.projectId === pid)
+  if (tab) center.activateFlow(tab.flowId)
+}
+watch(hasWorkTarget, (has) => { designerTaskbarPort.hasFlow = has }, { immediate: true })
+watch(projectId, (pid) => { designerTaskbarPort.projectId = pid }, { immediate: true })
+designerTaskbarPort.pin = onTaskbarPin
+designerTaskbarPort.showProject = onShowProject
+designerTaskbarPort.gitChanged = onGitChanged
+onBeforeUnmount(() => {
+  if (designerTaskbarPort.pin !== onTaskbarPin) return
+  designerTaskbarPort.pin = null
+  designerTaskbarPort.showProject = null
+  designerTaskbarPort.hasFlow = false
+  designerTaskbarPort.projectId = null
+  designerTaskbarPort.gitChanged = null
+})
 
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
@@ -779,20 +806,15 @@ const menuServer: DesignerMenuServerDeps = {
     if (result.ok) fileRefreshToken.value += 1
     return result
   },
-  // The comparison standard is the project Base (as the File Explorer's change list): read, sent, and checked in the answer.
-  fileDiff: async (pid, flowId, path) => {
-    let base: string | null = null
-    try {
-      base = (await projectStore.loadProjectGitStatus(pid))?.baseBranch ?? null
-    } catch {
-      base = null
-    }
-    if (!base) return { ok: false, refusal: { reason: 'base_unavailable', status: null, code: null } }
-    const compareBase = base
-    const read = await attempt(() => projectStore.loadFlowFileDiff(pid, flowId, path, { base: compareBase }))
+  // Read on the comparison of the File Explorer's change list (the Flow's parent branch) and checked in the answer.
+  fileDiff: async (pid, flowId, path, compare) => {
+    if (!compare) return { ok: false, refusal: { reason: 'base_unavailable', status: null, code: null } }
+    const read = await attempt(() => projectStore.loadFlowFileDiff(pid, flowId, path, { against: 'work_base', merged: compare.merged }))
     if (!read.ok) return read
-    if (read.value.baseBranch !== compareBase) return { ok: false, refusal: { reason: 'base_mismatch', status: null, code: null } }
-    return { ok: true, value: { base: compareBase, status: read.value.status, old: read.value.old, new: read.value.new } }
+    if (read.value.baseBranch !== compare.base || (read.value.merged === true) !== compare.merged) {
+      return { ok: false, refusal: { reason: 'base_mismatch', status: null, code: null } }
+    }
+    return { ok: true, value: { status: read.value.status, old: read.value.old, new: read.value.new } }
   },
   notify: menuToast,
 }
@@ -844,8 +866,8 @@ const contextMenu = useDesignerContextMenu({
 </script>
 
 <style scoped>
-/* Fills main.gui-route-content, which is the whole viewport on the Designer route (App.vue
-   renders no Topbar / Sidebar there), and never scrolls itself; each area scrolls inside. */
+/* Fills its tab of the workspace, the whole viewport above the taskbar (app/workspace), and never scrolls
+   itself; each area scrolls inside. */
 .designer-shell {
   display: flex;
   flex-direction: column;

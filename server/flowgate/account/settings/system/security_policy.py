@@ -24,8 +24,13 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import connection as _connection
+from flowgate.infra.db import tables
 from flowgate.account.settings.repository import system_settings as _settings_db
+
+_users = tables.users.c
 
 PREFIX = "security."
 
@@ -165,7 +170,7 @@ def _sign_out_newly_covered(old_scope: str, new_scope: str) -> int:
 
     count = 0
     for row in _connection.get_store()._fetch_all(
-        "SELECT user_id, is_admin, totp_secret FROM users WHERE is_active = 1"
+        sa.select(_users.user_id, _users.is_admin, _users.totp_secret).where(_users.is_active == 1)
     ):
         is_admin = bool(row.get("is_admin"))
         if row.get("totp_secret") or _in_scope(old_scope, is_admin) or not _in_scope(new_scope, is_admin):
@@ -222,8 +227,10 @@ def coverage() -> list[dict]:
     from flowgate.account.identity.workspaces.service import user_state
 
     rows = _connection.get_store()._fetch_all(
-        "SELECT user_id, username, email, is_admin, is_active, totp_secret, invited_at, last_login_at "
-        "FROM users WHERE is_active = 1 ORDER BY is_admin DESC, username"
+        sa.select(_users.user_id, _users.username, _users.email, _users.is_admin, _users.is_active,
+                  _users.totp_secret, _users.invited_at, _users.last_login_at)
+        .where(_users.is_active == 1)
+        .order_by(_users.is_admin.desc(), _users.username)
     )
     return [
         {

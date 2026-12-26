@@ -11,6 +11,9 @@ import json
 import logging
 from pathlib import Path
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.delivery.gate.merge import review as git
@@ -25,6 +28,10 @@ from flowgate.flow.graph.run.execution.workspace_tree import (
 
 # The logger of ``workspace.py``, where this code lived: log records keep their logger name.
 log = logging.getLogger("flowgate.flow.graph.run.execution.workspace")
+
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+_ev = tables.graph_run_events.c
 
 
 # an attempt starts from its predecessors' results or the run base
@@ -84,10 +91,13 @@ def _uncarried(row, project_id, group_root):
     oldest first -- ``[{attempt_id, invalidated_reason, kept, changed_files, paths, (ref)}]``. A notice only: a failed
     read is told as unknown (``changed_files`` None) and never stops the preparation."""
     found = []
+    # ``!= None`` would be IS NOT NULL: without an id no attempt is another one.
+    another = sa.null() if row["attempt_id"] is None else _a.attempt_id != row["attempt_id"]
     for prior in run_store._all(
-            "SELECT a.*, r.group_id FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-            "WHERE a.run_id = ? AND a.node_key = ? AND a.attempt_id <> ? AND a.status = 'invalidated' "
-            "ORDER BY a.created_at, a.attempt_id", [row["run_id"], row["node_key"], row["attempt_id"]]):
+            sa.select(tables.graph_node_attempts, _r.group_id).select_from(tables.graph_node_attempts)
+            .join(tables.graph_runs, _r.run_id == _a.run_id)
+            .where(_a.run_id == row["run_id"], _a.node_key == row["node_key"], another, _a.status == "invalidated")
+            .order_by(_a.created_at, _a.attempt_id)):
         try:
             left = _left_over(prior, project_id, group_root)
         except Exception:  # noqa: BLE001 — the notice only; the preparation goes on
@@ -108,8 +118,10 @@ def uncarried_wire(run_id, attempt_id):
         return {"uncarried_changes": None}
     try:
         for event in run_store._all(
-                "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = 'graph_run_status_changed' "
-                "AND cause = ? AND reason = ? ORDER BY event_seq DESC", [run_id, CAUSE, UNCARRIED]):
+                sa.select(_ev.payload_json)
+                .where(_ev.run_id == run_id, _ev.event_type == "graph_run_status_changed", _ev.cause == CAUSE,
+                       _ev.reason == UNCARRIED)
+                .order_by(_ev.event_seq.desc())):
             data = json.loads(event["payload_json"] or "{}")
             if not isinstance(data, dict) or data.get("attempt_id") != attempt_id:
                 continue
@@ -144,7 +156,10 @@ class _Preserved(Exception):
 
 
 def _unverifiable(exc):
-    details = getattr(exc, "details", None)
+    try:
+        details = exc.details
+    except AttributeError:
+        details = None
     return _Preserved("unverifiable", (details.get("reason") if isinstance(details, dict) else None)
                       or type(exc).__name__)
 

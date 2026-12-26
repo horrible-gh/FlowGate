@@ -10,15 +10,22 @@ every TR commit is made on the same branch under the project git lock.
 Nothing here stores ``seq`` or ``doc_code`` — both move when the workflow is edited,
 so every read joins ``documents`` for the value of the moment (DB0008 §2-1/§4-6).
 
-Follows the dominant inline-SQL pattern (``get_store()._fetch_one/_fetch_all/
-_execute``) used by db/git_integration.py and db/workflow_return_points.py.
+Statements are SQLAlchemy Core and run through ``get_store()._fetch_one/_fetch_all/
+_execute``; :func:`reappliable_rows` reads the table twice and stays SQL text.
 """
 from __future__ import annotations
 
 import json
 from typing import Any, Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_l = tables.tr_commit_ledger.c
+_d = tables.documents.c
+_ggs = tables.group_git_state.c
 
 STATE_VALUES = ("no_commit", "live", "canceled")
 # closed this set;  mirrors it in a CHECK. Nothing may add a
@@ -34,20 +41,20 @@ BLOCK_REASONS = ("git_inactive", "already_merged", "no_worktree", "git_busy")
 
 def get_by_id(row_id: int) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM tr_commit_ledger WHERE id = ?", [row_id]
+        sa.select(tables.tr_commit_ledger).where(_l.id == row_id)
     )
 
 
 def by_attempt(attempt_id: str) -> Optional[dict]:
     """the durable result, including the no-change case."""
-    return get_store()._fetch_one(
-        "SELECT * FROM tr_commit_ledger WHERE attempt_id = ?", [attempt_id]
-    )
+    # The column is nullable and ``== None`` would match a stored NULL: no attempt matches no row.
+    held = sa.null() if attempt_id is None else _l.attempt_id == attempt_id
+    return get_store()._fetch_one(sa.select(tables.tr_commit_ledger).where(held))
 
 
 def _latest_for_doc(doc_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM tr_commit_ledger WHERE doc_id = ? ORDER BY id DESC", [doc_id]
+        sa.select(tables.tr_commit_ledger).where(_l.doc_id == doc_id).order_by(_l.id.desc())
     )
 
 
@@ -59,13 +66,12 @@ def ownership_rows(group_id: str) -> list[dict[str, Any]]:
     remain visible here because state='live' still means their source effect survives.
     """
     return get_store()._fetch_all(
-        "SELECT l.id, l.group_id, l.doc_id, l.state, l.restored_from_id, "
-        "       l.reopened_terminal_at, d.type_code AS doc_type_code "
-        "FROM tr_commit_ledger l "
-        "LEFT JOIN documents d ON d.doc_id = l.doc_id "
-        "WHERE l.group_id = ? "
-        "ORDER BY l.id ASC",
-        [group_id],
+        sa.select(_l.id, _l.group_id, _l.doc_id, _l.state, _l.restored_from_id,
+                  _l.reopened_terminal_at, _d.type_code.label("doc_type_code"))
+        .select_from(tables.tr_commit_ledger)
+        .outerjoin(tables.documents, _d.doc_id == _l.doc_id)
+        .where(_l.group_id == group_id)
+        .order_by(_l.id)
     )
 
 
@@ -77,13 +83,9 @@ def record_commit(
 ) -> Optional[dict]:
     """The approval made a commit — one ``live`` row (DB0008 §4-1 first form)."""
     now = now_iso()
-    get_store()._execute(
-        "INSERT INTO tr_commit_ledger "
-        "(group_id, doc_id, state, commit_sha, commit_subject, cancel_attempt_log, "
-        " created_at, updated_at, attempt_id, node_key) "
-        "VALUES (?, ?, 'live', ?, ?, '[]', ?, ?, ?, ?)",
-        [group_id, doc_id, commit_sha, commit_subject, now, now, attempt_id, node_key],
-    )
+    get_store()._execute(sa.insert(tables.tr_commit_ledger).values(
+        group_id=group_id, doc_id=doc_id, state='live', commit_sha=commit_sha, commit_subject=commit_subject,
+        cancel_attempt_log='[]', created_at=now, updated_at=now, attempt_id=attempt_id, node_key=node_key))
     return _latest_for_doc(doc_id)
 
 
@@ -104,13 +106,9 @@ def record_reapply(
     and restored" — two live rows for one document are otherwise identical.
     """
     now = now_iso()
-    get_store()._execute(
-        "INSERT INTO tr_commit_ledger "
-        "(group_id, doc_id, state, commit_sha, commit_subject, restored_from_id, "
-        " cancel_attempt_log, created_at, updated_at) "
-        "VALUES (?, ?, 'live', ?, ?, ?, '[]', ?, ?)",
-        [group_id, doc_id, commit_sha, commit_subject, int(restored_from_id), now, now],
-    )
+    get_store()._execute(sa.insert(tables.tr_commit_ledger).values(
+        group_id=group_id, doc_id=doc_id, state='live', commit_sha=commit_sha, commit_subject=commit_subject,
+        restored_from_id=int(restored_from_id), cancel_attempt_log='[]', created_at=now, updated_at=now))
     return _latest_for_doc(doc_id)
 
 
@@ -125,12 +123,9 @@ def record_no_commit(
     a rewind reports that there was nothing to cancel.
     """
     now = now_iso()
-    get_store()._execute(
-        "INSERT INTO tr_commit_ledger "
-        "(group_id, doc_id, state, skip_reason, cancel_attempt_log, created_at, updated_at, attempt_id, node_key) "
-        "VALUES (?, ?, 'no_commit', ?, '[]', ?, ?, ?, ?)",
-        [group_id, doc_id, skip_reason, now, now, attempt_id, node_key],
-    )
+    get_store()._execute(sa.insert(tables.tr_commit_ledger).values(
+        group_id=group_id, doc_id=doc_id, state='no_commit', skip_reason=skip_reason, cancel_attempt_log='[]',
+        created_at=now, updated_at=now, attempt_id=attempt_id, node_key=node_key))
     return _latest_for_doc(doc_id)
 
 
@@ -151,14 +146,10 @@ def live_rows(group_id: str, doc_ids: Iterable[str]) -> list[dict[str, Any]]:
     ids = [d for d in doc_ids if d]
     if not ids:
         return []
-    placeholders = ", ".join("?" for _ in ids)
     return get_store()._fetch_all(
-        "SELECT id, group_id, doc_id, commit_sha, commit_subject, state "
-        "FROM tr_commit_ledger "
-        "WHERE group_id = ? AND state = 'live' AND reopened_terminal_at IS NULL "
-        f"AND doc_id IN ({placeholders}) "
-        "ORDER BY id DESC",
-        [group_id, *ids],
+        sa.select(_l.id, _l.group_id, _l.doc_id, _l.commit_sha, _l.commit_subject, _l.state)
+        .where(_l.group_id == group_id, _l.state == 'live', _l.reopened_terminal_at.is_(None), _l.doc_id.in_(ids))
+        .order_by(_l.id.desc())
     )
 
 
@@ -171,14 +162,12 @@ def revert_pending_doc_ids(group_id: str) -> list[str]:
     are excluded for the same reason :func:`live_rows` excludes them.
     """
     rows = get_store()._fetch_all(
-        "SELECT DISTINCT l.doc_id "
-        "FROM tr_commit_ledger l "
-        "JOIN documents d ON d.doc_id = l.doc_id "
-        "WHERE l.group_id = ? AND l.state = 'live' AND l.reopened_terminal_at IS NULL "
-        "AND d.type_code = 'TR2' "
-        "AND COALESCE(d.doc_review_status, '') <> 'approved' "
-        "ORDER BY l.doc_id",
-        [group_id],
+        sa.select(_l.doc_id).distinct()
+        .select_from(tables.tr_commit_ledger)
+        .join(tables.documents, _d.doc_id == _l.doc_id)
+        .where(_l.group_id == group_id, _l.state == 'live', _l.reopened_terminal_at.is_(None),
+               _d.type_code == 'TR2', sa.func.coalesce(_d.doc_review_status, '') != 'approved')
+        .order_by(_l.doc_id)
     )
     return [r["doc_id"] for r in rows]
 
@@ -201,13 +190,11 @@ def latest_reopened_subject(group_id: str, doc_id: str) -> Optional[str]:
       carries an explicit replacement draft.
     """
     row = get_store()._fetch_one(
-        "SELECT commit_subject FROM tr_commit_ledger "
-        "WHERE group_id = ? AND doc_id = ? AND ( "
-        "    (state = 'canceled' AND cancel_commit IS NULL AND cancel_reason IS NULL) "
-        "    OR (state = 'live' AND reopened_terminal_at IS NOT NULL) "
-        ") "
-        "ORDER BY id DESC LIMIT 1",
-        [group_id, doc_id],
+        sa.select(_l.commit_subject)
+        .where(_l.group_id == group_id, _l.doc_id == doc_id, sa.or_(
+            sa.and_(_l.state == 'canceled', _l.cancel_commit.is_(None), _l.cancel_reason.is_(None)),
+            sa.and_(_l.state == 'live', _l.reopened_terminal_at.is_not(None))))
+        .order_by(_l.id.desc()).limit(1)
     )
     return row.get("commit_subject") if row else None
 
@@ -232,9 +219,9 @@ def mark_terminal_reopened(row_id: int) -> bool:
     """
     now = now_iso()
     get_store()._execute(
-        "UPDATE tr_commit_ledger SET reopened_terminal_at = ?, updated_at = ? "
-        "WHERE id = ? AND state = 'live' AND reopened_terminal_at IS NULL",
-        [now, now, row_id],
+        sa.update(tables.tr_commit_ledger)
+        .where(_l.id == row_id, _l.state == 'live', _l.reopened_terminal_at.is_(None))
+        .values(reopened_terminal_at=now, updated_at=now)
     )
     row = get_by_id(row_id)
     return bool(row) and row.get("reopened_terminal_at") is not None
@@ -289,12 +276,10 @@ def newest_live_id_by_doc(doc_ids: Iterable[str]) -> dict[str, int]:
     ids = [d for d in doc_ids if d]
     if not ids:
         return {}
-    placeholders = ", ".join("?" for _ in ids)
     rows = get_store()._fetch_all(
-        "SELECT doc_id, MAX(id) AS newest_id FROM tr_commit_ledger "
-        f"WHERE state = 'live' AND doc_id IN ({placeholders}) "
-        "GROUP BY doc_id",
-        list(ids),
+        sa.select(_l.doc_id, sa.func.max(_l.id).label("newest_id"))
+        .where(_l.state == 'live', _l.doc_id.in_(ids))
+        .group_by(_l.doc_id)
     )
     return {
         row["doc_id"]: int(row["newest_id"])
@@ -313,12 +298,10 @@ def blocks_by_group(group_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
     ids = [g for g in group_ids if g]
     if not ids:
         return {}
-    placeholders = ", ".join("?" for _ in ids)
     rows = get_store()._fetch_all(
-        "SELECT group_id, last_cancel_block_reason, last_cancel_block_sub, "
-        "       last_cancel_block_at "
-        f"FROM group_git_state WHERE group_id IN ({placeholders})",
-        list(ids),
+        sa.select(_ggs.group_id, _ggs.last_cancel_block_reason, _ggs.last_cancel_block_sub,
+                  _ggs.last_cancel_block_at)
+        .where(_ggs.group_id.in_(ids))
     )
     return {row["group_id"]: row for row in rows if row.get("group_id")}
 
@@ -339,15 +322,11 @@ def latest_by_doc(doc_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
     ids = [d for d in doc_ids if d]
     if not ids:
         return {}
-    placeholders = ", ".join("?" for _ in ids)
     rows = get_store()._fetch_all(
-        "SELECT id, group_id, doc_id, state, commit_sha, commit_subject, "
-        "       cancel_commit, cancel_reason, skip_reason, restored_from_id, created_at "
-        "FROM tr_commit_ledger "
-        f"WHERE doc_id IN ({placeholders}) AND state IN ('live', 'canceled') "
-        "AND reopened_terminal_at IS NULL "
-        "ORDER BY id ASC",
-        list(ids),
+        sa.select(_l.id, _l.group_id, _l.doc_id, _l.state, _l.commit_sha, _l.commit_subject,
+                  _l.cancel_commit, _l.cancel_reason, _l.skip_reason, _l.restored_from_id, _l.created_at)
+        .where(_l.doc_id.in_(ids), _l.state.in_(['live', 'canceled']), _l.reopened_terminal_at.is_(None))
+        .order_by(_l.id)
     )
     latest: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -363,16 +342,15 @@ def list_by_group(group_id: str, limit: int = 200) -> list[dict[str, Any]]:
     already assembles the same short code elsewhere).
     """
     return get_store()._fetch_all(
-        "SELECT l.id, l.doc_id, l.state, l.commit_sha, l.commit_subject, "
-        "       l.skip_reason, l.cancel_commit, l.cancel_reason, l.canceled_at, "
-        "       l.restored_from_id, l.reopened_terminal_at, l.created_at, "
-        "       d.seq, d.type_code, d.title "
-        "FROM tr_commit_ledger l "
-        "LEFT JOIN documents d ON d.doc_id = l.doc_id "
-        "WHERE l.group_id = ? "
-        "ORDER BY l.id DESC "
-        "LIMIT ?",
-        [group_id, limit],
+        sa.select(_l.id, _l.doc_id, _l.state, _l.commit_sha, _l.commit_subject,
+                  _l.skip_reason, _l.cancel_commit, _l.cancel_reason, _l.canceled_at,
+                  _l.restored_from_id, _l.reopened_terminal_at, _l.created_at,
+                  _d.seq, _d.type_code, _d.title)
+        .select_from(tables.tr_commit_ledger)
+        .outerjoin(tables.documents, _d.doc_id == _l.doc_id)
+        .where(_l.group_id == group_id)
+        .order_by(_l.id.desc())
+        .limit(limit)
     )
 
 
@@ -385,18 +363,16 @@ def list_by_groups(group_ids: Iterable[str], limit: int = 400) -> list[dict[str,
     ids = [g for g in group_ids if g]
     if not ids:
         return []
-    placeholders = ", ".join("?" for _ in ids)
     return get_store()._fetch_all(
-        "SELECT l.id, l.group_id, l.doc_id, l.state, l.commit_sha, l.commit_subject, "
-        "       l.skip_reason, l.cancel_commit, l.cancel_reason, l.canceled_at, "
-        "       l.restored_from_id, l.reopened_terminal_at, l.created_at, "
-        "       d.seq, d.type_code, d.title "
-        "FROM tr_commit_ledger l "
-        "LEFT JOIN documents d ON d.doc_id = l.doc_id "
-        f"WHERE l.group_id IN ({placeholders}) "
-        "ORDER BY l.id DESC "
-        "LIMIT ?",
-        [*ids, limit],
+        sa.select(_l.id, _l.group_id, _l.doc_id, _l.state, _l.commit_sha, _l.commit_subject,
+                  _l.skip_reason, _l.cancel_commit, _l.cancel_reason, _l.canceled_at,
+                  _l.restored_from_id, _l.reopened_terminal_at, _l.created_at,
+                  _d.seq, _d.type_code, _d.title)
+        .select_from(tables.tr_commit_ledger)
+        .outerjoin(tables.documents, _d.doc_id == _l.doc_id)
+        .where(_l.group_id.in_(ids))
+        .order_by(_l.id.desc())
+        .limit(limit)
     )
 
 
@@ -413,14 +389,12 @@ def commit_rows_by_group(group_id: str) -> list[dict[str, Any]]:
     with what the cancel actually does.
     """
     return get_store()._fetch_all(
-        "SELECT l.id, l.doc_id, l.state, l.commit_sha, l.commit_subject, "
-        "       l.cancel_commit, l.cancel_reason, l.restored_from_id, d.seq, d.type_code "
-        "FROM tr_commit_ledger l "
-        "JOIN documents d ON d.doc_id = l.doc_id "
-        "WHERE l.group_id = ? AND l.state IN ('live', 'canceled') "
-        "AND l.reopened_terminal_at IS NULL "
-        "ORDER BY d.seq ASC, l.id ASC",
-        [group_id],
+        sa.select(_l.id, _l.doc_id, _l.state, _l.commit_sha, _l.commit_subject,
+                  _l.cancel_commit, _l.cancel_reason, _l.restored_from_id, _d.seq, _d.type_code)
+        .select_from(tables.tr_commit_ledger)
+        .join(tables.documents, _d.doc_id == _l.doc_id)
+        .where(_l.group_id == group_id, _l.state.in_(['live', 'canceled']), _l.reopened_terminal_at.is_(None))
+        .order_by(_d.seq, _l.id)
     )
 
 
@@ -433,10 +407,9 @@ def group_commit_evidence(group_id: str) -> list[dict[str, Any]]:
     Ordered by ``id`` (ledger order = commit order).
     """
     return get_store()._fetch_all(
-        "SELECT id, commit_sha, cancel_commit, created_at FROM tr_commit_ledger "
-        "WHERE group_id = ? AND state IN ('live', 'canceled') AND commit_sha IS NOT NULL "
-        "ORDER BY id ASC",
-        [group_id],
+        sa.select(_l.id, _l.commit_sha, _l.cancel_commit, _l.created_at)
+        .where(_l.group_id == group_id, _l.state.in_(['live', 'canceled']), _l.commit_sha.is_not(None))
+        .order_by(_l.id)
     )
 
 
@@ -448,9 +421,7 @@ def is_canceled(row_id: int) -> bool:
     K6 forbids a revert of a revert, and the ledger is the only place that
     knows a commit was already peeled off — git itself would happily revert it twice.
     """
-    row = get_store()._fetch_one(
-        "SELECT state FROM tr_commit_ledger WHERE id = ?", [row_id]
-    )
+    row = get_store()._fetch_one(sa.select(_l.state).where(_l.id == row_id))
     return bool(row) and row.get("state") == "canceled"
 
 
@@ -471,11 +442,9 @@ def mark_canceled(
     """
     now = now_iso()
     get_store()._execute(
-        "UPDATE tr_commit_ledger "
-        "SET state = 'canceled', cancel_commit = ?, cancel_reason = ?, "
-        "    canceled_at = ?, updated_at = ? "
-        "WHERE id = ? AND state = 'live'",
-        [cancel_commit, reason, now, now, row_id],
+        sa.update(tables.tr_commit_ledger).where(_l.id == row_id, _l.state == 'live')
+        .values(state='canceled', cancel_commit=cancel_commit, cancel_reason=reason,
+                canceled_at=now, updated_at=now)
     )
     row = get_by_id(row_id)
     if not row or row.get("state") != "canceled":
@@ -508,8 +477,8 @@ def record_cancel_attempt(row_id: int, *, failed_reason: str) -> None:
     now = now_iso()
     log.append({"at": now, "reason": failed_reason})
     get_store()._execute(
-        "UPDATE tr_commit_ledger SET cancel_attempt_log = ?, updated_at = ? WHERE id = ?",
-        [json.dumps(log, ensure_ascii=False), now, row_id],
+        sa.update(tables.tr_commit_ledger).where(_l.id == row_id)
+        .values(cancel_attempt_log=json.dumps(log, ensure_ascii=False), updated_at=now)
     )
 
 
@@ -521,12 +490,11 @@ def record_block(group_id: str, reason: str, sub: Optional[str] = None) -> None:
     enabled git has no ``group_git_state`` row and this quietly updates nothing, which
     is correct: there is no git state to annotate (DB0008 §5-2).
     """
+    # SQLite lets this key be NULL and ``== None`` would match it: no group id matches no row.
+    named = sa.null() if group_id is None else _ggs.group_id == group_id
     get_store()._execute(
-        "UPDATE group_git_state "
-        "SET last_cancel_block_reason = ?, last_cancel_block_sub = ?, "
-        "    last_cancel_block_at = ? "
-        "WHERE group_id = ?",
-        [reason, sub, now_iso(), group_id],
+        sa.update(tables.group_git_state).where(named)
+        .values(last_cancel_block_reason=reason, last_cancel_block_sub=sub, last_cancel_block_at=now_iso())
     )
 
 
@@ -535,12 +503,10 @@ def counts_by_group(group_ids: Iterable[str]) -> dict[str, dict[str, int]]:
     ids = [g for g in group_ids if g]
     if not ids:
         return {}
-    placeholders = ", ".join("?" for _ in ids)
     rows = get_store()._fetch_all(
-        "SELECT group_id, state, COUNT(*) AS n FROM tr_commit_ledger "
-        f"WHERE group_id IN ({placeholders}) "
-        "GROUP BY group_id, state",
-        list(ids),
+        sa.select(_l.group_id, _l.state, sa.func.count().label("n"))
+        .where(_l.group_id.in_(ids))
+        .group_by(_l.group_id, _l.state)
     )
     counts: dict[str, dict[str, int]] = {}
     for row in rows:

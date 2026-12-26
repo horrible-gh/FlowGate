@@ -115,7 +115,7 @@ const label = computed(() => {
 .row-number {
   flex: none;
   font-family: var(--fg2-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-xs, 11.5px);
   font-weight: 400;
   color: var(--fg2-muted-2);
   white-space: nowrap;
@@ -174,7 +174,7 @@ const label = computed(() => {
 }
 
 .row-menu:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--fg2-field-line, rgba(255, 255, 255, 0.08));
   color: var(--fg2-text);
 }
 
@@ -190,4 +190,8 @@ const label = computed(() => {
 .explorer-node:focus > :deep(.explorer-row) > .row-menu {
   visibility: visible;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .row-number { font-size: 12px; }
+:where(:root[data-flowgate-theme]) .row-archived { border-radius: 999px; font-size: 11px; }
 </style>

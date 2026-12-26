@@ -129,6 +129,7 @@ def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: 
     # assignee may lack the review's reject permission); the approval's actor stays the token recipient (L-2 §2.7.4)
     issuer = run_reads.run_issuer(run_row) or sa.issued_to_of(node, run_row)
     project_id = run_reads.project_of(flow_id)
+    started: list = []          # the starts an idle run's settlement queued with the request
 
     def request():
         # the card's stage decides its next step. A submission with no review status (the v0.1
@@ -142,7 +143,7 @@ def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: 
             project_id, flow_id, current["doc_id"], issuer, loop,
             fields.review_basis_note(criteria, auto_approval.last_rejection(current["doc_id"])), a["node_key"],
             assignment_ref=sa.ref_of(a), origin=sa.origin(a, purpose, flow_id, doc=current, round_no=1),
-            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"])
+            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"], jobs=started)
 
     try:
         exec_id = run_steps.isolated(request, "fg_review_request")
@@ -156,6 +157,7 @@ def ensure_intent_locked(flow_id: str, run_row: dict, node: dict, a: dict, doc: 
         return failed
     store.set_intent(a["attempt_id"], a["stage"], a["seq"], store.INTENT_EXECUTION, exec_id)
     after.append(lambda: _start_loop(flow_id, a, doc["doc_id"], issuer, loop, criteria, exec_id))
+    after.extend(started)       # behind the loop's own start; a request rolled back above hands none over
     return store.read(a["attempt_id"], a["stage"], a["seq"]) or a
 
 
@@ -519,6 +521,7 @@ def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
     criteria = loop["review_criteria"]
     issuer = run_reads.run_issuer(run_row) or sa.issued_to_of(node, run_row)
     after: list = []
+    started: list = []          # the starts an idle run's settlement queued with the request
 
     def request():
         auto_approval.submit_for_card_review(doc["doc_id"], issuer, answer_issues=False)
@@ -527,7 +530,7 @@ def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
             project_id, flow_id, current["doc_id"], issuer, loop,
             fields.review_basis_note(criteria, auto_approval.last_rejection(current["doc_id"])), a["node_key"],
             assignment_ref=sa.ref_of(a), origin=sa.origin(a, sa.RESULT_REWORK, flow_id, doc=current, round_no=1),
-            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"])
+            statuses="idle_excepted" if mode == HELD else "writable", attempt_id=a["attempt_id"], jobs=started)
 
     def body():
         try:
@@ -548,6 +551,7 @@ def _request_answer_rework(flow_id: str, a: dict, mode: str) -> bool:
         _log.info("answer rework requested flow=%s node=%s attempt=%s writer=%s exec=%s", flow_id, a["node_key"],
                   a["attempt_id"], reworker, exec_id)
         _start_loop(flow_id, a, doc["doc_id"], issuer, loop, criteria, exec_id)
+        _run_jobs(started)
     return True
 
 

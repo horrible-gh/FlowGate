@@ -8,10 +8,15 @@ are registered at the moment it is written.
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.project.repository.env_vars import LOCK_SYSTEM_PATHS, settings_locked
+
+_sp = tables.system_paths.c
 
 
 class DirTakenError(Exception):
@@ -30,21 +35,27 @@ def _new_id() -> str:
     return "sp-" + uuid.uuid4().hex[:12]
 
 
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column (SQLite: a TEXT PRIMARY KEY too). A missing value matches no row
+    (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
+
+
 def get_by_id(path_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM system_paths WHERE path_id = ?", [path_id]
+        sa.select(tables.system_paths).where(_equals(_sp.path_id, path_id))
     )
 
 
 def get_by_dir(dir_: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM system_paths WHERE dir = ?", [dir_]
+        sa.select(tables.system_paths).where(_sp.dir == dir_)
     )
 
 
 def list_paths() -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM system_paths ORDER BY position, created_at, path_id"
+        sa.select(tables.system_paths).order_by(_sp.position, _sp.created_at, _sp.path_id)
     )
 
 
@@ -65,13 +76,11 @@ def add(dir_: str, path_id: Optional[str] = None) -> dict:
             raise DirTakenError(dir_)
         now = now_iso()
         path_id = path_id or _new_id()
-        last = store._fetch_one("SELECT MAX(position) AS max_pos FROM system_paths")
+        last = store._fetch_one(sa.select(sa.func.max(_sp.position).label("max_pos")))
         max_pos = last["max_pos"] if last and last.get("max_pos") is not None else -1
-        store._execute(
-            "INSERT INTO system_paths (path_id, dir, position, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            [path_id, dir_, int(max_pos) + 1, now, now],
-        )
+        store._execute(sa.insert(tables.system_paths).values(
+            path_id=path_id, dir=dir_, position=int(max_pos) + 1, created_at=now, updated_at=now,
+        ))
         return get_by_id(path_id)  # type: ignore[return-value]
 
 
@@ -81,7 +90,7 @@ def delete(path_id: str) -> bool:
     with settings_locked(store, LOCK_SYSTEM_PATHS):
         if get_by_id(path_id) is None:
             return False
-        store._execute("DELETE FROM system_paths WHERE path_id = ?", [path_id])
+        store._execute(sa.delete(tables.system_paths).where(_equals(_sp.path_id, path_id)))
         return True
 
 
@@ -100,7 +109,7 @@ def reorder(path_ids: list[str]) -> list[dict]:
         now = now_iso()
         for position, path_id in enumerate(path_ids):
             store._execute(
-                "UPDATE system_paths SET position = ?, updated_at = ? WHERE path_id = ?",
-                [position, now, path_id],
+                sa.update(tables.system_paths).where(_equals(_sp.path_id, path_id))
+                .values(position=position, updated_at=now)
             )
         return list_paths()

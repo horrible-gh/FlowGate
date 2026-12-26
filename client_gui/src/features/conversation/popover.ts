@@ -1,16 +1,17 @@
 // open state of one composer popover (model picker, settings, ⋯ menu).
 // A press outside `root` or Esc closes it, so opening one popover closes the others.
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { designerHidden } from '@/core/overlay/panes'
 
 export function usePopover(root: Ref<HTMLElement | null>) {
   const open = ref(false)
 
   function onDocPointer(event: PointerEvent): void {
-    if (open.value && root.value && !root.value.contains(event.target as Node)) open.value = false
+    if (open.value && !designerHidden() && root.value && !root.value.contains(event.target as Node)) open.value = false
   }
 
   function onDocKey(event: KeyboardEvent): void {
-    if (open.value && event.key === 'Escape') open.value = false
+    if (open.value && !designerHidden() && event.key === 'Escape') open.value = false
   }
 
   onMounted(() => {

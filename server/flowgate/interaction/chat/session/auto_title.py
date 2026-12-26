@@ -32,11 +32,14 @@ import re
 import threading as _threading
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import backends
 from flowgate.workspace.project.repository import groups
 from flowgate.workspace.document.repository import documents
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.flow.graph.canvas import first_names_store as ledger
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -51,6 +54,8 @@ from flowgate.flow.graph.model.root_binding import check_root_binding
 from flowgate.flow.graph.projection.flow_snapshot import read_snapshot, alive_documents
 
 logger = logging.getLogger(__name__)
+
+_d = tables.documents.c
 
 UPDATE_PERMISSION = "project.document.update"
 META_KEY = "chat_auto_title"
@@ -486,10 +491,10 @@ def apply(flow_id, kind, expected, title, actor):
         meta = json.loads(expected.get("meta") or "{}")
         meta["chat_auto_title"] = {"state": "done", "title": title}
         changed = get_store()._execute_affected(
-            "UPDATE documents SET title = ?, meta = ?, updated_at = ? WHERE doc_id = ? AND title = ? "
-            "AND COALESCE(meta, '') = ?",
-            [title, json.dumps(meta, ensure_ascii=False), now_iso(), expected["id"], expected["title"],
-             expected.get("meta") or ""])
+            sa.update(tables.documents)
+            .where(_d.doc_id == expected["id"], _d.title == expected["title"],
+                   sa.func.coalesce(_d.meta, "") == (expected.get("meta") or ""))
+            .values(title=title, meta=json.dumps(meta, ensure_ascii=False), updated_at=now_iso()))
         if changed != 1:
             raise RuntimeError("chat_title_changed")
 

@@ -3,25 +3,27 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_p = tables.workflow_return_points.c
+_s = tables.workflow_return_point_docs.c
+_d = tables.documents.c
 
 
 def get_by_group(group_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM workflow_return_points WHERE group_id = ?",
-        [group_id],
+        sa.select(tables.workflow_return_points).where(_p.group_id == group_id)
     )
 
 
 def create(group_id: str, front_seq: int, root_prev_status: Optional[str] = None) -> dict:
     now = now_iso()
     store = get_store()
-    store._execute(
-        "INSERT INTO workflow_return_points"
-        "(group_id, front_seq, root_prev_status, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?)",
-        [group_id, front_seq, root_prev_status, now, now],
-    )
+    store._execute(sa.insert(tables.workflow_return_points).values(
+        group_id=group_id, front_seq=front_seq, root_prev_status=root_prev_status, created_at=now, updated_at=now))
     row = get_by_group(group_id)
     if row is None:
         raise RuntimeError(f"Failed to create return point for group: {group_id}")
@@ -38,11 +40,11 @@ def ensure(group_id: str, front_seq: int, root_prev_status: Optional[str] = None
     # it, not overwrite it with the mid-rewind (wf_in_progress) status. Callers that want a fresh
     # capture delete the stale return point first (0158 gate relaxation).
     store = get_store()
+    # SQLAlchemy refuses ``<`` with None: without a front_seq the stored one stays.
+    earlier = sa.null() if front_seq is None else _p.front_seq < front_seq
     store._execute(
-        "UPDATE workflow_return_points "
-        "SET front_seq = CASE WHEN front_seq < ? THEN ? ELSE front_seq END, updated_at = ? "
-        "WHERE group_id = ?",
-        [front_seq, front_seq, now_iso(), group_id],
+        sa.update(tables.workflow_return_points).where(_p.group_id == group_id)
+        .values(front_seq=sa.case((earlier, front_seq), else_=_p.front_seq), updated_at=now_iso())
     )
     refreshed = get_by_group(group_id)
     if refreshed is None:
@@ -60,24 +62,18 @@ def add_doc_if_absent(
 ) -> None:
     store = get_store()
     existing = store._fetch_one(
-        "SELECT 1 AS ok FROM workflow_return_point_docs "
-        "WHERE return_point_id = ? AND doc_id = ?",
-        [return_point_id, doc_id],
+        sa.select(_s.doc_id).where(_s.return_point_id == return_point_id, _s.doc_id == doc_id)
     )
     if existing is not None:
         return
-    store._execute(
-        "INSERT INTO workflow_return_point_docs"
-        "(return_point_id, doc_id, seq, prev_status, fingerprint) "
-        "VALUES (?, ?, ?, ?, ?)",
-        [return_point_id, doc_id, seq, prev_status, fingerprint],
-    )
+    store._execute(sa.insert(tables.workflow_return_point_docs).values(
+        return_point_id=return_point_id, doc_id=doc_id, seq=seq, prev_status=prev_status, fingerprint=fingerprint))
 
 
 def count_docs(return_point_id: int) -> int:
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS count FROM workflow_return_point_docs WHERE return_point_id = ?",
-        [return_point_id],
+        sa.select(sa.func.count().label("count")).select_from(tables.workflow_return_point_docs)
+        .where(_s.return_point_id == return_point_id)
     )
     return int(row.get("count") or 0) if row else 0
 
@@ -88,10 +84,9 @@ def current_pending_min_seq(return_point_id: int) -> Optional[int]:
     unrelated pending documents in the group (phantoms / other work) can't skew it —
     """
     row = get_store()._fetch_one(
-        "SELECT MIN(d.seq) AS min_seq FROM workflow_return_point_docs s "
-        "JOIN documents d ON d.doc_id = s.doc_id "
-        "WHERE s.return_point_id = ? AND d.doc_review_status = 'pending_review'",
-        [return_point_id],
+        sa.select(sa.func.min(_d.seq).label("min_seq"))
+        .select_from(tables.workflow_return_point_docs).join(tables.documents, _d.doc_id == _s.doc_id)
+        .where(_s.return_point_id == return_point_id, _d.doc_review_status == "pending_review")
     )
     if row is None or row.get("min_seq") is None:
         return None
@@ -99,21 +94,22 @@ def current_pending_min_seq(return_point_id: int) -> Optional[int]:
 
 
 def list_candidates(return_point_id: int, destination_seq: int) -> list[dict[str, Any]]:
+    # SQLAlchemy refuses ``<=`` with None: a missing destination matches no row.
+    reached = sa.null() if destination_seq is None else _s.seq <= destination_seq
     return get_store()._fetch_all(
-        "SELECT d.doc_id, d.seq, d.type_code, d.title, d.file_path, d.project_id, "
-        "       d.branch, d.group_id, s.prev_status, s.fingerprint "
-        "FROM workflow_return_point_docs s "
-        "JOIN documents d ON d.doc_id = s.doc_id "
-        "WHERE s.return_point_id = ? AND s.seq <= ? "
-        "ORDER BY s.seq ASC",
-        [return_point_id, destination_seq],
+        sa.select(_d.doc_id, _d.seq, _d.type_code, _d.title, _d.file_path, _d.project_id,
+                  _d.branch, _d.group_id, _s.prev_status, _s.fingerprint)
+        .select_from(tables.workflow_return_point_docs).join(tables.documents, _d.doc_id == _s.doc_id)
+        .where(_s.return_point_id == return_point_id, reached)
+        .order_by(_s.seq.asc())
     )
 
 
 def get_front_doc(group_id: str, front_seq: int) -> Optional[dict]:
+    # The column is nullable and ``== None`` would match a stored NULL: a missing group matches no row.
+    in_group = sa.null() if group_id is None else _d.group_id == group_id
     return get_store()._fetch_one(
-        "SELECT doc_id, seq, type_code, title FROM documents WHERE group_id = ? AND seq = ?",
-        [group_id, front_seq],
+        sa.select(_d.doc_id, _d.seq, _d.type_code, _d.title).where(in_group, _d.seq == front_seq)
     )
 
 
@@ -177,11 +173,5 @@ def delete(return_point_id: int) -> None:
     keeps an orphaned snapshot from outliving its ledger on either dialect.
     """
     store = get_store()
-    store._execute(
-        "DELETE FROM workflow_return_point_docs WHERE return_point_id = ?",
-        [return_point_id],
-    )
-    store._execute(
-        "DELETE FROM workflow_return_points WHERE id = ?",
-        [return_point_id],
-    )
+    store._execute(sa.delete(tables.workflow_return_point_docs).where(_s.return_point_id == return_point_id))
+    store._execute(sa.delete(tables.workflow_return_points).where(_p.id == return_point_id))

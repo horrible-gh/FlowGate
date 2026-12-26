@@ -7,6 +7,9 @@ import pytest
 from flowgate.delivery.gate.repository import git_concurrency, merge_session_claim
 from flowgate.infra.db import connection
 from flowgate.infra.git.locks import manager
+from testkit import seed
+from testkit.fakes import infra_db
+from testkit.seed import delivery_gate
 
 T0, T1, T2 = "2026-01-05T09:00:00+09:00", "2026-01-05T09:05:00+09:00", "2026-01-05T09:10:00+09:00"
 
@@ -16,56 +19,62 @@ def take(merge_id, observed, token, owner="inst-a"):
                                     claimed_at=T0, lease_until=T1)
 
 
-def test_claim_row_is_created_empty_once(store):
-    merge_session_claim.ensure_row(41)
-    merge_session_claim.ensure_row(41)
-
-    row = merge_session_claim.get(41)
-
-    assert row["merge_id"] == 41 and row["claim_token"] is None and row["owner_instance_id"] is None
+@pytest.fixture
+def merge_id(flow):
+    """The open merge session the claims of a test are about."""
+    return delivery_gate.merge_session(flow)
 
 
-def test_free_claim_is_taken_by_exactly_one_caller(store):
-    merge_session_claim.ensure_row(42)
+def test_claim_row_is_created_empty_once(merge_id):
+    merge_session_claim.ensure_row(merge_id)
+    merge_session_claim.ensure_row(merge_id)
 
-    first = take(42, None, "tok-a")
-    second = take(42, None, "tok-b", owner="inst-b")
+    row = merge_session_claim.get(merge_id)
+
+    assert row["merge_id"] == merge_id and row["claim_token"] is None and row["owner_instance_id"] is None
+
+
+def test_free_claim_is_taken_by_exactly_one_caller(merge_id):
+    merge_session_claim.ensure_row(merge_id)
+
+    first = take(merge_id, None, "tok-a")
+    second = take(merge_id, None, "tok-b", owner="inst-b")
 
     assert (first, second) == (1, 0)
-    row = merge_session_claim.get(42)
+    row = merge_session_claim.get(merge_id)
     assert row["claim_token"] == "tok-a" and row["owner_instance_id"] == "inst-a" and row["lease_until"] == T1
 
 
-def test_claim_is_reclaimed_only_with_the_observed_token(store):
-    merge_session_claim.ensure_row(43)
-    assert take(43, None, "tok-a") == 1
+def test_claim_is_reclaimed_only_with_the_observed_token(merge_id):
+    merge_session_claim.ensure_row(merge_id)
+    assert take(merge_id, None, "tok-a") == 1
 
-    stale = merge_session_claim.take(43, "tok-wrong", token="tok-b", owner="inst-b", purpose="abort",
+    stale = merge_session_claim.take(merge_id, "tok-wrong", token="tok-b", owner="inst-b", purpose="abort",
                                      claimed_at=T1, lease_until=T2)
-    reclaimed = merge_session_claim.take(43, "tok-a", token="tok-b", owner="inst-b", purpose="abort",
+    reclaimed = merge_session_claim.take(merge_id, "tok-a", token="tok-b", owner="inst-b", purpose="abort",
                                          claimed_at=T1, lease_until=T2,
                                          reclaimed={"owner": "inst-a", "purpose": "resolve",
                                                     "outcome": "lease_expired", "at": T1})
 
     assert (stale, reclaimed) == (0, 1)
-    row = merge_session_claim.get(43)
+    row = merge_session_claim.get(merge_id)
     assert row["claim_token"] == "tok-b" and row["last_owner_instance_id"] == "inst-a"
     assert row["last_outcome"] == "lease_expired"
 
 
-def test_renew_and_release_need_the_holder_token(store):
-    merge_session_claim.ensure_row(44)
-    assert take(44, None, "tok-a") == 1
+def test_renew_and_release_need_the_holder_token(merge_id):
+    merge_session_claim.ensure_row(merge_id)
+    assert take(merge_id, None, "tok-a") == 1
 
-    assert merge_session_claim.renew(44, "tok-other", T2) == 0
-    assert merge_session_claim.renew(44, "tok-a", T2) == 1
-    assert merge_session_claim.release(44, "tok-other", owner="x", purpose="x", outcome="x", released_at=T2) == 0
-    assert merge_session_claim.release(44, "tok-a", owner="inst-a", purpose="resolve", outcome="done",
+    assert merge_session_claim.renew(merge_id, "tok-other", T2) == 0
+    assert merge_session_claim.renew(merge_id, "tok-a", T2) == 1
+    assert merge_session_claim.release(merge_id, "tok-other", owner="x", purpose="x", outcome="x", released_at=T2) == 0
+    assert merge_session_claim.release(merge_id, "tok-a", owner="inst-a", purpose="resolve", outcome="done",
                                        released_at=T2) == 1
 
-    row = merge_session_claim.get(44)
+    row = merge_session_claim.get(merge_id)
     assert row["claim_token"] is None and row["last_outcome"] == "done" and row["last_released_at"] == T2
-    assert take(44, None, "tok-c") == 1
+    assert take(merge_id, None, "tok-c") == 1
 
 
 def lock(key="G:proj1:g1", ctx="ctx-a", epoch="e1", instance="inst-a"):
@@ -76,7 +85,9 @@ def lock(key="G:proj1:g1", ctx="ctx-a", epoch="e1", instance="inst-a"):
 
 
 @pytest.fixture
-def instance(store):
+def instance(admin_user):
+    """The server and the project that the locks of ``lock`` name."""
+    seed.projects.create_project(admin_user, project_id="proj1")
     git_concurrency.insert_instance("inst-a", "node-1", 100, T0)
     return git_concurrency.get_instance("inst-a")
 
@@ -109,6 +120,20 @@ def test_protected_lock_survives_its_holder_release(instance):
     assert git_concurrency.delete_lock("G:proj1:g1", "ctx-a", "e1") == 0
     assert git_concurrency.recovery_release_lock("G:proj1:g1", "ctx-a") == 1
     assert git_concurrency.get_resource_lock("G:proj1:g1") is None
+
+
+def test_repeated_heartbeat_or_protection_of_a_held_lock_is_not_a_lost_lock(store, instance):
+    key = "G:proj1:g1"
+    lock()
+
+    with infra_db.mysql_rules(store):
+        beats = [git_concurrency.heartbeat_long_lock(key, "e1", "ctx-a", T1) for _repeat in range(2)]
+        other = git_concurrency.heartbeat_long_lock(key, "e1", "ctx-b", T1)
+        marks = [git_concurrency.protect_lock(key, "e1", "process_running", T1) for _repeat in range(2)]
+        gone = (git_concurrency.protect_lock(key, "e-old", "process_running", T1),
+                git_concurrency.heartbeat_long_lock(key, "e1", "ctx-a", T1))
+
+    assert (beats, other, marks, gone) == ([1, 1], 0, [1, 1], (0, 0))
 
 
 def test_dead_instance_locks_are_listed_for_recovery(instance):

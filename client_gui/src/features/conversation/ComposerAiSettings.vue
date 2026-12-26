@@ -181,7 +181,7 @@ onBeforeUnmount(control.dispose)
 .cas-ref {
   color: var(--fg2-muted);
   font-weight: 400;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .cas-note {
@@ -197,9 +197,9 @@ onBeforeUnmount(control.dispose)
   min-width: 0;
   box-sizing: border-box;
   height: var(--csx-control-height, 26px);
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-bg);
+  background: var(--fg2-field, var(--fg2-bg));
   color: var(--fg2-text);
   font: inherit;
   padding: 0 5px;

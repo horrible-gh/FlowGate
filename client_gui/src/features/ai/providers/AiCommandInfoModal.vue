@@ -145,21 +145,21 @@ async function copyCommand() {
 }
 
 .info-k {
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
   font-weight: 650;
 }
 
 .info-v {
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   color: var(--fg2-text);
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
   font-family: var(--fg2-font-mono, monospace);
-  background: #091522;
+  background: var(--fg2-field, #091522);
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   border: 1px solid var(--fg2-line);
 }
 
@@ -169,14 +169,14 @@ async function copyCommand() {
   resize: vertical;
   padding: 8px 10px;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: #091522;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-field, #091522);
   color: var(--fg2-text);
-  font: 12.5px var(--fg2-font-mono, monospace);
+  font: var(--fg2-theme-fs-body, 12.5px) var(--fg2-font-mono, monospace);
 }
 
 .text-warn {
-  color: var(--fg2-amber-dim, #d97706);
+  color: var(--fg2-theme-warn, var(--fg2-amber-dim, #d97706));
   font-weight: 600;
 }
 
@@ -195,7 +195,7 @@ async function copyCommand() {
 }
 
 .code-copy.is-copied {
-  color: #78dcb0;
+  color: var(--fg2-theme-ok, #78dcb0);
 }
 
 .dialog-actions {

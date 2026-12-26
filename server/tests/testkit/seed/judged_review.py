@@ -69,13 +69,17 @@ def review_of(flow: dict, run: dict, doc_id: str, *, author: str = "ai", rounds:
     return {"exec_id": exec_id, "token": token, "run_id": AI_RUN, "ref": ref, "flow_id": flow["group_id"]}
 
 
-def loop_of(flow: dict, doc_id: str, *, rounds: int, reviewer: str = "prov_review",
-            reworker: str | None = "prov_rework") -> None:
-    """The review loop of ``doc_id`` in its first review, ``rounds`` its review count, and its AI run's record."""
+def loop_of(flow: dict, doc_id: str, *, rounds: int, reviewer: str | None = None,
+            reworker: str | None = None) -> None:
+    """The review loop of ``doc_id`` in its first review, ``rounds`` its review count, and its AI run's record.
+    Without a ``reviewer`` the review and the rework AI are registered here."""
     from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
     from flowgate.ai.invoke.repository import ai_invoke_runs
     from flowgate.infra.db.connection import now_iso
+    from testkit.seed.providers import register_provider
 
+    if reviewer is None:
+        reviewer, reworker = (register_provider(name=name)["id"] for name in ("Review AI", "Rework AI"))
     stamp = now_iso()
     loops.insert({
         "run_id": AI_RUN, "group_id": flow["group_id"], "doc_ref": doc_id, "review_count": rounds,

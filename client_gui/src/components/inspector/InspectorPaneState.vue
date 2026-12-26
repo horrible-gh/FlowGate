@@ -68,10 +68,10 @@ const { t } = useI18n()
   gap: 10px;
   margin-top: 4px;
   padding: 8px 10px;
-  border: 1px solid #71313d;
-  border-radius: 6px;
-  background: #2a1419;
-  color: #ff9eae;
+  border: 1px solid var(--fg2-theme-danger-line, #71313d);
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-danger-bg, #2a1419);
+  color: var(--fg2-theme-danger, #ff9eae);
   font-size: 12px;
 }
 
@@ -87,7 +87,7 @@ const { t } = useI18n()
 .inspector-pane-error-reason {
   min-width: 0;
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   overflow-wrap: anywhere;
 }
 
@@ -95,11 +95,11 @@ const { t } = useI18n()
   flex: none;
   height: auto;
   padding: 2px 8px;
-  border: 1px solid #2c4560;
-  border-radius: 4px;
-  background: #14243a;
-  color: #d6e0ec;
-  font-size: 11.5px;
+  border: 1px solid var(--fg2-theme-line-strong, #2c4560);
+  border-radius: var(--fg2-theme-r, 4px);
+  background: var(--fg2-btn, #14243a);
+  color: var(--fg2-theme-text, #d6e0ec);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 400;
 }
 
@@ -111,9 +111,9 @@ const { t } = useI18n()
   gap: 8px;
   margin: 0;
   padding: 12px 14px;
-  border: 1px dashed #2b4562;
+  border: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-line-strong, #2b4562);
   border-radius: 8px;
-  color: #6f87a0;
+  color: var(--fg2-theme-muted, #6f87a0);
   font-size: 12px;
   text-align: center;
 }

@@ -123,7 +123,7 @@ function commitText() {
 .clc { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .fgs-input.clc-num { width: 64px; text-align: right; padding-left: 8px; padding-right: 8px; }
 .fgs-input.clc-unit { width: 64px; padding-left: 6px; padding-right: 6px; }
-.clc-unit-text { color: #94a8c0; font-size: 12.5px; }
-.fgs-input.bad { border-color: #a94242; }
-.clc-problem { flex-basis: 100%; font-size: 11.5px; color: var(--fg2-status-danger-fg, #ff8c94); }
+.clc-unit-text { color: var(--fg2-theme-muted, #94a8c0); font-size: var(--fg2-theme-fs-body, 12.5px); }
+.fgs-input.bad { border-color: var(--fg2-theme-danger, #a94242); }
+.clc-problem { flex-basis: 100%; font-size: var(--fg2-theme-fs-sub, 11.5px); color: var(--fg2-status-danger-fg, #ff8c94); }
 </style>

@@ -9,6 +9,9 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.infra.git.refs import _ahead_of_base, _unpushed_local_merge_of
 from flowgate.delivery.gate.merge.finalize.service import (
@@ -20,6 +23,8 @@ from flowgate.delivery.gate.merge.finalize.service import (
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.gate.merge.finalize.service")
+
+_doc = tables.documents.c
 
 
 def _group_root_wf_done(group_id: str) -> bool:
@@ -44,11 +49,11 @@ def _group_ac_doc_id(group_id: str) -> Optional[str]:
     the field is advisory navigation state for the header [open] button
     ."""
     try:
+        # A missing value matches no row; ``== None`` would match the documents without a group.
+        owned = sa.null() if group_id is None else _doc.group_id == group_id
         row = get_store()._fetch_one(
-            "SELECT doc_id FROM documents "
-            "WHERE group_id = ? AND type_code = 'AC' AND status != 'archived' "
-            "ORDER BY doc_id DESC",
-            [group_id],
+            sa.select(_doc.doc_id).where(owned, _doc.type_code == "AC", _doc.status != "archived")
+            .order_by(_doc.doc_id.desc())
         )
         return row["doc_id"] if row else None
     except Exception:
@@ -64,12 +69,10 @@ def _group_ac_doc_ids(group_ids: list[str]) -> dict[str, str]:
     if not group_ids:
         return {}
     try:
-        placeholders = ", ".join("?" for _ in group_ids)
         rows = get_store()._fetch_all(
-            "SELECT group_id, MAX(doc_id) AS doc_id FROM documents "
-            f"WHERE group_id IN ({placeholders}) AND type_code = 'AC' "
-            "AND status != 'archived' GROUP BY group_id",
-            list(group_ids),
+            sa.select(_doc.group_id, sa.func.max(_doc.doc_id).label("doc_id"))
+            .where(_doc.group_id.in_(list(group_ids)), _doc.type_code == "AC", _doc.status != "archived")
+            .group_by(_doc.group_id)
         )
         return {r["group_id"]: r["doc_id"] for r in rows if r.get("doc_id")}
     except Exception:

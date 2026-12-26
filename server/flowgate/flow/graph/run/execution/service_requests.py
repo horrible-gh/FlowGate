@@ -8,14 +8,33 @@ from __future__ import annotations
 
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.graph.run.execution import store as ledger, workspace, scheduling, fencing
 
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+_n = tables.graph_node_runs.c
 
-def request_write(job):
+
+def _settle_idle(run, project_id, jobs):
+    """An idle run whose card was asked to work goes on again. ``jobs`` (a list) is filled with the starts of other
+    cards this settlement queued, once it succeeded: they run after the commit, outside the Flow guard."""
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    started: list = []
+    run_apply.settle_run(run_apply.load_context(run, project_id, None, started))
+    jobs.extend(started)
+
+
+def request_write(job, jobs):
+    """``jobs`` (a list): filled with the starts an idle run's settlement queued; the caller runs them after its commit,
+    behind the start of ``job`` itself (which is never among them)."""
     # Called inside the transaction opening the node or advancing its instruction stage.
     attempt = run_store.active_attempt_id(job["run_id"], job["node_key"])
     if not attempt:
@@ -37,8 +56,8 @@ def request_write(job):
     origin = job.get("invocation_origin") or _legacy_origin(job, attempt)
     job["invocation_origin"] = origin
     payload["invocation_origin"] = origin
-    old = run_store._one("SELECT * FROM graph_attempt_runs WHERE attempt_id = ? "
-                         "AND status IN ('requested', 'running')", [attempt])
+    old = run_store._one(sa.select(tables.graph_attempt_runs).where(
+        _e.attempt_id == attempt, _e.status.in_(["requested", "running"])))
     if old:
         prior = json.loads(old["request_json"])
         # An already written instruction skips its process, then hands off to the result.
@@ -54,8 +73,7 @@ def request_write(job):
                                           assignment=(ref["stage"], ref["seq"]) if ref else None)
     run = run_store.run_by_id(job["run_id"])
     if run and run["status"] == "idle":
-        from flowgate.flow.graph.engine.run import apply as run_apply
-        run_apply.settle_run(run_apply.load_context(run, job.get("project_id"), None))
+        _settle_idle(run, job.get("project_id"), jobs)
     return job["graph_exec_id"]
 
 
@@ -80,17 +98,21 @@ def _legacy_origin(job, attempt):
 def _attempt_for_document(flow_id, doc_id):
     if not get_store().table_exists("graph_attempt_runs"):
         return None
+    # Both columns are nullable: a missing document matches no card, where ``== None`` would be IS NULL.
+    of_document = sa.null() if doc_id is None else sa.or_(_n.result_doc_id == doc_id, _n.instruction_doc_id == doc_id)
     return run_store._one(
-        "SELECT a.* FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "JOIN graph_node_runs n ON n.run_id = a.run_id AND n.node_key = a.node_key "
-        "WHERE r.group_id = ? AND (n.result_doc_id = ? OR n.instruction_doc_id = ?) "
-        "ORDER BY CASE WHEN a.status = 'active' THEN 0 ELSE 1 END, a.created_at DESC, a.attempt_id DESC LIMIT 1",
-        [flow_id, doc_id, doc_id])
+        sa.select(tables.graph_node_attempts).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .join(tables.graph_node_runs, sa.and_(_n.run_id == _a.run_id, _n.node_key == _a.node_key))
+        .where(_r.group_id == flow_id, of_document)
+        .order_by(sa.case((_a.status == "active", 0), else_=1), _a.created_at.desc(), _a.attempt_id.desc())
+        .limit(1))
 
 
-def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, operation, statuses, assignment=None,
+def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, operation, statuses, jobs, assignment=None,
                      reworked=False):
     """The guarded body of a document's hop / loop request (``_request_document``), inside the caller's Flow guard.
+    ``jobs`` (a list): as ``request_write``'s.
     ``reworked`` (``_loop_start``): the document leaves ``rejected`` with the request, in the same transaction."""
     attempt = _attempt_for_document(flow_id, doc_id)
     if not attempt:
@@ -107,12 +129,12 @@ def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, opera
     # A prewritten instruction skips its writer and hands ownership to its review.
     # Cancel only the still-requested instruction writer of this exact attempt/document.
     if payload.get("type") == "loop":
-        pending = run_store._one("SELECT * FROM graph_attempt_runs WHERE attempt_id = ? AND status = 'requested'",
-                                 [attempt["attempt_id"]])
+        pending = run_store._one(sa.select(tables.graph_attempt_runs).where(
+            _e.attempt_id == attempt["attempt_id"], _e.status == "requested"))
         if pending:
             prior = json.loads(pending["request_json"])
-            row = run_store._one("SELECT instruction_doc_id, stage FROM graph_node_runs WHERE run_id = ? AND node_key = ?",
-                                 [attempt["run_id"], attempt["node_key"]]) or {}
+            row = run_store._one(sa.select(_n.instruction_doc_id, _n.stage).where(
+                _n.run_id == attempt["run_id"], _n.node_key == attempt["node_key"])) or {}
             if (prior.get("job", {}).get("stage") == "instruction" and row.get("stage") == "instruction"
                     and row.get("instruction_doc_id") == doc_id):
                 ledger.cancel(pending["exec_id"], None, "requested")
@@ -126,8 +148,8 @@ def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, opera
     if not payload.get("invocation_origin"):
         from flowgate.workspace.document.repository import documents
         doc = documents.get_by_id(doc_id) or {}
-        row = run_store._one("SELECT stage FROM graph_node_runs WHERE run_id = ? AND node_key = ?",
-                            [attempt["run_id"], attempt["node_key"]]) or {}
+        row = run_store._one(sa.select(_n.stage).where(
+            _n.run_id == attempt["run_id"], _n.node_key == attempt["node_key"])) or {}
         base = "instruction" if row.get("stage") == "instruction" else "result"
         purpose = base + ("_rework" if kind == "rework" else "_review_round")
         loop = payload.get("loop") or {}
@@ -142,15 +164,13 @@ def _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id, opera
         review.leave_rejected(doc_id)
     result = ledger.request(attempt["attempt_id"], attempt["run_id"], kind, payload, assignment=assignment)
     if recovery is not None:
-        from flowgate.flow.card.settings.stages import assignment as sa
-        sa.store.set_intent(recovery["attempt_id"], recovery["stage"], recovery["seq"],
-                            sa.store.INTENT_EXECUTION, result)
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment
+        stage_assignment.store.set_intent(recovery["attempt_id"], recovery["stage"], recovery["seq"],
+                                          stage_assignment.store.INTENT_EXECUTION, result)
     # An explicit review may start while its card was idle awaiting a person.
     run = run_store.run_by_id(attempt["run_id"])
     if run and run["status"] == "idle":
-        from flowgate.flow.graph.engine.run import apply as run_apply
-        ctx = run_apply.load_context(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), None)
-        run_apply.settle_run(ctx)
+        _settle_idle(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), jobs)
     return result
 
 
@@ -170,8 +190,15 @@ def _request_document(flow_id, doc_id, kind, payload, existing=None, attempt_id=
     if attempt_id and attempt["attempt_id"] != attempt_id:
         raise fencing.refuse(attempt_id, operation, "attempt_superseded", active_attempt_id=attempt["attempt_id"])
     fencing.require(attempt["attempt_id"], operation, statuses=statuses)
-    return fencing.guarded(flow_id, lambda: _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id,
-                                                             operation, statuses, reworked=reworked))
+    jobs: list = []
+    exec_id = fencing.guarded(flow_id, lambda: _guarded_request(flow_id, doc_id, kind, payload, existing, attempt_id,
+                                                                operation, statuses, jobs, reworked=reworked))
+    if jobs:
+        from flowgate.flow.graph.engine.run import service as run_service
+        # The caller starts this execution itself once it has its id.
+        with scheduling.started_by_requester(exec_id):
+            run_service.run_jobs(jobs)
+    return exec_id
 
 
 def request_hop(flow_id, bundle, gate, kind):
@@ -190,17 +217,18 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
     if not graph_execution_hooks.explicit():
         return None
     from flowgate.flow.card.settings.runtime import run_reads, run_steps
-    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
     attempt = _attempt_for_document(flow_id, doc_id)
-    if not attempt or sa.is_legacy_attempt(attempt["attempt_id"]):
+    if not attempt or stage_assignment.is_legacy_attempt(attempt["attempt_id"]):
         return None
     row = run_reads.node_run(attempt["run_id"], attempt["node_key"])
-    writer = sa.store.read(attempt["attempt_id"], sa.RESULT, 0)
+    writer = stage_assignment.store.read(attempt["attempt_id"], stage_assignment.RESULT, 0)
     doc = run_steps.document_row(doc_id)
     if (not row or row.get("status") != "review" or row.get("result_doc_id") != doc_id
-            or not writer or writer.get("actor") != sa.AI
+            or not writer or writer.get("actor") != stage_assignment.AI
             or not str((doc or {}).get("origin_ai_run_id") or "").startswith("aiv_")
-            or sa.current_review_assignment(attempt["attempt_id"], sa.RESULT_REVIEW) is not None):
+            or stage_assignment.current_review_assignment(
+                attempt["attempt_id"], stage_assignment.RESULT_REVIEW) is not None):
         return None
     return request_loop(project_id, flow_id, doc_id, issued_to, loop, "Explicit legacy result re-review",
                         attempt["node_key"], attempt_id=attempt["attempt_id"])
@@ -237,14 +265,15 @@ def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, 
         "basis": basis, "node_key": node_key}, existing, attempt_id, reworked=reworked)
 
 
-def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, *, assignment_ref,
+def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, *, assignment_ref, jobs,
                         origin=None, statuses="writable", attempt_id=None):
     """(L-2): ``request_loop`` inside the caller's Flow guard (the review assignment's own
     transaction) — no guard of its own, no AI start: the same judgements (``fencing.check``, the Time Machine refusal,
     the pending instruction writer's cancel, the idle run's settlement) and a ledger request carrying the assignment
     (its columns, and ``assignment_ref`` / ``invocation_origin`` at the top of the request). ``statuses``:
     ``writable`` (an AI run's end) or ``idle_excepted`` (a person's held step, Q439). A refusal raises; the caller rolls
-    its savepoint back."""
+    its savepoint back. ``jobs`` (a list): filled with the starts an idle run's settlement queued; the caller runs them
+    after its commit, behind the loop's own start, and drops them with a savepoint it rolls back."""
     from flowgate.flow.graph.canvas.flow_guard import held_guard
     if held_guard() != ("flow", flow_id):
         raise RuntimeError("request_loop_locked runs inside its Flow guard")
@@ -255,7 +284,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
     if origin is not None:
         payload["invocation_origin"] = dict(origin)
     chosen = fencing.IDLE_EXCEPTED if statuses == "idle_excepted" else fencing.WRITABLE
-    return _guarded_request(flow_id, doc_id, kind, payload, None, attempt_id, "hop_" + kind, chosen,
+    return _guarded_request(flow_id, doc_id, kind, payload, None, attempt_id, "hop_" + kind, chosen, jobs,
                             assignment=(assignment_ref["stage"], assignment_ref["seq"]), reworked=reworked)
 
 

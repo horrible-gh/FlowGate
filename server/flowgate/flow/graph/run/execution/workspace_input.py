@@ -11,6 +11,9 @@ import json
 import os
 from datetime import datetime, timezone
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.line_model import MERGING_TYPES
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -24,12 +27,17 @@ from flowgate.flow.graph.run.execution.workspace_tree import (
     CAUSE, REF_LAYOUT, _layout, _mode, _project, _test_node, location,
 )
 
+_a = tables.graph_node_attempts.c
+_ev = tables.graph_run_events.c
+
 
 def _prior(run_id, node_key):
     """The node's current attempt once it is done: its last ended one."""
-    return run_store._one("SELECT attempt_id, run_id, node_key, result_commit, integrated_commit, integration_status "
-                          "FROM graph_node_attempts WHERE run_id = ? AND node_key = ? AND status = 'ended' "
-                          "ORDER BY created_at DESC, attempt_id DESC LIMIT 1", [run_id, node_key])
+    return run_store._one(
+        sa.select(_a.attempt_id, _a.run_id, _a.node_key, _a.result_commit, _a.integrated_commit,
+                  _a.integration_status)
+        .where(_a.run_id == run_id, _a.node_key == node_key, _a.status == "ended")
+        .order_by(_a.created_at.desc(), _a.attempt_id.desc()).limit(1))
 
 
 def _line_input(prior):
@@ -84,11 +92,10 @@ def _inputs(row):
 # answered) or an automatic settle (``run_idle`` to ``running``) -- opens no window either. A card such a wake opens on
 # a run that waited idle (``waiting_confirm`` ...) since a person's command takes that command's base even if the group
 # HEAD moved meanwhile; a newer base needs a person's command. Do not widen the causes below.
-_BASE_WINDOW_SQL = (
-    "SELECT MAX(event_seq) AS seq FROM graph_run_events WHERE run_id = ? "
-    "AND event_type = 'graph_run_status_changed' AND to_status = 'running' "
-    "AND cause IN ('user_start', 'user_command', 'user_resume') "
-    "AND (from_status IS NULL OR from_status NOT IN ('paused', 'stopped'))")
+_WINDOW_START = (
+    _ev.event_type == "graph_run_status_changed", _ev.to_status == "running",
+    _ev.cause.in_(["user_start", "user_command", "user_resume"]),
+    sa.or_(_ev.from_status.is_(None), _ev.from_status.not_in(["paused", "stopped"])))
 
 
 def _utc(value):
@@ -111,12 +118,12 @@ def _utc(value):
 def _base_window(run_id):
     """``(since, since_at)`` -- the event_seq of the run's last base window start and that event's
     ``created_at``; ``(0, None)`` for a run with none (before migration 151, a bare harness): the whole run."""
-    found = run_store._one(_BASE_WINDOW_SQL, [run_id])
+    found = run_store._one(
+        sa.select(sa.func.max(_ev.event_seq).label("seq")).where(_ev.run_id == run_id, *_WINDOW_START))
     since = int(found["seq"]) if found and found.get("seq") is not None else 0
     if not since:
         return 0, None
-    event = run_store._one("SELECT created_at FROM graph_run_events WHERE run_id = ? AND event_seq = ?",
-                           [run_id, since])
+    event = run_store._one(sa.select(_ev.created_at).where(_ev.run_id == run_id, _ev.event_seq == since))
     return since, (event or {}).get("created_at")
 
 
@@ -144,10 +151,12 @@ def _pinned_base(row, project_id, since, since_at):
     start card prepared in that gap read the group HEAD of its own moment, so one window had two bases. The marker
     belongs to the window by its ``base_since`` as an event does (``_in_window``); the first by ``created_at``,
     ``attempt_id``. None when there is none."""
+    # ``!= None`` would be IS NOT NULL: without an id no attempt is another one.
+    another = sa.null() if row["attempt_id"] is None else _a.attempt_id != row["attempt_id"]
     for other in run_store._all(
-            "SELECT attempt_id, created_at FROM graph_node_attempts WHERE run_id = ? AND attempt_id <> ? "
-            "AND input_commit IS NULL AND status <> 'invalidated' ORDER BY created_at, attempt_id",
-            [row["run_id"], row["attempt_id"]]):
+            sa.select(_a.attempt_id, _a.created_at)
+            .where(_a.run_id == row["run_id"], another, _a.input_commit.is_(None), _a.status != "invalidated")
+            .order_by(_a.created_at, _a.attempt_id)):
         try:
             marker = merge_target.read_owner_marker(location({**row, "attempt_id": other["attempt_id"]},
                                                              project_id)[0])
@@ -177,8 +186,10 @@ def _run_base(row, group_root, project_id=None):
     since, since_at = _base_window(row["run_id"])
     sha = None
     for event in run_store._all(
-            "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = 'graph_run_status_changed' "
-            "AND cause = ? AND reason = 'worktree' AND event_seq > ? ORDER BY event_seq", [row["run_id"], CAUSE, since]):
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == row["run_id"], _ev.event_type == "graph_run_status_changed", _ev.cause == CAUSE,
+                   _ev.reason == "worktree", _ev.event_seq > since)
+            .order_by(_ev.event_seq)):
         try:
             data = json.loads(event["payload_json"] or "{}")
         except (TypeError, ValueError):
@@ -187,9 +198,9 @@ def _run_base(row, group_root, project_id=None):
                 or not data.get("attempt_id"):
             continue
         base = run_store._one(
-            "SELECT input_commit, created_at FROM graph_node_attempts WHERE attempt_id = ? AND run_id = ? "
-            "AND input_source = 'run_base' AND input_commit IS NOT NULL AND status <> 'invalidated'",
-            [data["attempt_id"], row["run_id"]])
+            sa.select(_a.input_commit, _a.created_at)
+            .where(_a.attempt_id == data["attempt_id"], _a.run_id == row["run_id"], _a.input_source == "run_base",
+                   _a.input_commit.is_not(None), _a.status != "invalidated"))
         if base and _in_window(data, base, since, since_at):
             sha = base["input_commit"]
             break

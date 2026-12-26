@@ -18,9 +18,10 @@ The project is always taken from the stored target (document, group, document ty
 from a project/group ID the client wrote next to it. When a request names several targets,
 every one of them must pass.
 
-List endpoints use ``visible_project_clause`` / ``member_permission_clause``: the projects the
-caller may see are computed from their grants and applied as an ``IN (...)`` condition in SQL,
-instead of fetching every row and filtering in Python.
+List endpoints use ``visible_project_clause`` / ``member_permission_clause``, or the project IDs of
+``member_projects`` / ``permitted_projects_of``: the projects the caller may see are computed from
+their grants and applied as an ``IN (...)`` condition in SQL, instead of fetching every row and
+filtering in Python.
 """
 from __future__ import annotations
 
@@ -219,6 +220,29 @@ def outer_column(column: str) -> str:
     return column
 
 
+def _listed(user_id: Optional[str], permission_id: str) -> set[str]:
+    if not user_id:
+        return set()
+    return {pid for pid in _permission_service.permitted_projects(user_id, permission_id)
+            if pid and pid != SYSTEM_PROJECT}
+
+
+def member_projects(user: Optional[dict], permission_id: str) -> Optional[set[str]]:
+    """The projects where ``can`` allows ``permission_id``; None: every project (an administrator)."""
+    return None if is_admin(user) else _listed((user or {}).get("user_id"), permission_id)
+
+
+def permitted_projects_of(user_id: Optional[str], permission_id: str) -> Optional[set[str]]:
+    """``member_projects`` for the owner of a worker token (judged by the stored user row: an
+    administrator owner sees everything, a disabled owner nothing)."""
+    if not user_id:
+        return set()
+    row = get_store()._fetch_one("SELECT is_admin, is_active FROM users WHERE user_id = ?", [user_id])
+    if not row or not row.get("is_active"):
+        return set()
+    return None if row.get("is_admin") else _listed(user_id, permission_id)
+
+
 def member_permission_clause(
     user: Optional[dict], permission_id: str, column: str
 ) -> tuple[str, list]:
@@ -229,26 +253,8 @@ def member_permission_clause(
     ``outer_column``). The fragment starts with ``AND``.
     """
     column = outer_column(column)
-    if is_admin(user):
-        return "", []
-    user_id = (user or {}).get("user_id") or ""
-    if not user_id:
-        return " AND 1 = 0", []
-    return _in_clause(column, _permission_service.permitted_projects(user_id, permission_id))
-
-
-def permitted_project_clause(user_id: Optional[str], permission_id: str, column: str) -> tuple[str, list]:
-    """``member_permission_clause`` for the owner of a worker token (judged by the stored
-    user row: an administrator owner sees everything, a disabled owner nothing)."""
-    column = outer_column(column)
-    if not user_id:
-        return " AND 1 = 0", []
-    row = get_store()._fetch_one("SELECT is_admin, is_active FROM users WHERE user_id = ?", [user_id])
-    if not row or not row.get("is_active"):
-        return " AND 1 = 0", []
-    if row.get("is_admin"):
-        return "", []
-    return _in_clause(column, _permission_service.permitted_projects(user_id, permission_id))
+    projects = member_projects(user, permission_id)
+    return ("", []) if projects is None else _in_clause(column, projects)
 
 
 def project_of_document(doc_id: Optional[str]) -> Optional[str]:

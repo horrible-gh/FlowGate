@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import GitStation from '@/features/git/GitStation.vue'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { apiFake } from '@testkit/network/apiFake'
 import { act, branch, BRANCHES, config, menu, MERGE, movedOn, openStation, ops, popup, press, reads, sent, submit, toast, type StationScreen as Wrapper } from '@testkit/seed/features/git/stationScreen'
@@ -11,11 +12,12 @@ beforeEach(() => resetCapabilities())
 describe('Git station actions', () => {
   it('creates a branch from the base whatever is picked, and reads everything again', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/branches', apiFake.ok({}))
-    const w = await openStation()
+    let changes = 0
+    const w = await openStation({ changed: () => { changes += 1 } })
     await press(w, '[data-branch="feat/topic"] .branch-pick')
     await press(w, '[data-test=station-new]')
     expect(popup(w).find('label').text()).toBe('이름')
-    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main (베이스)', 'feat/topic', 'held', 'odd'])
+    expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main (기준)', 'feat/topic', 'held', 'odd'])
     expect(w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled).toBe(true)
     await w.find('[data-test=branch-name]').setValue(' next ')
     const before = reads()
@@ -23,7 +25,7 @@ describe('Git station actions', () => {
     expect(sent('POST', '/branches')).toEqual([{ name: 'next', source_branch: 'main' }])
     expect(popup(w).exists()).toBe(false)
     expect(reads()).toBe(before + 1)
-    expect(w.emitted('changed')).toHaveLength(1)
+    expect(changes).toBe(1)
     expect(toast()).toBe('next 만듦')
   })
 
@@ -185,7 +187,7 @@ describe('Git station actions', () => {
     const w = await openStation()
     await menu(w, 'main')
     expect(ops(w, '[data-popup=menu]')).toEqual(['merge', 'create', 'fetch', 'push'])
-    expect(w.findAll('[data-popup=menu] [role=menuitem]').map((row) => row.text())).toEqual(['여기로 합치기', '여기서 새 브랜치', '받아오기', '푸시'])
+    expect(w.findAll('[data-popup=menu] [role=menuitem]').map((row) => row.text())).toEqual(['여기로 합치기', '여기서 새 브랜치', 'main 받아오기', 'main 푸시'])
     expect(w.findAll('[data-popup=menu] > *').map((part) => part.element.tagName)).toEqual(['BUTTON', 'BUTTON', 'HR', 'BUTTON', 'BUTTON'])
     await press(w, '[data-popup=menu] [data-op=push]')
     expect(popup(w).attributes('data-popup')).toBe('push')
@@ -245,11 +247,12 @@ describe('Git station actions', () => {
 
   it('closes only the small window on Escape', async () => {
     const w = await openStation({ real: true })
-    await press(w, '[data-test=station-new]')
-    await w.find('[data-test=branch-name]').trigger('keydown', { key: 'Escape' })
-    expect(popup(w).exists()).toBe(false)
+    const station = w.getComponent(GitStation)
+    await station.get('[data-test=station-new]').trigger('click')
+    await station.get('[data-test=branch-name]').trigger('keydown', { key: 'Escape' })
+    expect(station.find('[data-test=station-popup]').exists()).toBe(false)
     expect(w.emitted('close')).toBeUndefined()
-    await w.find('[data-test=station-new]').trigger('keydown', { key: 'Escape' })
+    await station.get('[data-test=station-new]').trigger('keydown', { key: 'Escape' })
     expect(w.emitted('close')).toHaveLength(1)
   })
 })

@@ -172,7 +172,18 @@
             </button>
           </div>
 
-          <div class="fgs-dtable" style="--cols: minmax(140px, 1.6fr) 120px 100px 110px 110px 24px">
+          <PhoneList
+            v-if="phone"
+            :items="membersPage"
+            :item-key="(member) => member.user_id"
+            :name="(member) => member.username"
+            :sub="(member) => member.email ?? ''"
+            :value="(member) => roleLabel(member.role)"
+            :dim="(member) => member.state === 'disabled'"
+            :empty="t('gui.settings.no_match')"
+            @select="openMember"
+          />
+          <div v-else class="fgs-dtable" style="--cols: minmax(140px, 1.6fr) 120px 100px 110px 110px 24px">
             <div class="fgs-dtr head">
               <div>{{ t('gui.settings.detail.col_member') }}</div>
               <div>{{ t('gui.settings.detail.col_role') }}</div>
@@ -265,12 +276,20 @@
     </WorkspaceAddMemberDialog>
 
     <!-- Member menu -->
-    <ModalShell :open="!!memberMenu" size="sm" :aria-label="memberMenu?.username" @close="memberMenu = null">
+    <ModalShell :open="!!memberMenu" size="sm" phone-full :aria-label="memberMenu?.username" @close="memberMenu = null">
       <template #header>
         <div class="member-head"><div class="fgs-av">{{ initials(memberMenu?.username) }}</div><h2 class="fgs-modal-title" style="padding: 0">{{ memberMenu?.username }}</h2></div>
       </template>
+      <!-- The phone's list shows two values, so the rest of the row is here; someone who may not change anything can look too. -->
+      <dl v-if="phone && memberMenu && detail" class="fgs-kv member-kv" data-testid="member-values">
+        <div v-if="memberMenu.email"><dt>{{ t('gui.settings.users.email') }}</dt><dd>{{ memberMenu.email }}</dd></div>
+        <div><dt>{{ t('gui.settings.detail.col_role') }}</dt><dd>{{ roleLabel(memberMenu.role) }}</dd></div>
+        <div><dt>{{ t('gui.settings.detail.col_state') }}</dt><dd>{{ t(`gui.settings.state.${memberMenu.state}`) }}</dd></div>
+        <div><dt>{{ t('gui.settings.workspaces.projects') }}</dt><dd>{{ memberMenu.project_count }} / {{ detail.active_project_count }}</dd></div>
+        <div><dt>{{ t('gui.settings.detail.col_activity') }}</dt><dd>{{ relativeTime(memberMenu.last_login_at, locale) }}</dd></div>
+      </dl>
       <div v-if="memberMenu" class="fgs-actlist">
-        <div class="fgs-actrow">
+        <div v-if="!phone || canOpenMember" class="fgs-actrow">
           <span class="fgs-tico sm"><SettingsIcon name="star" /></span>
           <b>{{ t('gui.settings.detail.col_role') }}</b>
           <span class="fgs-spacer" />
@@ -298,7 +317,7 @@
             {{ t('gui.settings.detail.transfer_owner_short') }}
           </button>
         </div>
-        <div class="fgs-actrow">
+        <div v-if="!phone || canOpenMember" class="fgs-actrow">
           <span class="fgs-tico sm danger"><SettingsIcon name="logout" /></span>
           <b>{{ t('gui.settings.detail.remove') }}</b>
           <span class="fgs-spacer" />
@@ -405,6 +424,8 @@ import ChangeImpactDialog from '../components/ChangeImpactDialog.vue'
 import WorkspaceAddMemberDialog from '../components/WorkspaceAddMemberDialog.vue'
 import WorkspaceProjectAccess from '../components/WorkspaceProjectAccess.vue'
 import { isOn, roleIcon, rolePillClass, stateDot } from '../components/workspaceLabels'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav, { type SubnavItem } from '../components/SettingsSubnav.vue'
 import { useManageNav } from '../components/manageNav'
@@ -426,6 +447,7 @@ const props = defineProps<{ workspaceId: string }>()
 const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const phone = usePhoneFrame() !== null
 const { user } = useCurrentUser()
 // The link to invite a person is offered when the server lets this person create users.
 const canInviteUsers = computed(() => systemCan('system.user.create'))
@@ -601,7 +623,7 @@ const confirmRemove = ref(false)
 const confirmTransfer = ref(false)
 
 function openMember(member: WorkspaceMember) {
-  if (!canOpenMember.value) return
+  if (!phone && !canOpenMember.value) return
   formError.value = null
   memberMenu.value = member
 }

@@ -359,6 +359,17 @@ def unreachable_ui_settings(monkeypatch):
     monkeypatch.setattr(service, "ui_settings_store", Unreachable)
 
 
+def _sent(sql, params) -> tuple:
+    """``(sql, params)``; a SQLAlchemy statement is recorded as the SQLite text and values it compiles to."""
+    if isinstance(sql, str):
+        return sql, params
+    from flowgate.infra.db.core_sql import finished_sql
+    from flowgate.infra.db.dialect import SQLITE
+
+    assert params is None
+    return finished_sql(sql, SQLITE)
+
+
 class RecordedSql:
     """Stands in for the database store of ``repository.user_ui_settings``: the SQL is kept, nothing runs.
 
@@ -371,11 +382,11 @@ class RecordedSql:
         self.executed: list[tuple] = []
 
     def _fetch_one(self, sql, params=None):
-        self.fetched.append((sql, params))
+        self.fetched.append(_sent(sql, params))
         return self.row
 
     def _execute(self, sql, params=None):
-        self.executed.append((sql, params))
+        self.executed.append(_sent(sql, params))
 
 
 @pytest.fixture

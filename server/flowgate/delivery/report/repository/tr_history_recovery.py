@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import uuid
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_r = tables.tr_history_recovery.c
 
 _UNRESOLVED = ("prepared", "git_applied", "recovery_required")
 _PHASES = frozenset((*_UNRESOLVED, "resolved"))
@@ -12,7 +17,7 @@ _RESOLUTIONS = frozenset(("ledger_completed", "compensated"))
 
 def by_recovery_id(recovery_id: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM tr_history_recovery WHERE recovery_id = ?", [recovery_id]
+        sa.select(tables.tr_history_recovery).where(_r.recovery_id == recovery_id)
     )
 
 
@@ -22,14 +27,10 @@ def create_prepared(
 ) -> dict:
     recovery_id = uuid.uuid4().hex
     now = now_iso()
-    get_store()._execute(
-        "INSERT INTO tr_history_recovery "
-        "(recovery_id, project_id, group_id, doc_id, operation, source_ledger_row_id, "
-        " phase, pre_git_head_sha, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, 'reapply', ?, 'prepared', ?, ?, ?)",
-        [recovery_id, project_id, group_id, doc_id, int(source_ledger_row_id),
-         pre_git_head_sha, now, now],
-    )
+    get_store()._execute(sa.insert(tables.tr_history_recovery).values(
+        recovery_id=recovery_id, project_id=project_id, group_id=group_id, doc_id=doc_id,
+        operation='reapply', source_ledger_row_id=int(source_ledger_row_id), phase='prepared',
+        pre_git_head_sha=pre_git_head_sha, created_at=now, updated_at=now))
     row = by_recovery_id(recovery_id)
     if row is None:
         raise RuntimeError("reapply recovery journal insert was not durable")
@@ -39,10 +40,9 @@ def create_prepared(
 def mark_git_applied(recovery_id: str, git_commit_sha: str) -> dict:
     now = now_iso()
     get_store()._execute(
-        "UPDATE tr_history_recovery "
-        "SET phase = 'git_applied', git_commit_sha = ?, error_detail = NULL, updated_at = ? "
-        "WHERE recovery_id = ? AND phase = 'prepared'",
-        [git_commit_sha, now, recovery_id],
+        sa.update(tables.tr_history_recovery)
+        .where(_r.recovery_id == recovery_id, _r.phase == 'prepared')
+        .values(phase='git_applied', git_commit_sha=git_commit_sha, error_detail=None, updated_at=now)
     )
     row = by_recovery_id(recovery_id)
     if row is None or row.get("phase") != "git_applied" or row.get("git_commit_sha") != git_commit_sha:
@@ -53,10 +53,9 @@ def mark_git_applied(recovery_id: str, git_commit_sha: str) -> dict:
 def mark_recovery_required(recovery_id: str, error_detail: str) -> dict:
     now = now_iso()
     get_store()._execute(
-        "UPDATE tr_history_recovery "
-        "SET phase = 'recovery_required', error_detail = ?, updated_at = ? "
-        "WHERE recovery_id = ? AND phase <> 'resolved'",
-        [str(error_detail)[-4000:], now, recovery_id],
+        sa.update(tables.tr_history_recovery)
+        .where(_r.recovery_id == recovery_id, _r.phase != 'resolved')
+        .values(phase='recovery_required', error_detail=str(error_detail)[-4000:], updated_at=now)
     )
     row = by_recovery_id(recovery_id)
     if row is None:
@@ -71,10 +70,10 @@ def resolve(
         raise ValueError(resolution)
     now = now_iso()
     get_store()._execute(
-        "UPDATE tr_history_recovery "
-        "SET phase = 'resolved', resolution = ?, error_detail = ?, updated_at = ? "
-        "WHERE recovery_id = ? AND phase <> 'resolved'",
-        [resolution, str(error_detail)[-4000:] if error_detail else None, now, recovery_id],
+        sa.update(tables.tr_history_recovery)
+        .where(_r.recovery_id == recovery_id, _r.phase != 'resolved')
+        .values(phase='resolved', resolution=resolution,
+                error_detail=str(error_detail)[-4000:] if error_detail else None, updated_at=now)
     )
     row = by_recovery_id(recovery_id)
     if row is None or row.get("phase") != "resolved":
@@ -84,18 +83,16 @@ def resolve(
 
 def unresolved_by_group(group_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM tr_history_recovery "
-        "WHERE group_id = ? AND phase IN ('prepared','git_applied','recovery_required') "
-        "ORDER BY id ASC",
-        [group_id],
+        sa.select(tables.tr_history_recovery)
+        .where(_r.group_id == group_id, _r.phase.in_(_UNRESOLVED))
+        .order_by(_r.id)
     )
 
 
 def has_unresolved(group_id: str) -> bool:
     row = get_store()._fetch_one(
-        "SELECT id FROM tr_history_recovery "
-        "WHERE group_id = ? AND phase IN ('prepared','git_applied','recovery_required') "
-        "ORDER BY id ASC LIMIT 1",
-        [group_id],
+        sa.select(_r.id)
+        .where(_r.group_id == group_id, _r.phase.in_(_UNRESOLVED))
+        .order_by(_r.id).limit(1)
     )
     return row is not None

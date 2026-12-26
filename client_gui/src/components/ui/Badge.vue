@@ -47,8 +47,8 @@ withDefaults(
 .ui-badge--neutral {
   /* Own dashed/transparent chip look -- not shared with any other component, so this
      stays a literal instead of a --fg2-status-neutral-* token. */
-  border-style: dashed;
-  color: #95a8bd;
+  border-style: var(--fg2-theme-solid, dashed);
+  color: var(--fg2-theme-muted, #95a8bd);
   background: transparent;
 }
 

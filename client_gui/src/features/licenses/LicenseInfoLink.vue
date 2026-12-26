@@ -22,7 +22,7 @@ defineProps<{ tab: string }>()
   background: transparent;
   color: var(--fg2-status-info-fg, #93c5fd);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   text-decoration: none;
   cursor: pointer;
 }
@@ -34,7 +34,7 @@ defineProps<{ tab: string }>()
 .lic-open:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--fg2-theme-r, 4px);
 }
 
 .lic-open svg {

@@ -458,7 +458,7 @@ function commit(): void {
   border-radius: var(--fg2-overlay-radius, var(--fg2-control-radius));
   background: var(--fg2-panel);
   box-shadow: var(--fg2-overlay-shadow);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
   overflow: hidden;
   /* one row shape for the Conversation / Voice / AI tabs — the tab components read these. */
@@ -501,8 +501,8 @@ function commit(): void {
 }
 
 .csx-x:hover {
-  background: #d64a5c;
-  color: #fff;
+  background: var(--fg2-theme-danger-bg, #d64a5c);
+  color: var(--fg2-theme-text, #fff);
 }
 
 .csx-main {
@@ -579,9 +579,9 @@ function commit(): void {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-bg);
+  background: var(--fg2-field, var(--fg2-bg));
   color: var(--fg2-text);
   font: inherit;
   padding: 0 5px;

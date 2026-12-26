@@ -1,5 +1,6 @@
 import { computed, inject, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { designerHidden, isPaneSwitch } from '@/core/overlay/panes'
 import { isDefaultCardTitle } from '../cardDefaultTitle'
 import { INSPECTOR_HOST } from './inspectorHost'
 import { NODE_TITLE_MAX_CHARS, checkNodeTitle, type InspectorTarget, type NodeTitleSaveOutcome } from './inspectorTarget'
@@ -83,10 +84,10 @@ export function useInspectorTitleEdit(getTarget: () => InspectorTarget, kindLabe
     if (editing.value && !saving.value) close()
   }
 
-  /** A press elsewhere cancels (only Enter saves); not while the save is answered. */
+  /** A press elsewhere cancels (only Enter saves); not while the save is answered, nor on the way to another tab and back. */
   function onOutsidePointer(event: Event) {
     const target = event.target as Node | null
-    if (!editing.value || saving.value || (target && editorEl.value?.contains(target))) return
+    if (designerHidden() || isPaneSwitch(target) || !editing.value || saving.value || (target && editorEl.value?.contains(target))) return
     close()
   }
 

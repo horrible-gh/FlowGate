@@ -141,7 +141,7 @@ def running_card(card_flow, admin_user, run):  # noqa: F811
 def request_locked(flow, card, run, loop):
     return with_flow_guard(flow["group_id"], lambda: execution.request_loop_locked(
         flow["project_id"], flow["group_id"], card.doc_id, card.user["user_id"], loop, "basis", run["node_key"],
-        assignment_ref={"attempt_id": run["attempt_id"], "stage": "result_review", "seq": 1}))
+        assignment_ref={"attempt_id": run["attempt_id"], "stage": "result_review", "seq": 1}, jobs=[]))
 
 
 def request_plain(flow, card, run, loop):

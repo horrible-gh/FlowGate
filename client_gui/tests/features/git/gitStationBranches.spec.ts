@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import GitStationBranches from '@/features/git/GitStationBranches.vue'
 import { toStationCatalog, toStationHistory } from '@/features/git/stationWire'
 import { mountApp } from '@testkit/mount/mountApp'
-import type { Raw } from '@testkit/seed/features/git/stationHistoryData'
+import { ref, type Raw } from '@testkit/seed/features/git/stationHistoryData'
 import { branch, BRANCHES, menu, MERGE, openStation, ops, popup, press, type StationScreen as Wrapper } from '@testkit/seed/features/git/stationScreen'
 import { resetCapabilities } from '@testkit/seed/shared/permissions/capabilities'
 
@@ -10,14 +10,20 @@ import { resetCapabilities } from '@testkit/seed/shared/permissions/capabilities
 beforeEach(() => resetCapabilities())
 
 /** The list alone, with what the window hands it. */
-async function mountList(props: Raw = {}, merges: Raw[] = []) {
+async function mountList({ locale, ...props }: { locale?: 'ko' | 'en' | 'ja' } & Raw = {}, merges: Raw[] = []) {
   const catalog = toStationCatalog({ branches: BRANCHES, open_branch_merges: merges })
   const history = toStationHistory({
-    base: { branch: 'main', tip: 'm2', remote_tip: 'm1', ahead: 13, behind: 0 }, refs: [], commits: [],
+    base: { branch: 'main', tip: 'm2', remote_tip: 'm1', ahead: 13, behind: 0 }, commits: [],
+    refs: [
+      ref('main', 'base', null, 'm2', { compared_to: 'origin/main', ahead: 13, behind: 0 }), ref('feat/topic', 'local', null, 't2', { compared_to: 'main', ahead: 2, behind: 0 }),
+      ref('both', 'local', null, 'x1', { compared_to: 'main', ahead: 3, behind: 1 }), ref('held', 'local', null, 'x2', { compared_to: 'main', ahead: 0, behind: 0 }),
+      ref('fg/flow/v1/9', 'flow', 'g9', 'x3', { compared_to: 'next', ahead: 109, behind: 47 }), ref('far', 'remote', null, 'x4', { compared_to: 'main', ahead: 4, behind: 5 }),
+    ],
     flows: [{ group_id: 'g9', flow_no: 9, title: 'Tools', branch: 'fg/flow/v1/9', state: 'working' }],
   })
   const { wrapper } = await mountApp(GitStationBranches, {
     props: { ...catalog, history, pick: null, loading: false, error: '', canCreate: true, busy: false, ...props },
+    locale,
   })
   return wrapper
 }
@@ -25,7 +31,7 @@ async function mountList(props: Raw = {}, merges: Raw[] = []) {
 describe('Git station branch list', () => {
   it('shows the four groups opened, and folds and opens one', async () => {
     const w = await openStation()
-    expect(w.findAll('.branch-group').map((group) => group.attributes('aria-label'))).toEqual(['베이스', '일반', '원격', 'FlowGate 관리'])
+    expect(w.findAll('.branch-group').map((group) => group.attributes('aria-label'))).toEqual(['기준', '일반', '원격', 'FlowGate 관리'])
     const flow = () => w.find('[data-branch="fg/flow/v1/9"]')
     expect(flow().find('.branch-flow').text()).toBe('F9')
     expect(flow().find('.branch-name').text()).toBe('Tools')
@@ -44,7 +50,7 @@ describe('Git station branch list', () => {
 
   it('shows only counts above zero, none of a remote branch, and the state instead of them', async () => {
     const far = branch('far', 'remote_only', { ahead_of_base: 4, behind_base: 5 })
-    const both = branch('both', 'local', { ahead_of_base: 3, behind_base: 1 })
+    const both = branch('both', 'local', { ahead_of_base: 70, behind_base: 70 })
     const { branches } = toStationCatalog({ branches: [...BRANCHES, far, both] })
     const counts = (w: Wrapper, name: string) => w.findAll(`[data-branch="${name}"] small`).map((count) => count.text())
     const w = await mountList({ branches })
@@ -52,6 +58,18 @@ describe('Git station branch list', () => {
     const merging = await mountList({}, [MERGE])
     expect(['main', 'feat/topic'].map((name) => counts(merging, name))).toEqual([[], []])
     expect(merging.find('[data-branch="feat/topic"] .branch-state').attributes('aria-label')).toBe('합치는 중')
+  })
+
+  it.each([
+    ['ko', ['원격보다', '기준보다', '상위 브랜치보다'], ['기준', '일반']],
+    ['en', ['vs remote', 'vs base', 'vs parent branch'], ['Base', 'Ordinary']],
+    ['ja', ['リモートより', '基準より', '上位ブランチより'], ['基準', '一般']],
+  ] as const)('says what the numbers are against, and names the first groups (%s)', async (locale, titles, groups) => {
+    const w = await mountList({ locale })
+    const count = (name: string) => w.find(`[data-branch="${name}"] small`)
+    expect(['main', 'feat/topic', 'fg/flow/v1/9'].map((name) => count(name).attributes('title'))).toEqual(titles)
+    expect(count('fg/flow/v1/9').text()).toBe('↑109 ↓47')
+    expect(w.findAll('.branch-group').slice(0, 2).map((group) => group.attributes('aria-label'))).toEqual(groups)
   })
 
   it('offers the menu on every row with something to do, a Flow among them, from its button and on a right click', async () => {

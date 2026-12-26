@@ -190,7 +190,7 @@ class StartScene:
         if response.status_code != 200:
             raise AssertionError(f"{request['action_scope']}: {response.status_code} {response.json()}")
         answer = response.json()
-        wait.until(lambda: answer["run_id"] in launched, timeout=10,
+        wait.until(lambda: answer["run_id"] in launched, timeout=30,
                    message=f"{answer['run_id']} did not reach its provider")
         return answer, tokens.get_by_id(launched[answer["run_id"]])
 

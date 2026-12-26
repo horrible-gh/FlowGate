@@ -68,18 +68,18 @@ const isDisabled = computed(() => props.disabled || props.loading)
 .ui-btn--lg {
   height: var(--fg2-control-h-lg);
   padding: 0 22px;
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   border-radius: var(--fg2-control-radius-lg);
 }
 
 .ui-btn--primary {
-  border-color: rgba(75, 163, 255, 0.5);
-  background: linear-gradient(180deg, #3d8cff, #2a6fd6);
-  color: #f4f9ff;
+  border-color: var(--fg2-accent, rgba(75, 163, 255, 0.5));
+  background: var(--fg2-accent, linear-gradient(180deg, #3d8cff, #2a6fd6));
+  color: var(--fg2-on-blue, #f4f9ff);
 }
 
 .ui-btn--primary:hover:not(:disabled) {
-  border-color: rgba(120, 180, 255, 0.7);
+  border-color: var(--fg2-accent, rgba(120, 180, 255, 0.7));
   filter: brightness(1.06);
 }
 
@@ -101,14 +101,14 @@ const isDisabled = computed(() => props.disabled || props.loading)
 }
 
 .ui-btn--ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--fg2-hover, rgba(255, 255, 255, 0.06));
   color: var(--fg2-text);
 }
 
 .ui-btn--danger {
-  border-color: rgba(255, 100, 120, 0.5);
-  background: linear-gradient(180deg, #e14b60, #b6324a);
-  color: #fff3f4;
+  border-color: var(--fg2-theme-danger, rgba(255, 100, 120, 0.5));
+  background: var(--fg2-theme-danger, linear-gradient(180deg, #e14b60, #b6324a));
+  color: var(--fg2-on-blue, #fff3f4);
 }
 
 .ui-btn--danger:hover:not(:disabled) {

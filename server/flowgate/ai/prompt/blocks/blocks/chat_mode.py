@@ -40,7 +40,7 @@ def current_mode_section(
             "edit": "소스·문서 조회, 명령 실행, 소스·문서 수정이 가능합니다.",
         }
         policy = "사용자가 고른 모드입니다. 모드를 바꾸라고 요구하지 말고 이 모드 안에서 끝내십시오. 더 높은 모드가 꼭 필요하면 한 줄로 한 번만 말하십시오."
-        once = "이번 호출에 편집 가능. 카드를 실행하면 카드가 멈춘 뒤 다시 불리는 호출까지 이어지고, 일이 끝나면 읽기."
+        once = "이번 답 한 번만 편집 가능. 그 뒤로는 읽기이며, 카드가 멈춰서 다시 불린 호출도 읽기입니다."
         card_policy = "카드가 실행 중이라 이번 호출은 읽기로 처리됩니다. 수정이나 명령 실행을 요청받았으면 답에서 하지 못했다고 한 줄로만 알리고, 모드를 바꾸라고 요구하지 마십시오."
     elif locale == "ja":
         title = "現在のモード"
@@ -51,7 +51,7 @@ def current_mode_section(
             "edit": "ソース・文書の参照、コマンド実行、ソース・文書の変更が可能です。",
         }
         policy = "ユーザーが選んだモードです。モード変更を要求せず、このモード内で完了してください。上位モードが不可欠な場合のみ、一行で一度だけ伝えてください。"
-        once = "今回の呼び出しで編集可能です。カードを実行すると、止まった後に呼ばれる呼び出しまで続き、作業が終わると読み取りモードになります。"
+        once = "今回の回答1回だけ編集可能です。その後は読み取りモードで、カードが止まって再び呼ばれる呼び出しも読み取りです。"
         card_policy = "カード実行中のため、今回の呼び出しは読み取りとして処理されます。変更やコマンド実行を頼まれた場合は、できなかったことを回答で一行だけ伝え、モードの変更は求めないでください。"
     else:
         title = "Current mode"
@@ -62,7 +62,7 @@ def current_mode_section(
             "edit": "You may read source/documents, run commands, and edit source/documents.",
         }
         policy = "The user chose this mode. Do not ask them to change modes; finish within this mode. If a higher mode is indispensable, mention it only once in one line."
-        once = "Editing is allowed for this invocation; if you run cards it carries on to the calls made when they stop, and returns to read mode when the work is over."
+        once = "Editing is allowed for this one answer only; after it the mode is read, also for the call made when cards you ran stop."
         card_policy = "A card is running, so this invocation is handled as read. If you were asked to change something or run a command, say in one line in your answer that you could not do it, and do not ask the user to change modes."
     if not cards:
         # A chat with no card surface (called from the mobile screen): only the first sentence applies --

@@ -184,6 +184,14 @@ def card_merge_conflict(worktree_flow: dict, name: str = "shared.txt") -> dict:
     return {"merge_id": session["merge_id"], "name": name, "result": result}
 
 
+def merge_session(flow: dict) -> int:
+    """An open merge session of ``flow`` without conflict files, its worktree only recorded; return its ``merge_id``."""
+    from flowgate.delivery.gate.repository import git_integration
+
+    git_integration.register_worktree(flow["group_id"], flow["project_id"], "flow-branch")
+    return git_integration.create_session(flow["group_id"], [])
+
+
 def merge_session_status(merge_id: int) -> str:
     """``open``, ``done`` or ``aborted``."""
     from flowgate.delivery.gate.repository import git_integration

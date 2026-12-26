@@ -139,9 +139,9 @@ function onKeydown(event: KeyboardEvent) {
   width: 100%;
   min-width: 0;
   padding: 0 var(--fg2-control-pad-x);
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius);
-  background: var(--fg2-control-surface);
+  background: var(--fg2-field, var(--fg2-control-surface));
   color: var(--fg2-text);
   font-size: var(--fg2-control-font-size);
 }
@@ -174,7 +174,7 @@ function onKeydown(event: KeyboardEvent) {
   list-style: none;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius);
-  background: #0d1a28;
+  background: var(--fg2-theme-panel, #0d1a28);
 }
 
 .ui-combobox-option {
@@ -185,7 +185,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 .ui-combobox-option.active {
-  background: rgba(147, 167, 189, 0.2);
+  background: var(--fg2-selected, rgba(147, 167, 189, 0.2));
 }
 </style>
 

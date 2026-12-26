@@ -38,7 +38,7 @@ withDefaults(
   padding: 10px 12px;
   border: 1px solid var(--fg2-line);
   border-radius: 8px;
-  background: #0e2034;
+  background: var(--fg2-theme-panel, #0e2034);
 }
 
 .inspector-block + .inspector-block {
@@ -52,8 +52,8 @@ withDefaults(
   gap: 6px 8px;
   min-width: 0;
   margin-bottom: 8px;
-  color: #dce7f2;
-  font-size: 12.5px;
+  color: var(--fg2-theme-text, #dce7f2);
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   font-weight: 750;
 }
 
@@ -67,7 +67,7 @@ withDefaults(
 .inspector-block-sub {
   flex: 1 1 120px;
   min-width: 0;
-  color: #7f96af;
+  color: var(--fg2-theme-muted, #7f96af);
   font-size: 11px;
   font-weight: 500;
 }

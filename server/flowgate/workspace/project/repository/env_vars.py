@@ -10,8 +10,13 @@ import uuid
 from contextlib import contextmanager
 from typing import Iterator, Optional, Any
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import dialect as _dialect
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_e = tables.env_variables.c
 
 # Settings locks: one row per table in ``system_settings_lock`` (migration 218).
 # settings_locked(store, lock_id) opens a transaction and locks that row as its first
@@ -27,7 +32,11 @@ def _lock_row(store, lock_id: str) -> None:
     """SQLite: a no-op UPDATE takes the database write lock. PostgreSQL / MySQL: a locking
     read waits for the holder, then reads the committed row. A missing row locks nothing,
     so the write fails closed instead of running unserialized."""
-    if getattr(store, "dialect", _dialect.SQLITE) in (None, _dialect.SQLITE):
+    try:
+        dialect = store.dialect
+    except AttributeError:  # a store that does not name its database
+        dialect = _dialect.SQLITE
+    if dialect in (None, _dialect.SQLITE):
         sql = "UPDATE system_settings_lock SET updated_at = updated_at WHERE lock_id = ?"
         if hasattr(store, "_execute_affected"):
             locked = store._execute_affected(sql, [lock_id]) > 0
@@ -51,7 +60,10 @@ def settings_locked(store, lock_id: str) -> Iterator[object]:
     A store without ``transaction`` cannot hold the lock, so it is refused (RuntimeError)
     rather than running the check and the write unserialized.
     """
-    transaction = getattr(store, "transaction", None)
+    try:
+        transaction = store.transaction
+    except AttributeError:
+        transaction = None
     if transaction is None:
         raise RuntimeError(f"settings lock needs a transactional store: {lock_id}")
     with transaction():
@@ -71,9 +83,15 @@ def _new_id() -> str:
     return "ev-" + uuid.uuid4().hex[:12]
 
 
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column (SQLite: a TEXT PRIMARY KEY too). A missing value matches no row
+    (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
+
+
 def get_by_id(var_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM env_variables WHERE var_id = ?", [var_id]
+        sa.select(tables.env_variables).where(_equals(_e.var_id, var_id))
     )
 
 
@@ -81,17 +99,17 @@ def find_by_name(name: str, exclude_var_id: Optional[str] = None) -> Optional[di
     """First row named ``name`` of any kind (optionally skipping one row)."""
     if exclude_var_id is None:
         return get_store()._fetch_one(
-            "SELECT * FROM env_variables WHERE name = ?", [name]
+            sa.select(tables.env_variables).where(_e.name == name)
         )
     return get_store()._fetch_one(
-        "SELECT * FROM env_variables WHERE name = ? AND var_id <> ?", [name, exclude_var_id]
+        sa.select(tables.env_variables).where(_e.name == name, _e.var_id != exclude_var_id)
     )
 
 
 def list_env_vars() -> list[dict]:
     """Every row, by name (a system row before a user row of the same name)."""
     return get_store()._fetch_all(
-        "SELECT * FROM env_variables ORDER BY name, kind"
+        sa.select(tables.env_variables).order_by(_e.name, _e.kind)
     )
 
 
@@ -99,19 +117,11 @@ def create(data: dict[str, Any]) -> dict:
     store = get_store()
     now = now_iso()
     var_id = data.get("var_id") or _new_id()
-    store._execute(
-        "INSERT INTO env_variables (var_id, kind, name, value, is_secret, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [
-            var_id,
-            data.get("kind") or "system",
-            data["name"],
-            data.get("value"),
-            1 if data.get("is_secret") else 0,
-            data.get("created_at", now),
-            data.get("updated_at", now),
-        ],
-    )
+    store._execute(sa.insert(tables.env_variables).values(
+        var_id=var_id, kind=data.get("kind") or "system", name=data["name"], value=data.get("value"),
+        is_secret=1 if data.get("is_secret") else 0,
+        created_at=data.get("created_at", now), updated_at=data.get("updated_at", now),
+    ))
     return get_by_id(var_id)  # type: ignore[return-value]
 
 
@@ -126,10 +136,8 @@ def update(var_id: str, updates: dict[str, Any]) -> Optional[dict]:
     if not updates:
         return get_by_id(var_id)
     updates["updated_at"] = now_iso()
-    set_clause = ", ".join(f"{k} = ?" for k in updates)
     store._execute(
-        f"UPDATE env_variables SET {set_clause} WHERE var_id = ?",
-        [*updates.values(), var_id],
+        sa.update(tables.env_variables).where(_equals(_e.var_id, var_id)).values(updates)
     )
     return get_by_id(var_id)
 
@@ -159,7 +167,7 @@ def update_unique(var_id: str, updates: dict[str, Any]) -> Optional[dict]:
 
 
 def delete(var_id: str) -> None:
-    get_store()._execute("DELETE FROM env_variables WHERE var_id = ?", [var_id])
+    get_store()._execute(sa.delete(tables.env_variables).where(_equals(_e.var_id, var_id)))
 
 
 def get_all_as_map() -> dict[str, str]:
@@ -170,7 +178,7 @@ def get_all_as_map() -> dict[str, str]:
     of the same name instead of letting its value through.
     """
     rows = get_store()._fetch_all(
-        "SELECT kind, name, value FROM env_variables"
+        sa.select(_e.kind, _e.name, _e.value)
     )
     preferred: dict[str, dict] = {}
     for row in rows:
@@ -185,6 +193,6 @@ def get_all_as_map() -> dict[str, str]:
 def secret_values() -> list[str]:
     """Non-empty values of every row marked secret."""
     rows = get_store()._fetch_all(
-        "SELECT value FROM env_variables WHERE is_secret = 1"
+        sa.select(_e.value).where(_e.is_secret == 1)
     )
     return [row["value"] for row in rows if row["value"]]

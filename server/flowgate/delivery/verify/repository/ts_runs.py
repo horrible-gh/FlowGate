@@ -4,7 +4,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_t = tables.test_runs.c
+_c = tables.test_run_cases.c
+_d = tables.documents.c
 
 
 def _today_key() -> str:
@@ -14,14 +21,14 @@ def _today_key() -> str:
 def next_run_id() -> str:
     date_key = _today_key()
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM test_runs WHERE run_id LIKE ?",
-        [f"trun_{date_key}_%"],
+        sa.select(sa.func.count().label("cnt")).select_from(tables.test_runs)
+        .where(_t.run_id.like(f"trun_{date_key}_%"))
     )
     return f"trun_{date_key}_{(row['cnt'] if row else 0) + 1:06d}"
 
 
 def get_run(run_id: str) -> Optional[dict]:
-    return get_store()._fetch_one("SELECT * FROM test_runs WHERE run_id = ?", [run_id])
+    return get_store()._fetch_one(sa.select(tables.test_runs).where(_t.run_id == run_id))
 
 
 def get_running_by_doc(doc_id: str) -> Optional[dict]:
@@ -30,9 +37,8 @@ def get_running_by_doc(doc_id: str) -> Optional[dict]:
     # 'cancelled' row appears. Only 'cancelled' — not 'running'/'cancelling' — allows
     # a fresh admission.
     return get_store()._fetch_one(
-        "SELECT * FROM test_runs WHERE doc_id = ? AND status IN ('running', 'cancelling') "
-        "ORDER BY created_at DESC LIMIT 1",
-        [doc_id],
+        sa.select(tables.test_runs).where(_t.doc_id == doc_id, _t.status.in_(["running", "cancelling"]))
+        .order_by(_t.created_at.desc()).limit(1)
     )
 
 
@@ -47,10 +53,9 @@ def get_active_by_group(group_id: str) -> Optional[dict]:
     if not group_id:
         return None
     return get_store()._fetch_one(
-        "SELECT tr.* FROM test_runs tr JOIN documents d ON d.doc_id = tr.doc_id "
-        "WHERE d.group_id = ? AND tr.status IN ('running', 'cancelling') "
-        "ORDER BY tr.created_at DESC LIMIT 1",
-        [group_id],
+        sa.select(tables.test_runs).join(tables.documents, _d.doc_id == _t.doc_id)
+        .where(_d.group_id == group_id, _t.status.in_(["running", "cancelling"]))
+        .order_by(_t.created_at.desc()).limit(1)
     )
 
 
@@ -74,33 +79,30 @@ def insert_run(
     teardown = teardown or []
     with store.transaction():
         store._execute(
-            "INSERT INTO test_runs "
-            "(run_id, doc_id, revision_no, status, triggered_via, runner_id, "
-            "case_total, case_passed, case_failed, error, picked_at, started_at, "
-            "finished_at, port, locale, created_at) "
-            "VALUES (?, ?, ?, 'running', ?, ?, ?, 0, 0, NULL, NULL, ?, NULL, NULL, ?, ?)",
-            [run_id, doc_id, revision_no, triggered_via, runner_id, len(cases), now, locale, now],
+            sa.insert(tables.test_runs).values(
+                run_id=run_id, doc_id=doc_id, revision_no=revision_no, status="running",
+                triggered_via=triggered_via, runner_id=runner_id, case_total=len(cases), case_passed=0,
+                case_failed=0, error=None, picked_at=None, started_at=now, finished_at=None, port=None,
+                locale=locale, created_at=now)
         )
         if contract_version is not None:
             store._execute(
-                "UPDATE test_runs SET contract_version = ?, result_meta = ? WHERE run_id = ?",
-                [contract_version, result_meta, run_id],
+                sa.update(tables.test_runs).where(_t.run_id == run_id)
+                .values(contract_version=contract_version, result_meta=result_meta)
             )
         for item in [*setup, *cases, *teardown]:
             store._execute(
-                "INSERT INTO test_run_cases "
-                "(run_id, kind, case_no, case_title, cmd, expect, assert_mode, result, "
-                "exit_code, duration_ms, output_tail, actual, comparison_result, finished_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL)",
-                [
-                    run_id,
-                    item.get("kind") or "case",
-                    item["case_no"],
-                    item.get("title") or "",
-                    item["cmd"],
-                    item.get("expect") or "",
-                    item.get("assert_mode"),
-                ],
+                sa.insert(tables.test_run_cases).values(
+                    run_id=run_id,
+                    kind=item.get("kind") or "case",
+                    case_no=item["case_no"],
+                    case_title=item.get("title") or "",
+                    cmd=item["cmd"],
+                    expect=item.get("expect") or "",
+                    assert_mode=item.get("assert_mode"),
+                    result=None, exit_code=None, duration_ms=None, output_tail=None, actual=None,
+                    comparison_result=None, finished_at=None,
+                )
             )
     run = get_run(run_id)  # type: ignore[assignment]
     if run is not None:
@@ -142,35 +144,31 @@ def insert_spec_run(
     now = now_iso()
     with store.transaction():
         store._execute(
-            "INSERT INTO test_runs "
-            "(run_id, doc_id, revision_no, status, triggered_via, runner_id, "
-            "case_total, case_passed, case_failed, error, picked_at, started_at, "
-            "finished_at, port, locale, created_at, contract_version, overall, result_meta) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 2, ?, ?)",
-            [
-                run_id, doc_id, revision_no, status, triggered_via, runner_id, len(rows),
-                case_passed, case_failed, error, now, now, now, locale, now, overall,
-                result_meta,
-            ],
+            sa.insert(tables.test_runs).values(
+                run_id=run_id, doc_id=doc_id, revision_no=revision_no, status=status,
+                triggered_via=triggered_via, runner_id=runner_id, case_total=len(rows),
+                case_passed=case_passed, case_failed=case_failed, error=error, picked_at=now, started_at=now,
+                finished_at=now, port=None, locale=locale, created_at=now, contract_version=2, overall=overall,
+                result_meta=result_meta)
         )
         for row, meta in zip(rows, case_meta):
             store._execute(
-                "INSERT INTO test_run_cases "
-                "(run_id, kind, case_no, case_title, cmd, expect, assert_mode, result, "
-                "exit_code, duration_ms, output_tail, actual, comparison_result, finished_at, "
-                "case_status, case_meta) "
-                "VALUES (?, 'case', ?, ?, '', ?, NULL, ?, NULL, NULL, NULL, ?, NULL, ?, ?, ?)",
-                [
-                    run_id,
-                    row["case_id"],
-                    row.get("title") or "",
-                    row.get("expected") or "",
-                    _SPEC_RESULT_TO_LEGACY.get(row.get("status") or ""),
-                    row.get("actual") or None,
-                    row.get("checked_at") or None,
-                    row.get("status") or "NOT_RUN",
-                    meta,
-                ],
+                sa.insert(tables.test_run_cases).values(
+                    run_id=run_id,
+                    kind="case",
+                    case_no=row["case_id"],
+                    case_title=row.get("title") or "",
+                    cmd="",
+                    expect=row.get("expected") or "",
+                    assert_mode=None,
+                    result=_SPEC_RESULT_TO_LEGACY.get(row.get("status") or ""),
+                    exit_code=None, duration_ms=None, output_tail=None,
+                    actual=row.get("actual") or None,
+                    comparison_result=None,
+                    finished_at=row.get("checked_at") or None,
+                    case_status=row.get("status") or "NOT_RUN",
+                    case_meta=meta,
+                )
             )
     return get_run(run_id)  # type: ignore[return-value]
 
@@ -211,15 +209,14 @@ def latest_spec_run(doc_id: str, revision_no: Optional[int] = None) -> Optional[
         return None
     if revision_no is None:
         rows = get_store()._fetch_all(
-            "SELECT * FROM test_runs WHERE doc_id = ? AND contract_version = 2 "
-            "ORDER BY created_at DESC, run_id DESC",
-            [doc_id],
+            sa.select(tables.test_runs).where(_t.doc_id == doc_id, _t.contract_version == 2)
+            .order_by(_t.created_at.desc(), _t.run_id.desc())
         )
     else:
         rows = get_store()._fetch_all(
-            "SELECT * FROM test_runs WHERE doc_id = ? AND contract_version = 2 AND revision_no = ? "
-            "ORDER BY created_at DESC, run_id DESC",
-            [doc_id, revision_no],
+            sa.select(tables.test_runs)
+            .where(_t.doc_id == doc_id, _t.contract_version == 2, _t.revision_no == revision_no)
+            .order_by(_t.created_at.desc(), _t.run_id.desc())
         )
     return next((row for row in rows
                  if _run_kind(row) not in ("initialization", "spec_execution")), None)
@@ -227,29 +224,32 @@ def latest_spec_run(doc_id: str, revision_no: Optional[int] = None) -> Optional[
 
 def latest_by_doc(doc_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM test_runs WHERE doc_id = ? ORDER BY created_at DESC, run_id DESC LIMIT 1",
-        [doc_id],
+        sa.select(tables.test_runs).where(_t.doc_id == doc_id)
+        .order_by(_t.created_at.desc(), _t.run_id.desc()).limit(1)
     )
 
 
 def latest_by_tsr_doc(tsr_doc_id: str) -> Optional[dict]:
+    # The column is nullable and ``== None`` would match a stored NULL: a missing report id matches no row.
+    reported = sa.null() if tsr_doc_id is None else _t.tsr_doc_id == tsr_doc_id
     return get_store()._fetch_one(
-        "SELECT * FROM test_runs WHERE tsr_doc_id = ? ORDER BY created_at DESC, run_id DESC LIMIT 1",
-        [tsr_doc_id],
+        sa.select(tables.test_runs).where(reported)
+        .order_by(_t.created_at.desc(), _t.run_id.desc()).limit(1)
     )
 
 
 def list_by_tsr_doc(tsr_doc_id: str) -> list[dict]:
     """the runs that wrote the report ``tsr_doc_id``, newest first (as ``list_by_doc`` orders a TS's runs)."""
+    # Same as latest_by_tsr_doc: a missing report id matches no row.
+    reported = sa.null() if tsr_doc_id is None else _t.tsr_doc_id == tsr_doc_id
     return get_store()._fetch_all(
-        "SELECT * FROM test_runs WHERE tsr_doc_id = ? ORDER BY created_at DESC, run_id DESC",
-        [tsr_doc_id],
+        sa.select(tables.test_runs).where(reported).order_by(_t.created_at.desc(), _t.run_id.desc())
     )
 
 
 def set_run_tsr_doc(run_id: str, tsr_doc_id: str) -> None:
     get_store()._execute(
-        "UPDATE test_runs SET tsr_doc_id = ? WHERE run_id = ?", [tsr_doc_id, run_id]
+        sa.update(tables.test_runs).where(_t.run_id == run_id).values(tsr_doc_id=tsr_doc_id)
     )
 
 
@@ -261,17 +261,18 @@ def set_execution_case_result(*, case_row_id: int, status: str, actual: Optional
     and the views show a finished Case while the remaining Cases still run.
     """
     get_store()._execute(
-        "UPDATE test_run_cases SET case_status = ?, result = ?, actual = ?, case_meta = ?, "
-        "finished_at = ? WHERE id = ?",
-        [status, _SPEC_RESULT_TO_LEGACY.get(status), actual, case_meta, now_iso(), case_row_id],
+        sa.update(tables.test_run_cases).where(_c.id == case_row_id)
+        .values(case_status=status, result=_SPEC_RESULT_TO_LEGACY.get(status), actual=actual,
+                case_meta=case_meta, finished_at=now_iso())
     )
 
 
 def set_case_meta(run_id: str, case_no: str, case_meta: str) -> int:
     """the stored meta of one case row of a result record (the review AI's result is kept in it). Rows changed."""
     return get_store()._execute_affected(
-        "UPDATE test_run_cases SET case_meta = ? WHERE run_id = ? AND case_no = ? AND kind = 'case'",
-        [case_meta, run_id, case_no],
+        sa.update(tables.test_run_cases)
+        .where(_c.run_id == run_id, _c.case_no == case_no, _c.kind == "case")
+        .values(case_meta=case_meta)
     )
 
 
@@ -279,40 +280,39 @@ def mark_spec_report_failed(run_id: str) -> None:
     """A specification result whose TSR could not be written is not a gate pass
     (applied to 0549): terminal failed with a distinct error."""
     get_store()._execute(
-        "UPDATE test_runs SET status = 'failed', error = 'report_assembly_failed' "
-        "WHERE run_id = ? AND contract_version = 2",
-        [run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.contract_version == 2)
+        .values(status="failed", error="report_assembly_failed")
     )
 
 
 def set_run_result_meta(run_id: str, result_meta: str) -> None:
     get_store()._execute(
-        "UPDATE test_runs SET result_meta = ? WHERE run_id = ?", [result_meta, run_id]
+        sa.update(tables.test_runs).where(_t.run_id == run_id).values(result_meta=result_meta)
     )
 
 
 def list_by_doc(doc_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM test_runs WHERE doc_id = ? ORDER BY created_at DESC, run_id DESC",
-        [doc_id],
+        sa.select(tables.test_runs).where(_t.doc_id == doc_id)
+        .order_by(_t.created_at.desc(), _t.run_id.desc())
     )
 
 
 def get_pending_failure_origin(doc_id: str) -> Optional[dict]:
     """Latest failed CODE run awaiting the dedicated classifier."""
     return get_store()._fetch_one(
-        "SELECT * FROM test_runs WHERE doc_id = ? AND status = 'failed' "
-        "AND failure_origin IS NULL AND error = 'failure_origin_pending' "
-        "ORDER BY created_at DESC, run_id DESC LIMIT 1",
-        [doc_id],
+        sa.select(tables.test_runs)
+        .where(_t.doc_id == doc_id, _t.status == "failed", _t.failure_origin.is_(None),
+               _t.error == "failure_origin_pending")
+        .order_by(_t.created_at.desc(), _t.run_id.desc()).limit(1)
     )
 
 
 def set_failure_origin_pending(run_id: str) -> None:
     get_store()._execute(
-        "UPDATE test_runs SET error = 'failure_origin_pending' "
-        "WHERE run_id = ? AND status = 'failed' AND failure_origin IS NULL",
-        [run_id],
+        sa.update(tables.test_runs)
+        .where(_t.run_id == run_id, _t.status == "failed", _t.failure_origin.is_(None))
+        .values(error="failure_origin_pending")
     )
 
 
@@ -323,33 +323,31 @@ def store_failure_origin(*, run_id: str, reviewer_id: str, classification: str,
                          actual_provider_name: Optional[str] = None) -> None:
     """Atomically persist the classification and the classifier-run snapshot."""
     get_store()._execute(
-        "UPDATE test_runs SET failure_origin = ?, failure_origin_reviewer_id = ?, "
-        "failure_origin_findings = ?, failure_origin_comment = ?, "
-        "failure_origin_reviewed_at = ?, failure_origin_ai_run_id = ?, "
-        "failure_origin_actual_provider_id = ?, "
-        "failure_origin_actual_provider_name = ?, error = NULL "
-        "WHERE run_id = ? AND status = 'failed' AND failure_origin IS NULL",
-        [
-            classification, reviewer_id, findings_json, comment, reviewed_at,
-            ai_run_id, actual_provider_id, actual_provider_name, run_id,
-        ],
+        sa.update(tables.test_runs)
+        .where(_t.run_id == run_id, _t.status == "failed", _t.failure_origin.is_(None))
+        .values(failure_origin=classification, failure_origin_reviewer_id=reviewer_id,
+                failure_origin_findings=findings_json, failure_origin_comment=comment,
+                failure_origin_reviewed_at=reviewed_at, failure_origin_ai_run_id=ai_run_id,
+                failure_origin_actual_provider_id=actual_provider_id,
+                failure_origin_actual_provider_name=actual_provider_name, error=None)
     )
 
 
 def set_failure_origin_hold(run_id: str, reason: str) -> None:
     get_store()._execute(
-        "UPDATE test_runs SET error = ? WHERE run_id = ? AND status = 'failed'",
-        [reason, run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.status == "failed").values(error=reason)
     )
 
 
 def list_failure_origin_recovery_candidates() -> list[dict]:
     """Newest durable classification state per TS for cold-start recovery."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM test_runs WHERE status = 'failed' AND "
-        "(error = 'failure_origin_pending' OR "
-        "(failure_origin IS NOT NULL AND (error IS NULL OR error = 'failure_origin_pending'))) "
-        "ORDER BY created_at DESC, run_id DESC"
+        sa.select(tables.test_runs)
+        .where(_t.status == "failed",
+               sa.or_(_t.error == "failure_origin_pending",
+                      sa.and_(_t.failure_origin.is_not(None),
+                              sa.or_(_t.error.is_(None), _t.error == "failure_origin_pending"))))
+        .order_by(_t.created_at.desc(), _t.run_id.desc())
     )
     seen: set[str] = set()
     result = []
@@ -362,23 +360,22 @@ def list_failure_origin_recovery_candidates() -> list[dict]:
 
 def list_cases(run_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM test_run_cases WHERE run_id = ? ORDER BY id ASC",
-        [run_id],
+        sa.select(tables.test_run_cases).where(_c.run_id == run_id).order_by(_c.id)
     )
 
 
 def pick_next_running() -> Optional[dict]:
     store = get_store()
     row = store._fetch_one(
-        "SELECT * FROM test_runs WHERE status = 'running' AND picked_at IS NULL "
-        "ORDER BY created_at ASC, run_id ASC LIMIT 1"
+        sa.select(tables.test_runs).where(_t.status == "running", _t.picked_at.is_(None))
+        .order_by(_t.created_at, _t.run_id).limit(1)
     )
     if row is None:
         return None
     picked_at = now_iso()
     store._execute(
-        "UPDATE test_runs SET picked_at = ? WHERE run_id = ? AND picked_at IS NULL",
-        [picked_at, row["run_id"]],
+        sa.update(tables.test_runs).where(_t.run_id == row["run_id"], _t.picked_at.is_(None))
+        .values(picked_at=picked_at)
     )
     return get_run(row["run_id"])
 
@@ -386,16 +383,15 @@ def pick_next_running() -> Optional[dict]:
 def hold_run(run_id: str) -> None:
     """Keep a running row off the worker (its Group worktree is being made)."""
     get_store()._execute(
-        "UPDATE test_runs SET picked_at = ? WHERE run_id = ? AND picked_at IS NULL",
-        [now_iso(), run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.picked_at.is_(None))
+        .values(picked_at=now_iso())
     )
 
 
 def release_run(run_id: str) -> None:
     """Hand a held running row back to the worker."""
     get_store()._execute(
-        "UPDATE test_runs SET picked_at = NULL WHERE run_id = ? AND status = 'running'",
-        [run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.status == "running").values(picked_at=None)
     )
 
 
@@ -410,9 +406,9 @@ def mark_case_finished(
     comparison_result: Optional[str] = None,
 ) -> None:
     get_store()._execute(
-        "UPDATE test_run_cases SET result = ?, exit_code = ?, duration_ms = ?, "
-        "output_tail = ?, actual = ?, comparison_result = ?, finished_at = ? WHERE id = ?",
-        [result, exit_code, duration_ms, output_tail, actual, comparison_result, now_iso(), case_id],
+        sa.update(tables.test_run_cases).where(_c.id == case_id)
+        .values(result=result, exit_code=exit_code, duration_ms=duration_ms, output_tail=output_tail,
+                actual=actual, comparison_result=comparison_result, finished_at=now_iso())
     )
 
 
@@ -424,16 +420,14 @@ def update_case_observation(
     output_tail: Optional[str] = None,
 ) -> None:
     get_store()._execute(
-        "UPDATE test_run_cases SET exit_code = ?, duration_ms = ?, output_tail = ? "
-        "WHERE id = ?",
-        [exit_code, duration_ms, output_tail, case_id],
+        sa.update(tables.test_run_cases).where(_c.id == case_id)
+        .values(exit_code=exit_code, duration_ms=duration_ms, output_tail=output_tail)
     )
 
 
 def set_run_port(run_id: str, port: int) -> None:
     get_store()._execute(
-        "UPDATE test_runs SET port = ? WHERE run_id = ?",
-        [port, run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id).values(port=port)
     )
 
 
@@ -445,8 +439,8 @@ def set_run_source_root(run_id: str, source_root: str, source_root_kind: str) ->
     after resolution, so the evidence exists even if the run later dies mid-way.
     """
     get_store()._execute(
-        "UPDATE test_runs SET source_root = ?, source_root_kind = ? WHERE run_id = ?",
-        [source_root, source_root_kind, run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id)
+        .values(source_root=source_root, source_root_kind=source_root_kind)
     )
 
 
@@ -472,10 +466,9 @@ def finish_run(
     link when it finishes without assembling one (``tsr_doc_id`` None keeps the column).
     """
     get_store()._execute(
-        "UPDATE test_runs SET status = ?, case_passed = ?, case_failed = ?, "
-        "tsr_doc_id = COALESCE(?, tsr_doc_id), error = ?, finished_at = ? "
-        "WHERE run_id = ? AND status = 'running'",
-        [status, case_passed, case_failed, tsr_doc_id, error, now_iso(), run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.status == "running")
+        .values(status=status, case_passed=case_passed, case_failed=case_failed,
+                tsr_doc_id=sa.func.coalesce(tsr_doc_id, _t.tsr_doc_id), error=error, finished_at=now_iso())
     )
 
 
@@ -483,8 +476,8 @@ def cas_running_to_cancelling(run_id: str) -> None:
     """Conditional 'running'→'cancelling' write. Caller must hold the per-run lock
     (test_run_service._get_run_lock) to use this as a true CAS — see finish_run."""
     get_store()._execute(
-        "UPDATE test_runs SET status = 'cancelling' WHERE run_id = ? AND status = 'running'",
-        [run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.status == "running")
+        .values(status="cancelling")
     )
 
 
@@ -492,9 +485,8 @@ def cas_cancelling_to_cancelled(run_id: str, *, error: str = "cancelled_by_user"
     """Conditional 'cancelling'→'cancelled' terminal write. Same locking caveat as
     cas_running_to_cancelling; safe to call twice (second call is a no-op)."""
     get_store()._execute(
-        "UPDATE test_runs SET status = 'cancelled', error = ?, finished_at = ? "
-        "WHERE run_id = ? AND status = 'cancelling'",
-        [error, now_iso(), run_id],
+        sa.update(tables.test_runs).where(_t.run_id == run_id, _t.status == "cancelling")
+        .values(status="cancelled", error=error, finished_at=now_iso())
     )
 
 
@@ -502,15 +494,15 @@ def list_active_with_meta(key: str) -> list[dict]:
     """Queued, running or cancelling runs whose result meta has the JSON key ``key`` (a superset: the caller reads the
     meta itself)."""
     return get_store()._fetch_all(
-        "SELECT run_id, doc_id, status, result_meta FROM test_runs WHERE status IN ('running', 'cancelling') "
-        "AND result_meta LIKE ?", [f'%"{key}"%'])
+        sa.select(_t.run_id, _t.doc_id, _t.status, _t.result_meta)
+        .where(_t.status.in_(["running", "cancelling"]), _t.result_meta.like(f'%"{key}"%')))
 
 
 def list_active_spec_runs() -> list[dict]:
     """Contract-2 runs still queued, running or cancelling (startup reap bookkeeping)."""
     return get_store()._fetch_all(
-        "SELECT * FROM test_runs WHERE contract_version = 2 "
-        "AND status IN ('running', 'cancelling') ORDER BY created_at ASC, run_id ASC"
+        sa.select(tables.test_runs).where(_t.contract_version == 2, _t.status.in_(["running", "cancelling"]))
+        .order_by(_t.created_at, _t.run_id)
     )
 
 
@@ -522,7 +514,7 @@ def mark_orphaned_running() -> int:
     Runs single-threaded at startup before the worker starts, so no lock is needed.
     """
     rows = get_store()._fetch_all(
-        "SELECT run_id FROM test_runs WHERE status = 'running'"
+        sa.select(_t.run_id).where(_t.status == "running")
     )
     for row in rows:
         finish_run(
@@ -533,7 +525,7 @@ def mark_orphaned_running() -> int:
             error="orphaned_by_restart",
         )
     cancelling_rows = get_store()._fetch_all(
-        "SELECT run_id FROM test_runs WHERE status = 'cancelling'"
+        sa.select(_t.run_id).where(_t.status == "cancelling")
     )
     for row in cancelling_rows:
         cas_cancelling_to_cancelled(row["run_id"], error="cancelled_by_restart")
@@ -544,9 +536,10 @@ def latest_spec_result(doc_id: str, revision_no: int, basis_id: str) -> Optional
     if scenario_anchor(doc_id):
         return None
     rows = get_store()._fetch_all(
-        "SELECT * FROM test_runs WHERE doc_id = ? AND contract_version = 2 "
-        "AND revision_no = ? AND overall IS NOT NULL "
-        "ORDER BY created_at DESC, run_id DESC", [doc_id, revision_no],
+        sa.select(tables.test_runs)
+        .where(_t.doc_id == doc_id, _t.contract_version == 2, _t.revision_no == revision_no,
+               _t.overall.is_not(None))
+        .order_by(_t.created_at.desc(), _t.run_id.desc())
     )
     for row in rows:
         try:

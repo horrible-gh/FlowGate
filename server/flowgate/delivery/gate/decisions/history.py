@@ -23,9 +23,15 @@ import base64
 import json
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 from flowgate.delivery.gate.decisions import repository
+
+_ev = tables.graph_run_events.c
+_run = tables.graph_runs.c
 
 LEGACY_CAUSES = {"gate_confirmed": "confirmed", "gate_rejected": "rejected"}
 SOURCE_DECISION, SOURCE_LEGACY = "gate_decision", "legacy_event"
@@ -102,12 +108,15 @@ def legacy_events(flow_id: str, node_key: str) -> list[dict]:
     store = get_store()
     if not (store.table_exists("graph_run_events") and store.table_exists("graph_runs")):
         return []
+    # A missing value matches no row; ``== None`` would match the events without a node.
+    of_node = sa.null() if node_key is None else _ev.node_key == node_key
     rows = store._fetch_all(
-        "SELECT e.run_id, e.event_seq, e.cause, e.actor_user_id, e.reason, e.created_at, e.payload_json "
-        "FROM graph_run_events e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE r.group_id = ? AND e.node_key = ? AND e.event_type = 'graph_node_state_changed' "
-        "AND e.cause IN ('gate_confirmed', 'gate_rejected') ORDER BY e.created_at, e.run_id, e.event_seq",
-        [flow_id, node_key]) or []
+        sa.select(_ev.run_id, _ev.event_seq, _ev.cause, _ev.actor_user_id, _ev.reason, _ev.created_at,
+                  _ev.payload_json)
+        .join(tables.graph_runs, _run.run_id == _ev.run_id)
+        .where(_run.group_id == flow_id, of_node, _ev.event_type == "graph_node_state_changed",
+               _ev.cause.in_(["gate_confirmed", "gate_rejected"]))
+        .order_by(_ev.created_at, _ev.run_id, _ev.event_seq)) or []
     out = []
     for raw in rows:
         row = dict(raw)

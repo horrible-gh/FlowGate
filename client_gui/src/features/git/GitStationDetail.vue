@@ -41,7 +41,7 @@ import Button from '../../components/ui/Button.vue'
 import CopyButton from '../../components/ui/CopyButton.vue'
 import GitIcon from './GitIcon.vue'
 import { GROUP_ICONS } from './GitStationBranches.vue'
-import { blockedText, groupOf, isMerging, OP_ICONS, type BranchGroup, type MenuPlace, type PickAction, type StationOp } from './stationBranches'
+import { blockedText, distanceOf, groupOf, isMerging, OP_ICONS, type BranchGroup, type Distance, type MenuPlace, type PickAction, type StationOp } from './stationBranches'
 import { flowNumber, flowTitle, pickedSha, reached, shortTime, STATE_COLORS, type StationPick } from './stationGraph'
 import type { StationBranch, StationCommit, StationFlow, StationFlowState, StationHistory, StationMerge } from './stationWire'
 
@@ -57,7 +57,7 @@ interface View {
   code: boolean
   state: StationFlowState | null
   rows: Row[]
-  /** The base and origin's base both have commits the other lacks. */
+  /** The project's base and origin's both have commits the other lacks. */
   fetchFirst?: boolean
   /** null while the pages read so far cannot tell. */
   commits: StationCommit[] | null
@@ -111,7 +111,7 @@ function commitsBeyond(tips: readonly string[], into: string | null | undefined)
 const broughtBy = (merge: StationCommit): StationCommit[] | null => commitsBeyond(merge.parents.slice(1), merge.parents[0])
 
 /** One row with the numbers above zero; none when both are zero or not measured. */
-function countRow(label: string, counts: { ahead: number | null; behind: number | null } | null | undefined): Row[] {
+function countRow(label: string, counts: Distance | null): Row[] {
   const value = [counts?.ahead && `↑ ${counts.ahead}`, counts?.behind && `↓ ${counts.behind}`].filter(Boolean).join(' \u00a0 ')
   return value ? [{ label, value }] : []
 }
@@ -123,24 +123,29 @@ function timeRow(label: string, sha: string | null): Row[] {
 function branchView(name: string, remote: boolean): View {
   const { history } = props
   const row = props.branches.find((item) => item.name === name && (item.kind === 'remote_only') === remote) ?? null
-  const isBase = !remote && (row ? row.kind === 'base' : history?.base.branch === name)
+  const isBase = !remote && (history ? history.base.branch === name : row?.kind === 'base')
   const tip = history && pickedSha(history, { kind: 'branch', name, remote })
-  const against = isBase ? countRow('against_remote', history?.base) : []
+  const distance = distanceOf(history, name, remote)
+  const counts = distance ? countRow(`against_${distance.against}`, distance) : []
+  const project = !remote && history?.projectBase.branch === name ? history.projectBase : null
   const onRemote = remote || (row?.hasRemote ?? !!history?.refs.some((ref) => ref.kind === 'remote' && ref.name === name))
   return {
-    group: row ? groupOf(row) : remote ? 'remote' : isBase ? 'base' : 'local',
+    group: row ? groupOf(row, history?.base.branch) : remote ? 'remote' : isBase ? 'base' : 'local',
     title: name,
     code: true,
     state: !remote && isMerging(props.merges, name) ? 'merging' : null,
     rows: [
-      ...(isBase ? [] : countRow('against_base', row)),
-      ...(against.length ? against : [{ label: 'on_remote', value: word(onRemote ? 'present' : 'absent') }]),
+      ...counts,
+      ...(counts.length && distance?.against === 'remote' ? [] : [{ label: 'on_remote', value: word(onRemote ? 'present' : 'absent') }]),
       ...timeRow('last_commit', tip),
     ],
-    fetchFirst: isBase && !!history?.base.ahead && !!history.base.behind,
+    fetchFirst: !!project?.ahead && !!project.behind,
     commits: isBase || !tip ? null : commitsBeyond([tip], history?.base.tip),
   }
 }
+
+/** The branch a merge went into, as its title has it; one into `main` has no such part. */
+const mergedInto = (merge: StationCommit | undefined): string | undefined => / into '(.+?)'/.exec(merge?.subject ?? '')?.[1]
 
 function flowView(flow: StationFlow, history: StationHistory, sha: string | undefined): View {
   const shown = { group: 'managed' as const, title: flowTitle(flow), code: false }
@@ -149,20 +154,22 @@ function flowView(flow: StationFlow, history: StationHistory, sha: string | unde
     return {
       ...shown,
       state: 'merged',
-      rows: [{ label: 'merged_into', value: history.base.branch, code: true }, ...timeRow('merged_at', sha)],
+      rows: [{ label: 'merged_into', value: mergedInto(merge) ?? flow.workBase ?? history.base.branch, code: true }, ...timeRow('merged_at', sha)],
       commits: merge ? broughtBy(merge) : null,
     }
   }
   const tip = pickedSha(history, { kind: 'flow', groupId: flow.groupId })
-  const start = history.refs.find((ref) => ref.kind !== 'remote' && ref.name === flow.workBase)?.tip ?? history.base.tip
+  const parent = history.refs.find((ref) => ref.kind !== 'remote' && ref.name === flow.workBase)?.tip
+  // Nothing is left to do on a merged Flow, unless its state needs a look.
+  const done = flow.merged && (flow.state === null || flow.state === 'waiting' || flow.state === 'working')
   return {
     ...shown,
-    state: flow.state,
+    state: done ? 'merged' : flow.state,
     rows: [
-      ...(flow.workBase ? [{ label: 'start_branch', value: flow.workBase, code: true }] : []),
-      ...countRow('against_base', props.branches.find((item) => item.name === flow.branch)),
+      ...(flow.workBase ? [{ label: 'parent_branch', value: flow.workBase, code: true }] : []),
+      ...(flow.merged || !flow.branch ? [] : countRow('beyond_parent', distanceOf(history, flow.branch))),
     ],
-    commits: tip ? commitsBeyond([tip], start) : null,
+    commits: tip ? commitsBeyond([tip], parent) : null,
   }
 }
 
@@ -208,8 +215,8 @@ function openMenu(event: MouseEvent): void {
 .detail-top { display: flex; flex-direction: column; gap: 7px; }
 .detail-code { font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; }
 .detail h3 { margin: 0; color: var(--fg2-text); font-size: 16px; letter-spacing: -0.3px; overflow-wrap: anywhere; }
-.detail h3.detail-code { font-size: 14.5px; }
-.detail-kind { --kind: var(--fg2-text-2); display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 23px; padding: 0 9px 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--kind) 18%, transparent); color: var(--kind); font-size: 12px; font-weight: 700; }
+.detail h3.detail-code { font-size: var(--fg2-theme-fs-title, 14.5px); }
+.detail-kind { --kind: var(--fg2-text-2); display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 23px; padding: 0 9px 0 7px; border-radius: var(--fg2-theme-r, 6px); background: color-mix(in srgb, var(--kind) 18%, transparent); color: var(--kind); font-size: 12px; font-weight: 700; }
 .detail-kind[data-group='base'] { --kind: var(--fg2-blue); }
 .detail-kind[data-group='local'] { --kind: var(--fg2-status-success-fg); }
 .detail-kind[data-group='managed'] { --kind: var(--fg2-purple); }
@@ -223,19 +230,19 @@ function openMenu(event: MouseEvent): void {
 .detail dd { min-width: 0; margin: 0; overflow: hidden; color: var(--fg2-text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .detail dd.detail-state { display: inline-flex; align-items: center; gap: 5px; }
 .detail .detail-note { margin: -4px 0 0; color: var(--fg2-status-warning-fg); font-size: 12px; }
-.detail h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: 14.5px; }
+.detail h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: var(--fg2-theme-fs-body, 14.5px); }
 .detail h4 span { color: var(--fg2-muted); font-weight: 500; }
-.detail-commits { flex: none; border: 1px solid var(--fg2-line-strong); border-radius: 9px; overflow: hidden; }
-.detail-commits button { display: block; width: 100%; padding: 7px 10px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.detail-commits { flex: none; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 9px); overflow: hidden; }
+.detail-commits button { display: block; width: 100%; padding: 7px 10px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: var(--fg2-theme-fs-sub, 12.5px); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .detail-commits button:first-child { border-top: 0; }
 .detail-commits button:hover { background: var(--fg2-splitter-hover-bg); }
 .detail-commits button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 html[data-device]:not([data-device='desktop']) .detail-actions button { position: relative; }
 html[data-device]:not([data-device='desktop']) .detail-actions button::after { content: ''; position: absolute; inset: -5px 0; }
 /* A phone's: the page around it has the room and scrolls. */
-.detail.is-phone { padding: 0; overflow: visible; font-size: 14.5px; }
-.detail.is-phone h3 { font-size: 18px; }
-.detail.is-phone .detail-actions button { height: 40px; padding: 0 13px 0 10px; font-size: 14.5px; }
+.detail.is-phone { padding: 0; overflow: visible; font-size: var(--fg2-theme-fs-body, 14.5px); }
+.detail.is-phone h3 { font-size: var(--fg2-theme-fs-title, 18px); }
+.detail.is-phone .detail-actions button { height: 40px; padding: 0 13px 0 10px; font-size: var(--fg2-theme-fs-body, 14.5px); }
 .detail.is-phone .detail-actions button.detail-more { width: 40px; padding: 0; }
-.detail.is-phone .detail-commits button { min-height: 44px; padding: 10px 12px; font-size: 14px; }
+.detail.is-phone .detail-commits button { min-height: 44px; padding: 10px 12px; font-size: var(--fg2-theme-fs-body, 14px); }
 </style>

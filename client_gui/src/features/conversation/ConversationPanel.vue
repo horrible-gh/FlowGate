@@ -273,8 +273,10 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
   host: () => props.kindChoice ?? null,
   failed: (code) => session.notify('danger', 'kind_choice_failed', code),
 })
-const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
+const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title'),
+  seenDraftStamp: (owner) => composerEl.value?.draftStampOf(owner) ?? null,
+  draftSent: (sent) => composerEl.value?.draftSent(sent) })
 
 const activeChat = computed(() => (session.activeChat.value as ChatSummary | null) ?? null)
 
@@ -411,7 +413,10 @@ const noticeText = computed(() => {
 
 function onCreate(): void {
   start.startNew()
-  void nextTick(() => composerEl.value?.focus())
+  void nextTick(() => {
+    composerEl.value?.reread()
+    composerEl.value?.focus()
+  })
 }
 
 function reloadChat(): void {
@@ -473,6 +478,8 @@ useChatEvents(
   // B3: a chat list whose read failed (dropped connection, server restart) used to stay failed
   // until [다시 시도] was pressed. When the stream reconnects or the browser is online again it reads again by itself.
   { projectId: () => state.scope?.projectId ?? null, restored: () => void session.recoverChatList() },
+  // the mode buttons follow the server at once, also when another window or an AI call changed the mode.
+  { groupId: () => state.scope?.groupId ?? null, changed: () => void session.refreshSourceMode() },
 )
 
 // T-A2 (NR ②): coming back to the panel — the tab visible again, the window focused again —
@@ -534,7 +541,7 @@ defineExpose({ session })
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--fg2-bg);
+  background: var(--fg2-side, var(--fg2-bg));
   color: var(--fg2-text);
   font-family: var(--fg2-font);
 }

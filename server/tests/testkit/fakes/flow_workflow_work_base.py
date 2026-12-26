@@ -1,5 +1,21 @@
-"""Replacements used by the flow/workflow work base tests: a work base save that fails as a broken repository would."""
+"""Replacements used by the flow/workflow work base tests: a work base save that fails as a broken repository would, and
+a clock that stands still between two saves."""
+from datetime import datetime
+
 import pytest
+
+
+@pytest.fixture
+def work_base_clock_stands_still(monkeypatch):
+    """Every work base save has the same time stamp."""
+    from flowgate.infra.git.base import group_work
+
+    class StandingClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 1, 5, 9, 0, 0, tzinfo=tz)
+
+    monkeypatch.setattr(group_work, "datetime", StandingClock)
 
 
 @pytest.fixture

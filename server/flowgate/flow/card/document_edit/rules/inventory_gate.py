@@ -1,7 +1,11 @@
 """Batch path preparation for legacy NONE writers. Every target is checked before any mutation."""
 from contextlib import contextmanager
 from pathlib import Path
+
+import sqlalchemy as sa
+
 from flowgate.flow.card.document_edit.rules import write_gate as gate
+from flowgate.infra.db import tables
 
 
 @contextmanager
@@ -12,7 +16,8 @@ def scope(kind, **data):
         renamed = data.get('renames') or {}
         for doc in data['snapshot'].get('documents', []):
             current = get_store()._fetch_one(
-                'SELECT * FROM documents WHERE doc_id = ?', [renamed.get(doc['doc_id'], doc['doc_id'])])
+                sa.select(tables.documents)
+                .where(tables.documents.c.doc_id == renamed.get(doc['doc_id'], doc['doc_id'])))
             if current:
                 gate.require_none(current)
             if doc['doc_id'] not in renamed:

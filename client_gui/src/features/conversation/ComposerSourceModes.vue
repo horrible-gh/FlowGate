@@ -99,7 +99,7 @@ const { t } = useI18n()
 }
 
 .csm button.is-on {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   color: var(--fg2-text);
 }
 
@@ -107,7 +107,7 @@ const { t } = useI18n()
    non-colour cue. The underline sits inside the 26px cell, so the width does not change. */
 .csm button.is-on[data-mode='read_only'] { color: var(--fg2-status-info-fg); }
 .csm button.is-on[data-mode='execute'] { color: var(--fg2-status-warning-fg); }
-.csm button.is-on[data-mode='edit_once'] { color: #b79cff; }
+.csm button.is-on[data-mode='edit_once'] { color: var(--fg2-theme-violet, #b79cff); }
 .csm button.is-on[data-mode='edit'] { color: var(--fg2-status-danger-fg); }
 
 .csm button.is-on::after {

@@ -18,9 +18,16 @@ from __future__ import annotations
 import json
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 from flowgate.interaction.chat.session import contracts as c
+
+_cmd = tables.chat_command_requests.c
+_chg = tables.ai_run_source_changes.c
+_turn = tables.conversation_turns.c
 
 # How much of each stream a command row keeps (the screen shows it; the model gets a
 # shorter tail, see commands.ai_result).
@@ -120,11 +127,10 @@ def reply_seqs(doc_id: str, run_id: str) -> list[int]:
     ``source_run_id`` is written from the run's own token, so this is a recorded
     relation, never a guess from timestamps.
     """
+    # The column is nullable and ``== None`` would match the turns no run wrote: a missing run matches no row.
+    of_run = sa.null() if run_id is None else _turn.source_run_id == run_id
     rows = get_store()._fetch_all(
-        "SELECT seq FROM conversation_turns WHERE doc_id = ? AND source_run_id = ? "
-        "AND speaker = 'ai' ORDER BY seq ASC",
-        [doc_id, run_id],
-    )
+        sa.select(_turn.seq).where(_turn.doc_id == doc_id, of_run, _turn.speaker == "ai").order_by(_turn.seq))
     return [int(row["seq"]) for row in rows]
 
 
@@ -137,25 +143,20 @@ def insert_command(*, request_id: str, ai_run_id: str, doc_id: str, project_id: 
                    error_code: Optional[str] = None, run_start_seq: Optional[int] = None) -> dict:
     now = now_iso()
     terminal = status in c.TERMINAL_STATUSES
-    get_store()._execute(
-        "INSERT INTO chat_command_requests (request_id, ai_run_id, doc_id, project_id, group_id, "
-        "token_id, issued_to, provider_name, program, args_json, cwd_relative, timeout_seconds, "
-        "category, policy, status, decision_source, decided_at, finished_at, error_code, "
-        "run_start_seq, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [request_id, ai_run_id, doc_id, project_id, group_id, token_id, issued_to, provider_name,
-         program, json.dumps(list(args), ensure_ascii=False), cwd_relative, int(timeout_seconds),
-         category, policy, status, decision_source,
-         now if decision_source else None, now if terminal else None, error_code,
-         None if run_start_seq is None else int(run_start_seq), now, now],
-    )
+    get_store()._execute(sa.insert(tables.chat_command_requests).values(
+        request_id=request_id, ai_run_id=ai_run_id, doc_id=doc_id, project_id=project_id, group_id=group_id,
+        token_id=token_id, issued_to=issued_to, provider_name=provider_name, program=program,
+        args_json=json.dumps(list(args), ensure_ascii=False), cwd_relative=cwd_relative,
+        timeout_seconds=int(timeout_seconds), category=category, policy=policy, status=status,
+        decision_source=decision_source, decided_at=now if decision_source else None,
+        finished_at=now if terminal else None, error_code=error_code,
+        run_start_seq=None if run_start_seq is None else int(run_start_seq), created_at=now, updated_at=now))
     return get_command(request_id)
 
 
 def get_command(request_id: str) -> Optional[dict]:
     return _normalize_command(get_store()._fetch_one(
-        "SELECT * FROM chat_command_requests WHERE request_id = ?", [request_id]
-    ))
+        sa.select(tables.chat_command_requests).where(_cmd.request_id == request_id)))
 
 
 def list_commands_for_doc(doc_id: str, limit: int = DOC_LIST_LIMIT, *, from_seq: Optional[int] = None,
@@ -215,17 +216,15 @@ def command_counts_for_doc(doc_id: str, *, from_seq: Optional[int] = None, to_se
 
 def list_open_commands_for_run(ai_run_id: str) -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM chat_command_requests WHERE ai_run_id = ? AND status IN (?, ?, ?) "
-        "ORDER BY created_at ASC, request_id ASC",
-        [ai_run_id, *c.OPEN_STATUSES],
-    )
+        sa.select(tables.chat_command_requests)
+        .where(_cmd.ai_run_id == ai_run_id, _cmd.status.in_(c.OPEN_STATUSES))
+        .order_by(_cmd.created_at, _cmd.request_id))
     return [_normalize_command(row) for row in rows]
 
 
 def list_open_commands() -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM chat_command_requests WHERE status IN (?, ?, ?)", list(c.OPEN_STATUSES)
-    )
+        sa.select(tables.chat_command_requests).where(_cmd.status.in_(c.OPEN_STATUSES)))
     return [_normalize_command(row) for row in rows]
 
 
@@ -249,22 +248,16 @@ def transition_command(request_id: str, from_statuses: Iterable[str], to_status:
             if sets.get(key):
                 continue  # already marked by a tail cut above
         sets[key] = value
-    columns = ", ".join(f"{key} = ?" for key in sets)
-    placeholders = ", ".join("?" for _ in allowed)
     affected = get_store()._execute_affected(
-        f"UPDATE chat_command_requests SET {columns} "
-        f"WHERE request_id = ? AND status IN ({placeholders})",
-        [*sets.values(), request_id, *allowed],
-    )
+        sa.update(tables.chat_command_requests)
+        .where(_cmd.request_id == request_id, _cmd.status.in_(allowed)).values(sets))
     return get_command(request_id) if affected else None
 
 
 def command_anchor_rows(doc_id: str, ai_run_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT request_id, run_start_seq, anchor_seq, anchor_position, anchor_state "
-        "FROM chat_command_requests WHERE doc_id = ? AND ai_run_id = ?",
-        [doc_id, ai_run_id],
-    )
+        sa.select(_cmd.request_id, _cmd.run_start_seq, _cmd.anchor_seq, _cmd.anchor_position, _cmd.anchor_state)
+        .where(_cmd.doc_id == doc_id, _cmd.ai_run_id == ai_run_id))
 
 
 def set_command_anchor(request_id: str, new: tuple, current: dict) -> int:
@@ -310,8 +303,7 @@ def upsert_run_change(*, run_id: str, doc_id: str, project_id: str, group_id: st
 
 def get_run_change(run_id: str) -> Optional[dict]:
     return _normalize_change(get_store()._fetch_one(
-        "SELECT * FROM ai_run_source_changes WHERE run_id = ?", [run_id]
-    ))
+        sa.select(tables.ai_run_source_changes).where(_chg.run_id == run_id)))
 
 
 def list_run_changes_for_doc(doc_id: str, limit: int = DOC_LIST_LIMIT, *, from_seq: Optional[int] = None,
@@ -327,10 +319,8 @@ def list_run_changes_for_doc(doc_id: str, limit: int = DOC_LIST_LIMIT, *, from_s
 
 def run_change_anchor_row(doc_id: str, run_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT run_id, run_start_seq, anchor_seq, anchor_position, anchor_state "
-        "FROM ai_run_source_changes WHERE run_id = ? AND doc_id = ?",
-        [run_id, doc_id],
-    )
+        sa.select(_chg.run_id, _chg.run_start_seq, _chg.anchor_seq, _chg.anchor_position, _chg.anchor_state)
+        .where(_chg.run_id == run_id, _chg.doc_id == doc_id))
 
 
 def set_run_change_anchor(run_id: str, new: tuple, current: dict) -> int:

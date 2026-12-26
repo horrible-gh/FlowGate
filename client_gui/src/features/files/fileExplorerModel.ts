@@ -15,22 +15,28 @@ export interface DesignerFileIntent {
   canMutate: boolean
 }
 
-/** Base-relative change status as the Designer shows it. The server's untracked marker
- *  ('?') is an added file from the Base branch's point of view, so it folds into 'A'; any
+/** Change status against the Flow's parent branch as the Designer shows it. The server's untracked marker
+ *  ('?') is an added file from the parent branch's point of view, so it folds into 'A'; any
  *  other git letter (R, T, C, U, ...) still means "content differs" and reads as 'M'. */
 export type ChangeStatus = 'M' | 'A' | 'D'
 
 export type BaseUnresolvedReason =
   | 'base_unconfigured' // project has no configured Base branch (Git disabled / unset)
   | 'base_unavailable' // project Git status could not be read, so the Base is unknown
-  | 'base_unknown' // the change set did not say which Base it compared against
-  | 'base_mismatch' // the change set compared against a Base other than the project Base
+  | 'base_unknown' // the Flow's parent branch is gone, or the change set did not name it
+
+/** What the change list was compared on: the Flow's parent branch, and whether the list is what the
+ *  Flow's merges brought into it. A file's comparison is shown only when it was made on the same. */
+export interface ChangeBasis {
+  base: string
+  merged: boolean
+}
 
 export type ChangeState =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'ready'; baseBranch: string; statuses: Record<string, ChangeStatus> }
-  | { kind: 'unresolved'; reason: BaseUnresolvedReason; expected: string | null; actual: string | null }
+  | { kind: 'ready'; basis: ChangeBasis; statuses: Record<string, ChangeStatus> }
+  | { kind: 'unresolved'; reason: BaseUnresolvedReason }
   | { kind: 'error' }
 
 export interface ExplorerRow {

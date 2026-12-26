@@ -9,13 +9,15 @@ Pause (``POST /runs/{run_id}/pause``) keeps the run's work going; Stop ends it, 
 (a) one Flow guard transaction, under the exclusive hold of the Flow's Stop gate (``fencing.exclusive``: every
     attempt token side effect in flight - a source write, a document registration or verdict, a chat command's
     creation or spawn - completes first, and none starts until the commit): the run becomes ``stopping``, every
-    ``requested`` execution ``cancelled`` and every ``running`` one gets ``cancel_requested_at``. From this commit
+    ``requested`` execution ``cancelled`` and every ``running`` one gets ``cancel_requested_at``; the commands this run
+    has on the command queue are cancelled or asked to end, so none starts after it. From this commit
     on the fence (``fencing``) refuses every attempt token write, result, finalize hand-off and review report of the
     run, and ``acquire`` refuses a new execution (``execution_store.eligible``: running / paused only). The Flow
     stays locked (``editing.LOCKED``).
 (b) outside every guard: the running executions' AI writing / review / rework processes are cancelled through the
     existing kill path (``ai_invoke_service.cancel_run``: the process tree kill), and their end is awaited for the
-    existing kill path's own wait (``KILL_WAIT_SEC``).
+    existing kill path's own wait (``KILL_WAIT_SEC``). The commands this run started on its command cards are cancelled
+    and awaited the same way; commands a person started on a card go on.
 (c) only once every process is confirmed ended, in one guard: the executions are ``cancelled``, the active attempts
     ``invalidated`` (``user_stop``) and their tokens revoked through the existing reclaim path;
 (d) in the same guard the open / review nodes that are not done go back to ``pending``; outside it the worktrees of
@@ -54,6 +56,9 @@ import logging
 import time
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.ai.invoke.repository import ai_invoke_runs
 from flowgate.flow.graph.store import run_store
@@ -75,10 +80,26 @@ KILL_WAIT_SEC = 15
 POLL_SEC = 0.2
 RESET_STATUSES = ("open", "review")
 
+_a = tables.graph_node_attempts.c
+_e = tables.graph_attempt_runs.c
+_map = tables.graph_run_token_map.c
+_n = tables.graph_node_runs.c
+_r = tables.graph_runs.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
 
 def _context(run: dict, actor: Optional[str]):
     from flowgate.flow.graph.engine.run import apply as run_apply
     return run_apply.load_context(run, (db_groups.get_by_id(run["group_id"]) or {}).get("project_id"), actor)
+
+
+def _command_cards():
+    from flowgate.card_commands import engine
+    return engine
 
 
 def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
@@ -86,11 +107,13 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
     """``run_state_ports.stop``. A running, paused or idle run with gate reservations (or blocked_recovery) stops; a stopping one goes on with its stop (a repeated Stop);
     idle(blocked_recovery) with an unfinished Time Machine is 409 ``graph_time_machine_in_progress``;
     any other entry state is 409 ``run_not_running``. Stop never clears ``recovery_reset_required``. Answers the run as it is: idle (stopped), or still stopping with the
-    executions whose end was not confirmed (``unconfirmed_exec_ids``), the stopped attempts whose worktree is not
+    executions and command runs whose end was not confirmed (``unconfirmed_exec_ids``,
+    ``unconfirmed_command_run_ids``), the stopped attempts whose worktree is not
     removed yet (``cleanup_pending_attempt_ids``) or, the earlier implementation, the attempts whose merge session is not aborted yet
     (``merge_session_pending_attempt_ids``)."""
     flow_id = group["group_id"]
     launchers: list[str] = []
+    commands: list[str] = []            # the queue requests this Stop asked to end
 
     def begin() -> None:
         from flowgate.flow.graph.engine.graph_service import require_writable
@@ -112,32 +135,38 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
         if run["status"] not in ("running", "paused") and not recovery_idle:
             raise GraphApiError(409, "run_not_running", {"run_id": run_id, "status": run["status"]})
         now = run_store.utc_now_ms()
-        if run_store._affected("UPDATE graph_runs SET status = 'stopping', stopped_at = ?, updated_at = ? "
-                               "WHERE run_id = ? AND status IN ('running', 'paused', 'stopped', 'idle')",
-                               [now, now, run_id]) != 1:
+        if run_store._affected(
+                sa.update(tables.graph_runs)
+                .where(_equals(_r.run_id, run_id), _r.status.in_(["running", "paused", "stopped", "idle"]))
+                .values(status="stopping", stopped_at=now, updated_at=now)) != 1:
             raise AssertionError("stop missed its run")
         launchers.extend(r["ai_run_id"] for r in run_store._all(
-            "SELECT ai_run_id FROM graph_attempt_runs WHERE run_id = ? AND status = 'requested' "
-            "AND ai_run_id IS NOT NULL", [run_id]))
+            sa.select(_e.ai_run_id)
+            .where(_e.run_id == run_id, _e.status == "requested", _e.ai_run_id.is_not(None))))
         stamp = ledger.now()
-        run_store._affected("UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-                            "WHERE run_id = ? AND status = 'requested'", [stamp, run_id])
-        run_store._affected("UPDATE graph_attempt_runs SET cancel_requested_at = ?, "
-                            "lease_touch_seq = lease_touch_seq + 1 "
-                            "WHERE run_id = ? AND status = 'running' AND cancel_requested_at IS NULL",
-                            [stamp, run_id])
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs).where(_e.run_id == run_id, _e.status == "requested")
+            .values(status="cancelled", ended_at=stamp))
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs)
+            .where(_e.run_id == run_id, _e.status == "running", _e.cancel_requested_at.is_(None))
+            .values(cancel_requested_at=stamp, lease_touch_seq=_e.lease_touch_seq + 1))
+        commands.extend(_command_cards().ask_cancel(run_id))
         from flowgate.flow.graph.engine.run import apply as run_apply
         run_apply.emit_run_status(_context(run, user_id), run["status"], STOPPING, CAUSE_STOP, reason)
 
     with fencing.exclusive(flow_id):
         with_flow_guard(flow_id, begin)
+    _cancel_commands(run_id, commands)
     _kill(run_id, launchers)
     deadline = time.monotonic() + KILL_WAIT_SEC
-    while unconfirmed(run_id) and time.monotonic() < deadline:
+    while (unconfirmed(run_id) or _command_cards().running_of_graph_run(run_id)) and time.monotonic() < deadline:
         time.sleep(POLL_SEC)
+        _cancel_commands(run_id)
     pending, cleanup_pending = advance(flow_id, run_id, actor=user_id, record_pending=True)
     from flowgate.flow.graph.engine.run.service import run_payload
     return {"run": run_payload(run_id, with_nodes=False), "unconfirmed_exec_ids": pending,
+            "unconfirmed_command_run_ids": _command_cards().running_of_graph_run(run_id),
             "cleanup_pending_attempt_ids": cleanup_pending,
             "merge_session_pending_attempt_ids": result_merge.session_pending(run_id)}
 
@@ -146,14 +175,25 @@ def _kill(run_id: str, launchers=()) -> None:
     """(b) the existing process tree kill of every running execution, and of a launcher still waiting to start."""
     from flowgate.ai.invoke import service as ai_invoke_service
     running = [r["ai_run_id"] for r in run_store._all(
-        "SELECT ai_run_id FROM graph_attempt_runs WHERE run_id = ? AND status = 'running' AND ai_run_id IS NOT NULL",
-        [run_id])]
+        sa.select(_e.ai_run_id).where(_e.run_id == run_id, _e.status == "running", _e.ai_run_id.is_not(None)))]
     for ai_run_id in dict.fromkeys([*running, *launchers]):
         try:
             ai_invoke_service.cancel_run(ai_run_id)
         except Exception as exc:  # noqa: BLE001 — an AI run this process no longer has (404) is no failure
-            if getattr(exc, "status_code", None) != 404:
+            try:
+                gone = exc.status_code == 404
+            except AttributeError:
+                gone = False
+            if not gone:
                 log.warning("Graph stop could not cancel AI run %s", ai_run_id, exc_info=True)
+
+
+def _cancel_commands(run_id: str, asked=()) -> None:
+    """(b) the commands this run started; one that could not be cancelled is still waited for."""
+    try:
+        _command_cards().cancel_graph_run(run_id, asked)
+    except Exception:  # noqa: BLE001
+        log.warning("Graph stop could not cancel the commands of run %s", run_id, exc_info=True)
 
 
 def _process_ended(row: dict) -> bool:
@@ -178,8 +218,9 @@ def _process_ended(row: dict) -> bool:
 
 def unconfirmed(run_id: str) -> list[str]:
     """The running executions of the run whose process end is not confirmed yet."""
-    rows = run_store._all("SELECT exec_id, ai_run_id FROM graph_attempt_runs WHERE run_id = ? AND status = 'running' "
-                          "ORDER BY created_at, exec_id", [run_id])
+    rows = run_store._all(
+        sa.select(_e.exec_id, _e.ai_run_id).where(_e.run_id == run_id, _e.status == "running")
+        .order_by(_e.created_at, _e.exec_id))
     return [r["exec_id"] for r in rows if not _process_ended(r)]
 
 
@@ -192,12 +233,12 @@ def _revoke(token_ids, reason: str = INVALIDATED_REASON) -> None:
 def invalidate_attempt(attempt_id: str, reason: str) -> bool:
     """Inside the Flow guard and exclusive fence: invalidate and reclaim its tokens (0083 WP-2)."""
     changed = run_store._affected(
-        "UPDATE graph_node_attempts SET status = 'invalidated', active_node_key = NULL, "
-        "invalidated_reason = ?, ended_at = ? WHERE attempt_id = ? AND status = 'active'",
-        [reason, ledger.now(), attempt_id])
+        sa.update(tables.graph_node_attempts)
+        .where(_equals(_a.attempt_id, attempt_id), _a.status == "active")
+        .values(status="invalidated", active_node_key=None, invalidated_reason=reason, ended_at=ledger.now()))
     if changed:
         _revoke((r["token_id"] for r in run_store._all(
-            "SELECT token_id FROM graph_run_token_map WHERE attempt_id = ?", [attempt_id])), reason)
+            sa.select(_map.token_id).where(_equals(_map.attempt_id, attempt_id)))), reason)
     return bool(changed)
 
 
@@ -208,17 +249,16 @@ def reset_node(ctx, row: dict, cause: str, note: Optional[dict] = None) -> bool:
     from flowgate.flow.graph.engine.run import apply as run_apply
     run_id = row["run_id"]
     moved = run_store._affected(
-        "UPDATE graph_node_runs SET status = 'pending', result_doc_id = NULL, opened_at = NULL, "
-        "finished_at = NULL, dispatch_token_issued = NULL, dispatch_issued_to = NULL, "
-        "dispatch_mention_id = NULL, dispatch_error_code = NULL, stage = NULL, "
-        "instruction_doc_id = NULL, result_event_floor = NULL, updated_at = ? "
-        "WHERE run_id = ? AND node_key = ? AND status = ?",
-        [run_store.utc_now_ms(), run_id, row["node_key"], row["status"]])
+        sa.update(tables.graph_node_runs)
+        .where(_n.run_id == run_id, _n.node_key == row["node_key"], _n.status == row["status"])
+        .values(status="pending", result_doc_id=None, opened_at=None, finished_at=None, dispatch_token_issued=None,
+                dispatch_issued_to=None, dispatch_mention_id=None, dispatch_error_code=None, stage=None,
+                instruction_doc_id=None, result_event_floor=None, updated_at=run_store.utc_now_ms()))
     if moved:
         # A node opened before migration 151 has tokens of no attempt: they are revoked with it.
         _revoke((r["token_id"] for r in run_store._all(
-            "SELECT token_id FROM graph_run_token_map WHERE run_id = ? AND node_key = ? AND attempt_id IS NULL",
-            [run_id, row["node_key"]])), cause)
+            sa.select(_map.token_id)
+            .where(_map.run_id == run_id, _map.node_key == row["node_key"], _map.attempt_id.is_(None)))), cause)
         history = {"previous_result_doc_id": row.get("result_doc_id"),
                    "previous_instruction_doc_id": row.get("instruction_doc_id")}
         note = {**(note or {}), "payload": {**history, **((note or {}).get("payload") or {})}}
@@ -231,18 +271,20 @@ def _settle_executions(run: dict, actor: Optional[str]) -> list[str]:
     attempts (their worktrees go next)."""
     from flowgate.flow.graph.engine.run import apply as run_apply
     run_id, stamp = run["run_id"], ledger.now()
-    run_store._affected("UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-                        "WHERE run_id = ? AND status IN ('requested', 'running')", [stamp, run_id])
+    run_store._affected(
+        sa.update(tables.graph_attempt_runs)
+        .where(_e.run_id == run_id, _e.status.in_(["requested", "running"]))
+        .values(status="cancelled", ended_at=stamp))
     # a merge in progress goes on to its end (``result_merge``); its attempt and node are left to it, and the
     # Stop's idle (stopped) waits for it (``finish_stop``: an active attempt).
     merging = {r["node_key"] for r in result_merge.integrating(run_id)}
     # a gate whose accepted job may have acted keeps its attempt and its open state (resolved, not reset).
     gates_held, gate_notes = _settle_gate_decisions(run_id)
-    keep = sorted(gates_held)
-    keep_sql = f" AND node_key NOT IN ({', '.join('?' for _ in keep)})" if keep else ""
+    not_kept = [_a.node_key.not_in(sorted(gates_held))] if gates_held else []
     active = [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-        "AND COALESCE(integration_status, 'none') <> 'integrating'" + keep_sql, [run_id, *keep])]
+        sa.select(_a.attempt_id)
+        .where(_a.run_id == run_id, _a.status == "active",
+               sa.func.coalesce(_a.integration_status, "none") != "integrating", *not_kept))]
     for attempt_id in active:
         invalidate_attempt(attempt_id, INVALIDATED_REASON)
     ctx = _context(run, actor)
@@ -308,8 +350,9 @@ def _settle_gate_decisions(run_id: str) -> tuple[set, dict]:
 def stopped_attempts(run_id: str) -> list[str]:
     """The run's attempts a Stop invalidated: their worktrees must be gone before the run is idle (stopped)."""
     return [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'invalidated' "
-        "AND invalidated_reason = ? ORDER BY created_at, attempt_id", [run_id, INVALIDATED_REASON])]
+        sa.select(_a.attempt_id)
+        .where(_a.run_id == run_id, _a.status == "invalidated", _a.invalidated_reason == INVALIDATED_REASON)
+        .order_by(_a.created_at, _a.attempt_id))]
 
 
 @result_merge.defer_lock_retries()
@@ -348,9 +391,9 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
         if result_merge.session_pending(run_id):
             held["sessions"] = True             # a merge session opened or kept since: nothing settles yet
             return
-        pending = unconfirmed(run_id)
-        if pending:
-            held["pending"] = pending
+        pending, commands = unconfirmed(run_id), _command_cards().running_of_graph_run(run_id)
+        if pending or commands:
+            held["pending"], held["commands"] = pending, commands
             if record_pending:
                 run_apply.emit_run_status(_context(run, actor), STOPPING, STOPPING, CAUSE_PENDING, PENDING_REASON)
             return
@@ -361,8 +404,9 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
         log.warning("Graph stop waits for merge session aborts run=%s", run_id)
         return list(unconfirmed(run_id)), []
     if "attempts" not in held:
-        if held.get("pending"):
-            log.warning("Graph stop waits for unconfirmed process ends run=%s executions=%s", run_id, held["pending"])
+        if held.get("pending") or held.get("commands"):
+            log.warning("Graph stop waits for unconfirmed process ends run=%s executions=%s commands=%s", run_id,
+                        held["pending"], held["commands"])
         return list(held.get("pending") or []), []
     deferred = [a for a in held["attempts"] if not workspace.cleanup_for_stop(a)]
     if deferred:
@@ -388,13 +432,13 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
             return
         # Parked gates retain their active attempt/decision for recovery, but do not keep Stop in flight.
         active_attempts = run_store._all(
-            "SELECT node_key FROM graph_node_attempts WHERE run_id = ? AND status = 'active'", [run_id])
+            sa.select(_a.node_key).where(_a.run_id == run_id, _a.status == "active"))
         if any(a["node_key"] not in activity for a in active_attempts):
             return
         now = run_store.utc_now_ms()
-        if run_store._affected("UPDATE graph_runs SET status = 'idle', idle_reason = ?, finished_at = ?, "
-                               "updated_at = ? WHERE run_id = ? AND status = 'stopping'",
-                               [STOPPED, now, now, run_id]) != 1:
+        if run_store._affected(
+                sa.update(tables.graph_runs).where(_equals(_r.run_id, run_id), _r.status == "stopping")
+                .values(status="idle", idle_reason=STOPPED, finished_at=now, updated_at=now)) != 1:
             raise AssertionError("stop missed its run")
         ctx = _context(run, actor)
         ctx.run["idle_reason"] = STOPPED
@@ -405,7 +449,8 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
 
 
 def on_execution_finished(flow_id: str, run_id: str) -> None:
-    """An execution's own end arrived (its provider stopped): a Stop waiting for it goes on. Never raises."""
+    """An execution's own end arrived (its provider stopped), or a command run's: a Stop waiting for it goes on. Never
+    raises."""
     try:
         run = run_store.run_by_id(run_id)
         if run is not None and run["status"] == STOPPING:
@@ -418,7 +463,7 @@ def recover() -> None:
     """Server start, before the execution recovery: every stopping run goes on with its stop."""
     if not run_store.available():
         return
-    for row in run_store._all("SELECT run_id, group_id FROM graph_runs WHERE status = 'stopping'", []):
+    for row in run_store._all(sa.select(_r.run_id, _r.group_id).where(_r.status == "stopping")):
         try:
             advance(row["group_id"], row["run_id"], record_pending=True)
         except Exception:  # noqa: BLE001

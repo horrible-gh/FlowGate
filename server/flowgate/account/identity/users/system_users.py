@@ -17,13 +17,19 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.account.identity.auth.password import hash_password
-from flowgate.infra.db import connection as _connection
+from flowgate.infra.db import connection as _connection, tables
 from flowgate.account.identity.repository import users as _users_db
 from flowgate.account.identity.repository import workspaces as _ws_db
 from flowgate.account.identity.rbac import role as role_service
 from flowgate.account.identity.workspaces import service as workspace_service
 from flowgate.account.identity.workspaces.service import WorkspaceError, user_state
+
+_u = tables.users.c
+_w = tables.workspaces.c
+_wm = tables.workspace_members.c
 
 INVITE_DAYS = 7
 # Reserved accounts that are not people (038: the login-disabled owner of AI question containers).
@@ -84,11 +90,9 @@ def _view(row: dict, workspaces: list[dict]) -> dict:
 def list_users() -> dict:
     workspace_service.ensure_default_workspace()
     rows = _store()._fetch_all(
-        "SELECT user_id, username, display_name, auth_source, email, is_admin, is_active, totp_secret, invited_at, last_login_at, created_at "
-        "FROM users WHERE user_id NOT IN (" + ", ".join("?" for _ in RESERVED_USER_IDS) + ") "
-        "ORDER BY created_at, username",
-        list(RESERVED_USER_IDS),
-    )
+        sa.select(_u.user_id, _u.username, _u.display_name, _u.auth_source, _u.email, _u.is_admin, _u.is_active,
+                  _u.totp_secret, _u.invited_at, _u.last_login_at, _u.created_at)
+        .where(_u.user_id.not_in(list(RESERVED_USER_IDS))).order_by(_u.created_at, _u.username))
     by_user: dict[str, list[dict]] = {}
     for m in _ws_db.all_memberships():
         by_user.setdefault(m["user_id"], []).append(
@@ -143,7 +147,8 @@ def _lock_access():
 
 
 def _active_admin_count() -> int:
-    row = _store()._fetch_one("SELECT COUNT(*) AS cnt FROM users WHERE is_admin = 1 AND is_active = 1")
+    row = _store()._fetch_one(sa.select(sa.func.count().label("cnt")).select_from(tables.users)
+                              .where(_u.is_admin == 1, _u.is_active == 1))
     return int(row["cnt"]) if row else 0
 
 
@@ -179,14 +184,6 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
         raise SystemUserError(422, "email_invalid")
     if not is_os and start not in ("invite", "password"):
         raise SystemUserError(422, "start_invalid")
-    if _users_db.get_by_username(account):
-        raise SystemUserError(409, "username_already_exists")
-    if mail and _users_db.get_by_email(mail):
-        raise SystemUserError(409, "email_already_exists")
-    if workspace_id:
-        ws = _ws_db.get(workspace_id)
-        if not ws or ws["status"] != "active":
-            raise SystemUserError(422, "workspace_invalid")
 
     uid = f"usr_{uuid.uuid4().hex[:16]}"
     temp_password = None if is_os else secrets.token_urlsafe(12)
@@ -194,6 +191,15 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
     system_role = "role_admin" if is_admin else "role_viewer"
     with _store().transaction():
         _lock_access()
+        # Checked under the lock: a user made by a request that was served meanwhile is seen here.
+        if _users_db.get_by_username(account):
+            raise SystemUserError(409, "username_already_exists")
+        if mail and _users_db.get_by_email(mail):
+            raise SystemUserError(409, "email_already_exists")
+        if workspace_id:
+            ws = _ws_db.get(workspace_id)
+            if not ws or ws["status"] != "active":
+                raise SystemUserError(422, "workspace_invalid")
         _users_db.create({
             "user_id": uid,
             "username": account,
@@ -261,11 +267,9 @@ def disable_user(actor: dict, user_id: str) -> dict:
             raise SystemUserError(409, "cannot_disable_self")
         # a workspace owner (disabled workspaces too) is handed over first, never disabled in place
         owned = _store()._fetch_all(
-            "SELECT w.workspace_id, w.name FROM workspace_members m"
-            " JOIN workspaces w ON w.workspace_id = m.workspace_id"
-            " WHERE m.user_id = ? AND m.role = 'owner' ORDER BY w.name, w.workspace_id",
-            [user_id],
-        )
+            sa.select(_w.workspace_id, _w.name).select_from(tables.workspace_members)
+            .join(tables.workspaces, _w.workspace_id == _wm.workspace_id)
+            .where(_wm.user_id == user_id, _wm.role == "owner").order_by(_w.name, _w.workspace_id))
         if owned:
             raise SystemUserError(409, "workspace_owner", {"workspaces": [
                 {"workspace_id": row["workspace_id"], "name": row["name"]} for row in owned]})
@@ -338,7 +342,7 @@ def reset_tfa(actor: dict, user_id: str) -> dict:
 def find_invited(token: str) -> Optional[dict]:
     if not token:
         return None
-    row = _store()._fetch_one("SELECT * FROM users WHERE invite_token_hash = ?", [_hash_token(token)])
+    row = _store()._fetch_one(sa.select(tables.users).where(_u.invite_token_hash == _hash_token(token)))
     if not row or not row.get("is_active"):
         return None
     expires = _parse(row.get("invite_expires_at"))

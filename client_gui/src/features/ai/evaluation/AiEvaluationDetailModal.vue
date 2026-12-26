@@ -195,6 +195,7 @@
 
     <template #footer>
       <div class="dialog-actions">
+        <Button v-if="cancellable" variant="danger" data-test="evaluation-detail-cancel" @click="emit('cancel')">{{ t('gui.ai.evaluation.cancel') }}</Button>
         <Button variant="secondary" @click="emit('close')">{{ t('gui.common.close') }}</Button>
       </div>
     </template>
@@ -224,9 +225,11 @@ const props = defineProps<{
   evaluationId: string | null
   // Administrator only (a system AI's evaluation, the discussion #48); the result itself is read by all.
   canReview?: boolean
+  // The phone's list has no cancel button in its rows: the detail offers it.
+  cancellable?: boolean
 }>()
 
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: []; changed: []; cancel: [] }>()
 const { t, te, locale } = useI18n()
 
 const evaluation = ref<AiEvaluation | null>(null)
@@ -416,14 +419,14 @@ function formatDate(value?: string | null): string {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   color: var(--fg2-muted);
 }
 
 .score-input {
   width: 90px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   border: 1px solid var(--fg2-line);
   background: transparent;
   color: var(--fg2-text);
@@ -447,7 +450,7 @@ function formatDate(value?: string | null): string {
 }
 
 .detail-error {
-  color: #ff9aab;
+  color: var(--fg2-theme-danger, #ff9aab);
 }
 
 .parties {
@@ -456,8 +459,8 @@ function formatDate(value?: string | null): string {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--fg2-line);
-  border-radius: 10px;
-  background: #0d1b2b;
+  border-radius: var(--fg2-theme-r-box, 10px);
+  background: var(--fg2-theme-panel, #0d1b2b);
 }
 
 .parties > div {
@@ -466,7 +469,7 @@ function formatDate(value?: string | null): string {
 }
 
 .k {
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
   font-weight: 650;
 }
@@ -482,21 +485,21 @@ function formatDate(value?: string | null): string {
   margin-left: 2px;
 }
 
-.score-high { color: #72d6b6; }
-.score-mid { color: #f2c46d; }
-.score-low { color: #ff9aab; }
+.score-high { color: var(--fg2-theme-ok, #72d6b6); }
+.score-mid { color: var(--fg2-theme-warn, #f2c46d); }
+.score-low { color: var(--fg2-theme-danger, #ff9aab); }
 
 .failure {
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  background: rgba(239, 68, 68, 0.1);
-  color: #fca5a5;
+  border: 1px solid var(--fg2-theme-danger-line, rgba(239, 68, 68, 0.3));
+  background: var(--fg2-theme-danger-bg, rgba(239, 68, 68, 0.1));
+  color: var(--fg2-theme-danger, #fca5a5);
 }
 
 .failure p {
   margin: 6px 0 0;
-  color: #f3c1c1;
+  color: var(--fg2-theme-danger, #f3c1c1);
 }
 
 .timing {
@@ -508,7 +511,7 @@ function formatDate(value?: string | null): string {
 }
 
 .timing dt {
-  color: #f3c1c1;
+  color: var(--fg2-theme-danger, #f3c1c1);
 }
 
 .timing dd {
@@ -532,13 +535,13 @@ function formatDate(value?: string | null): string {
 .round--empty {
   margin-top: 6px;
   padding-left: 16px;
-  color: #b9c8d8;
+  color: var(--fg2-theme-text-2, #b9c8d8);
 }
 
 .round-command {
   margin: 6px 0 0 16px;
   padding: 6px 0 2px;
-  border-top: 1px solid rgba(154, 181, 210, 0.08);
+  border-top: 1px solid var(--fg2-theme-line, rgba(154, 181, 210, 0.08));
 }
 
 .check-command {
@@ -546,18 +549,18 @@ function formatDate(value?: string | null): string {
   font-family: var(--fg2-font-mono, monospace);
   font-size: 12px;
   word-break: break-all;
-  color: #b9c8d8;
+  color: var(--fg2-theme-text-2, #b9c8d8);
 }
 
 .block h3 {
   margin: 0 0 8px;
-  font-size: 13.5px;
-  color: #eaf1f8;
+  font-size: var(--fg2-theme-fs-body, 13.5px);
+  color: var(--fg2-theme-text, #eaf1f8);
 }
 
 .task-title {
   display: block;
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
 }
 
 .task-summary,
@@ -573,7 +576,7 @@ details {
 
 summary {
   cursor: pointer;
-  color: #b9c8d8;
+  color: var(--fg2-theme-text-2, #b9c8d8);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -588,14 +591,14 @@ pre {
   word-break: break-word;
   font-family: var(--fg2-font-mono, monospace);
   font-size: 12px;
-  background: #091522;
+  background: var(--fg2-field, #091522);
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
 }
 
 .score-item {
   padding: 8px 0;
-  border-bottom: 1px solid rgba(154, 181, 210, 0.08);
+  border-bottom: 1px solid var(--fg2-theme-line, rgba(154, 181, 210, 0.08));
 }
 
 .score-line {
@@ -611,15 +614,15 @@ pre {
 
 .track {
   height: 7px;
-  border-radius: 4px;
-  background: #102238;
+  border-radius: var(--fg2-theme-r, 4px);
+  background: var(--fg2-theme-line-strong, #102238);
   overflow: hidden;
 }
 
 .fill {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #57d2c9, #5fe0b6);
+  background: linear-gradient(90deg, var(--fg2-theme-ok, #57d2c9), var(--fg2-theme-ok, #5fe0b6));
 }
 
 .score-val {
@@ -640,9 +643,9 @@ pre {
 .origin {
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 5px;
-  background: #11263c;
-  color: #b4d1ff;
+  border-radius: var(--fg2-theme-r, 5px);
+  background: var(--fg2-btn, #11263c);
+  color: var(--fg2-theme-text-2, #b4d1ff);
 }
 
 .scratch-ref {
@@ -659,7 +662,7 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
 }
 

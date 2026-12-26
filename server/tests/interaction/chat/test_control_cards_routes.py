@@ -1,4 +1,12 @@
-"""POST /api/v2/chat/flows/{flow_id}/cards and /runs: a chat places cards on its Flow's draft and starts the run."""
+"""POST /api/v2/chat/flows/{flow_id}/cards and /runs: a chat places cards on its Flow's draft and starts the run.
+Its card delete on a running Flow (``delete_tools``) discards the card and hands on the starts that settlement asks for."""
+from types import SimpleNamespace
+
+import pytest
+
+from testkit.fakes import infra_db
+from testkit.fakes.flow_graph import ai_starts  # noqa: F401 -- fixture
+from testkit.seed import flow_graph
 
 
 def test_placed_cards_stay_in_the_draft_and_the_second_joins_the_chain_of_the_first(worker_client, flow_id, root_doc, draft_of):
@@ -81,6 +89,29 @@ def test_a_discarded_confirm_card_is_passed_over_and_cannot_be_named_as_anchor(w
     arrows = {(edge["source"], edge["target"]) for edge in draft_of()["edges"]}
     assert {(work, gate), (work, key)} <= arrows
     assert not {arrow for arrow in arrows if gate in arrow} - {(work, gate)}
+
+
+@pytest.mark.parametrize("save_fails", [False, True])
+def test_deleting_a_card_of_a_running_flow_starts_what_still_waits_only_once_the_delete_is_saved(
+        store, flow, admin_user, storage_root, ai_starts, save_fails):  # noqa: F811
+    from flowgate.flow.graph.run import discard
+    from flowgate.interaction.chat.control import delete_tools
+    keys = flow_graph.working_line(flow, admin_user, 2)["keys"]
+    flow_graph.start(flow, admin_user)
+    asked = len(ai_starts.jobs)          # nobody took the start of card a up, so every settlement asks for it again
+    caller = SimpleNamespace(scope=SimpleNamespace(user_id=admin_user["user_id"], project_id=flow["project_id"],
+                                                   chat_mode="edit"),
+                             group={"group_id": flow["group_id"], "project_id": flow["project_id"]}, token={}, run=None)
+
+    if save_fails:
+        refused = infra_db.refuse_in_driver(store, "DELETE FROM graph_draft_nodes", "no space left")
+        with pytest.raises(Exception, match="no space left"):
+            delete_tools.change(caller, keys["b"])
+        assert refused and discard.discarded(flow["group_id"]) == frozenset()
+    else:
+        assert delete_tools.change(caller, keys["b"])["discarded_first"] is True
+
+    assert ai_starts.node_keys == [keys["a"]] * (asked if save_fails else asked + 1)
 
 
 def test_a_flow_without_a_root_or_a_card_can_neither_take_cards_nor_start(worker_client, flow_id):

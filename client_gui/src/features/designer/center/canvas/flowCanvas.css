@@ -45,8 +45,8 @@
 }
 
 .flow-canvas-flow :deep(.vue-flow__selection) {
-  border: 1px dashed rgba(88, 166, 255, 0.85);
-  background: rgba(88, 166, 255, 0.1);
+  border: 1px dashed color-mix(in srgb, var(--fg2-accent, #58a6ff) 85%, transparent);
+  background: color-mix(in srgb, var(--fg2-accent, #58a6ff) 10%, transparent);
 }
 
 /* Vue Flow's own box around the selected cards is not used: the cards stay clickable (add /
@@ -85,3 +85,7 @@
 .flow-canvas-flow :deep(.vue-flow__edge.is-line-dimmed) {
   opacity: 0.15;
 }
+
+/* FlowGate theme (theme.css). The dots' places and size are the Canvas's (inline), only their colour is set. */
+:where(:root[data-flowgate-theme]) .flow-canvas-grid { background-image: radial-gradient(circle, var(--fg2-line) 1px, transparent 1.2px); }
+:where(:root[data-flowgate-theme]) .flow-canvas-flow :deep(.vue-flow__selection) { border-style: solid; }

@@ -71,9 +71,13 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from util.credential_redaction import MASK, is_secret_key, redact_text
 
-TABLE = "server_logs"
+_l = tables.server_logs.c
+
 QUEUE_MAX = 10_000
 BATCH_MAX = 500
 REPEAT_WINDOW_SECONDS = 10 * 60
@@ -93,9 +97,14 @@ _SERVER_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os
 _REPO_ROOT = os.path.dirname(_SERVER_DIR)
 _LOGGING_DIR = os.path.dirname(os.path.abspath(logging.__file__))
 _LOGASSIST_NAME = "LogAssist.log"
-_SEEN_ATTR = "_flowgate_server_log_seen"
 
-_local = threading.local()
+
+class _ThreadFlags(threading.local):
+    busy = False         # ``emit`` is running in this thread
+    is_writer = False
+
+
+_local = _ThreadFlags()
 _lock = threading.Lock()
 _queue: "queue.Queue[dict]" = queue.Queue(maxsize=QUEUE_MAX)
 _writer: Optional["_Writer"] = None
@@ -163,8 +172,20 @@ def _caller_of_logassist() -> Optional[tuple[str, int, str]]:
 
 
 def _type_name(exc_type: Any) -> str:
-    module = getattr(exc_type, "__module__", "") or ""
-    name = getattr(exc_type, "__qualname__", None) or getattr(exc_type, "__name__", None) or str(exc_type)
+    # The caller of ``logging`` may pass its own ``exc_info`` tuple, so this need not be a class.
+    try:
+        module = exc_type.__module__ or ""
+    except AttributeError:
+        module = ""
+    try:
+        name = exc_type.__qualname__
+    except AttributeError:
+        name = None
+    try:
+        name = name or exc_type.__name__
+    except AttributeError:
+        pass
+    name = name or str(exc_type)
     return name if module in ("builtins", "") else f"{module}.{name}"
 
 
@@ -352,14 +373,18 @@ class ServerLogHandler(logging.Handler):
         return rv
 
     def emit(self, record: logging.LogRecord) -> None:
-        if getattr(_local, "busy", False) or getattr(_local, "is_writer", False):
+        if _local.busy or _local.is_writer:
             return
         _local.busy = True
         try:
-            if getattr(record, _SEEN_ATTR, False):
+            try:
+                seen = record._flowgate_server_log_seen
+            except AttributeError:
+                seen = False
+            if seen:
                 return
             try:
-                setattr(record, _SEEN_ATTR, True)
+                record._flowgate_server_log_seen = True
             except Exception:  # noqa: BLE001
                 pass
             # The root logger had no handler, so logging's last-resort handler printed plain-module WARNINGs to
@@ -510,7 +535,7 @@ def write_groups(groups: dict[str, list[dict]], recent: dict[str, tuple[int, flo
         for fingerprint, entries in groups.items():
             browser_report = entries[0]["source"] == "browser" and entries[0]["logger_name"] == "browser.tree_read"
             if browser_report:
-                if store._fetch_one(f"SELECT id FROM {TABLE} WHERE fingerprint = ? LIMIT 1", [fingerprint]):
+                if store._fetch_one(sa.select(_l.id).where(_l.fingerprint == fingerprint).limit(1)):
                     continue
                 entries = entries[:1]
             # PostgreSQL text columns reject NUL. Apply at the final persistence
@@ -532,9 +557,10 @@ def write_groups(groups: dict[str, list[dict]], recent: dict[str, tuple[int, flo
                     known = None
                 if known is None:
                     row = store._fetch_one(
-                        f"SELECT id, first_seen_at FROM {TABLE} WHERE fingerprint = ? AND first_seen_at >= ? "
-                        "ORDER BY id DESC LIMIT 1",
-                        [fingerprint, _iso(head["time"] - REPEAT_WINDOW_SECONDS)],
+                        sa.select(_l.id, _l.first_seen_at)
+                        .where(_l.fingerprint == fingerprint,
+                               _l.first_seen_at >= _iso(head["time"] - REPEAT_WINDOW_SECONDS))
+                        .order_by(_l.id.desc()).limit(1)
                     )
                     if row is not None:
                         known = (int(row["id"]), _epoch(row["first_seen_at"], head["time"]))
@@ -543,9 +569,9 @@ def write_groups(groups: dict[str, list[dict]], recent: dict[str, tuple[int, flo
                     taken = [e for e in pending if e["time"] - first_time < REPEAT_WINDOW_SECONDS] or [head]
                     last = _iso(taken[-1]["time"])
                     affected = store._execute_affected(
-                        f"UPDATE {TABLE} SET repeat_count = repeat_count + ?, "
-                        "last_seen_at = CASE WHEN last_seen_at < ? THEN ? ELSE last_seen_at END WHERE id = ?",
-                        [len(taken), last, last, row_id],
+                        sa.update(tables.server_logs).where(_l.id == row_id)
+                        .values(repeat_count=_l.repeat_count + len(taken),
+                                last_seen_at=sa.case((_l.last_seen_at < last, last), else_=_l.last_seen_at))
                     )
                     if affected:
                         learned[fingerprint] = (row_id, first_time)
@@ -557,16 +583,16 @@ def write_groups(groups: dict[str, list[dict]], recent: dict[str, tuple[int, flo
                 first_time = head["time"]
                 taken = [e for e in pending if e["time"] - first_time < REPEAT_WINDOW_SECONDS]
                 store._execute(
-                    f"INSERT INTO {TABLE} (first_seen_at, last_seen_at, level, logger_name, location, func_name, "
-                    "message, exc_type, exc_text, request_id, source, repeat_count, fingerprint, extra_json) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [_iso(first_time), _iso(taken[-1]["time"]), head["level"], head["logger_name"],
-                     head["location"], head["func_name"], head["message"], head["exc_type"], head["exc_text"],
-                     head["request_id"], head["source"], len(taken), fingerprint, head["extra_json"]],
+                    sa.insert(tables.server_logs).values(
+                        first_seen_at=_iso(first_time), last_seen_at=_iso(taken[-1]["time"]), level=head["level"],
+                        logger_name=head["logger_name"], location=head["location"], func_name=head["func_name"],
+                        message=head["message"], exc_type=head["exc_type"], exc_text=head["exc_text"],
+                        request_id=head["request_id"], source=head["source"], repeat_count=len(taken),
+                        fingerprint=fingerprint, extra_json=head["extra_json"])
                 )
                 row = store._fetch_one(
-                    f"SELECT id FROM {TABLE} WHERE fingerprint = ? AND first_seen_at = ? ORDER BY id DESC LIMIT 1",
-                    [fingerprint, _iso(first_time)],
+                    sa.select(_l.id).where(_l.fingerprint == fingerprint, _l.first_seen_at == _iso(first_time))
+                    .order_by(_l.id.desc()).limit(1)
                 )
                 if row is not None:
                     learned[fingerprint] = (int(row["id"]), first_time)
@@ -589,7 +615,7 @@ def purge_expired(days: int = RETENTION_DAYS, now: Optional[float] = None) -> No
     cutoff = _iso((now if now is not None else time.time()) - days * 24 * 60 * 60)
     store = _store()
     with store.transaction():
-        store._execute(f"DELETE FROM {TABLE} WHERE last_seen_at < ?", [cutoff])
+        store._execute(sa.delete(tables.server_logs).where(_l.last_seen_at < cutoff))
 
 
 def _ensure_writer() -> None:

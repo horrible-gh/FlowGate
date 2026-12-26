@@ -18,7 +18,7 @@
   margin: 0;
   padding: 0 2px 6px;
   border-bottom: 1px solid var(--fg2-line);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-text);
 }
 
@@ -37,7 +37,7 @@
   border: 1px solid var(--fg2-status-warning-border);
   border-radius: 999px;
   background: var(--fg2-status-warning-bg);
-  font-size: 9.5px;
+  font-size: var(--fg2-theme-fs-xs, 9.5px);
 }
 
 .gw-line {
@@ -46,7 +46,7 @@
   flex-wrap: wrap;
   gap: 6px;
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-status-info-fg);
 }
 
@@ -80,9 +80,9 @@
 .gw-num,
 .gw-folder-count {
   padding: 0 5px;
-  border-radius: 5px;
+  border-radius: var(--fg2-theme-r, 5px);
   background: var(--fg2-control-surface);
-  font: 700 9.5px ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 700 var(--fg2-theme-fs-xs, 9.5px) ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--fg2-muted);
 }
 
@@ -97,7 +97,7 @@
   background: var(--fg2-control-surface);
   color: var(--fg2-control-fg);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -115,7 +115,7 @@
 .gw-act.primary {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 /* The `파일 관리` tab body (v27 `gw-dialog-stats` / `-search` / `-bulk` / `-files`): it takes the
@@ -174,7 +174,7 @@
 .gw-files-bulk .gw-act {
   height: 31px;
   padding: 0 11px;
-  border-radius: 7px;
+  border-radius: var(--fg2-theme-r, 7px);
   font-size: 11px;
   font-weight: 700;
 }
@@ -182,7 +182,7 @@
 .gw-bulk-stage {
   border-color: var(--fg2-blue);
   background: var(--fg2-blue);
-  color: #fff;
+  color: var(--fg2-on-blue, #fff);
 }
 
 .gw-bulk-unstage {
@@ -200,7 +200,7 @@
 .gw-files-count {
   margin-left: auto;
   color: var(--fg2-muted);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   white-space: nowrap;
 }
 
@@ -208,7 +208,7 @@
   margin: 0;
   padding: 30px 12px;
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   text-align: center;
 }
 
@@ -222,7 +222,7 @@
   background: var(--fg2-bg);
   color: var(--fg2-text);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .gw-select {
@@ -284,7 +284,7 @@
   background: transparent;
   color: var(--fg2-muted);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   text-align: left;
   cursor: pointer;
 }
@@ -308,7 +308,7 @@
   min-width: 0;
   height: 33px;
   padding: 0 2px 0 8px;
-  border-radius: 5px;
+  border-radius: var(--fg2-theme-r, 5px);
 }
 
 .gw-row:hover,
@@ -333,7 +333,7 @@
   background: transparent;
   color: var(--fg2-text);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   text-align: left;
   cursor: pointer;
 }
@@ -344,8 +344,8 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 4px;
-  font: 700 9px ui-monospace, SFMono-Regular, Consolas, monospace;
+  border-radius: var(--fg2-theme-r, 4px);
+  font: 700 var(--fg2-theme-fs-xs, 9px) ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--fg2-yellow);
 }
 
@@ -371,7 +371,7 @@
 
 .gw-tag {
   flex: none;
-  font-size: 9px;
+  font-size: var(--fg2-theme-fs-xs, 9px);
   color: var(--fg2-muted);
 }
 
@@ -386,7 +386,7 @@
   height: 23px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--fg2-theme-r, 5px);
   background: transparent;
   color: var(--fg2-muted);
   font: 600 14px var(--fg2-font);
@@ -407,11 +407,11 @@
   height: 25px;
   margin: 3px 0 5px;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 5px;
+  border-radius: var(--fg2-theme-r, 5px);
   background: transparent;
   color: var(--fg2-blue);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   cursor: pointer;
 }
 
@@ -424,7 +424,7 @@
   gap: 5px;
   margin: 0;
   padding: 5px 4px;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   color: var(--fg2-muted);
 }
 

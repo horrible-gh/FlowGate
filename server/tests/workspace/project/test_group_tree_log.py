@@ -42,7 +42,7 @@ def test_one_tree_read_logs_one_debug_line_with_every_stage(client, project, flo
 
 def test_a_failed_read_logs_the_finished_stages_and_raises_the_same_error(store, project, flow, tree_lines):
     # The tree's own document query; the reads go through the watched transaction.
-    infra_db.refuse_in_driver(store, "SELECT doc_id, project_id, group_id, module, type_code, title,", "injected")
+    infra_db.refuse_in_driver(store, "SELECT documents.doc_id, documents.project_id, documents.group_id,", "injected")
 
     with pytest.raises(Exception, match="injected") as raised, store.transaction():
         get_hidden_group_tree(project["project_id"])

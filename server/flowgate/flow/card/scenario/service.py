@@ -13,6 +13,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import basis as test_basis
 from flowgate.delivery.verify.runs import spec as test_spec
@@ -223,7 +224,7 @@ def start_runs(scenario: dict, case_ids: Optional[list], actor: dict, *, idempot
                     busy = executor.active_job(scenario)
                     if busy:
                         raise refuse(409, RUN_IN_PROGRESS, engine_job_id=busy["run_id"])
-                    job = executor.open_job(scenario, doc, runner_id=actor.get("user_id") or "system",
+                    job = executor.open_job(scenario, doc, runner_id=actor.get("user_id") or SYSTEM_USER_ID,
                                             locale=locale, token=token)
                     for case in code:
                         run, _ = store.insert_run(

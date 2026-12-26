@@ -14,6 +14,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.infra.db.dialect import MYSQL
 
@@ -28,24 +31,32 @@ SORT_ORDER_MIN = INT32_MIN
 SORT_ORDER_MAX = INT32_MAX
 ID_MAX = INT32_MAX
 
+_q = tables.user_quick_messages.c
+_SELECTED = (_q.id, _q.user_id, _q.title, _q.message, _q.kind, _q.sort_order, _q.created_at, _q.updated_at)
+
+# create() and _get_current() stay SQL text: last_insert_rowid() and FOR UPDATE differ per database.
 _COLUMNS = "id, user_id, title, message, kind, sort_order, created_at, updated_at"
-_LIST = f"SELECT {_COLUMNS} FROM user_quick_messages WHERE user_id = ? ORDER BY sort_order ASC, id ASC"
 _GET = f"SELECT {_COLUMNS} FROM user_quick_messages WHERE id = ? AND user_id = ?"
 _INSERT = (
     "INSERT INTO user_quick_messages (user_id, title, message, kind, sort_order, created_at, updated_at) "
     "VALUES (?, ?, ?, ?, ?, ?, ?)"
 )
-_DELETE = "DELETE FROM user_quick_messages WHERE id = ? AND user_id = ?"
+
+
+def _one(user_id: str, message_id: int):
+    return sa.select(*_SELECTED).where(_q.id == message_id, _q.user_id == user_id)
 
 
 def list_by_user(user_id: str) -> list[dict]:
     """This user's quick messages, in display order (sort_order, then id)."""
-    return get_store()._fetch_all(_LIST, [user_id]) or []
+    return get_store()._fetch_all(
+        sa.select(*_SELECTED).where(_q.user_id == user_id).order_by(_q.sort_order.asc(), _q.id.asc())
+    ) or []
 
 
 def get(user_id: str, message_id: int) -> Optional[dict]:
     """One row of this user, or None when it does not exist or is someone else's."""
-    return get_store()._fetch_one(_GET, [message_id, user_id])
+    return get_store()._fetch_one(_one(user_id, message_id))
 
 
 def _get_current(store, user_id: str, message_id: int) -> Optional[dict]:
@@ -90,18 +101,18 @@ def update(user_id: str, message_id: int, updates: dict) -> Optional[dict]:
     unknown = set(updates) - set(UPDATABLE_COLUMNS)
     if unknown:
         raise ValueError(f"not updatable: {sorted(unknown)}")
-    columns = [name for name in UPDATABLE_COLUMNS if name in updates]
-    set_parts = [f"{name} = ?" for name in columns] + ["updated_at = ?"]
-    params = [updates[name] for name in columns] + [now_iso(), message_id, user_id]
+    values = {name: updates[name] for name in UPDATABLE_COLUMNS if name in updates}
+    values["updated_at"] = now_iso()
     store = get_store()
     with store.transaction() as s:
         affected = s._execute_affected(
-            "UPDATE user_quick_messages SET " + ", ".join(set_parts) + " WHERE id = ? AND user_id = ?",
-            params,
+            sa.update(tables.user_quick_messages)
+            .where(_q.id == message_id, _q.user_id == user_id)
+            .values(values)
         )
         if affected == 0:
             return _get_current(s, user_id, message_id)
-        return s._fetch_one(_GET, [message_id, user_id])
+        return s._fetch_one(_one(user_id, message_id))
 
 
 def delete(user_id: str, message_id: int) -> bool:
@@ -109,4 +120,6 @@ def delete(user_id: str, message_id: int) -> bool:
 
     The owner-bound DELETE's own affected-row count is the answer (a deleted row counts as 1 in all three dialects).
     """
-    return get_store()._execute_affected(_DELETE, [message_id, user_id]) == 1
+    return get_store()._execute_affected(
+        sa.delete(tables.user_quick_messages).where(_q.id == message_id, _q.user_id == user_id)
+    ) == 1

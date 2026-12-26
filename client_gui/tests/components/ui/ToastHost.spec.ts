@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
+import { setPanes } from '@/core/overlay/panes'
 import { mountApp } from '@testkit/mount/mountApp'
 import { fakeClock } from '@testkit/time/fakeClock'
 
@@ -15,6 +17,17 @@ async function openModal() {
 }
 
 describe('ToastHost', () => {
+  it('leaves no room for the header over a workspace tab that has none', async () => {
+    onTestFinished(() => setPanes(null))
+    await mountApp(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }], placement: 'top' } })
+    const top = async (pane: string | null) => {
+      setPanes(pane, ['designer', 'settings'])
+      await nextTick()
+      return (document.querySelector(HOST) as HTMLElement).style.top
+    }
+    expect([await top(null), await top('designer'), await top('settings')]).toEqual(['', '', '12px'])
+  })
+
   it('renders nothing when there are no toasts', async () => {
     // The host must be drawn for a non-empty queue first, so a host that never renders cannot pass the empty check.
     const { wrapper } = await mountApp(ToastHost, { props: { toasts: [{ id: 1, message: 'First', duration: 0 }] } })

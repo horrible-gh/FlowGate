@@ -192,6 +192,8 @@ export interface CreateChatContext {
   draftIntentId: string
   createIntentId: string
   isCurrent(): boolean
+  /** The server made the chat; called at once, also when the screen moved on (then `onCreated` is not). */
+  onMade?(): void
   onCreated(result: CreatedChat): void
   onLoading?(): void
   trace?: SubmissionTrace
@@ -210,6 +212,10 @@ export interface FirstSendHold {
   intentId: string
   /** The create intent its chat is made with (used only when the draft holds no bubble for this text yet). */
   createIntentId: string
+  /** The create intents of this draft that made a chat already: a bubble held with one is not the message sent now. */
+  spentIntents?: readonly string[]
+  /** The held bubble (local id) tried again as itself: it keeps its create intent, a spent one too. */
+  retryOf?: string
   body: string
   providerId: string
   /** how `providerId` was chosen. */
@@ -255,6 +261,8 @@ export interface ConversationSession {
    * online again, the tab is shown again. Any other list state is left alone, so these signals cost nothing.
    */
   recoverChatList(): Promise<void>
+  /** The Flow's source mode may have changed on the server (another window, an AI call): reads it again and shows it. */
+  refreshSourceMode(): Promise<void>
   /**
    * 0060: sends again, one by one, the open chat's messages whose last try got no answer or a 5xx (a dropped
    * connection, a server or DB restart) — under their own idempotency key, so one the server did store is not stored
@@ -276,7 +284,8 @@ export interface ConversationSession {
    * shows the first message of a new chat at once — before its chat is created — as a bubble
    * marked Sending, and keeps it in this browser until the server answers (F5). Keyed by user x Flow x draft intent;
    * createChat hands it over to the chat it made and `send` sends it there with the key it was given now. The same
-   * text held already in this draft (a failed try) is reused, with its key and create intent. Null: nothing to hold.
+   * text held already in this draft (a failed try) is reused, with its key and create intent — unless that intent made
+   * a chat since: then the failed bubble is replaced by a new message. Null: nothing to hold.
    */
   holdFirstSend(hold: FirstSendHold): { localId: string; createIntentId: string } | null
   /**

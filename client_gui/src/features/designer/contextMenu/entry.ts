@@ -6,6 +6,7 @@
 // inside the Designer a right click never shows it — a target opens the Designer menu, a place without one (or a
 // target with no item, or one excluded from the menu) shows nothing — and only editable areas keep it.
 
+import { designerHidden } from '../../../core/overlay/panes'
 import type { DesignerMenuHost } from './host'
 import type { MenuModel } from './types'
 
@@ -44,7 +45,8 @@ export function blockNativeContextMenu(event: MouseEvent): void {
 }
 /** Installs the block on the document in the bubble phase, after the areas' own handlers and the entry rule. */
 export function attachNativeMenuBlock(doc: Document): () => void {
-  const block = (event: Event) => blockNativeContextMenu(event as MouseEvent)
+  // Another tab of the workspace keeps the browser's menu.
+  const block = (event: Event) => { if (!designerHidden()) blockNativeContextMenu(event as MouseEvent) }
   doc.addEventListener('contextmenu', block)
   return () => doc.removeEventListener('contextmenu', block)
 }

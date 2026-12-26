@@ -12,6 +12,7 @@ import hashlib
 import json
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import HTTPException
 
 from flowgate.delivery.verify.repository import scenario_store as store
@@ -20,6 +21,7 @@ from flowgate.delivery.verify.runs import spec as test_spec
 from flowgate.flow.card.identity import card_ids, card_numbers
 from flowgate.flow.card.scenario import after_fix
 from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.repository import documents as db_docs
 
@@ -676,7 +678,8 @@ def _attachment_id(key: str) -> int:
 
 
 def _attachment(evidence: dict) -> dict:
-    row = get_store()._fetch_one("SELECT * FROM attachments WHERE id = ?", [evidence["attachment_id"]])
+    row = get_store()._fetch_one(
+        sa.select(tables.attachments).where(tables.attachments.c.id == evidence["attachment_id"]))
     if row is None or evidence["state"] == "deleted":
         raise refuse(404, "evidence_file_missing", evidence_id=evidence["evidence_id"])
     return row

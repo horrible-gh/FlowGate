@@ -22,6 +22,9 @@ import json
 import secrets
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store.layout_store import utc_now_ms
 
@@ -29,6 +32,13 @@ DECISION_TABLE = "gate_decisions"
 EFFECT_TABLE = "gate_decision_effects"
 CHECKPOINT_TABLE = "gate_archive_checkpoints"
 CLEANUP_TABLE = "gate_cleanup_records"
+
+_dec = tables.gate_decisions.c
+_eff = tables.gate_decision_effects.c
+_chk = tables.gate_archive_checkpoints.c
+_cln = tables.gate_cleanup_records.c
+_req = tables.gate_decision_requests.c
+_grp = tables.groups.c
 
 CONFIRM, REJECT = "confirm", "reject"
 (ACCEPTED, FAILED, RECOVERY_REQUIRED, SUCCEEDED, REJECTED, CANCELED, ABANDONED) = (
@@ -99,12 +109,13 @@ def new_cleanup_id() -> str:
     return "gcl_" + secrets.token_hex(13)
 
 
-def _one(sql: str, params: list) -> Optional[dict]:
+def _one(sql, params: Optional[list] = None) -> Optional[dict]:
+    """``sql``: SQL text with its ``params``, or a SQLAlchemy statement, which holds its values."""
     row = get_store()._fetch_one(sql, params)
     return dict(row) if row else None
 
 
-def _all(sql: str, params: list) -> list[dict]:
+def _all(sql, params: Optional[list] = None) -> list[dict]:
     return [dict(r) for r in get_store()._fetch_all(sql, params) or []]
 
 
@@ -138,32 +149,36 @@ def _decision(row: Optional[dict]) -> Optional[dict]:
 def get(decision_id: str) -> Optional[dict]:
     if not available():
         return None
-    return _decision(_one("SELECT * FROM gate_decisions WHERE decision_id = ?", [decision_id]))
+    return _decision(_one(sa.select(tables.gate_decisions).where(_dec.decision_id == decision_id)))
 
 
 def by_request(run_id: str, node_key: str, actor_user_id: str, request_id: str) -> Optional[dict]:
     """The decision a request key made (the key is bound to the actor, run, node and request id)."""
     if not available():
         return None
-    return _decision(_one("SELECT * FROM gate_decisions WHERE run_id = ? AND node_key = ? AND actor_user_id = ? "
-                          "AND request_id = ?", [run_id, node_key, actor_user_id, request_id]))
+    return _decision(_one(
+        sa.select(tables.gate_decisions)
+        .where(_dec.run_id == run_id, _dec.node_key == node_key, _dec.actor_user_id == actor_user_id,
+               _dec.request_id == request_id)))
 
 
 def valid_for_attempt(attempt_id: str) -> Optional[dict]:
     """The one decision that counts in an attempt (every status but canceled), or None."""
     if not available():
         return None
-    return _decision(_one("SELECT * FROM gate_decisions WHERE valid_attempt_key = ?", [attempt_id]))
+    # A missing value matches no row; ``== None`` would match the canceled decisions.
+    held = sa.null() if attempt_id is None else _dec.valid_attempt_key == attempt_id
+    return _decision(_one(sa.select(tables.gate_decisions).where(held)))
 
 
 def reservation(run_id: str, node_key: str) -> Optional[dict]:
     """The decision that holds the gate right now (accepted, failed or recovery_required), or None."""
     if not available():
         return None
-    marks = ", ".join("?" for _ in RESERVING)
     return _decision(_one(
-        f"SELECT * FROM gate_decisions WHERE run_id = ? AND node_key = ? AND status IN ({marks}) "
-        "ORDER BY accepted_at DESC, decision_id DESC LIMIT 1", [run_id, node_key, *RESERVING]))
+        sa.select(tables.gate_decisions)
+        .where(_dec.run_id == run_id, _dec.node_key == node_key, _dec.status.in_(RESERVING))
+        .order_by(_dec.accepted_at.desc(), _dec.decision_id.desc()).limit(1)))
 
 
 def reservations_of_run(run_id: str) -> dict[str, dict]:
@@ -172,9 +187,8 @@ def reservations_of_run(run_id: str) -> dict[str, dict]:
     its LIVE/PARKED activity in run_hold: parked reservations permit run idle (NR §4.4)."""
     if not available():
         return {}
-    marks = ", ".join("?" for _ in RESERVING)
-    rows = _all(f"SELECT * FROM gate_decisions WHERE run_id = ? AND status IN ({marks}) "
-                "ORDER BY accepted_at, decision_id", [run_id, *RESERVING])
+    rows = _all(sa.select(tables.gate_decisions).where(_dec.run_id == run_id, _dec.status.in_(RESERVING))
+                .order_by(_dec.accepted_at, _dec.decision_id))
     return {r["node_key"]: _decision(r) for r in rows}
 
 
@@ -183,9 +197,9 @@ def reservations_of_group(group_id: str) -> list[dict]:
     recovery_required), in acceptance order - unfinished publish work a group writer or the end cleanup must respect."""
     if not available():
         return []
-    marks = ", ".join("?" for _ in RESERVING)
-    return [_decision(r) for r in _all(f"SELECT * FROM gate_decisions WHERE group_id = ? AND status IN ({marks}) "
-                                       "ORDER BY accepted_at, decision_id", [group_id, *RESERVING])]
+    return [_decision(r) for r in _all(
+        sa.select(tables.gate_decisions).where(_dec.group_id == group_id, _dec.status.in_(RESERVING))
+        .order_by(_dec.accepted_at, _dec.decision_id))]
 
 
 def snapshot_reservations(group_id: str) -> list[dict]:
@@ -202,8 +216,9 @@ def reset_required(group_id: str, node_key: str) -> Optional[dict]:
     if not available():
         return None
     return _decision(_one(
-        "SELECT * FROM gate_decisions WHERE group_id = ? AND node_key = ? AND recovery_reset_required = 1 "
-        "ORDER BY accepted_at DESC, decision_id DESC LIMIT 1", [group_id, node_key]))
+        sa.select(tables.gate_decisions)
+        .where(_dec.group_id == group_id, _dec.node_key == node_key, _dec.recovery_reset_required == 1)
+        .order_by(_dec.accepted_at.desc(), _dec.decision_id.desc()).limit(1)))
 
 
 def of_node(group_id: str, node_key: str, *, after: Optional[tuple] = None, limit: Optional[int] = None) -> list[dict]:
@@ -211,15 +226,16 @@ def of_node(group_id: str, node_key: str, *, after: Optional[tuple] = None, limi
     the page starts behind."""
     if not available():
         return []
-    sql, params = "SELECT * FROM gate_decisions WHERE group_id = ? AND node_key = ?", [group_id, node_key]
+    statement = sa.select(tables.gate_decisions).where(_dec.group_id == group_id, _dec.node_key == node_key)
     if after is not None:
-        sql += " AND (accepted_at > ? OR (accepted_at = ? AND decision_id > ?))"
-        params += [after[0], after[0], after[1]]
-    sql += " ORDER BY accepted_at, decision_id"
+        # A missing value fails only its own comparison: without an id, rows with a later time still match.
+        later = sa.null() if after[0] is None else _dec.accepted_at > after[0]
+        later_id = sa.null() if after[1] is None else _dec.decision_id > after[1]
+        statement = statement.where(sa.or_(later, sa.and_(_dec.accepted_at == after[0], later_id)))
+    statement = statement.order_by(_dec.accepted_at, _dec.decision_id)
     if limit is not None:
-        sql += " LIMIT ?"
-        params.append(int(limit))
-    return [_decision(r) for r in _all(sql, params)]
+        statement = statement.limit(int(limit))
+    return [_decision(r) for r in _all(statement)]
 
 
 def decisions_of_run(group_id: str, run_id: str) -> list[dict]:
@@ -227,8 +243,8 @@ def decisions_of_run(group_id: str, run_id: str) -> list[dict]:
     if not available():
         return []
     return [_decision(r) for r in _all(
-        "SELECT * FROM gate_decisions WHERE group_id = ? AND run_id = ? ORDER BY accepted_at, decision_id",
-        [group_id, run_id],
+        sa.select(tables.gate_decisions).where(_dec.group_id == group_id, _dec.run_id == run_id)
+        .order_by(_dec.accepted_at, _dec.decision_id)
     )]
 
 
@@ -237,8 +253,9 @@ def decisions_of_group(group_id: str) -> list[dict]:
     reads the keep-branch requests of all of them, the design)."""
     if not available():
         return []
-    return [_decision(r) for r in _all("SELECT * FROM gate_decisions WHERE group_id = ? "
-                                       "ORDER BY accepted_at, decision_id", [group_id])]
+    return [_decision(r) for r in _all(
+        sa.select(tables.gate_decisions).where(_dec.group_id == group_id)
+        .order_by(_dec.accepted_at, _dec.decision_id))]
 
 
 def insert_decision(row: dict) -> dict:
@@ -264,13 +281,12 @@ def insert_decision(row: dict) -> dict:
     holder = valid_for_attempt(data["attempt_id"])
     if holder is not None:
         raise DecisionConflict("attempt", holder)
-    columns = [c for c in _DECISION_INSERT if c in data]
-    columns += ["valid_attempt_key", "decision_version", "updated_at"]
-    attempt_key = None if data["status"] == CANCELED else data["attempt_id"]
-    values = [data[c] for c in columns[:-3]] + [attempt_key, 1, data["accepted_at"]]
-    marks = ", ".join("?" for _ in columns)
+    values = {c: data[c] for c in _DECISION_INSERT if c in data}
+    values["valid_attempt_key"] = None if data["status"] == CANCELED else data["attempt_id"]
+    values["decision_version"] = 1
+    values["updated_at"] = data["accepted_at"]
     try:
-        get_store()._execute(f"INSERT INTO gate_decisions ({', '.join(columns)}) VALUES ({marks})", values)
+        get_store()._execute(sa.insert(tables.gate_decisions).values(values))
     except Exception:
         # Lost a race with the same key (the unique indexes decide): report who won when it can still be read.
         # A PostgreSQL unique violation aborts the caller's transaction, so the intake (a later card) runs this insert
@@ -300,30 +316,28 @@ def move(decision_id: str, expected_version: int, to_status: Optional[str] = Non
     if "recovery_reset_required" in changes:
         changes["recovery_reset_required"] = 1 if changes["recovery_reset_required"] else 0
     now = utc_now_ms()
-    sets = [f"{name} = ?" for name in changes]
-    values: list = list(changes.values())
+    values: dict = dict(changes)
     if to_status is not None:
         if to_status not in STATUSES:
             raise ValueError(f"unknown gate decision status {to_status!r}")
         sources = tuple(s for s, targets in TRANSITIONS.items() if to_status in targets)
-        sets.append("status = ?")
-        values.append(to_status)
+        values["status"] = to_status
         if to_status == CANCELED:
-            sets.append("valid_attempt_key = NULL")
+            values["valid_attempt_key"] = None
         if to_status in (SUCCEEDED, ABANDONED, CANCELED) and "completed_at" not in changes:
-            sets.append("completed_at = ?")
-            values.append(now)
-        where_status = f" AND status IN ({', '.join('?' for _ in sources)})" if sources else " AND 1 = 0"
-        where_values = list(sources)
+            values["completed_at"] = now
+        # No status leads to this one: NULL matches no row.
+        in_status = [_dec.status.in_(sources) if sources else sa.null()]
     elif set(changes) <= ANNOTATIONS:
-        where_status, where_values = "", []
+        in_status = []
     else:
-        where_status, where_values = f" AND status IN ({', '.join('?' for _ in RESERVING)})", list(RESERVING)
-    sets += ["decision_version = decision_version + 1", "updated_at = ?"]
-    values.append(now)
+        in_status = [_dec.status.in_(RESERVING)]
+    values["decision_version"] = _dec.decision_version + 1
+    values["updated_at"] = now
     affected = get_store()._execute_affected(
-        f"UPDATE gate_decisions SET {', '.join(sets)} WHERE decision_id = ? AND decision_version = ?{where_status}",
-        [*values, decision_id, int(expected_version), *where_values])
+        sa.update(tables.gate_decisions)
+        .where(_dec.decision_id == decision_id, _dec.decision_version == int(expected_version), *in_status)
+        .values(values))
     return affected == 1
 
 
@@ -334,14 +348,16 @@ def effects_of(decision_id: str) -> list[dict]:
     if not available():
         return []
     return [_decoded(r, "evidence_json") for r in _all(
-        "SELECT * FROM gate_decision_effects WHERE decision_id = ? ORDER BY created_at, phase", [decision_id])]
+        sa.select(tables.gate_decision_effects).where(_eff.decision_id == decision_id)
+        .order_by(_eff.created_at, _eff.phase))]
 
 
 def effect(decision_id: str, phase: str) -> Optional[dict]:
     if not available():
         return None
-    return _decoded(_one("SELECT * FROM gate_decision_effects WHERE decision_id = ? AND phase = ?",
-                         [decision_id, phase]), "evidence_json")
+    return _decoded(_one(
+        sa.select(tables.gate_decision_effects).where(_eff.decision_id == decision_id, _eff.phase == phase)),
+        "evidence_json")
 
 
 def record_effect(decision_id: str, phase: str, *, new_attempt: bool = False, **fields: Any) -> dict:
@@ -356,19 +372,15 @@ def record_effect(decision_id: str, phase: str, *, new_attempt: bool = False, **
     now = utc_now_ms()
     store = get_store()
     if effect(decision_id, phase) is None:
-        columns = ["decision_id", "phase", "status", "attempt_count", "evidence_version", "created_at", "updated_at"]
-        values: list = [decision_id, phase, fields.pop("status", PENDING), 1, 1, now, now]
-        for name, value in fields.items():
-            columns.append(name)
-            values.append(value)
-        store._execute(f"INSERT INTO gate_decision_effects ({', '.join(columns)}) "
-                       f"VALUES ({', '.join('?' for _ in columns)})", values)
+        store._execute(sa.insert(tables.gate_decision_effects).values(
+            {"status": PENDING, **fields, "decision_id": decision_id, "phase": phase, "attempt_count": 1,
+             "evidence_version": 1, "created_at": now, "updated_at": now}))
     else:
-        sets = [f"{name} = ?" for name in fields] + ["evidence_version = evidence_version + 1", "updated_at = ?"]
+        values = {**fields, "evidence_version": _eff.evidence_version + 1, "updated_at": now}
         if new_attempt:
-            sets.append("attempt_count = attempt_count + 1")
-        store._execute(f"UPDATE gate_decision_effects SET {', '.join(sets)} WHERE decision_id = ? AND phase = ?",
-                       [*fields.values(), now, decision_id, phase])
+            values["attempt_count"] = _eff.attempt_count + 1
+        store._execute(sa.update(tables.gate_decision_effects)
+                       .where(_eff.decision_id == decision_id, _eff.phase == phase).values(values))
     return effect(decision_id, phase)
 
 
@@ -381,22 +393,23 @@ def insert_checkpoint(row: dict) -> dict:
     data.setdefault("archive_id", new_archive_id())
     data.setdefault("preserved_at", utc_now_ms())
     data["restore_info"] = _json(data.get("restore_info"))
-    columns = [c for c in _CHECKPOINT_COLUMNS if c in data]
-    get_store()._execute(f"INSERT INTO gate_archive_checkpoints ({', '.join(columns)}) "
-                         f"VALUES ({', '.join('?' for _ in columns)})", [data[c] for c in columns])
+    get_store()._execute(sa.insert(tables.gate_archive_checkpoints).values(
+        {c: data[c] for c in _CHECKPOINT_COLUMNS if c in data}))
     return checkpoint(data["archive_id"])
 
 
 def checkpoint(archive_id: str) -> Optional[dict]:
     if not available():
         return None
-    return _decoded(_one("SELECT * FROM gate_archive_checkpoints WHERE archive_id = ?", [archive_id]), "restore_info")
+    return _decoded(_one(sa.select(tables.gate_archive_checkpoints).where(_chk.archive_id == archive_id)),
+                    "restore_info")
 
 
 def checkpoint_of_decision(decision_id: str) -> Optional[dict]:
     if not available():
         return None
-    return _decoded(_one("SELECT * FROM gate_archive_checkpoints WHERE decision_id = ?", [decision_id]), "restore_info")
+    return _decoded(_one(sa.select(tables.gate_archive_checkpoints).where(_chk.decision_id == decision_id)),
+                    "restore_info")
 
 
 def checkpoints_of_group(group_id: str) -> list[dict]:
@@ -404,7 +417,8 @@ def checkpoints_of_group(group_id: str) -> list[dict]:
     if not available():
         return []
     return [_decoded(r, "restore_info") for r in _all(
-        "SELECT * FROM gate_archive_checkpoints WHERE group_id = ? ORDER BY preserved_at, archive_id", [group_id])]
+        sa.select(tables.gate_archive_checkpoints).where(_chk.group_id == group_id)
+        .order_by(_chk.preserved_at, _chk.archive_id))]
 
 
 def checkpoints_of_project(project_id: str) -> list[dict]:
@@ -413,15 +427,16 @@ def checkpoints_of_project(project_id: str) -> list[dict]:
     if not available():
         return []
     return [_decoded(r, "restore_info") for r in _all(
-        "SELECT * FROM gate_archive_checkpoints WHERE group_id IN (SELECT group_id FROM groups WHERE project_id = ?) "
-        "ORDER BY preserved_at DESC, archive_id DESC", [project_id])]
+        sa.select(tables.gate_archive_checkpoints)
+        .where(_chk.group_id.in_(sa.select(_grp.group_id).where(_grp.project_id == project_id)))
+        .order_by(_chk.preserved_at.desc(), _chk.archive_id.desc()))]
 
 
 def mark_restored(archive_id: str) -> bool:
     """A gate checkpoint restore does not consume the checkpoint: it only notes when."""
     return get_store()._execute_affected(
-        "UPDATE gate_archive_checkpoints SET last_restored_at = ? WHERE archive_id = ?",
-        [utc_now_ms(), archive_id]) == 1
+        sa.update(tables.gate_archive_checkpoints).where(_chk.archive_id == archive_id)
+        .values(last_restored_at=utc_now_ms())) == 1
 
 
 # ── cleanup records ──────────────────────────────────────────────────────────
@@ -436,16 +451,16 @@ def insert_cleanup(row: dict) -> dict:
         if data.get(flag) is not None:
             data[flag] = 1 if data[flag] else 0
     data.setdefault("keep_requested", 0)
-    columns = [c for c in _CLEANUP_COLUMNS if c in data]
-    get_store()._execute(f"INSERT INTO gate_cleanup_records ({', '.join(columns)}) "
-                         f"VALUES ({', '.join('?' for _ in columns)})", [data[c] for c in columns])
+    get_store()._execute(sa.insert(tables.gate_cleanup_records).values(
+        {c: data[c] for c in _CLEANUP_COLUMNS if c in data}))
     return cleanup(data["cleanup_id"])
 
 
 def cleanup(cleanup_id: str) -> Optional[dict]:
     if not available():
         return None
-    return _decoded(_one("SELECT * FROM gate_cleanup_records WHERE cleanup_id = ?", [cleanup_id]), "evidence_json")
+    return _decoded(_one(sa.select(tables.gate_cleanup_records).where(_cln.cleanup_id == cleanup_id)),
+                    "evidence_json")
 
 
 def cleanups_of_group(group_id: str) -> list[dict]:
@@ -453,15 +468,19 @@ def cleanups_of_group(group_id: str) -> list[dict]:
     if not available():
         return []
     return [_decoded(r, "evidence_json") for r in _all(
-        "SELECT * FROM gate_cleanup_records WHERE group_id = ? ORDER BY created_at, cleanup_id", [group_id])]
+        sa.select(tables.gate_cleanup_records).where(_cln.group_id == group_id)
+        .order_by(_cln.created_at, _cln.cleanup_id))]
 
 
 def cleanup_of_job(job_id: str) -> Optional[dict]:
     """the record a ``gate_cleanup`` job wrote (one per job; a resumed job writes it once)."""
     if not available():
         return None
-    return _decoded(_one("SELECT * FROM gate_cleanup_records WHERE job_id = ? ORDER BY created_at, cleanup_id",
-                         [job_id]), "evidence_json")
+    # A missing value matches no row; ``== None`` would match the records without a job.
+    of_job = sa.null() if job_id is None else _cln.job_id == job_id
+    return _decoded(_one(
+        sa.select(tables.gate_cleanup_records).where(of_job).order_by(_cln.created_at, _cln.cleanup_id)),
+        "evidence_json")
 
 
 # ── what the effects say, and the recovery requests ────
@@ -546,9 +565,11 @@ def recovery_request(decision_id: str, actor_user_id: str, action: str, request_
     """The stored retry / cancel / resolve request of this key (migration 160), or None."""
     if not get_store().table_exists(REQUEST_TABLE):
         return None
-    return _decoded(_one("SELECT * FROM gate_decision_requests WHERE decision_id = ? AND actor_user_id = ? "
-                         "AND action = ? AND request_id = ?", [decision_id, actor_user_id, action, request_id]),
-                    "response_json")
+    return _decoded(_one(
+        sa.select(tables.gate_decision_requests)
+        .where(_req.decision_id == decision_id, _req.actor_user_id == actor_user_id, _req.action == action,
+               _req.request_id == request_id)),
+        "response_json")
 
 
 def insert_recovery_request(decision_id: str, actor_user_id: str, action: str, request_id: str, fingerprint: str,
@@ -556,9 +577,8 @@ def insert_recovery_request(decision_id: str, actor_user_id: str, action: str, r
     """Store one accepted request inside the transaction that did what it asked (a refusal stores nothing)."""
     if action not in RECOVERY_ACTIONS:
         raise ValueError(f"not a recovery action: {action!r}")
-    get_store()._execute(
-        "INSERT INTO gate_decision_requests (decision_id, actor_user_id, action, request_id, request_fingerprint, "
-        "http_status, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [decision_id, actor_user_id, action, request_id, fingerprint, int(http_status), _json(response),
-         utc_now_ms()])
+    get_store()._execute(sa.insert(tables.gate_decision_requests).values(
+        decision_id=decision_id, actor_user_id=actor_user_id, action=action, request_id=request_id,
+        request_fingerprint=fingerprint, http_status=int(http_status), response_json=_json(response),
+        created_at=utc_now_ms()))
 

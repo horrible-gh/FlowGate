@@ -25,9 +25,12 @@ from __future__ import annotations
 import json
 from typing import Callable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.document.repository import document_reviews as db_reviews
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.flow.graph.model.run_policies import policies_of
 from flowgate.flow.graph.projection import run_documents
@@ -46,6 +49,10 @@ __all__ = ["graph_owned", "project_of", "active_run", "run_by_id", "node_run", "
 
 APPROVED = ("approved", "wf_done")
 STOPPING = "stopping"
+
+_attempt = tables.graph_node_attempts.c
+_event = tables.workflow_events.c
+_doc = tables.documents.c
 
 
 def graph_owned(flow_id: str) -> bool:
@@ -88,7 +95,7 @@ def current_attempt_id(run_id: str, node_key: str) -> Optional[str]:
 def attempt_created_at(attempt_id: Optional[str]) -> Optional[str]:
     if not attempt_id or not get_store().table_exists("graph_node_attempts"):
         return None
-    row = get_store()._fetch_one("SELECT created_at FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    row = get_store()._fetch_one(sa.select(_attempt.created_at).where(_attempt.attempt_id == attempt_id))
     return str(row["created_at"]) if row and row.get("created_at") else None
 
 
@@ -111,8 +118,8 @@ def _events(group_id: Optional[str], event_type: str) -> list[dict]:
     if not group_id:
         return []
     return [dict(r) for r in get_store()._fetch_all(
-        "SELECT id, actor_user_id, document_id, metadata FROM workflow_events WHERE group_id = ? AND event_type = ? "
-        "ORDER BY id DESC", [group_id, event_type]) or []]
+        sa.select(_event.id, _event.actor_user_id, _event.document_id, _event.metadata)
+        .where(_event.group_id == group_id, _event.event_type == event_type).order_by(_event.id.desc())) or []]
 
 
 def _meta(row: dict) -> dict:
@@ -306,8 +313,8 @@ def write_instruction_approved(doc_id: str, revision: int, requested_by: Optiona
     store = get_store()
 
     def current() -> Optional[dict]:
-        return store._fetch_one("SELECT revision_no, status, doc_review_status FROM documents WHERE doc_id = ?",
-                                [doc_id])
+        return store._fetch_one(
+            sa.select(_doc.revision_no, _doc.status, _doc.doc_review_status).where(_doc.doc_id == doc_id))
 
     with store.transaction():
         row = current()

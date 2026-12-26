@@ -89,10 +89,10 @@
   border: none;
   outline: none;
   resize: none;
-  background: var(--fg2-bg);
+  background: var(--fg2-field, var(--fg2-bg));
   color: var(--fg2-text);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   line-height: 1.6;
   tab-size: 2;
 }

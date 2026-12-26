@@ -10,7 +10,7 @@ from testkit.fakes import infra_db
 from testkit.seed import ai_agents as agent_seed
 
 TERMINAL_WRITE = "child_exit_code="
-READ_JOB = "SELECT * FROM agent_jobs WHERE job_id"
+READ_JOB = "FROM agent_jobs WHERE agent_jobs.job_id"
 
 
 @pytest.fixture
@@ -90,16 +90,17 @@ def test_a_report_that_lost_its_transaction_keeps_the_output(store, service, age
     ("agent_jobs(job_id,attempt_id,execution_type", lambda service, agent, queued, done: service.enqueue_remote_cli(
         command_line="echo ok", stdin_text="", cwd="work", timeout_seconds=1,
         target_agent_id=agent["agent_id"])["created"], True),
-    ("SET stdout=NULL", lambda service, agent, queued, done: service.advance_ai_jobs(), None),
-    ("SET status='CANCELLED'", lambda service, agent, queued, done: service.cancel_ai_job(*own(queued)),
+    ("agent_jobs.scrubbed_at IS NULL", lambda service, agent, queued, done: service.advance_ai_jobs(), None),
+    ("status='CANCELLED'", lambda service, agent, queued, done: service.cancel_ai_job(*own(queued)),
      {"status": "CANCELLED", "cancel_requested": True, "cancelled_unclaimed": True}),
-    ("SET retrieval_state=", lambda service, agent, queued, done: service.collect_ai_result(
+    ("retrieval_state='collected'", lambda service, agent, queued, done: service.collect_ai_result(
         *own(done), retrieval_owner_for("run_done"))["collected"], True),
-    ("SET retrieval_state=", lambda service, agent, queued, done: service.release_ai_retrieval(
+    ("retrieval_state='handed_over'", lambda service, agent, queued, done: service.release_ai_retrieval(
         *own(done), retrieval_owner_for("run_done")), None),
     # One job cancelled, one handed over, one body scrubbed: the lost attempt is not counted.
-    ("SET stdout=NULL", lambda service, agent, queued, done: service.sweep_orphaned_ai_jobs(lambda owner: False), 3),
-    ("SET fenced_at=", lambda service, agent, queued, done: service.mark_fenced(ai_run_id="run_queued"), 1),
+    ("agent_jobs.scrubbed_at IS NULL",
+     lambda service, agent, queued, done: service.sweep_orphaned_ai_jobs(lambda owner: False), 3),
+    ("fenced_at=", lambda service, agent, queued, done: service.mark_fenced(ai_run_id="run_queued"), 1),
     ("SET cancel_requested=TRUE", lambda service, agent, queued, done: service.request_cancel(*own(queued)),
      {"status": "NEW", "cancel_requested": True}),
 ], ids=["enqueue", "advance", "cancel", "collect", "release", "sweep", "fence", "request cancel"])

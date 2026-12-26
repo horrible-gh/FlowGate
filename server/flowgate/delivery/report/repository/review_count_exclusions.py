@@ -12,6 +12,9 @@ import json
 import secrets
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 TABLE = "review_count_exclusions"
@@ -20,10 +23,7 @@ BASIS_ASKED_WITH_VERDICT = "asked_with_verdict"      # the reviewer asked and re
 BASIS_ANSWER_CONTRADICTED = "answer_contradicted"    # the first review after a rework that submitted while asking
 BASES = (BASIS_ASKED_WITH_VERDICT, BASIS_ANSWER_CONTRADICTED)
 
-_COLUMNS = (
-    "exclusion_id", "review_id", "doc_ref", "review_run_id", "revision_no", "cause", "wait_id", "basis",
-    "question_item_ids", "created_at",
-)
+_x = tables.review_count_exclusions.c
 
 
 def available() -> bool:
@@ -42,8 +42,8 @@ def _decode(row: Optional[dict]) -> Optional[dict]:
 
 
 def get_by_review(review_id: int) -> Optional[dict]:
-    return _decode(get_store()._fetch_one("SELECT * FROM review_count_exclusions WHERE review_id = ?",
-                                          [int(review_id)]))
+    return _decode(get_store()._fetch_one(
+        sa.select(tables.review_count_exclusions).where(_x.review_id == int(review_id))))
 
 
 def insert(*, review_id: int, doc_ref: str, wait_id: str, basis: str, question_item_ids: Iterable[int],
@@ -59,21 +59,17 @@ def insert(*, review_id: int, doc_ref: str, wait_id: str, basis: str, question_i
     existing = get_by_review(review_id)
     if existing is not None:
         return existing
-    values = {
-        "exclusion_id": "rce_" + secrets.token_hex(12), "review_id": int(review_id), "doc_ref": doc_ref,
-        "review_run_id": review_run_id, "revision_no": None if revision_no is None else int(revision_no),
-        "cause": CAUSE_QUESTION_WAIT, "wait_id": wait_id, "basis": basis,
-        "question_item_ids": json.dumps(sorted({int(i) for i in question_item_ids})), "created_at": now_iso(),
-    }
-    get_store()._execute(
-        "INSERT INTO review_count_exclusions (" + ",".join(_COLUMNS) + ") VALUES ("
-        + ",".join("?" for _ in _COLUMNS) + ")", [values[c] for c in _COLUMNS])
+    get_store()._execute(sa.insert(tables.review_count_exclusions).values(
+        exclusion_id="rce_" + secrets.token_hex(12), review_id=int(review_id), doc_ref=doc_ref,
+        review_run_id=review_run_id, revision_no=None if revision_no is None else int(revision_no),
+        cause=CAUSE_QUESTION_WAIT, wait_id=wait_id, basis=basis,
+        question_item_ids=json.dumps(sorted({int(i) for i in question_item_ids})), created_at=now_iso()))
     return get_by_review(review_id)
 
 
 def list_by_doc(doc_ref: str) -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM review_count_exclusions WHERE doc_ref = ? ORDER BY review_id", [doc_ref]) or []
+        sa.select(tables.review_count_exclusions).where(_x.doc_ref == doc_ref).order_by(_x.review_id)) or []
     return [_decode(r) for r in rows]
 
 

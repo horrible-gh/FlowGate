@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.delivery.verify.runs.run_state import (
     _get_run_lock, _read_doc_content_or_empty, db_docs, db_test_runs, logger, now_iso, result_entry_case_ids,
     storage_paths, test_spec_service, token_service, ts_contract_version,
@@ -261,7 +262,7 @@ def continue_chain_after_test_gate(
                     if tsr_doc.get("id") is not None:
                         event_logger.log_continuous_work_ended(
                             project_id=doc.get("project_id"),
-                            actor_user_id=token_rec.get("issued_to") or "system",
+                            actor_user_id=token_rec.get("issued_to") or SYSTEM_USER_ID,
                             document_id=tsr_doc.get("id"),
                             doc_id=tsr_doc_id,
                             group_id=group_id,
@@ -466,7 +467,7 @@ def _register_tsr_workflow_result(
                 registered_path=storage_paths.to_storage_relative(path, doc.get("project_id")),
                 registered_doc_id=tsr_doc_id,
                 registered_at=now_iso(),
-                actor_user_id=doc.get("owner_id") or "system",
+                actor_user_id=doc.get("owner_id") or SYSTEM_USER_ID,
             )
         # Submit only from a state the review matrix accepts. A report reused while still
         # awaiting review is already in the right state; re-submitting it raised an invalid
@@ -476,7 +477,7 @@ def _register_tsr_workflow_result(
             transition_document_review(
                 doc_id=tsr_doc_id,
                 action="submit",
-                actor_user_id=doc.get("owner_id") or "system",
+                actor_user_id=doc.get("owner_id") or SYSTEM_USER_ID,
                 user_permissions={"document.update"},
             )
     except Exception:
@@ -504,7 +505,7 @@ def _maybe_chain_auto_approve_tsr(doc: dict, tsr_doc_id: str) -> None:
         )
         if token_rec is None or token_rec.get("continuation_target_seq") is None:
             return  # manned delegation (or UI) run — human keeps the TSR gate
-        actor_user_id = token_rec.get("issued_to") or "system"
+        actor_user_id = token_rec.get("issued_to") or SYSTEM_USER_ID
         # a TSR can exist without the gate being passed. The chain never
         # approves a report whose server-computed overall is not PASS; the approval guard in
         # transition_document_review would refuse it anyway, this just keeps it quiet.
