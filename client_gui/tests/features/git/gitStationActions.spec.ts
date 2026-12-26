@@ -245,6 +245,23 @@ describe('Git station actions', () => {
     expect(clipboard.writes).toEqual(['m1', 'm2'])
   })
 
+  it.each([
+    [409, 'git_checkout_missing', '저장소를 아직 가져오지 않았습니다.'],
+    [409, 'invalid_state', '처리하지 못했습니다. 다시 시도해 주세요.'],
+    [500, 'git_unavailable', '처리하지 못했습니다. 다시 시도해 주세요.'],
+    [403, 'forbidden', '권한이 없습니다.'],
+  ])('says why the branches and the history cannot be read: %i %s', async (status, code, text) => {
+    const w = await openStation()
+    const refused = apiFake.ok({ ok: false, error: { code } }, status)
+    // Permissions of a second project are asked for with the whole list.
+    apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] }))
+    apiFake.on('GET /api/v1/projects/other/git/branches', refused)
+    apiFake.on('GET /api/v1/projects/other/git/history', refused)
+    await w.setProps({ projectId: 'other' })
+    await settle(5)
+    expect(w.findAll('[role=alert]').map((alert) => alert.text())).toEqual([text, text])
+  })
+
   it('closes only the small window on Escape', async () => {
     const w = await openStation({ real: true })
     const station = w.getComponent(GitStation)

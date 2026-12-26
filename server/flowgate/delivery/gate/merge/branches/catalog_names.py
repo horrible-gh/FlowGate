@@ -47,6 +47,10 @@ def _branch_context(project_id: str) -> tuple[dict, Path, str]:
         raise GitServiceError(
             409, "invalid_state", f"git checkout is not available for project '{project_id}'"
         )
+    if not (base_root / ".git").exists():
+        raise GitServiceError(
+            409, "git_checkout_missing", "the project repository has not been imported yet"
+        )
     return cfg, base_root, base_branch
 
 

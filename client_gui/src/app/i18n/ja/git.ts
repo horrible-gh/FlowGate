@@ -17,7 +17,7 @@ export default {
         merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: '{branch} のコミット {n} 件を取得',
         created: '{name} を作成', deleted: '{name} を削除', imported: '{name} を取り込み', aborted: 'マージを中止', refreshed: '再読み込み完了', copied: '{sha} をコピー', conflicts: '競合 {n} 件',
       },
-      failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。',
+      failed: '処理できませんでした。もう一度お試しください。', denied: '権限がありません。', not_imported: 'リポジトリはまだ取り込まれていません。',
       graph: 'グラフ', mode_flow: 'Flow 別', mode_all: '全コミット', expand: '展開', collapse: '折りたたむ', unpushed: '未プッシュ',
       more_labels: '他 {n} 件', row_actions: 'できること', row_commits: 'コミット {n}', merged_branch: '{name} をマージ', not_fetched: '未取得',
       picked: '選択中', commit: 'コミット', status: '状態', back: '戻る',
