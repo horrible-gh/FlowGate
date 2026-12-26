@@ -626,6 +626,25 @@ export function testCardScenarioRequested(request: TestCardScenarioRequest | nul
   return !!request && !!target && target.projectId === request.projectId && target.flowId === request.flowId && target.nodeId === request.nodeKey
 }
 
+/**
+ * The card a scenario window's [테스트] opens the Flow's test case window for: that window puts its checked cases in it.
+ * The questions are asked of the scenario window as it is at that moment.
+ */
+export interface TestCasePutCard {
+  readonly projectId: string
+  readonly flowId: string
+  readonly nodeKey: string
+  /** The card's number within its Flow (`#6`). */
+  readonly label: string
+  /** The scenario window is still open: the test case window closes with it. */
+  readonly open: () => boolean
+  /** [＋ 케이스 추가] of the scenario window can be pressed. */
+  readonly addable: () => boolean
+  readonly ended: () => boolean
+}
+/** Opens (or closes again) the Flow's test case window for a card; null while no part of the screen draws that window. */
+export const testCaseWindowOpener = shallowRef<((card: TestCasePutCard) => void) | null>(null)
+
 /** Consumers share refs, settings writes and event subscriptions. Inactive cards retain only their memory. */
 export function useTestCardSession(target: () => InspectorTarget | null): ComputedRef<TestCardContext | null> {
   const app = getCurrentInstance()?.appContext ?? fallbackApp
