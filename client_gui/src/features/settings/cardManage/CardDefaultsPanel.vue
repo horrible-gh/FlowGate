@@ -233,14 +233,14 @@ onBeforeUnmount(() => { dispose(); aiPrefs.dispose() })
 /* [↺] and the empty room kept for it on a row without my value take the same width. */
 .card-run-reset, .card-run-reset-slot { box-sizing: border-box; flex: 0 0 26px; width: 26px; }
 .card-run-reset {
-  font: inherit; font-size: 12px; line-height: 1; color: #7fb0ff; background: transparent; cursor: pointer;
-  border: 1px solid #2a3a52; border-radius: 5px; padding: 3px 0; text-align: center;
+  font: inherit; font-size: 12px; line-height: 1; color: var(--fg2-accent, #7fb0ff); background: transparent; cursor: pointer;
+  border: 1px solid var(--fg2-theme-line-strong, #2a3a52); border-radius: var(--fg2-theme-r, 5px); padding: 3px 0; text-align: center;
 }
 .card-run-reset-slot { display: inline-block; }
 .card-run-reset:disabled { opacity: 0.5; cursor: default; }
 .card-count-select { width: 132px; }
-.card-count-custom { width: 64px; font: inherit; font-size: 12px; color: #dbe6f3; background: #0d2035; border: 1px solid #2a3a52; border-radius: 6px; padding: 4px 6px; }
-.card-count-custom[aria-invalid='true'] { border-color: #e06c75; }
+.card-count-custom { width: 64px; font: inherit; font-size: 12px; color: var(--fg2-theme-text, #dbe6f3); background: var(--fg2-field, #0d2035); border: 1px solid var(--fg2-field-line, #2a3a52); border-radius: var(--fg2-theme-r, 6px); padding: 4px 6px; }
+.card-count-custom[aria-invalid='true'] { border-color: var(--fg2-theme-danger, #e06c75); }
 .card-count-stepper { display: inline-flex; align-items: center; gap: 8px; }
-.card-count-missing { color: #94a8c0; font-size: 12px; }
+.card-count-missing { color: var(--fg2-theme-muted, #94a8c0); font-size: 12px; }
 </style>

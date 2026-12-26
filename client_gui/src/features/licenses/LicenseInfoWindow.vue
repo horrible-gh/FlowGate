@@ -221,7 +221,7 @@ watch(() => win.seq, () => {
 .lw-note {
   margin: 0;
   color: var(--fg2-muted);
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   line-height: 1.55;
 }
 
@@ -232,7 +232,7 @@ watch(() => win.seq, () => {
 
 .lw-error {
   margin: 0;
-  color: #fb7a80;
+  color: var(--fg2-theme-danger, #fb7a80);
 }
 
 .lw-doc h4 {

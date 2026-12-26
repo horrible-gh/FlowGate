@@ -6,6 +6,9 @@ the completion's decision_id is the explicit override of earlier review waits.
 """
 from __future__ import annotations
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.frontier import RunEvent, resolve
 from flowgate.flow.graph.model.run_policies import policies_of
@@ -14,6 +17,8 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.card.documents import decision_context, decision_repository, lines, slots
 from flowgate.flow.card.completion import completion, gates, run_records as legacy, outputs, own_effects, repository
+
+_decision = tables.graph_document_decisions.c
 
 
 def _document(flow_id, node, slot):
@@ -119,7 +124,7 @@ def record_valid(rec):
     if not found or found['doc']['doc_id'] != rec['result_doc_id'] or not rec.get('decision_id'):
         return False
     original = get_store()._fetch_one(
-        "SELECT * FROM graph_document_decisions WHERE decision_id = ?", [rec['decision_id']])
+        sa.select(tables.graph_document_decisions).where(_decision.decision_id == rec['decision_id']))
     latest = decision_repository.latest(rec['group_id'], rec['node_key'], original['slot']) if original else None
     # Reaffirming unchanged output with a new request keeps the original completion.
     # A changed body/event or the earlier implementation's revoked completion cannot inherit that evidence.
@@ -196,17 +201,18 @@ def _take_server_report(ctx, node, key, doc, attempt):
     owner = run_store.registered_document_attempt(ctx.flow_id, doc['doc_id'])
     if owner and owner.get('attempt_id') == attempt:
         return
-    from flowgate.flow.card.settings.stages import assignment as sa
-    issued_to = sa.issued_to_of(node, ctx.run)
-    token_id = sa.run_steps.live_dispatch_token(ctx.run_id, key)
+    from flowgate.flow.card.settings.stages import assignment
+    issued_to = assignment.issued_to_of(node, ctx.run)
+    token_id = assignment.run_steps.live_dispatch_token(ctx.run_id, key)
     if token_id is None:
-        fresh = sa.run_steps.issue_node_token(ctx.flow_id, ctx.project_id, sa.run_steps.root_doc_id(ctx),
-                                              issued_to, None, run_id=ctx.run_id, node=node, stage=sa.RESULT)
+        fresh = assignment.run_steps.issue_node_token(
+            ctx.flow_id, ctx.project_id, assignment.run_steps.root_doc_id(ctx), issued_to, None, run_id=ctx.run_id,
+            node=node, stage=assignment.RESULT)
         if fresh is None:
             return
-        sa.run_steps.map_token(fresh['token_id'], ctx.run_id, key)
+        assignment.run_steps.map_token(fresh['token_id'], ctx.run_id, key)
         token_id = fresh['token_id']
-    sa.run_steps.register_result(doc['doc_id'], token_id, issued_to)
+    assignment.run_steps.register_result(doc['doc_id'], token_id, issued_to)
 
 
 def reconcile(ctx, key):
@@ -217,7 +223,7 @@ def reconcile(ctx, key):
     row = legacy.node_run(ctx.run_id, key)
     node = ctx.node_rows[key]
     found = evidence(ctx.flow_id, node)
-    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.card.settings.stages import assignment
     attempt = legacy.active_attempt_id(ctx.run_id, key)
     if not found:
         doc = _partial(ctx, row)
@@ -229,13 +235,13 @@ def reconcile(ctx, key):
             command.wake_approval(ctx)
         # Existing assignments/reviews remain history; the current human decision
         # is the override. No instruction author or AI verdict is rewritten.
-        sa.result_stage_start(ctx, node, row, doc['doc_id'], attempt)
+        assignment.result_stage_start(ctx, node, row, doc['doc_id'], attempt)
         return
     doc, decision = found['doc'], found['decision']
     if row['status'] == 'open':
         _take_server_report(ctx, node, key, doc, attempt)
-        sa.run_steps.set_stage(ctx.run_id, key, sa.RESULT,
-                            found['instruction']['doc_id'] if found['instruction'] else None)
+        assignment.run_steps.set_stage(ctx.run_id, key, assignment.RESULT,
+                                       found['instruction']['doc_id'] if found['instruction'] else None)
         state = run_apply.read_run_state(ctx)
         change = resolve(ctx.revision, state, RunEvent('result_submitted', key, doc_id=doc['doc_id']),
                          policies_of(run_store.policy_entries(ctx.run_id)))

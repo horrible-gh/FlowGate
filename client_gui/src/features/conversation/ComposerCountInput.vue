@@ -118,9 +118,9 @@ function onUnitChange(select: HTMLSelectElement): void {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-bg);
+  background: var(--fg2-field, var(--fg2-bg));
   color: var(--fg2-text);
   font: inherit;
   padding: 0 5px;

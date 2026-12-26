@@ -16,8 +16,9 @@ Document identifier format: {module}/{group_code}/{seq}/{doc_code}
 from __future__ import annotations
 
 import re
-from typing import Optional
+from typing import Any, Optional
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -26,6 +27,7 @@ from flowgate.workspace.conversation.repository import conversation_turns as con
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.listing.flow_state import flow_states
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.ai.source.auth_outbound import (
     can_read_project,
@@ -38,6 +40,17 @@ from flowgate.interaction.help.url import help_url
 router = APIRouter(prefix="/api/v1", tags=["Modules"])
 
 _MODULE_NAME_RE = re.compile(r'^[a-z0-9_\-]+$')
+
+_d = tables.documents.c
+_g = tables.groups.c
+_p = tables.projects.c
+_pm = tables.project_modules.c
+
+
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column (SQLite: a TEXT PRIMARY KEY too). A missing value matches no row
+    (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
 
 
 def validate_module_name(value: str) -> str:
@@ -289,7 +302,7 @@ def list_documents_for_group(
     store = get_store()
 
     group_row = store._fetch_one(
-        "SELECT * FROM groups WHERE group_id = ?", [group_id]
+        sa.select(tables.groups).where(_equals(_g.group_id, group_id))
     )
     if group_row is None:
         return _fail(404, f"Group {group_id} does not exist")
@@ -302,24 +315,21 @@ def list_documents_for_group(
     # module match check skipped (if URL param differs from DB value, proceed silently;
     # group_id takes precedence — allowed for development convenience)
 
-    base_sql = "SELECT * FROM documents WHERE group_id = ?"
-    count_sql = "SELECT COUNT(*) as cnt FROM documents WHERE group_id = ?"
-    params: list = [group_id]
-
+    conditions = [_equals(_d.group_id, group_id)]
     if status:
-        base_sql += " AND status = ?"
-        count_sql += " AND status = ?"
-        params.append(status)
+        conditions.append(_d.status == status)
     if type:
-        base_sql += " AND type_code LIKE ?"
-        count_sql += " AND type_code LIKE ?"
-        params.append(f"{type}%")
+        conditions.append(_d.type_code.like(f"{type}%"))
 
-    count_row = store._fetch_one(count_sql, params)
+    count_row = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.documents).where(*conditions)
+    )
     total = count_row["cnt"] if count_row else 0
 
-    data_sql = base_sql + " ORDER BY seq ASC LIMIT ? OFFSET ?"
-    rows = store._fetch_all(data_sql, params + [limit, offset])
+    rows = store._fetch_all(
+        sa.select(tables.documents).where(*conditions)
+        .order_by(_d.seq.asc()).limit(limit).offset(offset)
+    )
 
     grp_module = group_row.get("module") or module
     items = []
@@ -447,14 +457,13 @@ def create_module(request: Request, project_id: str, body: _CreateModuleBody):
     store = get_store()
 
     project = store._fetch_one(
-        "SELECT project_id FROM projects WHERE project_id = ?", [project_id]
+        sa.select(_p.project_id).where(_equals(_p.project_id, project_id))
     )
     if project is None:
         return _fail(404, f"Project {project_id} does not exist")
 
     existing = store._fetch_one(
-        "SELECT module_id FROM project_modules WHERE project_id = ? AND name = ?",
-        [project_id, name],
+        sa.select(_pm.module_id).where(_pm.project_id == project_id, _pm.name == name)
     )
     if existing:
         return _fail(409, f"Module '{name}' already exists")
@@ -463,11 +472,9 @@ def create_module(request: Request, project_id: str, body: _CreateModuleBody):
     now = now_iso()
     module_id = f"{project_id}:{name}"
 
-    store._execute(
-        "INSERT INTO project_modules (module_id, project_id, name, title, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        [module_id, project_id, name, title, now, now],
-    )
+    store._execute(sa.insert(tables.project_modules).values(
+        module_id=module_id, project_id=project_id, name=name, title=title, created_at=now, updated_at=now,
+    ))
 
     return JSONResponse(status_code=201, content={
         "ok": True,
@@ -531,15 +538,14 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
 
     store = get_store()
     existing = store._fetch_one(
-        "SELECT module_id, name, title FROM project_modules WHERE project_id = ? AND name = ?",
-        [project_id, module_name],
+        sa.select(_pm.module_id, _pm.name, _pm.title)
+        .where(_pm.project_id == project_id, _pm.name == module_name)
     )
     if existing is None:
         # A module known only through groups.module (created before project_modules) can still be
         # edited: give it its project_modules row first.
         in_groups = store._fetch_one(
-            "SELECT 1 AS hit FROM groups WHERE project_id = ? AND module = ? LIMIT 1",
-            [project_id, module_name],
+            sa.select(_g.group_id).where(_g.project_id == project_id, _g.module == module_name).limit(1)
         )
         if in_groups is None or module_name == "none":
             return _fail_code(404, "module_not_found", f"Module '{module_name}' not found")
@@ -561,15 +567,15 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
     if existing is None or title_changed:
         with store.transaction():
             if existing is None:
-                store._execute(
-                    "INSERT INTO project_modules (module_id, project_id, name, title, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    [module_id, project_id, module_name, new_title, now, now],
-                )
+                store._execute(sa.insert(tables.project_modules).values(
+                    module_id=module_id, project_id=project_id, name=module_name, title=new_title,
+                    created_at=now, updated_at=now,
+                ))
             else:
                 store._execute(
-                    "UPDATE project_modules SET title = ?, updated_at = ? WHERE project_id = ? AND name = ?",
-                    [new_title, now, project_id, module_name],
+                    sa.update(tables.project_modules)
+                    .where(_pm.project_id == project_id, _pm.name == module_name)
+                    .values(title=new_title, updated_at=now)
                 )
 
     renamed = None
@@ -607,7 +613,7 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
 def _actor_id(auth) -> Optional[str]:
     if isinstance(auth, dict):
         return auth.get("issued_to") or auth.get("user_id") or auth.get("sub")
-    return getattr(auth, "user_id", None)
+    return auth.user_id if hasattr(auth, "user_id") else None
 
 
 # ── POST /projects/{project_id}/modules/{module_name}/archive | /restore ─────────
@@ -673,11 +679,6 @@ def restore_module(request: Request, project_id: str, module_name: str):
 
 # ── DELETE /projects/{project_id}/modules/{module_name} ──────────────────
 
-_COUNT_MODULE_FLOWS = (
-    "SELECT COUNT(*) AS n FROM groups g WHERE g.project_id = ? AND g.module = ? AND g.deleted_at IS NULL"
-)
-
-
 @router.delete("/projects/{project_id}/modules/{module_name}")
 def delete_module(request: Request, project_id: str, module_name: str):
     """Delete an empty Group.
@@ -702,20 +703,24 @@ def delete_module(request: Request, project_id: str, module_name: str):
         return _fail_code(404, "module_not_found", f"Module '{module_name}' not found")
 
     store = get_store()
+    flows_of_module = [_g.project_id == project_id, _g.module == module_name, _g.deleted_at.is_(None)]
     with store.transaction():
         row = store._fetch_one(
-            "SELECT * FROM project_modules WHERE project_id = ? AND name = ?", [project_id, module_name],
+            sa.select(tables.project_modules).where(_pm.project_id == project_id, _pm.name == module_name)
         )
         deleted = 0
         if row is not None:
             deleted = store._execute_affected(
-                "DELETE FROM project_modules WHERE project_id = ? AND name = ? AND NOT EXISTS ("
-                + _COUNT_MODULE_FLOWS.replace("COUNT(*) AS n", "1") + ")",
-                [project_id, module_name, project_id, module_name],
+                sa.delete(tables.project_modules).where(
+                    _pm.project_id == project_id, _pm.name == module_name,
+                    sa.not_(sa.exists(sa.select(_g.group_id).where(*flows_of_module))),
+                )
             )
         flow_count = 0
         if not deleted:
-            counted = store._fetch_one(_COUNT_MODULE_FLOWS, [project_id, module_name]) or {}
+            counted = store._fetch_one(
+                sa.select(sa.func.count().label("n")).select_from(tables.groups).where(*flows_of_module)
+            ) or {}
             flow_count = int(counted.get("n") or 0)
 
     if not deleted:

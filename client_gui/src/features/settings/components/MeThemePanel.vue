@@ -86,12 +86,12 @@ onMounted(load)
 .me-theme-panel { container-type: inline-size; }
 .theme-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 520px; }
 @container (max-width: 445px) { .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 300px; } }
-.theme-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-width: 0; padding: 7px 7px 8px; border: 1.5px solid var(--fg2-line-strong); border-radius: 9px; background: var(--fg2-panel); color: var(--fg2-text); font: inherit; cursor: pointer; text-align: center; }
+.theme-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-width: 0; padding: 7px 7px 8px; border: 1.5px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 9px); background: var(--fg2-panel); color: var(--fg2-text); font: inherit; cursor: pointer; text-align: center; }
 .theme-card:hover { border-color: color-mix(in srgb, var(--fg2-blue, #4ba3ff) 55%, var(--fg2-line-strong)); }
 .theme-card:focus-visible { outline: 2px solid var(--fg2-focus, #7cc0ff); outline-offset: 2px; }
-.theme-card.selected { border-color: var(--fg2-blue, #4ba3ff); background: color-mix(in srgb, var(--fg2-blue, #4ba3ff) 10%, var(--fg2-panel)); }
+.theme-card.selected { border-color: var(--fg2-blue, #4ba3ff); background: var(--fg2-selected, color-mix(in srgb, var(--fg2-blue, #4ba3ff) 10%, var(--fg2-panel))); }
 .theme-name { font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.theme-check { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 800; color: #fff; background: var(--fg2-blue, #4ba3ff); box-shadow: 0 0 0 2px var(--fg2-panel); }
+.theme-check { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 800; color: var(--fg2-on-blue, #fff); background: var(--fg2-blue, #4ba3ff); box-shadow: 0 0 0 2px var(--fg2-panel); }
 .theme-error { margin: 8px 0 0; }
 
 /* ── Previews: the desktop, one window title bar and the taskbar, drawn with plain boxes. ── */
@@ -108,7 +108,7 @@ onMounted(load)
 /* FlowGate: coloured stripe on the title bar, a dashed menu box and card-like items on the left. */
 [data-preview="flowgate"] .pv-title { box-shadow: inset 0 2px 0 var(--fg2-blue, #4ba3ff); background: color-mix(in srgb, var(--fg2-blue, #4ba3ff) 10%, var(--fg2-panel)); }
 [data-preview="flowgate"] .pv-group i { border-left: 2px solid var(--fg2-blue, #4ba3ff); border-radius: 1px; }
-[data-preview="flowgate"] .pv-group .pv-menu { width: 11px; border: 1px dashed var(--fg2-blue, #4ba3ff); background: transparent; }
+[data-preview="flowgate"] .pv-group .pv-menu { width: 11px; border: 1px var(--fg2-theme-solid, dashed) var(--fg2-blue, #4ba3ff); background: transparent; }
 
 /* Modern: flat title bar, small square icons gathered in the middle of the bar. */
 [data-preview="modern"] .pv-win { border-radius: 5px; }
@@ -136,4 +136,8 @@ onMounted(load)
 [data-preview="classic"] .pv-bar { border-top-color: #3a5680; background: linear-gradient(180deg, #24395a, #142338); }
 [data-preview="classic"] .pv-group i { width: 18px; background: rgba(255, 255, 255, .16); }
 [data-preview="classic"] .pv-group .pv-menu { width: 14px; background: #2c64a8; }
+
+/* FlowGate theme only (theme.css): the title bar and the taskbar items have no stripe there. */
+:where(:root[data-flowgate-theme]) [data-preview="flowgate"] .pv-title { box-shadow: none; }
+:where(:root[data-flowgate-theme]) [data-preview="flowgate"] .pv-group i:not(.pv-menu) { border-left: 0; }
 </style>

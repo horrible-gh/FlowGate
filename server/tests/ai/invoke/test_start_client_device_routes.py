@@ -12,13 +12,27 @@ CARD_WORD = re.compile("카드|カード|card", re.IGNORECASE)
 
 
 @pytest.fixture
+def tmp_path(tmp_path):
+    """The test's folder below one named ``card``, as the folder of a command card's test run is."""
+    folder = tmp_path / "card"
+    folder.mkdir()
+    return folder
+
+
+def without_paths(prompt: str, folder) -> str:
+    """The prompt's own words: it names the run's work folder, whose path below ``folder`` depends on the machine."""
+    assert str(folder) in prompt
+    return prompt.replace(str(folder), "")
+
+
+@pytest.fixture
 def conversation(flow, admin_user):
     return seed.conversations.create_conversation(flow, admin_user)
 
 
 @pytest.mark.parametrize("device", ["mobile", "desktop", None])
 def test_chat_start_fixes_its_screen_on_the_run_and_its_token(client, body, conversation, provider,
-                                                              provider_process, device):
+                                                              provider_process, tmp_path, device):
     provider_process.runs_until_cancelled()
     fields = {"client_device": device} if device else {}
 
@@ -30,7 +44,7 @@ def test_chat_start_fixes_its_screen_on_the_run_and_its_token(client, body, conv
     record = ai_invoke_service.get_run_record(response.json()["run_id"])
     assert record["client_device"] == device
     assert stored_tokens.get_by_id(record["token_id"])["client_device"] == device
-    assert bool(CARD_WORD.search(provider_process.prompts[0])) is (device != "mobile")
+    assert bool(CARD_WORD.search(without_paths(provider_process.prompts[0], tmp_path))) is (device != "mobile")
 
 
 @pytest.mark.parametrize("fields", [

@@ -32,6 +32,8 @@ const PART_FILES = [
   'useCopyFeedback.ts',
   // The per-run fold state of a change card with more than five files.
   'changeFold.ts',
+  // The request of a chat AI to judge test cases itself.
+  'TimelineCaseSelfCheck.vue',
   // The evidence delete and upload requests of an AI run: the line in the chat, its rules and state, and the list and detail windows.
   'TimelineFileRequests.vue', 'fileRequests.ts', 'fileRequestGroup.ts', 'FileRequestDecision.vue', 'FileRequestListWindow.vue',
   'FileRequestDetailWindow.vue', 'useFileRequests.ts', 'useShownWindow.ts',
@@ -42,6 +44,8 @@ const PART_FILES = [
   'PreviewImage.vue',
   // The card kind choice marker and its button row under the latest AI answer.
   'kindChoice.ts', 'TimelineMessage.vue',
+  // The hidden comments taken out of an AI answer before it is drawn.
+  'hiddenMarkers.ts',
   // A message's menu (context checkpoint: from this message, from the next, clear).
   'TimelineMessageMenu.vue',
   // Voice input: the composer's mic and recording pill, its status line, the voice section, a voice message's player and the voice module.
@@ -81,6 +85,8 @@ const ALLOWED_IMPORTS = [
   /^\.\.\/\.\.\/core\/markdown\/markdownRenderer$/,
   // The image viewer takes its stacking from the shared overlay counter, so it opens above the windows (the evidence window).
   /^@\/core\/overlay\/zIndex$/,
+  // Whether the workspace tab the part is in is the shown one (its document listeners).
+  /^@\/core\/overlay\/panes$/,
   /^@shared\/api$/,
   /^@shared\/utils\/uuid$/,
   // The shared connection helpers of the transport: the reconnecting signal of a re-sent read, the self-healing re-read of a

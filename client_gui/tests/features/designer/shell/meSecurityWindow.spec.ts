@@ -5,6 +5,7 @@ import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import type { AuthSession } from '@/features/settings/meApi'
+import { openMeWindow } from '@/core/overlay/settingsWindows'
 import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
 import { SettingsWindows } from '@/features/settings'
 import { elementSize } from '@testkit/browser/elementSize'
@@ -13,7 +14,7 @@ import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 import { callLog, lastBody, signIn, writeLog } from '@testkit/seed/features/settings/settingsReplies'
 
-// The Designer's security window: the menu card opens the password change and my sign-in sessions over the
+// The Designer's security window: it opens the password change and my sign-in sessions over the
 // Designer, and brings that one window back instead of opening a second.
 
 registerAppMessages(i18n)
@@ -45,6 +46,11 @@ async function openMenu(wrapper: VueWrapper) {
   await flushPromises()
 }
 
+async function openWindow() {
+  openMeWindow('security')
+  await flushPromises()
+}
+
 beforeEach(() => {
   i18n.global.locale.value = 'ko'
   signIn('token')
@@ -73,24 +79,20 @@ afterEach(() => {
 })
 
 describe('the Designer security window', () => {
-  it('puts the card last in the settings group, after the account card', async () => {
+  it('has no item in the menu: the security screen is in the Settings tab', async () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
-    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
-    expect(wrapper.get('[data-card="security"]').text()).toContain(i18n.global.t('gui.taskbar.security'))
-    expect(wrapper.get('[data-card="security"]').attributes('data-card-state')).toBe('closed')
-    // Nothing is read for the window until its card is pressed.
+    expect(wrapper.findAll('[data-card]').length).toBeGreaterThan(0)
+    expect(wrapper.find('[data-card="security"]').exists()).toBe(false)
+    // Nothing is read for the window until it is opened.
     expect(sessionReads()).toBe(0)
   })
 
   it('opens the password row and my sessions over the Designer, without the settings page frame and without leaving the page', async () => {
     const { wrapper, router } = await openTaskbar()
     await flushPromises()
-    await openMenu(wrapper)
-    await wrapper.get('[data-card="security"]').trigger('click')
-    await flushPromises()
+    await openWindow()
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
     expect(document.querySelectorAll('[data-test="me-security-window"]')).toHaveLength(1)
@@ -106,11 +108,9 @@ describe('the Designer security window', () => {
 
   it('ends another session from the window and re-reads the list; the current one is only offered sign-out', async () => {
     const where = locationFake()
-    const { wrapper } = await openTaskbar()
+    await openTaskbar()
     await flushPromises()
-    await openMenu(wrapper)
-    await wrapper.get('[data-card="security"]').trigger('click')
-    await flushPromises()
+    await openWindow()
     await click('[data-test="me-security-window"] [data-session="s2"] [data-testid="revoke-session"]')
     expect(callLog()).toContain('DELETE /auth/sessions/s2')
     expect(sessionReads()).toBe(2)
@@ -132,11 +132,9 @@ describe('the Designer security window', () => {
   })
 
   it('changes the password from the window: a mismatch sends nothing, a match sends the one request', async () => {
-    const { wrapper } = await openTaskbar()
+    await openTaskbar()
     await flushPromises()
-    await openMenu(wrapper)
-    await wrapper.get('[data-card="security"]').trigger('click')
-    await flushPromises()
+    await openWindow()
     await click('[data-test="me-security-window"] [data-testid="password-open"]')
     const fill = async (testid: string, value: string) => {
       const input = body()!.querySelector(`[data-testid="${testid}"]`) as HTMLInputElement
@@ -161,24 +159,16 @@ describe('the Designer security window', () => {
     expect(body()!.querySelector('[data-testid="password-done"]')).not.toBeNull()
   })
 
-  it('keeps one window through minimize and restore, and closes back to a card with no dot', async () => {
+  it('keeps one window through minimize and restore, and closes', async () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
-    await openMenu(wrapper)
-    const card = () => wrapper.get('[data-card="security"]')
-    await card().trigger('click')
-    await flushPromises()
+    await openWindow()
     clickAction('minimize')
     await flushPromises()
     expect(wrapper.findAll('.minimized-item')).toHaveLength(1)
     expect(wrapper.get('.minimized-item svg').attributes('aria-hidden')).toBe('true')
     expect(wrapper.get('.minimized-item').text()).toBe(String(i18n.global.t('gui.taskbar.security_window')))
-    await openMenu(wrapper)
-    expect(card().attributes('data-card-state')).toBe('minimized')
-    expect(card().find('[data-test="menu-card-dot"]').exists()).toBe(true)
-    expect(wrapper.get('[data-card="account"]').attributes('data-card-state')).toBe('closed')
-    await card().trigger('click')
-    await flushPromises()
+    await openWindow()
     expect(document.querySelectorAll('[data-test="me-security-window"]')).toHaveLength(1)
     expect(wrapper.find('.minimized-item').exists()).toBe(false)
     // The list is not read again by minimize and restore.
@@ -186,8 +176,5 @@ describe('the Designer security window', () => {
     clickAction('close')
     await flushPromises()
     expect(body()).toBeNull()
-    await openMenu(wrapper)
-    expect(card().attributes('data-card-state')).toBe('closed')
-    expect(card().find('[data-test="menu-card-dot"]').exists()).toBe(false)
   })
 })

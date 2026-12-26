@@ -2,20 +2,34 @@
 from __future__ import annotations
 import os
 from datetime import datetime
-from typing import Optional, Any
-from flowgate.infra.db import meta_cache
+from typing import Optional, Any, Collection
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import meta_cache, tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_p = tables.projects.c
+_s = tables.project_settings.c
+_pm = tables.project_modules.c
+_g = tables.groups.c
+
+
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column (SQLite: a TEXT PRIMARY KEY too). A missing value matches no row
+    (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
 
 
 def get_by_name(project_name: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM projects WHERE project_name = ?", [project_name]
+        sa.select(tables.projects).where(_p.project_name == project_name)
     )
 
 
 def _get_by_id_db(project_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM projects WHERE project_id = ?", [project_id]
+        sa.select(tables.projects).where(_equals(_p.project_id, project_id))
     )
 
 
@@ -29,22 +43,19 @@ def get_by_id(project_id: str) -> Optional[dict]:
     return dict(row) if isinstance(row, dict) else row
 
 
-def names_by_id(project_ids: list[str], access: tuple[str, list] = ("", [])) -> dict[str, str]:
+def names_by_id(project_ids: list[str], readable: Optional[Collection[str]] = None) -> dict[str, str]:
     """``{project_id: project_name}`` of the given projects, in one read.
 
-    ``access`` limits the answer to readable projects: an SQL condition on ``p.project_id``
-    (``rbac.access.member_permission_clause``) with its parameters. A project that is missing or
-    not let through has no entry.
+    ``readable`` limits the answer to these projects (``rbac.access.member_projects``; None: every
+    project). A project that is missing or not among them has no entry.
     """
     ids = list(dict.fromkeys(project_id for project_id in project_ids if project_id))
     if not ids:
         return {}
-    clause, params = access
-    marks = ", ".join("?" for _ in ids)
-    rows = get_store()._fetch_all(
-        f"SELECT p.project_id, p.project_name FROM projects p WHERE p.project_id IN ({marks})" + clause,
-        [*ids, *params],
-    )
+    conditions = [_p.project_id.in_(ids)]
+    if readable is not None:
+        conditions.append(_p.project_id.in_(sorted(readable)) if readable else sa.null())
+    rows = get_store()._fetch_all(sa.select(_p.project_id, _p.project_name).where(*conditions))
     return {row["project_id"]: row["project_name"] for row in rows}
 
 
@@ -125,12 +136,9 @@ def list_modules_bulk(project_ids: list[str]) -> dict[str, list[dict]]:
     chunk_size = 900
     for i in range(0, len(ids), chunk_size):
         chunk = ids[i:i + chunk_size]
-        placeholders = ",".join(["?"] * len(chunk))
         if has_pm:
             for r in store._fetch_all(
-                f"SELECT project_id, name, title FROM project_modules"
-                f" WHERE project_id IN ({placeholders})",
-                chunk,
+                sa.select(_pm.project_id, _pm.name, _pm.title).where(_pm.project_id.in_(chunk))
             ):
                 pid = r.get("project_id")
                 if pid not in pm_titles:
@@ -138,9 +146,7 @@ def list_modules_bulk(project_ids: list[str]) -> dict[str, list[dict]]:
                 name = (r.get("name") or "").strip() or "none"
                 pm_titles[pid][name] = (r.get("title") or "").strip() or name
         for r in store._fetch_all(
-            f"SELECT DISTINCT project_id, module FROM groups"
-            f" WHERE project_id IN ({placeholders})",
-            chunk,
+            sa.select(_g.project_id, _g.module).distinct().where(_g.project_id.in_(chunk))
         ):
             pid = r.get("project_id")
             if pid in seen:
@@ -199,10 +205,8 @@ def update(project_id: str, updates: dict[str, Any]) -> Optional[dict]:
     store = get_store()
     updates = {k: v for k, v in updates.items() if k not in ("project_id", "created_at")}
     updates["updated_at"] = now_iso()
-    set_clause = ", ".join(f"{k} = ?" for k in updates)
     store._execute(
-        f"UPDATE projects SET {set_clause} WHERE project_id = ?",
-        [*updates.values(), project_id],
+        sa.update(tables.projects).where(_equals(_p.project_id, project_id)).values(updates)
     )
     meta_cache.invalidate_project(project_id)
     return get_by_id(project_id)
@@ -211,13 +215,13 @@ def update(project_id: str, updates: dict[str, Any]) -> Optional[dict]:
 def delete(project_id: str) -> None:
     store = get_store()
     with store.transaction():
-        store._execute("DELETE FROM projects WHERE project_id = ?", [project_id])
+        store._execute(sa.delete(tables.projects).where(_equals(_p.project_id, project_id)))
     meta_cache.invalidate_project(project_id)
 
 
 def get_settings(project_id: str) -> Optional[dict]:
     row = get_store()._fetch_one(
-        "SELECT * FROM project_settings WHERE project_id = ?", [project_id]
+        sa.select(tables.project_settings).where(_equals(_s.project_id, project_id))
     )
     if row is not None:
         row["tr_self_check_enabled"] = bool(row.get("tr_self_check_enabled", 1))
@@ -276,7 +280,7 @@ def get_project_modules(project_id: str) -> list[dict]:
     if not _project_modules_table_exists(store):
         return []
     return store._fetch_all(
-        "SELECT * FROM project_modules WHERE project_id = ? ORDER BY name", [project_id]
+        sa.select(tables.project_modules).where(_pm.project_id == project_id).order_by(_pm.name)
     )
 
 
@@ -342,7 +346,7 @@ def remove_project_settings(project: str) -> None:
     _LEGACY_PROJECT_ROOTS.pop(project, None)
     os.environ.pop(f"FLOWGATE_PROJECT_ROOT_OVERRIDE_{project}", None)
     get_store()._execute(
-        "DELETE FROM project_settings WHERE project_id = ?", [project]
+        sa.delete(tables.project_settings).where(_equals(_s.project_id, project))
     )
 
 
@@ -357,7 +361,7 @@ def get_allowed_projects() -> list[dict]:
 def get_allowed_project_names() -> set:
     """Return the set of active project IDs."""
     rows = get_store()._fetch_all(
-        "SELECT project_id AS project FROM projects WHERE is_active = 1"
+        sa.select(_p.project_id.label("project")).where(_p.is_active == 1)
     )
     return {r["project"] for r in rows}
 
@@ -380,8 +384,7 @@ def add_allowed_project(project: str, module: str = "") -> None:
 def remove_allowed_project(project: str, module: str = "") -> None:
     """Deactivate a project (soft delete); ignore module."""
     get_store()._execute(
-        "UPDATE projects SET is_active = 0, updated_at = ?"
-        " WHERE project_id = ?",
-        [now_iso(), project],
+        sa.update(tables.projects).where(_equals(_p.project_id, project))
+        .values(is_active=0, updated_at=now_iso())
     )
     meta_cache.invalidate_project(project)

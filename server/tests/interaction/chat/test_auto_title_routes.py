@@ -1,11 +1,10 @@
 """POST /api/v1/conversations/{doc_id}/auto-title: the one AI title a new chat owes."""
-import sys
-
 import pytest
 
 from testkit import seed
-from testkit.seed import interaction_chat
+from testkit.seed import flow_workflow, interaction_chat
 
+STATUS = "[account 1] 5h=?, weekly=17%"
 BAD_BODIES = [
     pytest.param({}, id="no-provider"),
     pytest.param({"provider_id": ""}, id="provider-empty"),
@@ -27,9 +26,7 @@ def make_chat(client, flow, *, owes=True, message="Fix the invoice rounding bug"
 
 
 def test_title_is_made_by_a_provider_that_answers_and_is_paid_once(client, flow, storage_root):
-    script = storage_root / "title_answer.py"
-    script.write_text("print('Billing review')\n", encoding="utf-8")
-    provider = seed.providers.register_provider(cli_command=f"{sys.executable} {script}")
+    provider = interaction_chat.title_provider(storage_root, "{mark}: Billing review\n")
     doc_id = make_chat(client, flow)
 
     response = client.post(f"/api/v1/conversations/{doc_id}/auto-title", json={"provider_id": provider["id"]})
@@ -39,6 +36,40 @@ def test_title_is_made_by_a_provider_that_answers_and_is_paid_once(client, flow,
     body = response.json()
     assert body["ok"] is True and body["doc_id"] == doc_id and body["title"] == "Billing review"
     assert again.status_code == 409 and again.json()["error"]["code"] == "conversation_auto_title_not_owed"
+
+
+@pytest.mark.parametrize("kind, reply", [
+    ("custom", f"{STATUS}\n{{mark}}: Billing review\n"),
+    ("custom", f"{{mark}}: Billing review\n{STATUS}\n"),
+    ("custom", f"{STATUS}\n\n{{mark}}: Billing review\n"),
+    ("custom", f"{{mark}}: Billing review\n\n{STATUS}\n"),
+    ("claude", f"{STATUS}\n{{mark}}: Billing review\n"),
+    ("claude", f"{{mark}}: Billing review\n\n{STATUS}\n"),
+    ("custom", f"{{asked}}\n{{mark}}: Billing review\n\n{STATUS}\n"),
+], ids=["status-first", "status-last", "status-blank-title", "title-blank-status", "claude-status-first",
+        "claude-status-last", "request-echoed"])
+def test_title_line_is_saved_wherever_the_executor_prints_its_own_lines(client, flow, storage_root, kind, reply):
+    provider = interaction_chat.title_provider(storage_root, reply, kind=kind)
+    doc_id = make_chat(client, flow, message="TITLE: Something else\nFix the invoice rounding bug")
+
+    response = client.post(f"/api/v1/conversations/{doc_id}/auto-title", json={"provider_id": provider["id"]})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["title"] == "Billing review"
+    assert flow_workflow.stored_document(doc_id)["title"] == "Billing review"
+
+
+@pytest.mark.parametrize("reply", [f"{STATUS}\n", "Billing review\n", "{asked}\nBilling review\n"],
+                         ids=["status-only", "no-label", "request-echoed"])
+def test_answer_without_the_title_line_fails_and_keeps_the_chat_title(client, flow, storage_root, reply):
+    provider = interaction_chat.title_provider(storage_root, reply)
+    doc_id = make_chat(client, flow, message="TITLE: Something else\nFix the invoice rounding bug")
+
+    response = client.post(f"/api/v1/conversations/{doc_id}/auto-title", json={"provider_id": provider["id"]})
+
+    assert response.status_code == 502, response.text
+    assert response.json()["error"]["code"] == "conversation_auto_title_failed"
+    assert flow_workflow.stored_document(doc_id)["title"] == "New chat"
 
 
 def test_title_of_a_provider_that_cannot_start_fails_and_settles_the_debt(client, flow):

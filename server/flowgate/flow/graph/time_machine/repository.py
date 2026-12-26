@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.delivery.gate.repository import git_integration
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import Graph, GraphEdge
@@ -23,6 +26,19 @@ from flowgate.flow.graph.time_machine.impact import Snapshot
 
 OPERATION_CAUSE = "graph_time_machine"
 
+_w = tables.workflow_events.c
+_v = tables.graph_run_events.c
+_r = tables.graph_runs.c
+_x = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_s = tables.git_merge_session.c
+_l = tables.tr_commit_ledger.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
 
 def _documents(flow_id: str, current_ids: set[str]) -> list[dict]:
     # Same durable authorship rule as registered_document_attempt: the latest
@@ -30,8 +46,8 @@ def _documents(flow_id: str, current_ids: set[str]) -> list[dict]:
     mapped = run_store.authoring_token_map(flow_id)
     seen, out = set(), []
     for event in run_store._all(
-            "SELECT metadata FROM workflow_events WHERE group_id = ? AND event_type = 'token_consumed' "
-            "ORDER BY id DESC", [flow_id]):
+            sa.select(_w.metadata).where(_equals(_w.group_id, flow_id), _w.event_type == "token_consumed")
+            .order_by(_w.id.desc())):
         try:
             data = json.loads(event.get("metadata") or "{}")
         except (TypeError, ValueError):
@@ -51,10 +67,10 @@ def _documents(flow_id: str, current_ids: set[str]) -> list[dict]:
 def incomplete_operations(flow_id: str) -> list[dict]:
     latest = {}
     for event in run_store._all(
-            "SELECT e.run_id, e.event_seq, e.payload_json FROM graph_run_events e "
-            "JOIN graph_runs r ON r.run_id = e.run_id WHERE r.group_id = ? "
-            "AND e.event_type = 'graph_run_status_changed' AND e.cause = ? "
-            "ORDER BY e.created_at, e.run_id, e.event_seq", [flow_id, OPERATION_CAUSE]):
+            sa.select(_v.run_id, _v.event_seq, _v.payload_json).select_from(tables.graph_run_events)
+            .join(tables.graph_runs, _r.run_id == _v.run_id)
+            .where(_r.group_id == flow_id, _v.event_type == "graph_run_status_changed", _v.cause == OPERATION_CAUSE)
+            .order_by(_v.created_at, _v.run_id, _v.event_seq)):
         try:
             data = json.loads(event["payload_json"])
         except (TypeError, ValueError):
@@ -81,18 +97,21 @@ def read_snapshot(flow_id: str) -> Snapshot:
         run = history[0] if history else None
     snapshot.run = run
     snapshot.busy_runs = run_store._all(
-        "SELECT run_id, status FROM graph_runs WHERE group_id = ? "
-        "AND status IN ('running','paused','stopping','stopped') ORDER BY run_id", [flow_id])
+        sa.select(_r.run_id, _r.status)
+        .where(_r.group_id == flow_id, _r.status.in_(["running", "paused", "stopping", "stopped"]))
+        .order_by(_r.run_id))
     snapshot.executions = run_store._all(
-        "SELECT x.exec_id, x.attempt_id, x.run_id, x.status FROM graph_attempt_runs x "
-        "JOIN graph_runs r ON r.run_id = x.run_id WHERE r.group_id = ? "
-        "AND x.status IN ('requested','running') ORDER BY x.exec_id", [flow_id])
+        sa.select(_x.exec_id, _x.attempt_id, _x.run_id, _x.status).select_from(tables.graph_attempt_runs)
+        .join(tables.graph_runs, _r.run_id == _x.run_id)
+        .where(_r.group_id == flow_id, _x.status.in_(["requested", "running"])).order_by(_x.exec_id))
     snapshot.integrations = run_store._all(
-        "SELECT a.attempt_id, a.node_key, a.run_id, a.integration_status FROM graph_node_attempts a "
-        "JOIN graph_runs r ON r.run_id = a.run_id WHERE r.group_id = ? "
-        "AND a.integration_status IN ('pending','integrating') ORDER BY a.attempt_id", [flow_id])
+        sa.select(_a.attempt_id, _a.node_key, _a.run_id, _a.integration_status)
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id, _a.integration_status.in_(["pending", "integrating"]))
+        .order_by(_a.attempt_id))
     sessions = run_store._all(
-        "SELECT * FROM git_merge_session WHERE group_id = ? AND status = 'open' ORDER BY merge_id", [flow_id])
+        sa.select(tables.git_merge_session).where(_equals(_s.group_id, flow_id), _s.status == "open")
+        .order_by(_s.merge_id))
     snapshot.conflict_sessions = [
         {"merge_id": s["merge_id"], "attempt_id": git_integration.session_context(s).get("attempt_id")}
         for s in sessions if git_integration.session_kind(s) == git_integration.SESSION_KIND_GRAPH_ATTEMPT_MERGE]
@@ -103,15 +122,14 @@ def read_snapshot(flow_id: str) -> Snapshot:
     snapshot.nodes = run_store.node_runs(run_id)
     current_ids = set(run_store.current_attempts(run_id).values())
     snapshot.attempts = [r for r in run_store._all(
-        "SELECT * FROM graph_node_attempts WHERE run_id = ? AND status IN ('active','ended') "
-        "ORDER BY node_key, created_at, attempt_id", [run_id]) if r["attempt_id"] in current_ids]
+        sa.select(tables.graph_node_attempts).where(_a.run_id == run_id, _a.status.in_(["active", "ended"]))
+        .order_by(_a.node_key, _a.created_at, _a.attempt_id)) if r["attempt_id"] in current_ids]
     # Keep durable preparation evidence after worktree cleanup. Absence is only
     # established when the journal is readable; malformed history fails closed.
     prepared, readable = set(), True
     for event in run_store._all(
-            "SELECT payload_json FROM graph_run_events WHERE run_id = ? "
-            "AND event_type = 'graph_run_status_changed' AND cause = 'attempt_workspace'",
-            [run_id]):
+            sa.select(_v.payload_json).where(_v.run_id == run_id, _v.event_type == "graph_run_status_changed",
+                                             _v.cause == "attempt_workspace")):
         try:
             data = json.loads(event["payload_json"])
         except (TypeError, ValueError):
@@ -136,8 +154,8 @@ def read_snapshot(flow_id: str) -> Snapshot:
                 edges=tuple(GraphEdge(e["edge_id"], e["source"], e["target"], e.get("condition"))
                             for e in record["edges"]))
     snapshot.ledger_rows = run_store._all(
-        "SELECT id, group_id, doc_id, attempt_id, node_key, state, commit_sha, skip_reason "
-        "FROM tr_commit_ledger WHERE group_id = ? AND attempt_id IS NOT NULL ORDER BY id", [flow_id])
+        sa.select(_l.id, _l.group_id, _l.doc_id, _l.attempt_id, _l.node_key, _l.state, _l.commit_sha, _l.skip_reason)
+        .where(_l.group_id == flow_id, _l.attempt_id.is_not(None)).order_by(_l.id))
     snapshot.documents = _documents(flow_id, current_ids)
     from flowgate.delivery.gate.decisions import rounds
     graph = snapshot.revisions.get(run["revision_no"])

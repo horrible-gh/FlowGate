@@ -7,6 +7,7 @@ import hashlib
 import json
 
 from flowgate.flow.card.documents import document_access as legacy
+from flowgate.flow.card.documents import slots as card_slots
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.card.document_edit.write import call_ledger, contacts
 from flowgate.flow.card.document_edit.chat import (
@@ -26,6 +27,10 @@ CHAT_EDIT_REASON = "user_comment"
 COORD_FIELDS = frozenset({"flow_id", "node_key", "slot"})
 ALTERNATIVE_PATHS = ["cli_chat:/api/v2/chat", "designer", "agent"]
 IDENTITY_FREE_TYPES = frozenset({"WP", "TR2"})   # bodies without an identity front matter (``common_checks``)
+# A chat learns the card's instruction AI when it places the card, before it writes the instruction: it kept naming it.
+INSTRUCTION_WRITTEN = ("This card's instruction is written now, so the card uses no instruction AI, whatever an earlier "
+                       "answer named for it. Tell the user only the execution AI and the review AI, and name no AI for "
+                       "the instruction.")
 
 
 def cli_key(run_id, client_key):
@@ -134,6 +139,14 @@ def _keep_frontmatter(req):
     return req if content == req.content else replace(req, content=content)
 
 
+def edit_facts(slot, content):
+    """What a saved line changed about its card, for the chat to tell: a written instruction needs no instruction AI."""
+    from flowgate.flow.card.document_edit.chat.documents import _split_frontmatter
+    if slot != card_slots.INSTRUCTION or not (_split_frontmatter(content)[1] or "").strip():
+        return {}
+    return {"facts": [INSTRUCTION_WRITTEN]}
+
+
 def chat_read(via, *, token_raw=None, run_hint=None, coords=None, ctx=None):
     run, token = chat_authz.authorize_chat_run(via, token_raw, run_hint)
     with _input(via, run, coords, None, ctx, False) as (inp, record):
@@ -180,7 +193,7 @@ def chat_edit(via, *, token_raw=None, run_hint=None, coords=None, request_body=N
             raise internal_error()
         if outcome.line is PROJECTION_FAILED:
             raise internal_error()
-        body = success_body({**outcome.result, "line": outcome.line})
+        body = success_body({**outcome.result, "line": outcome.line, **edit_facts(req.slot, req.content)})
         if via == chat_authz.API:
             assert serialized_length(body) <= tool_result_limit(), "chat edit result exceeds API transport limit"
         return body

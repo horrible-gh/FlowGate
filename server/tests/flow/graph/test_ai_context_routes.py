@@ -52,6 +52,15 @@ def test_the_context_answers_which_cards_a_chat_may_delete(reader, chat_flow, li
     assert "requirement_card" in cards[line["r"]]["delete_refusal"]["reasons"]
 
 
+def test_the_canvas_read_tells_that_the_screen_does_not_show_the_conversation(reader, chat_flow, line):
+    response = reader.get(f"/api/v2/ai/flows/{chat_flow['group_id']}/canvas")
+
+    assert response.status_code == 200, response.json()
+    notes = {node.get("doc_type"): node.get("note") for node in response.json()["nodes"]}
+    assert "does not show it" in notes.pop("CH")
+    assert notes and set(notes.values()) == {None}
+
+
 def test_the_context_takes_no_query(reader, chat_flow):
     response = reader.get(f"/api/v2/ai/flows/{chat_flow['group_id']}/context", params={"view": "latest"})
 

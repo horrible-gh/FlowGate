@@ -34,14 +34,16 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 _log = logging.getLogger(__name__)
 
 TABLE = "graph_attempt_report_baselines"
-_COLUMNS = ("attempt_id", "run_id", "group_id", "node_key", "doc_id", "revision_no", "body_sha256", "body_event_id",
-            "carried_from", "recorded_at")
-_INSERT = f"INSERT INTO {TABLE} (" + ", ".join(_COLUMNS) + ") VALUES (" + ", ".join("?" for _ in _COLUMNS) + ")"
+_b = tables.graph_attempt_report_baselines.c
+_e = tables.events.c
 
 
 class BaselineUnavailable(RuntimeError):
@@ -65,7 +67,8 @@ def read(attempt_id: Optional[str]) -> Optional[dict]:
     try:
         if not available():
             raise BaselineUnavailable(f"{TABLE} is missing")
-        return get_store()._fetch_one(f"SELECT * FROM {TABLE} WHERE attempt_id = ?", [attempt_id])
+        return get_store()._fetch_one(
+            sa.select(tables.graph_attempt_report_baselines).where(_b.attempt_id == attempt_id))
     except BaselineUnavailable:
         raise
     except Exception as exc:  # noqa: BLE001 — a failed read is told apart from no baseline
@@ -86,8 +89,9 @@ def _digest(doc: dict) -> Optional[str]:
 
 
 def _last_body_save(doc_id: str) -> Optional[int]:
-    row = get_store()._fetch_one("SELECT MAX(event_id) AS last FROM events WHERE doc_id = ? "
-                                 "AND event_type = 'doc_body_saved'", [doc_id])
+    row = get_store()._fetch_one(
+        sa.select(sa.func.max(_e.event_id).label("last"))
+        .where(_e.doc_id == doc_id, _e.event_type == "doc_body_saved"))
     return int(row["last"]) if row and row.get("last") is not None else None
 
 
@@ -98,16 +102,19 @@ def fingerprint(doc: dict) -> dict:
 
 
 def _insert(attempt_id: str, run_id: str, flow_id: str, node_key: str, mark: dict, carried_from: Optional[str]) -> None:
-    values = {"attempt_id": attempt_id, "run_id": run_id, "group_id": flow_id, "node_key": node_key,
-              "doc_id": mark.get("doc_id"), "revision_no": mark.get("revision_no"),
-              "body_sha256": mark.get("body_sha256"), "body_event_id": mark.get("body_event_id"),
-              "carried_from": carried_from, "recorded_at": _now()}
-    get_store().insert_isolated(_INSERT, [values[c] for c in _COLUMNS], "fg_report_baseline_ins")
+    get_store().insert_isolated(
+        sa.insert(tables.graph_attempt_report_baselines).values(
+            attempt_id=attempt_id, run_id=run_id, group_id=flow_id, node_key=node_key,
+            doc_id=mark.get("doc_id"), revision_no=mark.get("revision_no"), body_sha256=mark.get("body_sha256"),
+            body_event_id=mark.get("body_event_id"), carried_from=carried_from, recorded_at=_now()),
+        None, "fg_report_baseline_ins")
 
 
 def _earlier(run_id: str, node_key: str, attempt_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(f"SELECT * FROM {TABLE} WHERE run_id = ? AND node_key = ? AND attempt_id <> ? "
-                                  "ORDER BY recorded_at DESC LIMIT 1", [run_id, node_key, attempt_id])
+    other = sa.null() if attempt_id is None else _b.attempt_id != attempt_id    # ``!= None`` would match every row
+    return get_store()._fetch_one(
+        sa.select(tables.graph_attempt_report_baselines)
+        .where(_b.run_id == run_id, _b.node_key == node_key, other).order_by(_b.recorded_at.desc()).limit(1))
 
 
 def record_at_opening(attempt_id: str, run_id: str, flow_id: str, node_key: str, instruction_written: bool,
@@ -191,10 +198,10 @@ def _advance(attempt_id: str, run_id: str, flow_id: str, node_key: str, report: 
             _insert(attempt_id, run_id, flow_id, node_key, fingerprint(report), None)
         return
     mark = fingerprint(report) if report is not None else {}
-    get_store()._execute(f"UPDATE {TABLE} SET doc_id = ?, revision_no = ?, body_sha256 = ?, body_event_id = ?, "
-                         "recorded_at = ? WHERE attempt_id = ?",
-                         [mark.get("doc_id"), mark.get("revision_no"), mark.get("body_sha256"),
-                          mark.get("body_event_id"), _now(), attempt_id])
+    get_store()._execute(
+        sa.update(tables.graph_attempt_report_baselines).where(_b.attempt_id == attempt_id)
+        .values(doc_id=mark.get("doc_id"), revision_no=mark.get("revision_no"), body_sha256=mark.get("body_sha256"),
+                body_event_id=mark.get("body_event_id"), recorded_at=_now()))
 
 
 def _same(row: dict, doc: dict) -> bool:

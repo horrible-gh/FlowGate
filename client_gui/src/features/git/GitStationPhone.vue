@@ -154,7 +154,8 @@ watch([line, () => props.loadingMore, () => props.refreshing, () => props.histor
 .phone-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-line); background: linear-gradient(var(--fg2-inset-bg), var(--fg2-inset-bg)), var(--fg2-panel); }
 .phone-act { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 13px 0 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: none; color: var(--fg2-text-2); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .phone-act b { box-sizing: border-box; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: color-mix(in srgb, var(--fg2-bg) 40%, transparent); text-align: center; }
-.phone-act.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color: var(--fg2-text); }
+.phone-act.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 72%, var(--fg2-bg)); color: var(--fg2-on-blue, var(--fg2-text)); }
+.phone-act.is-go b { color: var(--fg2-text); }
 .phone-act.is-icon { width: 40px; padding: 0; border-color: transparent; }
 .phone-bar .phone-act.is-icon { margin-left: auto; }
 /* Both buttons with their numbers and the refresh beside them are one line of 360px; only a long name of the branch is cut. */
@@ -169,12 +170,12 @@ watch([line, () => props.loadingMore, () => props.refreshing, () => props.histor
 .phone-band { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border-bottom: 1px solid var(--fg2-status-danger-border); background: var(--fg2-status-danger-bg); color: var(--fg2-status-danger-fg); }
 .phone-band-text { flex: 1; min-width: 0; }
 .phone-band-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.phone-band-text > span { color: var(--fg2-text-2); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: 12.5px; }
+.phone-band-text > span { color: var(--fg2-text-2); font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-size: var(--fg2-theme-fs-sub, 12.5px); }
 .phone-band .phone-act { height: 36px; }
 .phone-page { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 20px; }
-.phone-page h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: 14.5px; }
-.phone-commits { border: 1px solid var(--fg2-line-strong); border-radius: 9px; overflow: hidden; }
-.phone-commits button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.phone-page h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: var(--fg2-theme-fs-body, 14.5px); }
+.phone-commits { border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 9px); overflow: hidden; }
+.phone-commits button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: var(--fg2-theme-fs-body, 14px); text-align: left; cursor: pointer; }
 .phone-commits button:first-child { border-top: 0; }
 .phone-commits button:hover { background: var(--fg2-splitter-hover-bg); }
 .phone-commits span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

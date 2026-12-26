@@ -22,10 +22,15 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from util.credential_redaction import MASK, SECRET_PATTERNS, redact_text
 
 from flowgate.interaction.chat.session import contracts as c
+
+_e = tables.workflow_events.c
 
 EVENT_TYPE = "chat_error"
 
@@ -77,11 +82,9 @@ def _invalid(message: str) -> c.ConversationError:
 
 def _rows(project_id: str, user_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT id, metadata, created_at FROM workflow_events "
-        "WHERE event_type = ? AND project_id = ? AND actor_user_id = ? "
-        "ORDER BY id DESC LIMIT ?",
-        [EVENT_TYPE, project_id, user_id, SCAN_LIMIT],
-    )
+        sa.select(_e.id, _e.metadata, _e.created_at)
+        .where(_e.event_type == EVENT_TYPE, _e.project_id == project_id, _e.actor_user_id == user_id)
+        .order_by(_e.id.desc()).limit(SCAN_LIMIT))
 
 
 def _public(meta: dict) -> dict:

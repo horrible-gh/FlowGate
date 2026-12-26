@@ -43,6 +43,8 @@ COLLAPSE_GROUPS = {
     "conversation": frozenset({"Q", "A", "CH"}),
     "memo": frozenset({"M"}),
 }
+# The groups no Canvas draws: every Canvas read of the screen leaves them out.
+UNDRAWN_GROUPS = ("conversation",)
 
 # The status of a deleted document.
 CANCELLED_STATUS = "cancelled"

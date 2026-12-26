@@ -51,7 +51,7 @@ const ROBOT_PATH =
 
 .inspector-slot-action.inspector-slot-ai {
   flex: 0 0 auto;
-  color: #9fc4e8;
+  color: var(--fg2-accent, #9fc4e8);
 }
 
 .inspector-slot-action.inspector-slot-ai :deep(svg) {
@@ -63,7 +63,7 @@ const ROBOT_PATH =
   width: 12px;
   height: 12px;
   box-sizing: border-box;
-  border: 2px solid rgba(140, 192, 255, 0.3);
+  border: 2px solid var(--fg2-theme-line-strong, rgba(140, 192, 255, 0.3));
   border-top-color: currentColor;
   border-radius: 50%;
   animation: inspector-slot-ai-spin 0.7s linear infinite;

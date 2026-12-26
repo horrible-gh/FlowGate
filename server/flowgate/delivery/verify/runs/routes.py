@@ -7,6 +7,7 @@ from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
@@ -202,7 +203,7 @@ def post_test_run(body: TestRunBody, request: Request):
     try:
         result = test_run_service.validate_and_create_run(
             doc_id=body.doc_id,
-            runner_id=auth.get("issued_to") or "system",
+            runner_id=auth.get("issued_to") or SYSTEM_USER_ID,
             triggered_via=triggered_via,
             locale=locale,
         )
@@ -285,7 +286,7 @@ def post_test_results(body: TestResultsBody, request: Request):
     try:
         recorded = test_run_service.record_spec_results(
             doc_id=body.doc_id,
-            runner_id=actor["user_id"] or "system",
+            runner_id=actor["user_id"] or SYSTEM_USER_ID,
             triggered_via=actor["triggered_via"],
             results=body.results,
             junit_xml=body.junit_xml,
@@ -428,7 +429,7 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
     from flowgate.ai.invoke import spec_execution as spec_execution_service
     try:
         result = spec_execution_service.admit(
-            ts_id, case_id=case_id, runner_id=actor["user_id"] or "system",
+            ts_id, case_id=case_id, runner_id=actor["user_id"] or SYSTEM_USER_ID,
             locale=request.headers.get("x-locale") or "ko",
             triggered_via=actor["triggered_via"],
             execution_token=auth if actor["kind"] == "card" else None,

@@ -46,6 +46,9 @@ import threading
 import time
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import in_transaction
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.engine.errors import FlowLockTimeout
@@ -53,6 +56,11 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard, FLOW_LOCK_WAI
 from flowgate.flow.graph.ports import graph_source_hooks as port
 
 log = logging.getLogger(__name__)
+
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+_map = tables.graph_run_token_map.c
+_token = tables.tokens.c
 
 CAUSE = "attempt_inactive"
 WRITABLE = ("running", "paused")
@@ -94,14 +102,20 @@ def _gate(flow_id: str) -> _Gate:
 
 
 def _held() -> dict:
-    held = getattr(_local, "held", None)
+    try:
+        held = _local.held
+    except AttributeError:
+        held = None
     if held is None:
         held = _local.held = {}
     return held
 
 
 def _closing() -> dict:
-    closing = getattr(_local, "closing", None)
+    try:
+        closing = _local.closing
+    except AttributeError:
+        closing = None
     if closing is None:
         closing = _local.closing = {}
     return closing
@@ -186,10 +200,17 @@ def exclusive(flow_id: str, *, own_ok: bool = False):
 
 # ── the judgement ─────────────────────────────────────────────────────────────
 
+def _of_attempt(attempt_id):
+    """As in SQL text, a missing id matches no attempt; ``== None`` would be IS NULL."""
+    return sa.null() if attempt_id is None else _a.attempt_id == attempt_id
+
+
 def attempt_row(attempt_id) -> Optional[dict]:
     return run_store._one(
-        "SELECT a.attempt_id, a.run_id, a.node_key, a.status AS attempt_status, r.group_id, r.status AS run_status "
-        "FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id WHERE a.attempt_id = ?", [attempt_id])
+        sa.select(_a.attempt_id, _a.run_id, _a.node_key, _a.status.label("attempt_status"), _r.group_id,
+                  _r.status.label("run_status"))
+        .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_of_attempt(attempt_id)))
 
 
 def reason(row: Optional[dict], statuses=WRITABLE) -> Optional[str]:
@@ -275,8 +296,8 @@ def _token_reason(token: dict, attempt_id: str, report: bool, operation: str = "
     if why is None:
         # the result reservation outlives a failed Git/DB attempt. Once frozen,
         # token writes may not change the result being recovered on a retry.
-        result = run_store._one("SELECT result_commit, integration_status FROM graph_node_attempts "
-                                "WHERE attempt_id = ?", [attempt_id]) or {}
+        result = run_store._one(
+            sa.select(_a.result_commit, _a.integration_status).where(_of_attempt(attempt_id))) or {}
         if result.get("result_commit") or result.get("integration_status") in (
                 "pending", "integrating", "integrated", "conflict", "failed"):
             return "attempt_result_frozen", {}
@@ -360,7 +381,10 @@ def refuse(attempt_id, operation: str, why: str, *, row: Optional[dict] = None, 
 
 def recorded(exc: BaseException) -> None:
     """After the guard a refusal was judged in has rolled back: record it (once). Anything else: nothing."""
-    pending = getattr(exc, "graph_unrecorded", None)
+    try:
+        pending = exc.graph_unrecorded
+    except AttributeError:
+        pending = None
     if not pending or in_transaction():
         return
     exc.graph_unrecorded = None
@@ -475,10 +499,10 @@ def token_refused(token_id: Optional[str], operation: str) -> bool:
     A person's registration with the node's own token is taken on an idle run too (``human_registration``)."""
     if not token_id:
         return False
-    row = run_store._one("SELECT attempt_id FROM graph_run_token_map WHERE token_id = ?", [token_id])
+    row = run_store._one(sa.select(_map.attempt_id).where(_map.token_id == token_id))
     if not row or not row.get("attempt_id"):
         return False
-    token = run_store._one("SELECT token_id, ai_run_id FROM tokens WHERE token_id = ?", [token_id])
+    token = run_store._one(sa.select(_token.token_id, _token.ai_run_id).where(_token.token_id == token_id))
     statuses = IDLE_EXCEPTED if human_registration(token, operation) else WRITABLE
     return refusal(row["attempt_id"], operation, statuses=statuses, token_id=token_id) is not None
 

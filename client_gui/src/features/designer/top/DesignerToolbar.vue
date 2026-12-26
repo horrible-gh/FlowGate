@@ -236,6 +236,7 @@ import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { rightDockTools } from '../shell/rightDockTools'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 import {
   ALL_MENU_TARGETS,
   DESIGNER_LAYOUT_GROUPS,
@@ -406,7 +407,7 @@ function chooseArrange(command: DesignerTopCommand) {
 }
 
 function onDocumentPointerDown(event: Event) {
-  if (arrangeOpen.value && arrangeRoot.value && !arrangeRoot.value.contains(event.target as Node)) closeArrange()
+  if (arrangeOpen.value && !designerHidden() && arrangeRoot.value && !arrangeRoot.value.contains(event.target as Node)) closeArrange()
 }
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
@@ -472,7 +473,7 @@ onBeforeUnmount(() => {
   overflow-y: hidden;
   box-sizing: border-box;
   border-bottom: 1px solid var(--fg2-line);
-  background: #0d1b2e;
+  background: var(--fg2-bar, #0d1b2e);
 }
 
 .designer-tool-group {
@@ -520,7 +521,7 @@ onBeforeUnmount(() => {
   height: 26px;
   margin-left: 4px;
   padding: 0 10px;
-  border: 1px solid rgba(75, 163, 255, 0.45);
+  border: 1px solid color-mix(in srgb, var(--fg2-accent, #4ba3ff) 45%, transparent);
   border-radius: 13px;
   background: var(--fg2-status-info-bg);
   color: var(--fg2-status-info-fg);
@@ -576,7 +577,7 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool.designer-tool-archive:hover:not(:disabled) {
-  background: #1d344f;
+  background: var(--fg2-hover, #1d344f);
   color: #dceaff;
 }
 
@@ -591,8 +592,8 @@ onBeforeUnmount(() => {
 
 .designer-tool:hover:not(:disabled),
 .designer-tool.is-running {
-  border-color: #244a79;
-  background: #173157;
+  border-color: var(--fg2-selected, #244a79);
+  background: var(--fg2-selected, #173157);
   color: #fff;
 }
 
@@ -602,8 +603,8 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool.is-open {
-  border-color: #244a79;
-  background: #173157;
+  border-color: var(--fg2-selected, #244a79);
+  background: var(--fg2-selected, #173157);
   color: #fff;
 }
 
@@ -613,7 +614,7 @@ onBeforeUnmount(() => {
   min-width: 190px;
   padding: 6px;
   box-sizing: border-box;
-  border: 1px solid #31516f;
+  border: 1px solid var(--fg2-field-line, #31516f);
   border-radius: 8px;
   background: #0c1a2b;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
@@ -639,7 +640,7 @@ onBeforeUnmount(() => {
 .designer-tool-pop-item:hover:not(:disabled),
 .designer-tool-pop-item:focus-visible {
   outline: 0;
-  background: #15304d;
+  background: var(--fg2-hover, #15304d);
   color: #fff;
 }
 
@@ -662,13 +663,13 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool-attachment svg {
-  stroke: #58bcff;
+  stroke: var(--fg2-accent, #58bcff);
 }
 
 .designer-tool-attachment.has-window,
 .designer-tool-attachment.has-window:hover:not(:disabled) {
-  border-color: #3979b2;
-  background: #153551;
+  border-color: var(--fg2-selected, #3979b2);
+  background: var(--fg2-selected, #153551);
 }
 
 .designer-tool-attachment-dot {
@@ -679,19 +680,19 @@ onBeforeUnmount(() => {
   height: 7px;
   border-radius: 50%;
   background: #39cfbd;
-  box-shadow: 0 0 0 2px #102239;
+  box-shadow: 0 0 0 2px var(--fg2-bar, #102239);
 }
 
 /* [선택] ON stays lit until it is turned off. */
 .designer-tool.is-on,
 .designer-tool.is-on:hover:not(:disabled) {
-  border-color: #58a6ff;
-  background: #18437b;
+  border-color: var(--fg2-selected, #58a6ff);
+  background: var(--fg2-selected, #18437b);
   color: #fff;
 }
 
 .designer-tool.is-on svg {
-  stroke: #58a6ff;
+  stroke: var(--fg2-accent, #58a6ff);
 }
 
 .designer-tool:disabled {
@@ -734,9 +735,9 @@ onBeforeUnmount(() => {
   margin: auto 2px;
   padding: 0 6px 0 10px;
   box-sizing: border-box;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: 6px;
-  background: #102139;
+  background: var(--fg2-field, #102139);
   color: var(--fg2-text);
   font: inherit;
   font-size: 12px;
@@ -745,13 +746,13 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool-zoom option {
-  background: #0c1a2b;
+  background: var(--fg2-field, #0c1a2b);
   color: var(--fg2-text);
 }
 
 .designer-tool-zoom:hover:not(:disabled) {
-  border-color: #244a79;
-  background: #173157;
+  border-color: var(--fg2-field-line, #244a79);
+  background: var(--fg2-hover, #173157);
 }
 
 .designer-tool-zoom:focus-visible {
@@ -769,7 +770,7 @@ onBeforeUnmount(() => {
   margin: auto 0;
   overflow: hidden;
   box-sizing: border-box;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: 6px;
 }
 
@@ -779,7 +780,7 @@ onBeforeUnmount(() => {
   width: 39px;
   border: 0;
   border-right: 1px solid var(--fg2-line);
-  background: #0f2036;
+  background: var(--fg2-btn, #0f2036);
   color: #7e99b6;
   cursor: pointer;
 }
@@ -790,8 +791,8 @@ onBeforeUnmount(() => {
 
 .designer-tool-density button:hover:not(:disabled),
 .designer-tool-density button.is-on {
-  background: #18437b;
-  color: #58a6ff;
+  background: var(--fg2-selected, #18437b);
+  color: var(--fg2-accent, #58a6ff);
 }
 
 .designer-density-dots {
@@ -852,4 +853,28 @@ onBeforeUnmount(() => {
 .designer-toolbar.is-condensed .designer-tool-density button {
   width: 32px;
 }
+
+/* FlowGate theme (theme.css): its sizes, corners and the colours whose names every theme has. A pressed button has the
+   selected background, one under the pointer the hover background; neither has a frame. */
+:where(:root[data-flowgate-theme]) .designer-tool { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-tool:hover:not(:disabled):not(:where(.is-running, .is-open, .has-window)) { border-color: transparent; background: var(--fg2-hover); }
+:where(:root[data-flowgate-theme]) .designer-tool.is-running,
+:where(:root[data-flowgate-theme]) .designer-tool.is-open,
+:where(:root[data-flowgate-theme]) .designer-tool.is-on { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-run-qa { font-size: 11px; }
+:where(:root[data-flowgate-theme]) .designer-tool-archive { font-size: 11px; }
+:where(:root[data-flowgate-theme]) .designer-tool svg.is-run { fill: var(--fg2-status-success-fg); stroke: var(--fg2-status-success-fg); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop { border-radius: 12px; background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item:hover:not(:disabled),
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item:focus-visible { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item:disabled { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-sep { background: var(--fg2-line-strong); }
+:where(:root[data-flowgate-theme]) .designer-tool-attachment-dot { background: var(--fg2-status-success-fg); }
+:where(:root[data-flowgate-theme]) .designer-toolbar.is-unavailable .designer-tool:disabled { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-toolbar.is-unavailable .designer-tool svg.is-run { fill: var(--fg2-muted); stroke: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-tool-zoom,
+:where(:root[data-flowgate-theme]) .designer-tool-density { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .designer-tool-density button { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-tool-density button:hover:not(:disabled):not(:where(.is-on)) { background: var(--fg2-hover); color: var(--fg2-text); }
 </style>

@@ -8,17 +8,22 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_f = tables.user_chat_flow_provider.c
+_p = tables.ai_providers.c
 
 
 def get(user_id: str, project_id: str, group_id: str) -> Optional[dict]:
     row = get_store()._fetch_one(
-        "SELECT f.user_id, f.project_id, f.group_id, f.provider_id, f.created_at, f.updated_at, "
-        "p.deleted_at AS provider_deleted_at "
-        "FROM user_chat_flow_provider f LEFT JOIN ai_providers p ON p.provider_id = f.provider_id "
-        "WHERE f.user_id = ? AND f.project_id = ? AND f.group_id = ?",
-        [user_id, project_id, group_id],
-    )
+        sa.select(_f.user_id, _f.project_id, _f.group_id, _f.provider_id, _f.created_at, _f.updated_at,
+                  _p.deleted_at.label("provider_deleted_at"))
+        .select_from(tables.user_chat_flow_provider)
+        .outerjoin(tables.ai_providers, _p.provider_id == _f.provider_id)
+        .where(_f.user_id == user_id, _f.project_id == project_id, _f.group_id == group_id))
     if row is None:
         return None
     provider_id = row.get("provider_id")

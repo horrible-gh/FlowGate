@@ -6,11 +6,17 @@ never human approval evidence: consumers must use ``projection`` / ``valid_appro
 from __future__ import annotations
 
 import json
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
 
 REQUESTS = "graph_document_decision_requests"
 DECISIONS = "graph_document_decisions"
+_q = tables.graph_document_decision_requests.c
+_d = tables.graph_document_decisions.c
 
 
 def available():
@@ -21,15 +27,15 @@ def version(flow_id, node_key):
     if not available():
         return 0
     row = get_store()._fetch_one(
-        f"SELECT MAX(decision_version) AS v FROM {REQUESTS} WHERE group_id = ? AND node_key = ?",
-        [flow_id, node_key])
+        sa.select(sa.func.max(_q.decision_version).label("v"))
+        .where(_q.group_id == flow_id, _q.node_key == node_key))
     return int(row["v"] or 0)
 
 
 def request(flow_id, node_key, key):
     return get_store()._fetch_one(
-        f"SELECT * FROM {REQUESTS} WHERE group_id = ? AND node_key = ? AND request_key = ?",
-        [flow_id, node_key, key])
+        sa.select(tables.graph_document_decision_requests)
+        .where(_q.group_id == flow_id, _q.node_key == node_key, _q.request_key == key))
 
 
 def insert_request(row):
@@ -37,8 +43,8 @@ def insert_request(row):
 
 
 def finish_request(request_id, result):
-    get_store()._execute(f"UPDATE {REQUESTS} SET result_json = ? WHERE request_id = ?",
-                         [json.dumps(result, ensure_ascii=False), request_id])
+    get_store()._execute(sa.update(tables.graph_document_decision_requests).where(_q.request_id == request_id)
+                         .values(result_json=json.dumps(result, ensure_ascii=False)))
 
 
 def append(row):
@@ -55,8 +61,9 @@ def latest(flow_id, node_key, slot):
     if not available():
         return None
     return get_store()._fetch_one(
-        f"SELECT * FROM {DECISIONS} WHERE group_id = ? AND node_key = ? AND slot = ? "
-        "ORDER BY decision_version DESC LIMIT 1", [flow_id, node_key, slot])
+        sa.select(tables.graph_document_decisions)
+        .where(_d.group_id == flow_id, _d.node_key == node_key, _d.slot == slot)
+        .order_by(_d.decision_version.desc()).limit(1))
 
 
 def projection(flow_id, node_key, slot, doc, mark=None):

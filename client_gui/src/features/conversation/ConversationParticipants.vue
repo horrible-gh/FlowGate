@@ -102,6 +102,7 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref
 import { useI18n } from 'vue-i18n'
 import type { ConversationParticipant } from './types'
 import { zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 
 const props = defineProps<{ participants: readonly ConversationParticipant[] }>()
 const { t, locale } = useI18n()
@@ -189,7 +190,7 @@ function closeList(restoreFocus = false): void {
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (listOpen.value && !rootEl.value?.contains(event.target as Node)) closeList()
+  if (listOpen.value && !designerHidden() && !rootEl.value?.contains(event.target as Node)) closeList()
 }
 
 function onFocusOut(event: FocusEvent): void {
@@ -242,9 +243,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   border-bottom: 1px solid var(--fg2-line);
-  background: var(--fg2-control-surface-flat);
+  background: var(--fg2-side, var(--fg2-control-surface-flat));
 }
-.conv-people-label { flex: 0 0 auto; font-size: 10px; color: var(--fg2-muted-2); }
+.conv-people-label { flex: 0 0 auto; font-size: var(--fg2-theme-fs-xs, 10px); color: var(--fg2-muted-2); }
 .conv-people-track { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 5px; }
 .conv-person {
   box-sizing: border-box;
@@ -256,7 +257,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--fg2-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   line-height: normal;
   white-space: nowrap;
   display: inline-flex;
@@ -291,7 +292,7 @@ button.conv-person { cursor: pointer; }
 .conv-people-entry { display: flex; align-items: baseline; gap: 7px; padding: 6px 5px; border-radius: var(--fg2-control-radius-sm); }
 .conv-people-icon { flex: 0 0 auto; }
 .conv-people-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.conv-people-kind { flex: 0 0 auto; color: var(--fg2-muted-2); font-size: 10px; }
+.conv-people-kind { flex: 0 0 auto; color: var(--fg2-muted-2); font-size: var(--fg2-theme-fs-xs, 10px); }
 button.conv-person:hover, .conv-people-entry:hover, .conv-people-close:hover { background: var(--fg2-control-surface); }
 .conv-person:focus-visible, .conv-people-entry:focus-visible, .conv-people-close:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 </style>

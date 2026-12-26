@@ -9,7 +9,10 @@ import sqlite3
 import time
 from typing import Any
 
+import sqlalchemy as sa
+
 from flowgate.infra import db
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.document.core.roots.live import is_live_root as _is_live_root
 from flowgate.workspace.document.repository.document_type_labels import get_type_name
@@ -383,8 +386,10 @@ def get_hidden_group_tree(project_id: str, *, include_archived: bool = False) ->
         archived = {g["group_id"] for g in groups if g.get("archived_at")}
         if restored or (include_archived and archived):
             from flowgate.infra.db.connection import get_store
+            documents = tables.documents.c
             discarded = {r["group_id"] for r in get_store()._fetch_all(
-                "SELECT DISTINCT group_id FROM documents WHERE project_id = ? AND type_code = 'DC'", [project_id])}
+                sa.select(documents.group_id)
+                .where(documents.project_id == project_id, documents.type_code == "DC").distinct())}
             terminal -= (restored | (archived if include_archived else set())) - discarded
         if not include_archived:
             terminal |= archived

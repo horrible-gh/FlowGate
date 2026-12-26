@@ -220,14 +220,26 @@ export function settingsAccessTarget(to: RouteLocationNormalized | RouteLocation
   }
 }
 
-/** The decision for `to` with the signed-in person as known right now. */
-export function currentSettingsAccess(to: RouteLocationNormalized | RouteLocationNormalizedLoaded): SettingsAccess {
+function settingsAccessNow(target: SettingsAccessTarget): SettingsAccess {
   const { user, status } = useCurrentUser()
-  return decideSettingsAccess(settingsAccessTarget(to), {
+  return decideSettingsAccess(target, {
     status: status.value,
     user: user.value,
     requirement: settingsRequirementState,
   })
+}
+
+/** The decision for `to` with the signed-in person as known right now. */
+export function currentSettingsAccess(to: RouteLocationNormalized | RouteLocationNormalizedLoaded): SettingsAccess {
+  return settingsAccessNow(settingsAccessTarget(to))
+}
+
+const PROJECT_AREA: SettingsAccessTarget = { path: '/settings/project', registered: true, adminOnly: true }
+
+/** Whether the project screens open for the signed-in person, asked before a move there; waits for the project list's answer. */
+export async function canOpenProjectSettings(): Promise<boolean> {
+  if (settingsAccessNow(PROJECT_AREA).kind === 'pending') await ensureProjectCapabilityList()
+  return settingsAccessNow(PROJECT_AREA).kind !== 'home'
 }
 
 // The overview shows the notice of the last refused move once (SettingsHubView clears it).

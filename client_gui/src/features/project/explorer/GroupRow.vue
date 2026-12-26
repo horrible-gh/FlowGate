@@ -118,7 +118,7 @@ const { t } = useI18n()
 }
 
 .row-menu:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--fg2-field-line, rgba(255, 255, 255, 0.08));
   color: var(--fg2-text);
 }
 
@@ -134,4 +134,7 @@ const { t } = useI18n()
 .explorer-node:focus > :deep(.explorer-row) > .row-menu {
   visibility: visible;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .row-archived { border-radius: 999px; font-size: 11px; }
 </style>

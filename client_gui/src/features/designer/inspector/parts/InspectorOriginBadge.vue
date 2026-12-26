@@ -34,18 +34,18 @@ const { t } = useI18n()
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border: 1px solid #5e4b9e;
-  border-radius: 6px;
-  background: #201a3c;
-  color: #d3c4ff;
-  font-size: 10.5px;
+  border: 1px solid var(--fg2-theme-violet-line, #5e4b9e);
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-violet-bg, #201a3c);
+  color: var(--fg2-theme-violet, #d3c4ff);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 750;
   white-space: nowrap;
 }
 
 .inspector-origin-badge--wp {
-  border-color: #1f6b74;
-  background: #0c2a33;
-  color: #7fe3ec;
+  border-color: var(--fg2-theme-ok-line, #1f6b74);
+  background: var(--fg2-theme-ok-bg, #0c2a33);
+  color: var(--fg2-theme-ok, #7fe3ec);
 }
 </style>

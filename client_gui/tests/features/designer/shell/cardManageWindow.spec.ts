@@ -1,4 +1,4 @@
-import { DOMWrapper } from '@vue/test-utils'
+import { DOMWrapper, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
 import { graphCanvasBody } from '@testkit/seed/features/designer/center/canvas/approvalCanvasReplies'
@@ -7,6 +7,8 @@ import { activateCanvas, mountDesignerShell } from '@testkit/seed/features/desig
 import { prepareShell } from '@testkit/seed/features/designer/shell/shellScreenSetup'
 import { basePrefs, defaults } from '@testkit/seed/features/settings/cardManage'
 import { settle } from '@testkit/time/settle'
+import i18n from '@shared/i18n'
+import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
 
 /** A test card's settings: the work card's, without the maximum verification count. */
 function testCardRaw() {
@@ -36,32 +38,39 @@ function expectTab(tab: string, field: string) {
 }
 
 describe('card management in the Designer shell', () => {
-  it('switches the same window from the taskbar and restores a minimized window on the chosen tab', async () => {
-    const shell = await mountDesignerShell()
-    async function openCard(tab: string, minimizedTab?: string) {
-      await shell.get('.menu-trigger').trigger('click')
-      if (minimizedTab) {
-        expect(shell.get(`[data-card="card-${minimizedTab}"]`).attributes('data-card-state')).toBe('minimized')
-      }
-      await shell.get(`[data-card="card-${tab}"]`).trigger('click')
+  it('opens one window from its menu item and brings it back on the tab it was last on', async () => {
+    await mountDesignerShell()
+    // The workspace draws the taskbar under the Shell.
+    const bar = mount(DesignerTaskbar, { global: { plugins: [i18n] }, attachTo: document.body })
+    const item = () => bar.get('[data-card="cards"]')
+    async function openFromMenu(state: string) {
+      await bar.get('.menu-trigger').trigger('click')
+      expect(item().attributes('data-card-state')).toBe(state)
+      await item().trigger('click')
       await settle(3)
     }
-    await openCard('basic')
+    await openFromMenu('closed')
     expectTab('basic', 'review_count')
     const original = body().get(windowSelector).element
-    await openCard('work')
+    await body().get(`${windowSelector} [role="tab"][data-tab="work"]`).trigger('click')
+    await settle(3)
     expectTab('work', 'restart')
     const panel = new DOMWrapper(original.closest<HTMLElement>('.ui-modeless-panel')!)
     await panel.get('[data-modeless-action="minimize"]').trigger('click')
     await settle(2)
     expect(panel.classes()).toContain('is-minimized')
-    await openCard('test', 'work')
-    expectTab('test', 'code_case_timeout_sec')
+    await openFromMenu('minimized')
+    expectTab('work', 'restart')
     expect(panel.classes()).not.toContain('is-minimized')
     expect(body().get(windowSelector).element).toBe(original)
     for (const path of [defaultsPath, prefsPath]) {
       expect(apiFake.requests.filter((request) => request.path === path).map((request) => request.method)).toEqual(['GET'])
     }
+
+    await panel.get('[data-modeless-action="close"]').trigger('click')
+    await settle(2)
+    await openFromMenu('closed')
+    expectTab('work', 'restart')
   })
 
   it.each([

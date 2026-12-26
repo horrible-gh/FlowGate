@@ -199,6 +199,7 @@ export default {
   projects: {
     refresh: '다시 불러오기',
     picker: '프로젝트',
+    open_in_designer: '디자이너에서 열기',
     choose: '프로젝트를 선택하세요',
     include_inactive: '비활성 포함 ({n})',
     filter_hint: '기본으로 활성 프로젝트만 보여 줍니다. 이 필터는 화면 표시 조건이며 서버 권한 필터가 아닙니다.',

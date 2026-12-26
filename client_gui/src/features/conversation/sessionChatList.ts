@@ -10,7 +10,7 @@ import { type PendingTurn, upsertActivity } from './timeline'
 import type { ConversationScope } from './types'
 
 export function createSessionChatList(ctx: SessionContext): SessionChatListMembers {
-  const { applyPage, clearChat, draftOwnerKey, loadChatDocSettings, loadProviders,
+  const { applyPage, clearChat, draftOwnerKey, loadChatDocSettings, loadProviders, noteTurnsRead,
     loadSettings, manualTitlesPending, oldestSeq, outbox, ownerKey, progress, publishOutbox, restoreLocalChatErrors,
     scopedOwnerKey, sendOwners, settleFollowUpOnOpen, source, state, storeSendPhase, titleGuard, titleRevision,
     titleRevisions, titleTerminal, touchTitle, unlistedChats, visibleOwner, visiblePending } = ctx
@@ -214,11 +214,13 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
       const first = await readTurns(chatId, { includeHead: true, limit: TURN_PAGE_SIZE }, trace, 'history')
       if (ctx.disposed || gen !== ctx.chatGen) return
       applyPage(first, true)
+      noteTurnsRead(first, null)
       let cursor = first.nextAfterSeq
       for (let round = 0; cursor != null && round < CATCHUP_MAX_ROUNDS; round++) {
         const page = await readTurns(chatId, { afterSeq: cursor, limit: TURN_PAGE_SIZE }, trace, 'catchup')
         if (ctx.disposed || gen !== ctx.chatGen) return
         applyPage(page)
+        noteTurnsRead(page, cursor)
         cursor = page.nextAfterSeq
       }
       state.hasMoreBefore = oldestSeq() > 1

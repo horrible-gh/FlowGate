@@ -52,16 +52,16 @@ const { t } = useI18n()
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid #2b4562;
-  border-radius: 6px;
+  border: 1px solid var(--fg2-theme-line-strong, #2b4562);
+  border-radius: var(--fg2-theme-r, 6px);
   background: transparent;
-  color: #94a8bd;
+  color: var(--fg2-theme-muted, #94a8bd);
   cursor: pointer;
 }
 
 .inspector-read-failure-retry:hover {
-  color: #d9e5f0;
-  border-color: #3d5f84;
+  color: var(--fg2-theme-text, #d9e5f0);
+  border-color: var(--fg2-field-line, #3d5f84);
 }
 
 .inspector-read-failure-retry:focus-visible {

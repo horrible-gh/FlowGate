@@ -28,9 +28,9 @@ const label = computed(() => {
 </script>
 <style scoped>
 .document-decision { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.document-decision-divider { width: 1px; height: 20px; flex: 0 0 1px; margin: 0 3px; background: #34465b; opacity: .9; }
-.document-decision-button.approve { color: #66d5b3; border-color: #2a655e; }
-.document-decision-button.reject { color: #e8a1a1; border-color: #6a424b; }
+.document-decision-divider { width: 1px; height: 20px; flex: 0 0 1px; margin: 0 3px; background: var(--fg2-theme-line-strong, #34465b); opacity: .9; }
+.document-decision-button.approve { color: var(--fg2-theme-ok, #66d5b3); border-color: var(--fg2-theme-ok-line, #2a655e); }
+.document-decision-button.reject { color: var(--fg2-theme-danger, #e8a1a1); border-color: var(--fg2-theme-danger-line, #6a424b); }
 @media (max-width: 520px) {
   .document-decision { gap: 4px; }
   .document-decision-divider { height: 18px; margin: 0 2px; }

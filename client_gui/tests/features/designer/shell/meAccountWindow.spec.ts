@@ -4,13 +4,14 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { setCurrentUser } from '@/core/auth/currentUser'
+import { openMeWindow } from '@/core/overlay/settingsWindows'
 import DesignerTaskbar from '@/features/designer/shell/DesignerTaskbar.vue'
 import { SettingsWindows } from '@/features/settings'
 import { elementSize } from '@testkit/browser/elementSize'
 import { apiFake } from '@testkit/network/apiFake'
 import { signIn, writeLog } from '@testkit/seed/features/settings/settingsReplies'
 
-// The Designer's account window: the menu card opens my sign-in information and the display language over the
+// The Designer's account window: it opens my sign-in information and the display language over the
 // Designer, and brings that one window back instead of opening a second. No finished-card retention row.
 
 registerAppMessages(i18n)
@@ -31,6 +32,11 @@ async function openMenu(wrapper: VueWrapper) {
   await flushPromises()
 }
 
+async function openWindow() {
+  openMeWindow('account')
+  await flushPromises()
+}
+
 beforeEach(() => {
   i18n.global.locale.value = 'ko'
   signIn('token')
@@ -45,25 +51,19 @@ afterEach(() => {
 })
 
 describe('the Designer account window', () => {
-  it('puts the card after the theme and agents cards in the settings group', async () => {
+  it('has no item in the menu: the account screen is in the Settings tab', async () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const cards = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_cards')}"]`)
-    expect(cards.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['card-basic', 'card-work', 'card-test'])
-    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
-    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
-    expect(wrapper.get('[data-card="account"]').text()).toContain(i18n.global.t('gui.taskbar.account'))
-    expect(wrapper.get('[data-card="account"]').attributes('data-card-state')).toBe('closed')
+    expect(wrapper.findAll('[data-card]').length).toBeGreaterThan(0)
+    expect(wrapper.find('[data-card="account"]').exists()).toBe(false)
   })
 
   it('opens my sign-in information and the language buttons over the Designer, with no request of its own', async () => {
     const { wrapper, router } = await openTaskbar()
     await flushPromises()
     const before = apiFake.requests.length
-    await openMenu(wrapper)
-    await wrapper.get('[data-card="account"]').trigger('click')
-    await flushPromises()
+    await openWindow()
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
     expect(document.querySelectorAll('[data-test="me-account-window"]')).toHaveLength(1)
@@ -80,11 +80,9 @@ describe('the Designer account window', () => {
   })
 
   it('switches the display language from the window: the title, the card and preferred_locale follow', async () => {
-    const { wrapper } = await openTaskbar()
+    await openTaskbar()
     await flushPromises()
-    await openMenu(wrapper)
-    await wrapper.get('[data-card="account"]').trigger('click')
-    await flushPromises()
+    await openWindow()
     ;(body()!.querySelector('[data-locale="en"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(i18n.global.locale.value).toBe('en')
@@ -94,30 +92,19 @@ describe('the Designer account window', () => {
     expect(writeLog()).toEqual([])
   })
 
-  it('keeps one window through minimize and restore, and closes back to a card with no dot', async () => {
+  it('keeps one window through minimize and restore, and closes', async () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
-    await openMenu(wrapper)
-    const card = () => wrapper.get('[data-card="account"]')
-    await card().trigger('click')
-    await flushPromises()
+    await openWindow()
     clickAction('minimize')
     await flushPromises()
     expect(wrapper.findAll('.minimized-item')).toHaveLength(1)
     expect(wrapper.get('.minimized-item').text()).toBe(String(i18n.global.t('gui.taskbar.account_window')))
-    await openMenu(wrapper)
-    expect(card().attributes('data-card-state')).toBe('minimized')
-    expect(card().find('[data-test="menu-card-dot"]').exists()).toBe(true)
-    expect(wrapper.get('[data-card="agents"]').attributes('data-card-state')).toBe('closed')
-    await card().trigger('click')
-    await flushPromises()
+    await openWindow()
     expect(document.querySelectorAll('[data-test="me-account-window"]')).toHaveLength(1)
     expect(wrapper.find('.minimized-item').exists()).toBe(false)
     clickAction('close')
     await flushPromises()
     expect(body()).toBeNull()
-    await openMenu(wrapper)
-    expect(card().attributes('data-card-state')).toBe('closed')
-    expect(card().find('[data-test="menu-card-dot"]').exists()).toBe(false)
   })
 })

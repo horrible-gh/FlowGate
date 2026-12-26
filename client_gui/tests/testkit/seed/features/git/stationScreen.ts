@@ -41,19 +41,23 @@ export function historyOf({ base = {}, ...more }: { base?: Raw } & Raw = {}): Ra
   }
 }
 
-export interface StationSetup { settings?: Reply; base?: Raw; branches?: Raw[]; merges?: Raw[]; refused?: string[]; real?: boolean; histories?: Reply[]; locale?: 'ko' | 'en' | 'ja' }
-/** Mounts the window over these answers; `real` keeps the shell around it. */
-export async function openStation({ settings = config('https://git.test/p.git'), base = {}, branches = BRANCHES, merges = [], refused = [], real = false, histories = [apiFake.ok(historyOf({ base }))], locale }: StationSetup = {}) {
+export interface StationSetup { settings?: Reply; base?: Raw; branches?: Raw[]; merges?: Raw[]; refused?: string[]; real?: boolean; histories?: Reply[]; locale?: 'ko' | 'en' | 'ja'; changed?: () => void }
+/** Answers what the station of any project reads. */
+export function serveStation({ settings = config('https://git.test/p.git'), base = {}, branches = BRANCHES, merges = [], refused = [], histories = [apiFake.ok(historyOf({ base }))] }: StationSetup = {}): void {
   apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({
     capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer', Object.fromEntries(refused.map((action) => [action, { reason: 'role_limit' }]))),
   }))
   apiFake.on('GET /api/v1/projects/:id/git/branches', apiFake.ok({ branches, open_branch_merges: merges }))
   apiFake.on('GET /api/v1/projects/:id/git/config', settings)
   apiFake.on('GET /api/v1/projects/:id/git/history', ...histories)
+}
+/** Mounts the window over these answers; `real` keeps the shell around it, drawn in <body>: find the station by its component. */
+export async function openStation(setup: StationSetup = {}) {
+  serveStation(setup)
   const { wrapper } = await mountApp(GitStationWindow, {
-    props: { open: true, projectId: 'p', readOnly: false },
-    stubs: real ? { teleport: true } : { ModelessShell: { template: '<div><slot name="header"/><slot/></div>' } },
-    locale,
+    props: { open: true, projectId: 'p', readOnly: false, changed: setup.changed },
+    stubs: setup.real ? {} : { ModelessShell: { template: '<div><slot name="header"/><slot/></div>' } },
+    locale: setup.locale,
   })
   await settle(3)
   return wrapper

@@ -37,6 +37,9 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.flow.graph.http.graph_messages import time_machine_reasons
 from flowgate.flow.graph.engine.run import apply as run_apply
 from flowgate.flow.graph.engine.engine_router import read_ownership
@@ -58,6 +61,9 @@ IN_PROGRESS, PARTIAL_FAILED_CODE, BLOCKED_CODE = (
 CONFLICT_STATUS = "conflict"
 # blocked reasons answered with their own sentence (else ``git_revert_blocked``)
 _OWN_REASONS = (*git_revert.REFLECTION_REASONS, "staged_changes", "no_worktree")
+
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
 
 
 def _unfinished(flow_id: str) -> list[dict]:
@@ -94,9 +100,9 @@ def _plan(flow_id: str, assessment: dict, locale: str) -> dict:
                         "result_commit": a.get("result_commit")})
     shas = [c["commit_sha"] for c in commits]
     shared = [r for r in run_store._all(
-        "SELECT a.attempt_id, a.node_key, a.integrated_commit FROM graph_node_attempts a "
-        "JOIN graph_runs r ON r.run_id = a.run_id WHERE r.group_id = ? AND a.integrated_commit IN ("
-        + ", ".join("?" for _ in shas) + ") ORDER BY a.attempt_id", [flow_id, *shas])
+        sa.select(_a.attempt_id, _a.node_key, _a.integrated_commit).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .where(_r.group_id == flow_id, _a.integrated_commit.in_(shas)).order_by(_a.attempt_id))
         if r["attempt_id"] not in attempts] if shas else []
     if shared:
         raise _blocked(assessment, [{"code": "integration_commit_shared", "attempts": shared}], locale)

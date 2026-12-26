@@ -36,6 +36,10 @@ import logging
 import os
 from typing import Callable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
+
 SECTION = "report"
 REJECTED = "report_policy_rejected"          # run event cause, and the inbox refusal's code
 UNMET = "report_policy_unmet"                # run event cause: passed after the cap, "Policy unmet"
@@ -50,6 +54,7 @@ MAX_REASON = 1000
 MAX_TOKENS = 1500
 
 _log = logging.getLogger(__name__)
+_tm = tables.graph_run_token_map.c
 
 
 def report_types() -> frozenset:
@@ -169,7 +174,7 @@ def _token_mapping(token_id: Optional[str]) -> Optional[dict]:
     if not token_id or not get_store().table_exists("graph_run_token_map"):
         return None
     return get_store()._fetch_one(
-        "SELECT run_id, node_key, stage, attempt_id FROM graph_run_token_map WHERE token_id = ?", [token_id])
+        sa.select(_tm.run_id, _tm.node_key, _tm.stage, _tm.attempt_id).where(_tm.token_id == token_id))
 
 
 def _doc_type(action: str, body: dict, token_rec: dict) -> tuple[Optional[str], Optional[str]]:

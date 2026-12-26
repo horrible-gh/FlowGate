@@ -9,9 +9,15 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 _log = logging.getLogger(__name__)
+
+_d = tables.documents.c
+_dr = tables.document_reviews.c
 
 
 def _parse_time(value: Any) -> datetime:
@@ -103,13 +109,11 @@ def _attach_review_signals(items: list[dict]) -> None:
         return
     store = get_store()
     ordered = sorted(doc_ids)
-    placeholders = ",".join("?" for _ in ordered)
 
     statuses: dict[str, Any] = {}
     try:
         for row in store._fetch_all(
-            f"SELECT doc_id, doc_review_status FROM documents WHERE doc_id IN ({placeholders})",
-            ordered,
+            sa.select(_d.doc_id, _d.doc_review_status).where(_d.doc_id.in_(ordered))
         ):
             statuses[row["doc_id"]] = row.get("doc_review_status")
     except Exception:  # pragma: no cover - defensive against minimal/legacy stores
@@ -118,9 +122,8 @@ def _attach_review_signals(items: list[dict]) -> None:
     verdicts: dict[str, dict] = {}
     try:
         for row in store._fetch_all(
-            f"SELECT doc_id, verdict, findings FROM document_reviews "
-            f"WHERE doc_id IN ({placeholders}) ORDER BY created_at DESC, id DESC",
-            ordered,
+            sa.select(_dr.doc_id, _dr.verdict, _dr.findings).where(_dr.doc_id.in_(ordered))
+            .order_by(_dr.created_at.desc(), _dr.id.desc())
         ):
             verdicts.setdefault(row["doc_id"], row)  # newest-first → first seen is latest
     except Exception:  # pragma: no cover - table absent in minimal test stores / fresh installs

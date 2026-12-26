@@ -57,7 +57,41 @@
 
           <div class="fgs-sec" data-card="limits">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.commands.limits.title') }}</h3></div>
-            <div class="fgs-table-wrap">
+            <template v-if="phone">
+              <PhoneList :items="view.lines" :item-key="(line) => line.line" :name="(line) => t(`gui.settings.commands.lines.${line.line}`)" :sub="limitsText" :value="liveText" :dim="(line) => line.concurrency.value === 0">
+                <template #detail="{ item: line }">
+                  <div class="fgs-actlist" :data-line="line.line">
+                    <div class="fgs-actrow">
+                      <b>{{ t('gui.settings.commands.limits.cpu') }}</b><span class="fgs-spacer" />
+                      <CommandLimitCell :item="line.cpu" :label="cellLabel(line.line, 'cpu')" :units="UNITS.cpu" :server-problem="auto.problems.value[line.cpu.key] ?? ''" @commit="(value) => commit(line.cpu.key, value)" />
+                    </div>
+                    <div class="fgs-actrow">
+                      <b>{{ t('gui.settings.commands.limits.ram') }}</b>
+                      <span v-if="!ramLimit.enforced" class="fgs-badge amber" data-testid="ram-limit-off">{{ t('gui.settings.commands.limits.ram_off') }}</span>
+                      <span class="fgs-spacer" />
+                      <CommandLimitCell :item="line.ram_mb" :label="cellLabel(line.line, 'ram')" :units="UNITS.ram" :server-problem="auto.problems.value[line.ram_mb.key] ?? ''" @commit="(value) => commit(line.ram_mb.key, value)">
+                        <span v-if="isBlocked(line)" class="fgs-badge red" data-testid="ram-over-budget">{{ t('gui.settings.commands.limits.over_budget') }}</span>
+                      </CommandLimitCell>
+                    </div>
+                    <div class="fgs-actrow">
+                      <b>{{ t('gui.settings.commands.limits.concurrency') }}</b><span class="fgs-spacer" />
+                      <CommandLimitCell :item="line.concurrency" :label="cellLabel(line.line, 'concurrency')" :server-problem="auto.problems.value[line.concurrency.key] ?? ''" @commit="(value) => commit(line.concurrency.key, value)">
+                        <span v-if="stateOf(line)" class="fgs-badge" :class="stateOf(line) === 'off' ? 'red' : 'dim'" data-testid="concurrency-state">{{ t(`gui.settings.commands.limits.${stateOf(line)}`) }}</span>
+                      </CommandLimitCell>
+                    </div>
+                    <div class="fgs-actrow">
+                      <b>{{ t('gui.settings.commands.limits.peak') }}</b><span class="fgs-spacer" />
+                      <span data-testid="peak">{{ peakOf(line.line) === null ? '—' : `${gb(peakOf(line.line)!)} GB` }}</span>
+                    </div>
+                    <div class="fgs-actrow">
+                      <b>{{ t('gui.settings.commands.limits.now') }}</b><span class="fgs-spacer" />
+                      <span data-testid="live">{{ liveText(line) || '—' }}</span>
+                    </div>
+                  </div>
+                </template>
+              </PhoneList>
+            </template>
+            <div v-else class="fgs-table-wrap">
               <table class="fgs-t cmd-t">
                 <thead>
                   <tr>
@@ -146,7 +180,25 @@
 
           <div v-if="status" class="fgs-sec" data-card="queue">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.commands.queue.title') }}</h3></div>
-            <div v-if="queue.length" class="fgs-table-wrap cmd-q-wrap">
+            <PhoneList
+              v-if="phone && queue.length"
+              :items="queue"
+              :item-key="(item) => item.request_id"
+              :name="(item) => item.summary ?? '—'"
+              :sub="(item) => t(`gui.settings.commands.lines.${item.line}`)"
+              :value="(item) => t(`gui.settings.commands.queue.${item.status}`)"
+            >
+              <template #detail="{ item }">
+                <dl class="fgs-kv" :data-request="item.request_id">
+                  <div><dt>{{ t('gui.settings.commands.limits.place') }}</dt><dd>{{ t(`gui.settings.commands.lines.${item.line}`) }}</dd></div>
+                  <div><dt>{{ t('gui.settings.commands.queue.status') }}</dt><dd>{{ t(`gui.settings.commands.queue.${item.status}`) }}</dd></div>
+                  <div><dt>{{ t('gui.settings.commands.queue.enqueued') }}</dt><dd>{{ queueTime(item.enqueued_at) || '—' }}</dd></div>
+                  <div><dt>{{ t('gui.settings.commands.queue.started') }}</dt><dd>{{ queueTime(item.started_at) || '—' }}</dd></div>
+                </dl>
+                <div><Button variant="danger" data-testid="queue-force-end" @click="forceEnd(item)">{{ t('gui.settings.commands.queue.force_end') }}</Button></div>
+              </template>
+            </PhoneList>
+            <div v-else-if="queue.length" class="fgs-table-wrap cmd-q-wrap">
               <table class="fgs-t cmd-t cmd-q" data-testid="queue-table">
                 <thead>
                   <tr>
@@ -234,6 +286,8 @@ import SettingsIcon from '../SettingsIcon.vue'
 import AutoSettingRow, { type SettingUnit } from '../components/AutoSettingRow.vue'
 import CommandBudgetBar from '../components/CommandBudgetBar.vue'
 import CommandLimitCell from '../components/CommandLimitCell.vue'
+import PhoneList from '../components/PhoneList.vue'
+import { usePhoneFrame } from '../components/phoneFrame'
 import SelfcheckUnblockRow from '../components/SelfcheckUnblockRow.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
@@ -259,6 +313,7 @@ const DENY_KEY = 'selfcheck_unblocked'
 
 const { t } = useI18n()
 const systemNav = useSystemNav()
+const phone = usePhoneFrame() !== null
 const auto = useAutoSettings()
 
 const unit = (id: string, factor: number): SettingUnit => ({ id, factor, label: t(`gui.settings.auto.units.${id}`) })
@@ -351,6 +406,15 @@ async function forceEnd(item: CommandQueueItem) {
 const stateOf = (line: CommandLineLimits) => concurrencyState(Number(line.concurrency.value))
 const liveOf = (line: CommandLine) => status.value?.lines.find((row) => row.line === line) ?? null
 const peakOf = (line: CommandLine) => liveOf(line)?.peak_7d_mb ?? null
+/** The phone's row of a line: its limits, and what runs of it now. */
+const limitsText = (line: CommandLineLimits) =>
+  `${t('gui.settings.commands.limits.cpu')} ${line.cpu.value} · ${t('gui.settings.commands.limits.ram')} ${gb(Number(line.ram_mb.value))} GB`
+function liveText(line: CommandLineLimits): string {
+  const live = liveOf(line.line)
+  if (!live || line.concurrency.value === 0) return ''
+  const waiting = live.waiting ? ` · ${t('gui.settings.commands.limits.waiting', { n: live.waiting })}` : ''
+  return `${live.running} / ${line.concurrency.value} ${t('gui.settings.commands.limits.running')}${waiting}`
+}
 const cellLabel = (line: CommandLine, field: 'cpu' | 'ram' | 'concurrency') =>
   `${t(`gui.settings.commands.lines.${line}`)} · ${t(`gui.settings.commands.limits.${field}`)}`
 
@@ -384,16 +448,16 @@ onBeforeUnmount(() => {
 .cmd-body { --asr-ctl: 188px; }
 .cmd-t td { vertical-align: top; }
 .cmd-kind b { display: block; }
-.cmd-kind small, .cmd-peak small { color: #7f95ad; font-size: 11.5px; }
-.cmd-t tr.ban .cmd-kind b { color: #f0a2ad; }
+.cmd-kind small, .cmd-peak small { color: var(--fg2-theme-muted, #7f95ad); font-size: var(--fg2-theme-fs-sub, 11.5px); }
+.cmd-t tr.ban .cmd-kind b { color: var(--fg2-theme-danger, #f0a2ad); }
 .cmd-ram-off { margin-left: 6px; cursor: help; }
-.cmd-live .cmd-wait { color: #ecc77e; }
-.cmd-dim { color: #7f95ad; }
-.cmd-scope { padding: 10px 14px; border-top: 1px solid #22384f; font-size: 12px; color: #7f95ad; }
-.cmd-foot { margin: 4px 0 0; font-size: 12.5px; color: #7f95ad; }
+.cmd-live .cmd-wait { color: var(--fg2-theme-warn, #ecc77e); }
+.cmd-dim { color: var(--fg2-theme-muted, #7f95ad); }
+.cmd-scope { padding: 10px 14px; border-top: 1px solid var(--fg2-theme-line, #22384f); font-size: 12px; color: var(--fg2-theme-muted, #7f95ad); }
+.cmd-foot { margin: 4px 0 0; font-size: var(--fg2-theme-fs-body, 12.5px); color: var(--fg2-theme-muted, #7f95ad); }
 .cmd-q-wrap { max-height: 320px; overflow: auto; }
 .cmd-q-sum { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 12px; }
 .cmd-q-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cmd-q-act { text-align: right; white-space: nowrap; }
-.cmd-q-empty { margin: 0; padding: 12px 17px; font-size: 12.5px; color: #7f95ad; }
+.cmd-q-empty { margin: 0; padding: 12px 17px; font-size: var(--fg2-theme-fs-body, 12.5px); color: var(--fg2-theme-muted, #7f95ad); }
 </style>

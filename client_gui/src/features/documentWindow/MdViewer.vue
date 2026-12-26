@@ -571,7 +571,7 @@ defineExpose({
   width: 100%;
   border-collapse: collapse;
   margin: 0 0 1em;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .md-viewer__content :deep(th),

@@ -35,7 +35,9 @@ PERSON_WAIT_REASONS = ("waiting_confirm", "needs_intervention", WAITING_APPROVAL
 HOLD_CAUSES = ("hold_set", "hold_released")             # a person's Hold setting: a refresh signal, no work
 STAGE_ASSIGNED, STAGE_FAILED, APPROVAL_SKIPPED = "stage_assigned", "stage_failed", "auto_approval_skipped"
 ISSUER_LACKS_APPROVE = "issuer_lacks_approve"
-PERSON_APPROVAL_WAITS = (ISSUER_LACKS_APPROVE,)         # a person's work plan result waits for its person (0083 WP-4)
+CASES_LEFT_BROKEN = "review_not_passed:cases_left_broken"
+# a person's work plan result waits for its person (0083 WP-4); so does a test card that ended with broken cases left
+PERSON_APPROVAL_WAITS = (ISSUER_LACKS_APPROVE, CASES_LEFT_BROKEN)
 # (NR): how a blocking card is released (``blocking[].release``; None: no line).
 RELEASE_NEW_SUBMISSION, RELEASE_ISSUER, RELEASE_MEMO = "new_submission", "issuer_permission", "memo_rereview"
 ROLE_OF_STAGE = {"instruction": "instruction", "result": "execution", "result_review": "review",

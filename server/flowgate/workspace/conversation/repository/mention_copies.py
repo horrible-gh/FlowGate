@@ -6,38 +6,36 @@ tabs, and devices. A new copy overwrites the previous via UPSERT — the badge s
 recent. The label is derived on the client from mention_kind; the server stores the
 stable code only, keeping the badge locale-correct.
 
-Follows the get_store() + inline SQL pattern of the sibling child-record tables (document_reviews.py).
+The upsert is SQL text: ON CONFLICT is spelled differently per database and the store translates it.
 """
 from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
-_COLS = "user_id, doc_id, mention_kind, copied_at"
+_m = tables.document_mention_copies.c
 
 
 def upsert(user_id: str, doc_id: str, mention_kind: str) -> dict:
     """Record (or overwrite) the user's last copied mention for a document; return the row."""
-    store = get_store()
     now = now_iso()
-    store._execute(
+    get_store()._execute(
         "INSERT INTO document_mention_copies (user_id, doc_id, mention_kind, copied_at) "
         "VALUES (?, ?, ?, ?) "
         "ON CONFLICT(user_id, doc_id) DO UPDATE SET "
         "mention_kind = excluded.mention_kind, copied_at = excluded.copied_at",
         [user_id, doc_id, mention_kind, now],
     )
-    row = store._fetch_one(
-        f"SELECT {_COLS} FROM document_mention_copies WHERE user_id = ? AND doc_id = ?",
-        [user_id, doc_id],
-    )
-    return row  # type: ignore[return-value]
+    return get(user_id, doc_id)  # type: ignore[return-value]
 
 
 def get(user_id: str, doc_id: str) -> Optional[dict]:
     """Return the user's last copied-mention state for a document, or None if never copied."""
     return get_store()._fetch_one(
-        f"SELECT {_COLS} FROM document_mention_copies WHERE user_id = ? AND doc_id = ?",
-        [user_id, doc_id],
+        sa.select(_m.user_id, _m.doc_id, _m.mention_kind, _m.copied_at)
+        .where(_m.user_id == user_id, _m.doc_id == doc_id)
     )

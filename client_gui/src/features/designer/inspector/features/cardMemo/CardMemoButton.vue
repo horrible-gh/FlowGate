@@ -59,20 +59,20 @@ function openNew() {
   height: 26px;
   padding: 0 8px;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: transparent;
-  color: #c3d3e3;
+  color: var(--fg2-theme-text-2, #c3d3e3);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .inspector-card-memo-button:hover:not(:disabled) {
-  border-color: #3b6ea8;
-  background: #15345a;
-  color: #fff;
+  border-color: var(--fg2-field-line, #3b6ea8);
+  background: var(--fg2-hover, #15345a);
+  color: var(--fg2-theme-text, #fff);
 }
 
 .inspector-card-memo-button:disabled {

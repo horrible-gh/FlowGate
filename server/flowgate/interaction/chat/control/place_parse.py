@@ -81,15 +81,13 @@ def parse_target(body: dict) -> Optional[str]:
 
 
 def _require_inside_fields(body: dict) -> None:
-    """Inside a subflow the lines run to its end card, so no confirm card is made, and only the new cards get a place:
-    ``gate`` true and a tidy or a wrap that is asked for are refused."""
+    """Inside a subflow the lines run to its end card, so no confirm card is made: ``gate`` true and a wrap that is asked
+    for are refused."""
     if body.get("gate") is True:
         raise _invalid("gate", "not_applicable_inside_subflow")
     layout = body.get("layout")
-    if isinstance(layout, dict):
-        for name in ("tidy", "wrap"):
-            if layout.get(name):
-                raise _invalid(f"layout.{name}", "not_applicable_inside_subflow")
+    if isinstance(layout, dict) and layout.get("wrap"):
+        raise _invalid("layout.wrap", "not_applicable_inside_subflow")
 
 
 def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[str], bool]:
@@ -191,7 +189,7 @@ def require_inside(flow_id: str, positions: dict) -> None:
         raise GraphApiError(409, "chat_cards_position_outside", {"flow_id": flow_id, "positions": outside})
 
 
-LAYOUT_FIELDS = ("direction", "preference", "tidy", "wrap", "undo_id")
+LAYOUT_FIELDS = ("direction", "preference", "tidy", "user_words", "wrap", "undo_id")
 
 
 def parse_layout(body: Any) -> dict:
@@ -200,8 +198,10 @@ def parse_layout(body: Any) -> dict:
     lays out this placement only where the account's preference would: after the request direction and the tidy
     Flow's own (``card_layout.resolve``).
 
-    ``tidy`` (false: an untidy Flow is not tidied first), ``wrap`` (z / rieul: the line wraps at the viewed
-    Canvas width in that shape) and ``undo_id`` (alone, with no card: puts back the positions a tidy moved)."""
+    ``tidy`` (false: untidy cards are not tidied; with ``user_words``, the user's words asking it:
+    ``tidying.require_asked``), ``wrap`` (z / rieul: the line wraps at the viewed
+    Canvas width in that shape) and ``undo_id`` (with no card and only ``user_words``, the user's words asking it: puts
+    back the positions a tidy moved; ``last``: the latest one; ``tidying.require_undo_asked``)."""
     raw = body.get("layout") if isinstance(body, dict) else None
     if raw is None:
         return {}
@@ -216,6 +216,8 @@ def parse_layout(body: Any) -> dict:
         raise _invalid("layout.preference", "not_one_of:" + ",".join(card_layout.PREFERENCES))
     if "tidy" in raw and not isinstance(raw["tidy"], bool):
         raise _invalid("layout.tidy", "not_a_boolean")
+    if "user_words" in raw and not isinstance(raw["user_words"], str):
+        raise _invalid("layout.user_words", "not_a_string")
     if "wrap" in raw and raw["wrap"] not in card_tidy.WRAP_SHAPES:
         raise _invalid("layout.wrap", "not_one_of:" + ",".join(card_tidy.WRAP_SHAPES))
     if "undo_id" in raw and (not isinstance(raw["undo_id"], str) or not raw["undo_id"].strip()):

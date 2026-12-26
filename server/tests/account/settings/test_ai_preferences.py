@@ -78,6 +78,17 @@ def test_only_a_runnable_ai_of_the_user_can_be_the_title_provider(user_client, a
     assert accepted.status_code == 200 and accepted.json()["title_provider_effective"] == mine["id"]
 
 
+def test_removing_my_own_ai_returns_my_title_choice_to_auto(user_client):
+    mine = user_client.put("/api/v1/me/ai-providers", json={"providers": [own_api("Mine")]}).json()["providers"][0]
+    user_client.patch("/api/v1/me/ai-preferences", json={"title_provider": mine["id"], "repeat_count_max": 4})
+
+    removed = user_client.put("/api/v1/me/ai-providers", json={"providers": []})
+
+    body = user_client.get("/api/v1/me/ai-preferences").json()
+    assert removed.status_code == 200
+    assert body["title_provider"] == "auto" and body["repeat_count_max"] == 4
+
+
 @pytest.mark.parametrize("value", [1, 12, 30])
 def test_the_repeat_limit_accepts_its_range(user_client, value):
     response = user_client.patch("/api/v1/me/ai-preferences", json={"repeat_count_max": value})

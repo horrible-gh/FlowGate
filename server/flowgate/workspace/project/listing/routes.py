@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Request, Query
 from fastapi.responses import JSONResponse
 
@@ -17,6 +18,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.project.listing.flow_state import flow_states
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.card.identity import card_ids, document_cards
 from flowgate.ai.prompt import display_names
@@ -29,6 +31,10 @@ from flowgate.ai.source.auth_outbound import (
 from flowgate.interaction.help.url import help_url
 
 router = APIRouter(prefix="/api/v1", tags=["OutboundList"])
+
+_d = tables.documents.c
+_dt = tables.document_types.c
+_g = tables.groups.c
 
 
 def _fail(status: int, message: str) -> JSONResponse:
@@ -131,14 +137,13 @@ def list_modules(
     # modules: distinct module values from groups
     store = get_store()
     total_row = store._fetch_one(
-        "SELECT COUNT(DISTINCT module) as cnt FROM groups WHERE project_id = ?", [p]
+        sa.select(sa.func.count(sa.distinct(_g.module)).label("cnt")).where(_g.project_id == p)
     )
     total = total_row["cnt"] if total_row else 0
 
     rows = store._fetch_all(
-        "SELECT DISTINCT module FROM groups WHERE project_id = ? "
-        "ORDER BY module LIMIT ? OFFSET ?",
-        [p, limit, offset],
+        sa.select(_g.module).distinct().where(_g.project_id == p)
+        .order_by(_g.module).limit(limit).offset(offset)
     )
     items = [
         {
@@ -192,8 +197,7 @@ def list_groups(
     # ── before cursor approach ───────────────────────────────────────
     if before is not None:
         before_group = store._fetch_one(
-            "SELECT group_id FROM groups WHERE group_id = ? AND project_id = ?",
-            [before, p],
+            sa.select(_g.group_id).where(_g.group_id == before, _g.project_id == p)
         )
         if before_group is None:
             return JSONResponse(
@@ -201,14 +205,13 @@ def list_groups(
                 content={"error": "not_found", "before": before},
             )
 
-        base_sql = "SELECT * FROM groups WHERE project_id = ? AND deleted_at IS NULL AND group_id <= ?"
-        params: list = [p, before]
+        conditions = [_g.project_id == p, _g.deleted_at.is_(None), _g.group_id <= before]
         if module:
-            base_sql += " AND module = ?"
-            params.append(module)
+            conditions.append(_g.module == module)
 
-        data_sql = base_sql + " ORDER BY group_id DESC LIMIT ?"
-        rows = store._fetch_all(data_sql, params + [limit])
+        rows = store._fetch_all(
+            sa.select(tables.groups).where(*conditions).order_by(_g.group_id.desc()).limit(limit)
+        )
         states = flow_states(rows)
 
         items = [
@@ -231,20 +234,19 @@ def list_groups(
 
     # ── existing offset/limit approach ───────────────────────────────────────────────
     effective_offset = offset if offset is not None else 0
-    base_sql = "SELECT * FROM groups WHERE project_id = ? AND deleted_at IS NULL"
-    count_sql = "SELECT COUNT(*) as cnt FROM groups WHERE project_id = ? AND deleted_at IS NULL"
-    params = [p]
-
+    conditions = [_g.project_id == p, _g.deleted_at.is_(None)]
     if module:
-        base_sql += " AND module = ?"
-        count_sql += " AND module = ?"
-        params.append(module)
+        conditions.append(_g.module == module)
 
-    total_row = store._fetch_one(count_sql, params)
+    total_row = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.groups).where(*conditions)
+    )
     total = total_row["cnt"] if total_row else 0
 
-    data_sql = base_sql + " ORDER BY group_id LIMIT ? OFFSET ?"
-    rows = store._fetch_all(data_sql, params + [limit, effective_offset])
+    rows = store._fetch_all(
+        sa.select(tables.groups).where(*conditions)
+        .order_by(_g.group_id).limit(limit).offset(effective_offset)
+    )
     states = flow_states(rows)
 
     items = [
@@ -269,9 +271,9 @@ def list_groups(
 # ── 3-4. GET /list/groups/{gid}/documents ────────────────────────────────────
 
 _SORT_MAP = {
-    "seq_asc": "seq ASC",
-    "seq_desc": "seq DESC",
-    "updated_desc": "updated_at DESC",
+    "seq_asc": _d.seq.asc(),
+    "seq_desc": _d.seq.desc(),
+    "updated_desc": _d.updated_at.desc(),
 }
 
 
@@ -308,12 +310,13 @@ def list_documents(
         return _fail(404, f"Group {gid} does not exist")
 
     store = get_store()
+    # The column is nullable and ``== None`` would match documents without a group: a missing id matches no row.
+    in_group = sa.null() if gid is None else _d.group_id == gid
 
     # ── before cursor approach ───────────────────────────────────────
     if before is not None:
         before_doc = store._fetch_one(
-            "SELECT seq FROM documents WHERE doc_id = ? AND group_id = ?",
-            [before, gid],
+            sa.select(_d.seq).where(_d.doc_id == before, in_group)
         )
         if before_doc is None:
             return JSONResponse(
@@ -322,17 +325,15 @@ def list_documents(
             )
         before_seq = before_doc["seq"]
 
-        base_sql = "SELECT * FROM documents WHERE group_id = ? AND seq <= ?"
-        params: list = [gid, before_seq]
+        conditions = [in_group, _d.seq <= before_seq]
         if status:
-            base_sql += " AND status = ?"
-            params.append(status)
+            conditions.append(_d.status == status)
         if type:
-            base_sql += " AND type_code LIKE ?"
-            params.append(f"{type}%")
+            conditions.append(_d.type_code.like(f"{type}%"))
 
-        data_sql = base_sql + " ORDER BY seq DESC LIMIT ?"
-        rows = store._fetch_all(data_sql, params + [limit])
+        rows = store._fetch_all(
+            sa.select(tables.documents).where(*conditions).order_by(_d.seq.desc()).limit(limit)
+        )
 
         items = [
             {
@@ -359,25 +360,21 @@ def list_documents(
 
     # ── existing offset/limit approach ───────────────────────────────────────────────
     effective_offset = offset if offset is not None else 0
-    base_sql = "SELECT * FROM documents WHERE group_id = ?"
-    count_sql = "SELECT COUNT(*) as cnt FROM documents WHERE group_id = ?"
-    params = [gid]
-
+    conditions = [in_group]
     if status:
-        base_sql += " AND status = ?"
-        count_sql += " AND status = ?"
-        params.append(status)
+        conditions.append(_d.status == status)
     if type:
-        base_sql += " AND type_code LIKE ?"
-        count_sql += " AND type_code LIKE ?"
-        params.append(f"{type}%")
+        conditions.append(_d.type_code.like(f"{type}%"))
 
-    total_row = store._fetch_one(count_sql, params)
+    total_row = store._fetch_one(
+        sa.select(sa.func.count().label("cnt")).select_from(tables.documents).where(*conditions)
+    )
     total = total_row["cnt"] if total_row else 0
 
-    order = _SORT_MAP[sort]
-    data_sql = base_sql + f" ORDER BY {order} LIMIT ? OFFSET ?"
-    rows = store._fetch_all(data_sql, params + [limit, effective_offset])
+    rows = store._fetch_all(
+        sa.select(tables.documents).where(*conditions)
+        .order_by(_SORT_MAP[sort]).limit(limit).offset(effective_offset)
+    )
 
     items = [
         {
@@ -628,14 +625,13 @@ def list_doc_types(
 
     store = get_store()
     total_row = store._fetch_one(
-        "SELECT COUNT(*) as cnt FROM document_types WHERE is_active = 1", []
+        sa.select(sa.func.count().label("cnt")).select_from(tables.document_types).where(_dt.is_active == 1)
     )
     total = total_row["cnt"] if total_row else 0
 
     rows = store._fetch_all(
-        "SELECT * FROM document_types WHERE is_active = 1 "
-        "ORDER BY sort_order, type_code LIMIT ? OFFSET ?",
-        [limit, offset],
+        sa.select(tables.document_types).where(_dt.is_active == 1)
+        .order_by(_dt.sort_order, _dt.type_code).limit(limit).offset(offset)
     )
     items = [
         {
@@ -679,8 +675,9 @@ def get_group(request: Request, group_id: str):
             group = db_groups.get_by_id(group_id)
     if group is None or not can_read_project(auth, group.get("project_id")):
         return _fail(404, f"Group {requested} does not exist")
+    in_group = sa.null() if group_id is None else _d.group_id == group_id
     count = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM documents WHERE group_id = ?", [group_id])
+        sa.select(sa.func.count().label("cnt")).select_from(tables.documents).where(in_group))
     body = {
         "ok": True,
         **{key: group.get(key) for key in (

@@ -27,7 +27,7 @@ const label = computed(() => t(`gui.designer.center.tab_run.${props.state}`))
 
 .flow-run-mark.is-running,
 .flow-run-mark.is-stopping {
-  border: 1.6px solid rgba(139, 181, 239, 0.25);
+  border: 1.6px solid var(--fg2-theme-line-strong, rgba(139, 181, 239, 0.25));
   border-top-color: var(--fg2-blue, #8bb5ef);
   border-radius: 50%;
   animation: flow-run-mark-spin 0.8s linear infinite;

@@ -3,9 +3,15 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.rbac import permission as permissions
 from flowgate.account.identity.workspaces.service import WorkspaceError
+
+_u = tables.users.c
+_rs = tables.rbac_state.c
 
 
 class _Preview(Exception):
@@ -14,11 +20,9 @@ class _Preview(Exception):
 
 
 def audit(store, actor, operation, target):
-    store._execute(
-        "INSERT INTO rbac_change_audit (change_id, actor_id, operation, target_id, changed_at)"
-        " VALUES (?, ?, ?, ?, ?)",
-        [uuid4().hex, actor.get("user_id"), operation, target, now_iso()],
-    )
+    store._execute(sa.insert(tables.rbac_change_audit).values(
+        change_id=uuid4().hex, actor_id=actor.get("user_id"), operation=operation, target_id=target,
+        changed_at=now_iso()))
 
 
 def _snapshot(store, projects):
@@ -26,7 +30,7 @@ def _snapshot(store, projects):
         return {}, {}
     result = {}
     admins = {project: set() for project in projects}
-    for row in store._fetch_all("SELECT user_id FROM users WHERE is_active = 1"):
+    for row in store._fetch_all(sa.select(_u.user_id).where(_u.is_active == 1)):
         uid = row["user_id"]
         grants = permissions.compute_grants(uid, store)
         for project in projects:
@@ -50,11 +54,11 @@ def change(actor, operation, target, prepare, *, revision=None, preview=False):
             # The update serializes editors, including on SQLite where SELECT FOR UPDATE is absent.
             permissions.bump_global_version(store)
             current = store._fetch_one(
-                "SELECT global_version FROM rbac_state WHERE state_key = 'global'"
+                sa.select(_rs.global_version).where(_rs.state_key == "global")
             )["global_version"] - 1
+            # An actor without an id matches no row; comparing with None would look for a NULL id.
             state = store._fetch_one(
-                "SELECT is_active, is_admin FROM users WHERE user_id = ?", [actor.get("user_id")],
-            )
+                sa.select(_u.is_active, _u.is_admin).where(_u.user_id == (actor.get("user_id") or "")))
             if not state or not state["is_active"] or bool(state["is_admin"]) != bool(actor.get("is_admin")):
                 raise WorkspaceError(403, "actor_access_changed")
             projects, apply = prepare()

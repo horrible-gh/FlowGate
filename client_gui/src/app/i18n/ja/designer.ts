@@ -284,6 +284,9 @@ export default {
       revised: '修正済み',
       pending: '準備',
       closed: 'クローズ',
+      // a test card with broken cases left: stopped for a person / gone on to the next card.
+      not_approved_broken: '未承認 · 不良 {n}',
+      unreviewed_approved_broken: '未検収承認 · 不良 {n}',
     },
     // how an approved card came to be approved, after its state in the hover title (cardStateTitle).
     card_approval_reasons: {

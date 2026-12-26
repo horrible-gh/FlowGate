@@ -282,7 +282,7 @@ watch(
 }
 
 .cvs-seg button.on {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   color: var(--fg2-status-info-fg);
 }
 
@@ -294,9 +294,9 @@ watch(
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-bg);
+  background: var(--fg2-field, var(--fg2-bg));
   color: var(--fg2-text);
   font: inherit;
   padding: 2px 5px;
@@ -352,6 +352,8 @@ watch(
   color: var(--fg2-status-info-fg);
 }
 
+:where(:root[data-flowgate-theme]) .cvs-opt.sel { background: var(--fg2-selected); }
+
 .cvs-opt.no {
   cursor: default;
   color: var(--fg2-muted);
@@ -380,7 +382,7 @@ watch(
   padding: 0 5px;
   border: 1px solid var(--fg2-line-strong);
   border-radius: 8px;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   color: var(--fg2-muted);
 }
 
@@ -391,7 +393,7 @@ watch(
 
 .cvs-dim {
   color: var(--fg2-muted);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .cvs-ins,
@@ -401,7 +403,7 @@ watch(
   background: var(--fg2-control-surface);
   color: var(--fg2-status-info-fg);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   padding: 1px 7px;
   cursor: pointer;
 }
@@ -427,7 +429,7 @@ watch(
 
 .cvs-pct {
   font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .cvs-rt {
@@ -513,7 +515,7 @@ watch(
   align-items: center;
   gap: 4px 12px;
   padding-left: calc(var(--csx-label-width, 88px) + 8px);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
 }
 
 .cvs-link {

@@ -15,7 +15,7 @@ class InvalidPreference(ValueError):
 
 def payload(user_id):
     saved = repo.get(user_id)
-    title = saved["title_provider"]
+    title = ai_title_provider.unless_deleted(saved["title_provider"], "auto")
     default = policy.get_repeat_count_max()
     own = saved["repeat_count_max"]
     # The user preference applies as saved (1..30); the stored system value is only the default.

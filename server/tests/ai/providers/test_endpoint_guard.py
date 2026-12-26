@@ -54,6 +54,17 @@ def test_a_name_that_cannot_be_looked_up_now_is_not_refused_on_save(endpoint_loo
     assert endpoint_lookup.lookups == ["unknown.example.test"]
 
 
+def test_only_the_server_of_the_test_database_is_looked_up_for_real(endpoint_lookup, monkeypatch):
+    monkeypatch.setenv("FLOWGATE_TEST_DB", "mysql")
+    monkeypatch.setenv("FLOWGATE_MYSQL_TEST_DSN", "mysql://tester:secret@localhost:3306/scratch")
+
+    assert socket.getaddrinfo("localhost", 3306, type=socket.SOCK_STREAM)[0][4][0] in ("127.0.0.1", "::1")
+    assert endpoint_lookup.lookups == []
+    with pytest.raises(socket.gaierror):
+        socket.getaddrinfo("other.example.test", 443)
+    assert endpoint_lookup.lookups == ["other.example.test"]
+
+
 def test_resolve_public_returns_the_checked_addresses_and_refuses_the_rest(endpoint_lookup):
     endpoint_lookup.resolves("api.example.test", PUBLIC_V4).resolves("rebind.example.test", "127.0.0.1")
 

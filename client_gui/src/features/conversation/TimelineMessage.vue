@@ -140,6 +140,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { designerHidden } from '@/core/overlay/panes'
 import Button from '../../components/ui/Button.vue'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
@@ -156,6 +157,7 @@ import {
   useAttachmentLinkActions,
   type AttachmentChipLabels,
 } from './attachmentLinks'
+import { stripHiddenMarkers } from './hiddenMarkers'
 import { KIND_CHOICE_ACTIONS, isKindChoiceAction, kindChoiceRowHtml, parseKindChoice, stripKindChoice, type KindChoiceAction, type KindChoiceLabels } from './kindChoice'
 import { parseQuickBody } from './quickMessages/quickMarkup'
 import { formatTimelineTime } from './timeline'
@@ -303,7 +305,7 @@ function closeDeletionOn(event: KeyboardEvent): void {
  * back): only the deletion closes, and nothing is deleted. A press on a focused element is left to onDeleteEscapeInChat.
  */
 function onDeleteEscapeUnfocused(event: KeyboardEvent): void {
-  if (!deletionEscape(event)) return
+  if (designerHidden() || !deletionEscape(event)) return
   const target = event.target
   if (target instanceof Element && target !== document.body && target !== document.documentElement) return
   closeDeletionOn(event)
@@ -441,7 +443,7 @@ const kindLabels = (): KindChoiceLabels => ({
 const bodyHtml = computed(() => {
   if (isUser.value) return ''
   void locale.value
-  return renderMarkdown(stripKindChoice(props.turn.body))
+  return renderMarkdown(stripHiddenMarkers(stripKindChoice(props.turn.body)))
 })
 const html = computed(() => {
   if (isUser.value) return ''

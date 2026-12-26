@@ -5,7 +5,7 @@ One edit is one draft save in one Flow guard (``graph_service.save_in_guard``): 
 of both canvases (``model.subflow_moves``) and the places of the moved cards (``model.subflow_places``) are written
 together or not at all. No node key changes, so a card keeps its number, its documents and its settings. Every other
 card keeps the place it is drawn at: one that has no stored place gets the one it is drawn at now, since the auto
-layout would follow the new arrows.
+layout would follow the new arrows. Only a caller that passes ``arrange`` (a chat) moves them, in the same guard.
 
 Refused before anything is written, besides what every draft save refuses (run lock 409 ``graph_run_locked``, version,
 protected cards):
@@ -90,8 +90,11 @@ def parse_query_version(value: Optional[str]) -> tuple[Optional[int], list[dict]
 # ── the edits ────────────────────────────────────────────────────────────────
 
 def move_cards(group: dict, user_id: str, draft_version: int, cards: list[str], subflow_key: Optional[str],
-               client_id: Optional[str] = None, locale: Optional[str] = None) -> dict:
-    """``cards`` of the main canvas go into the subflow ``subflow_key``, or (None) cards inside one subflow come out."""
+               client_id: Optional[str] = None, locale: Optional[str] = None, *,
+               arrange: Optional[Callable[[dict, dict, dict], dict]] = None) -> dict:
+    """``cards`` of the main canvas go into the subflow ``subflow_key``, or (None) cards inside one subflow come out.
+    ``arrange(record, drawn, answer)``: called once the move is saved, in the same guard, with the definition before the
+    move and where the cards of both canvases were drawn (``{canvas: {node_key: (x, y)}}``); returns the answer."""
     flow_id = group["group_id"]
     graph_service.require_writable(flow_id)
     registered = registered_doc_types(group.get("project_id"))
@@ -108,6 +111,8 @@ def move_cards(group: dict, user_id: str, draft_version: int, cards: list[str], 
         drawn = canvas.drawn_positions(flow_id, None, frame.key)
         out = _save(group, user_id, record, version, drawing, client_id, registered, locale, frame, drawn, cards,
                     into=subflow_key is not None)
+        if arrange is not None:
+            out = arrange(record, drawn, out)
         return {"flow_id": flow_id, "subflow": subflow_key, "moved": cards, **out}
 
     return with_flow_guard(flow_id, body)

@@ -60,7 +60,7 @@ function onToggle() {
   height: 22px;
   border-radius: var(--fg2-control-radius-pill);
   border: 1px solid var(--fg2-line-strong);
-  background: rgba(12, 24, 38, 0.9);
+  background: var(--fg2-field, rgba(12, 24, 38, 0.9));
   transition: 0.16s ease;
 }
 
@@ -76,12 +76,12 @@ function onToggle() {
 }
 
 .ui-toggle.is-on .ui-toggle-track {
-  border-color: rgba(75, 163, 255, 0.6);
-  background: linear-gradient(180deg, #3d8cff, #2a6fd6);
+  border-color: var(--fg2-accent, rgba(75, 163, 255, 0.6));
+  background: var(--fg2-accent, linear-gradient(180deg, #3d8cff, #2a6fd6));
 }
 
 .ui-toggle.is-on .ui-toggle-thumb {
   left: 20px;
-  background: #f4f9ff;
+  background: var(--fg2-on-blue, #f4f9ff);
 }
 </style>

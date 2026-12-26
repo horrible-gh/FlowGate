@@ -199,6 +199,7 @@ export default {
   projects: {
     refresh: '再読み込み',
     picker: 'プロジェクト',
+    open_in_designer: 'デザイナーで開く',
     choose: 'プロジェクトを選択してください',
     include_inactive: '無効を含める ({n})',
     filter_hint: '既定では有効なプロジェクトのみ表示します。このフィルターは画面の表示条件で、サーバーの権限フィルターではありません。',

@@ -205,9 +205,28 @@ def test_recovery_refires_an_infra_failure_of_an_unmanned_chain(store, doc, docu
     assert recipes.handle_run_failure(doc, run, [{"kind": "setup", "cmd": "npm ci", "output_tail": "npm: not found"}]) == "repair"
 
 
+def exhausted_notices(project_id):
+    """The given-up repairs of the project: who the stored events name, and how many the notification feed shows."""
+    from flowgate.flow.workflow.repository import workflow_events
+    from flowgate.workspace.project.dashboard import service as dashboard
+
+    actors = [row["actor_user_id"] for row in workflow_events.list_by_project(project_id)
+              if row["event_type"] == "test_run_repair_exhausted"]
+    feed = dashboard.get_notification_feed(project_id, None, 50)["recent_activities"]["items"]
+    return actors, sum(item["activity_type"] == "test_run_repair_exhausted" for item in feed)
+
+
 def test_recovery_escalates_to_the_user_once_the_attempt_cap_is_reached(store, doc, document, admin_user):
     provider_seed.chain_test_run_token(document, admin_user)
     for _ in range(recipes.MAX_REPAIR_ATTEMPTS):
         run = provider_seed.finished_test_run(doc["doc_id"], status="failed", error="setup_failed")
 
     assert recipes.handle_run_failure(doc, run, []) == "escalated"
+    assert exhausted_notices(doc["project_id"]) == ([admin_user["user_id"]], 1)
+
+
+def test_an_escalation_without_a_known_user_is_stored_and_still_reaches_the_notifications(store, doc):
+    with store.transaction():
+        recipes._emit_escalation(doc, doc["doc_id"], {})
+
+    assert exhausted_notices(doc["project_id"]) == (["u-system"], 1)

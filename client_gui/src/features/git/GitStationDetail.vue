@@ -215,8 +215,8 @@ function openMenu(event: MouseEvent): void {
 .detail-top { display: flex; flex-direction: column; gap: 7px; }
 .detail-code { font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; }
 .detail h3 { margin: 0; color: var(--fg2-text); font-size: 16px; letter-spacing: -0.3px; overflow-wrap: anywhere; }
-.detail h3.detail-code { font-size: 14.5px; }
-.detail-kind { --kind: var(--fg2-text-2); display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 23px; padding: 0 9px 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--kind) 18%, transparent); color: var(--kind); font-size: 12px; font-weight: 700; }
+.detail h3.detail-code { font-size: var(--fg2-theme-fs-title, 14.5px); }
+.detail-kind { --kind: var(--fg2-text-2); display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 23px; padding: 0 9px 0 7px; border-radius: var(--fg2-theme-r, 6px); background: color-mix(in srgb, var(--kind) 18%, transparent); color: var(--kind); font-size: 12px; font-weight: 700; }
 .detail-kind[data-group='base'] { --kind: var(--fg2-blue); }
 .detail-kind[data-group='local'] { --kind: var(--fg2-status-success-fg); }
 .detail-kind[data-group='managed'] { --kind: var(--fg2-purple); }
@@ -230,19 +230,19 @@ function openMenu(event: MouseEvent): void {
 .detail dd { min-width: 0; margin: 0; overflow: hidden; color: var(--fg2-text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .detail dd.detail-state { display: inline-flex; align-items: center; gap: 5px; }
 .detail .detail-note { margin: -4px 0 0; color: var(--fg2-status-warning-fg); font-size: 12px; }
-.detail h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: 14.5px; }
+.detail h4 { margin: 6px 0 0; color: var(--fg2-text); font-size: var(--fg2-theme-fs-body, 14.5px); }
 .detail h4 span { color: var(--fg2-muted); font-weight: 500; }
-.detail-commits { flex: none; border: 1px solid var(--fg2-line-strong); border-radius: 9px; overflow: hidden; }
-.detail-commits button { display: block; width: 100%; padding: 7px 10px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.detail-commits { flex: none; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 9px); overflow: hidden; }
+.detail-commits button { display: block; width: 100%; padding: 7px 10px; border: 0; border-top: 1px solid var(--fg2-line); background: none; color: var(--fg2-text-2); font: inherit; font-size: var(--fg2-theme-fs-sub, 12.5px); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .detail-commits button:first-child { border-top: 0; }
 .detail-commits button:hover { background: var(--fg2-splitter-hover-bg); }
 .detail-commits button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 html[data-device]:not([data-device='desktop']) .detail-actions button { position: relative; }
 html[data-device]:not([data-device='desktop']) .detail-actions button::after { content: ''; position: absolute; inset: -5px 0; }
 /* A phone's: the page around it has the room and scrolls. */
-.detail.is-phone { padding: 0; overflow: visible; font-size: 14.5px; }
-.detail.is-phone h3 { font-size: 18px; }
-.detail.is-phone .detail-actions button { height: 40px; padding: 0 13px 0 10px; font-size: 14.5px; }
+.detail.is-phone { padding: 0; overflow: visible; font-size: var(--fg2-theme-fs-body, 14.5px); }
+.detail.is-phone h3 { font-size: var(--fg2-theme-fs-title, 18px); }
+.detail.is-phone .detail-actions button { height: 40px; padding: 0 13px 0 10px; font-size: var(--fg2-theme-fs-body, 14.5px); }
 .detail.is-phone .detail-actions button.detail-more { width: 40px; padding: 0; }
-.detail.is-phone .detail-commits button { min-height: 44px; padding: 10px 12px; font-size: 14px; }
+.detail.is-phone .detail-commits button { min-height: 44px; padding: 10px 12px; font-size: var(--fg2-theme-fs-body, 14px); }
 </style>

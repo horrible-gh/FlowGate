@@ -13,7 +13,15 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.delivery.report.repository.tr_self_check_rows import _equals
+
+_a = tables.tr_self_check_anchors.c
+_m = tables.tr_self_check_anchor_tokens.c
+_t = tables.tokens.c
 
 RECORDED = "recorded"
 NONE = "none"
@@ -25,23 +33,27 @@ def open_key(project_id: str, group_id: str, prev_doc_ref: str) -> str:
 
 
 def get(anchor_id: str) -> Optional[dict]:
-    return get_store()._fetch_one("SELECT * FROM tr_self_check_anchors WHERE anchor_id = ?", [anchor_id])
+    return get_store()._fetch_one(
+        sa.select(tables.tr_self_check_anchors).where(_equals(_a.anchor_id, anchor_id)))
 
 
 def get_open(project_id: str, group_id: str, prev_doc_ref: str) -> Optional[dict]:
     """The still-unregistered draft anchor of (project, group, prev doc_ref), if any."""
-    return get_store()._fetch_one("SELECT * FROM tr_self_check_anchors WHERE open_key = ?",
-                                  [open_key(project_id, group_id, prev_doc_ref)])
+    return get_store()._fetch_one(
+        sa.select(tables.tr_self_check_anchors)
+        .where(_a.open_key == open_key(project_id, group_id, prev_doc_ref)))
 
 
 def get_for_tr(tr_doc_id: str) -> Optional[dict]:
-    return get_store()._fetch_one("SELECT * FROM tr_self_check_anchors WHERE tr_doc_id = ?", [tr_doc_id])
+    return get_store()._fetch_one(
+        sa.select(tables.tr_self_check_anchors).where(_equals(_a.tr_doc_id, tr_doc_id)))
 
 
 def get_for_token(token_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT a.* FROM tr_self_check_anchors a JOIN tr_self_check_anchor_tokens t"
-        " ON t.anchor_id = a.anchor_id WHERE t.token_id = ?", [token_id])
+        sa.select(tables.tr_self_check_anchors).select_from(tables.tr_self_check_anchors)
+        .join(tables.tr_self_check_anchor_tokens, _m.anchor_id == _a.anchor_id)
+        .where(_equals(_m.token_id, token_id)))
 
 
 def _parse_ts(value) -> Optional[datetime]:
@@ -64,10 +76,11 @@ def unaccounted_draft_issues(project_id: str, group_id: str, prev_doc_ref: str, 
     cannot be read; the caller then has no proof either way.
     """
     rows = get_store()._fetch_all(
-        "SELECT t.token_id, t.created_at, t.consumed_at, m.anchor_id AS mapped FROM tokens t"
-        " LEFT JOIN tr_self_check_anchor_tokens m ON m.token_id = t.token_id"
-        " WHERE t.project = ? AND t.group_id = ? AND t.doc_ref = ? AND t.action_scope = 'new'",
-        [project_id, group_id, prev_doc_ref]) or []
+        sa.select(_t.token_id, _t.created_at, _t.consumed_at, _m.anchor_id.label("mapped"))
+        .select_from(tables.tokens)
+        .outerjoin(tables.tr_self_check_anchor_tokens, _m.token_id == _t.token_id)
+        .where(_equals(_t.project, project_id), _equals(_t.group_id, group_id),
+               _equals(_t.doc_ref, prev_doc_ref), _t.action_scope == "new")) or []
     closed = [_parse_ts(r.get("consumed_at")) for r in rows
               if r.get("consumed_at") and r.get("token_id") != token_id]
     if any(stamp is None for stamp in closed):
@@ -101,12 +114,10 @@ def _insert(project_id: str, group_id: str, *, prev_doc_ref: Optional[str], key:
     anchor_id = f"anc_{uuid.uuid4().hex[:24]}"
     now = now_iso()
     try:
-        get_store()._execute(
-            "INSERT INTO tr_self_check_anchors (anchor_id, project_id, group_id, prev_doc_ref, open_key,"
-            " tr_doc_id, state, base_commit, reason, first_token_id, created_at, linked_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [anchor_id, project_id, group_id, prev_doc_ref, key, tr_doc_id, state, base_commit,
-             reason, token_id, now, now if tr_doc_id else None])
+        get_store()._execute(sa.insert(tables.tr_self_check_anchors).values(
+            anchor_id=anchor_id, project_id=project_id, group_id=group_id, prev_doc_ref=prev_doc_ref,
+            open_key=key, tr_doc_id=tr_doc_id, state=state, base_commit=base_commit, reason=reason,
+            first_token_id=token_id, created_at=now, linked_at=now if tr_doc_id else None))
     except Exception:
         existing = lookup()
         if existing is not None:
@@ -135,13 +146,14 @@ def create_for_tr(project_id: str, group_id: str, tr_doc_id: str, *, state: str,
 def map_token(token_id: str, anchor_id: str) -> None:
     """Remember which anchor a token was issued against. A token maps once; a repeat is a no-op."""
     store = get_store()
-    if store._fetch_one("SELECT 1 AS x FROM tr_self_check_anchor_tokens WHERE token_id = ?", [token_id]):
+    mapped = sa.select(_m.token_id).where(_equals(_m.token_id, token_id))
+    if store._fetch_one(mapped):
         return
     try:
-        store._execute("INSERT INTO tr_self_check_anchor_tokens (token_id, anchor_id, created_at) VALUES (?, ?, ?)",
-                       [token_id, anchor_id, now_iso()])
+        store._execute(sa.insert(tables.tr_self_check_anchor_tokens).values(
+            token_id=token_id, anchor_id=anchor_id, created_at=now_iso()))
     except Exception:
-        if store._fetch_one("SELECT 1 AS x FROM tr_self_check_anchor_tokens WHERE token_id = ?", [token_id]):
+        if store._fetch_one(mapped):
             return
         raise
 
@@ -151,6 +163,6 @@ def link_to_tr(anchor_id: str, tr_doc_id: str) -> int:
     the commit, state and reason are never touched."""
     now = now_iso()
     return get_store()._execute_affected(
-        "UPDATE tr_self_check_anchors SET tr_doc_id = ?, open_key = NULL, linked_at = ?"
-        " WHERE anchor_id = ? AND tr_doc_id IS NULL",
-        [tr_doc_id, now, anchor_id])
+        sa.update(tables.tr_self_check_anchors)
+        .where(_equals(_a.anchor_id, anchor_id), _a.tr_doc_id.is_(None))
+        .values(tr_doc_id=tr_doc_id, open_key=None, linked_at=now))

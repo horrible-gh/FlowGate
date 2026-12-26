@@ -1,5 +1,11 @@
 """Import-time cycles between server modules: the ones that exist are listed and only shrink."""
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
+
+SERVER = Path(__file__).resolve().parents[3]
 
 
 def cyclic_modules(graph: dict) -> dict[str, int]:
@@ -58,6 +64,18 @@ def cyclic_modules(graph: dict) -> dict[str, int]:
 
 def test_import_time_cycles_are_exactly_the_allowlist(imports, ratchet):
     ratchet.check("import_cycles", cyclic_modules(imports.module_graph()))
+
+
+@pytest.mark.parametrize("statement", [
+    "from flowgate.infra.git.base import group_work",
+    "from flowgate.delivery.gate.merge import review",
+    "from flowgate.delivery.report.tr2 import file_policy",
+])
+def test_module_can_be_the_first_one_a_process_imports(statement):
+    done = subprocess.run([sys.executable, "-c", statement], cwd=SERVER, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=50)
+
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.fixture

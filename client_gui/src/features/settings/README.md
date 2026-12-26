@@ -11,8 +11,12 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   navigation without `SettingsShell`. System's pages are listed under Operations / Execution resources.
 
 - Routes: every `/app/settings` screen is a lazily loaded child of `SettingsLayout`
-  (`routing.ts`, registered in `app/router/index.ts`). The layout shows a neutral loading state
-  while `/auth/me` is still out and mounts no settings view until then.
+  (`routing.ts`, listed in `app/router/settingsRoutes.ts`, registered in `app/router/index.ts`). The layout shows a
+  neutral loading state while `/auth/me` is still out and mounts no settings view until then.
+- Phone: More › Settings (`app/mobile/panes/more/settings`) opens the same screens with a router of its own over the
+  same table. Its frame (`components/phoneFrame.ts`) makes `SettingsShell` leave out the navigation and the screens draw
+  their wide tables as `components/PhoneList.vue`; `ModalShell phone-full` puts the add / edit windows over the whole
+  screen. A new screen with a wide table needs a phone list too.
 - Access (`access.ts`): each screen that needs a permission names it (system actions such as `system.user.read`, or
   `project.settings.read` in some visible project for the project screens) and is shown only when the server's
   capabilities (`shared/permissions`, from /auth/me and the project list) allow it; anyone else is replaced onto the
@@ -58,7 +62,9 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     the value the line compares with, so the same input can be sent again); a confirmed save shows the stored value,
     also when the server corrected the input back to the value it had before.
   - No unsaved-change question on this screen (v02test.0186 F186-8): every line saves when it is left. The guard
-    (`components/useUnsavedLeaveGuard.ts`) stays on System Agent.
+    (`components/useUnsavedLeaveGuard.ts`) stays on System Agent. In the workspace's Settings tab another tab is no
+    leaving: the edits stay and the tab is marked; ×, another settings screen, closing the Designer and the taskbar's
+    mobile screen button (touch devices) ask.
 - System › System Agent (`SystemAgentSettingsView`; flowgate.v02.0076 T#4, D §2.6), administrators
   only, on the single `/api/v1/system/agents` family (`api/v1/agent_routes.py`, the one the old
   `client/src/settings` AgentsView used):
@@ -116,6 +122,11 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Only a listed project mounts its section view, keyed by the project, so switching project
     unmounts the old view and its late answers are dropped. Reload repeats the list GET only;
     a selected project gone from the new list clears the selection (notice, back to the picker).
+  - In the workspace's Project tab the same screens sit in `components/ProjectTabShell.vue`: the projects as a list
+    (name search, Include inactive, Reload) instead of the settings navigation, and Open in Designer beside the
+    project's name (it closes no Flow tab; the project's open Flow tab, if any, becomes the active one, asked through
+    `core/overlay/taskbarPort.ts`). The dashboard and the Settings tab keep `SettingsShell`. Who may not open the project screens gets
+    the project window from the menu (`canOpenProjectSettings` in `access.ts`, used by `app/workspace/tabs.ts`).
   - General information (`ProjectGeneralReadView`): the list row's ID / name / description / active / modules;
     no request, no save.
   - Storage paths (`ProjectPathsReadView`): GET `/api/v1/projects/{id}/storage-root` only —

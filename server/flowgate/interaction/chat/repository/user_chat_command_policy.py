@@ -10,15 +10,17 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_p = tables.user_chat_command_policy.c
 
 
 def get(user_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT user_id, command_policy, created_at, updated_at "
-        "FROM user_chat_command_policy WHERE user_id = ?",
-        [user_id],
-    )
+        sa.select(_p.user_id, _p.command_policy, _p.created_at, _p.updated_at).where(_p.user_id == user_id))
 
 
 def upsert(user_id: str, command_policy: str, updated_at: str) -> None:

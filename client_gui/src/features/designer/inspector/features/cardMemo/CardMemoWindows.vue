@@ -287,7 +287,7 @@ async function confirmDelete(win: CardMemoWindow): Promise<void> {
   border-radius: var(--fg2-control-radius-pill);
   background: var(--fg2-status-info-bg);
   color: var(--fg2-status-info-fg);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
 }
 
@@ -321,7 +321,7 @@ async function confirmDelete(win: CardMemoWindow): Promise<void> {
   min-height: 0;
   overflow: auto;
   color: var(--fg2-text);
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -331,7 +331,7 @@ async function confirmDelete(win: CardMemoWindow): Promise<void> {
   display: flex;
   justify-content: space-between;
   color: var(--fg2-muted);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 650;
 }
 
@@ -375,10 +375,10 @@ async function confirmDelete(win: CardMemoWindow): Promise<void> {
   justify-content: flex-end;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid #71313d;
+  border: 1px solid var(--fg2-theme-danger-line, #71313d);
   border-radius: 8px;
-  background: #2a1820;
-  color: #ffc2cc;
+  background: var(--fg2-theme-danger-bg, #2a1820);
+  color: var(--fg2-theme-danger, #ffc2cc);
   font-size: 12px;
 }
 
@@ -399,14 +399,14 @@ async function confirmDelete(win: CardMemoWindow): Promise<void> {
 
 /* [삭제]: a soft red button — the strong red stays with the confirm step. */
 .card-memo-window-bar .card-memo-window-delete {
-  border-color: rgba(255, 110, 130, 0.45);
-  background: rgba(225, 75, 96, 0.14);
-  color: #ff9eae;
+  border-color: var(--fg2-theme-danger-line, rgba(255, 110, 130, 0.45));
+  background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.14));
+  color: var(--fg2-theme-danger, #ff9eae);
 }
 
 .card-memo-window-bar .card-memo-window-delete:hover:not(:disabled) {
-  border-color: rgba(255, 130, 150, 0.7);
-  background: rgba(225, 75, 96, 0.24);
-  color: #ffd0d7;
+  border-color: var(--fg2-theme-danger-line, rgba(255, 130, 150, 0.7));
+  background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.24));
+  color: var(--fg2-theme-danger, #ffd0d7);
 }
 </style>

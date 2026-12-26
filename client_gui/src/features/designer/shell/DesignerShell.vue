@@ -118,6 +118,8 @@
           :flow-running="flowRunning"
           :kind-choice="chatKindChoice"
           :file-refresh-token="fileRefreshToken"
+          :git-refresh-token="gitRefreshToken"
+          @git-station="emit('git-station')"
           @update:tool="layout.activeRightTool = $event"
           @reveal="layout.rightCollapsed = false; layout.activeRightTool = $event"
           @palette-select="selectedPalette = $event"
@@ -125,7 +127,6 @@
         />
       </template>
     </DesignerBody>
-    <DesignerTaskbar :has-flow="hasWorkTarget" @pin="onTaskbarPin" />
 
     <!-- the four dialogs are on dialogProject (their 「Project」 field), not only the active tab's. -->
     <DesignerOpenDialog
@@ -247,8 +248,7 @@ import { AiRoleSetupModeless } from '@/features/ai'
 import { RunResultDetailWindow, RunResultWindow } from '@/features/ai'
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import DesignerTaskbar from './DesignerTaskbar.vue'
-import type { TaskbarPin } from './taskbarIcons'
+
 import { useProjectStore, useProjectTreeCommands } from '@/features/project'
 import ToastHost from '../../../components/ui/ToastHost.vue'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog.vue'
@@ -299,6 +299,7 @@ import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
 import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { loadFontScale } from '@/core/display/fontScaleSettings'
 import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
 import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
@@ -307,6 +308,8 @@ import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontSc
 const emit = defineEmits<{
   /** File › Designer Close: the App Shell leaves the Designer (this Shell owns no router). */
   'close-designer': []
+  /** The Git tool asked for the Git station, which the workspace shows as a window or a tab. */
+  'git-station': []
 }>()
 
 const projectStore = useProjectStore()
@@ -525,14 +528,38 @@ watch(explorerRequest, (request) => {
   if (request?.select && request.projectId) rememberRow(request.select.id, request.projectId)
 }, { flush: 'sync' })
 
-// The taskbar's pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
+// The taskbar is under every tab of the workspace, so it is not in this Shell (app/workspace); it reaches this through the port.
+// Its pinned buttons run the same paths as the toolbar; [Open project] opens the project list as a floating
 // window (File › Open project keeps the modal dialog).
-function onTaskbarPin(pin: TaskbarPin) {
+// The workspace's Git station has changed the repository: the Git tool reads it again.
+const gitRefreshToken = ref(0)
+function onGitChanged() { gitRefreshToken.value += 1 }
+function onTaskbarPin(pin: string) {
   if (pin === 'project') projectStore.openDialog({ window: true })
   else if (pin === 'attachments') onTopCommand('view.attachments')
   else if (pin === 'terminal') onTopCommand('view.terminal')
   else if (pin === 'files') onTopCommand('view.files')
 }
+// "Open in Designer" of the Project tab: the store's active Project follows the active tab (followActiveTab), so the Project's
+// open Flow tab is activated. Without one the active Flow stays the work target, as on every other opening of a Project.
+function onShowProject(pid: string) {
+  if (center.activeProjectId.value === pid) return
+  const tab = center.state.tabs.find((item) => item.projectId === pid)
+  if (tab) center.activateFlow(tab.flowId)
+}
+watch(hasWorkTarget, (has) => { designerTaskbarPort.hasFlow = has }, { immediate: true })
+watch(projectId, (pid) => { designerTaskbarPort.projectId = pid }, { immediate: true })
+designerTaskbarPort.pin = onTaskbarPin
+designerTaskbarPort.showProject = onShowProject
+designerTaskbarPort.gitChanged = onGitChanged
+onBeforeUnmount(() => {
+  if (designerTaskbarPort.pin !== onTaskbarPin) return
+  designerTaskbarPort.pin = null
+  designerTaskbarPort.showProject = null
+  designerTaskbarPort.hasFlow = false
+  designerTaskbarPort.projectId = null
+  designerTaskbarPort.gitChanged = null
+})
 
 function onTopCommand(command: DesignerTopCommand) {
   if (command === 'view.attachments') { void attachmentHost.value?.open(); return }
@@ -839,8 +866,8 @@ const contextMenu = useDesignerContextMenu({
 </script>
 
 <style scoped>
-/* Fills main.gui-route-content, which is the whole viewport on the Designer route (App.vue
-   renders no Topbar / Sidebar there), and never scrolls itself; each area scrolls inside. */
+/* Fills its tab of the workspace, the whole viewport above the taskbar (app/workspace), and never scrolls
+   itself; each area scrolls inside. */
 .designer-shell {
   display: flex;
   flex-direction: column;

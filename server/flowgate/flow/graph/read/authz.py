@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 import re
 
+import sqlalchemy as sa
+
 from fastapi import HTTPException
 from flowgate.flow.card.document_edit.chat import authz as chat_authz, errors as chat_errors
 from flowgate.workspace.document.repository import documents
@@ -12,6 +14,13 @@ from flowgate.flow.graph.store import run_store
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.ai.source.tools import registry as tool_registry
+from flowgate.infra.db import tables
+
+_m = tables.graph_run_token_map.c
+_r = tables.graph_runs.c
+_a = tables.graph_node_attempts.c
+_n = tables.graph_node_runs.c
+_exec = tables.graph_attempt_runs.c
 
 
 @dataclass(frozen=True)
@@ -81,13 +90,18 @@ def _worker_binding(token, run):
             (token.get("action_scope"), run.get("action_scope")))
     if not all(_same(a, b) for a, b in axes):
         refuse()
+    # The text primary keys of both reads can hold NULL in SQLite, which ``== None`` would match: a missing id
+    # matches no row.
+    of_token = sa.null() if token["token_id"] is None else _m.token_id == token["token_id"]
     mapped = run_store._one(
-        "SELECT m.run_id, m.node_key, m.attempt_id, m.map_kind, r.group_id, r.status AS run_status, "
-        "r.finished_at, a.status AS attempt_status, a.active_node_key, a.ended_at "
-        "FROM graph_run_token_map m JOIN graph_runs r ON r.run_id = m.run_id "
-        "JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id AND a.run_id = m.run_id "
-        "AND a.node_key = m.node_key JOIN graph_node_runs n ON n.run_id = m.run_id AND n.node_key = m.node_key "
-        "WHERE m.token_id = ?", [token["token_id"]])
+        sa.select(_m.run_id, _m.node_key, _m.attempt_id, _m.map_kind, _r.group_id, _r.status.label("run_status"),
+                  _r.finished_at, _a.status.label("attempt_status"), _a.active_node_key, _a.ended_at)
+        .select_from(tables.graph_run_token_map)
+        .join(tables.graph_runs, _r.run_id == _m.run_id)
+        .join(tables.graph_node_attempts, sa.and_(_a.attempt_id == _m.attempt_id, _a.run_id == _m.run_id,
+                                                  _a.node_key == _m.node_key))
+        .join(tables.graph_node_runs, sa.and_(_n.run_id == _m.run_id, _n.node_key == _m.node_key))
+        .where(of_token))
     if not mapped or mapped.get("map_kind") not in (run_store.MAP_AI_START, run_store.MAP_ATTEMPT):
         refuse()
     if not _same(mapped.get("group_id"), token.get("group_id")):
@@ -100,10 +114,11 @@ def _worker_binding(token, run):
     if not active or active["run_id"] != mapped["run_id"]:
         refuse()
     # Read selected columns only: the ledger's lease/authentication secrets never enter the response.
+    exec_id = run.get("graph_exec_id")
     execution = run_store._one(
-        "SELECT exec_id, ai_run_id, status, cancel_requested_at FROM graph_attempt_runs "
-        "WHERE exec_id = ? AND attempt_id = ? AND run_id = ?",
-        [run.get("graph_exec_id"), mapped["attempt_id"], mapped["run_id"]])
+        sa.select(_exec.exec_id, _exec.ai_run_id, _exec.status, _exec.cancel_requested_at)
+        .where(sa.null() if exec_id is None else _exec.exec_id == exec_id,
+               _exec.attempt_id == mapped["attempt_id"], _exec.run_id == mapped["run_id"]))
     if not execution or not _same(execution.get("ai_run_id"), run["run_id"]):
         refuse()
     if execution.get("cancel_requested_at"):

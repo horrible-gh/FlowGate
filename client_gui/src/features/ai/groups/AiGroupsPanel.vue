@@ -1,6 +1,6 @@
 <template>
   <div class="ai-groups-panel">
-    <div class="detail-head">
+    <div v-if="showIndex" class="detail-head">
       <div>
         <div class="page-title">{{ t('gui.ai.groups.title') }}</div>
       </div>
@@ -12,18 +12,18 @@
 
     <div v-if="error" class="panel-error-alert" role="alert">{{ error }}</div>
 
-    <div v-if="roleLookupRequired" class="role-entry" :role="roleLookupError ? 'alert' : 'status'">
+    <div v-if="showIndex && roleLookupRequired" class="role-entry" :role="roleLookupError ? 'alert' : 'status'">
       <p>{{ roleLookupError || t('gui.common.loading') }}</p>
       <Button variant="secondary" :disabled="busy" @click="retryRoleLookup">{{ t('gui.role_profiles.retry') }}</Button>
     </div>
-    <div v-else-if="!roleGroup" class="role-entry">
+    <div v-else-if="showIndex && !roleGroup" class="role-entry">
       <p>{{ t('gui.role_profiles.no_role_group') }}</p>
       <Button variant="primary" :disabled="busy" @click="openCreate('role')">{{ t('gui.role_profiles.create_role_group') }}</Button>
     </div>
 
-    <div class="groups-layout">
+    <div class="groups-layout" :class="{ 'is-compact': compact }">
       <!-- Team index -->
-      <aside class="group-index">
+      <aside v-if="showIndex" class="group-index">
         <div class="group-index-head"><strong>{{ t('gui.role_profiles.group_list') }}</strong><small>{{ t('gui.role_profiles.group_count', { count: groups.length }) }}</small></div>
         <label class="detail-search">
           ⌕ <input v-model="searchQuery" :placeholder="t('gui.ai.groups.search_placeholder')" />
@@ -34,8 +34,8 @@
           :key="g.ai_group_id"
           type="button"
           class="group-index-item"
-          :class="{ active: selectedId === g.ai_group_id, off: !g.enabled }"
-          @click="selectGroup(g.ai_group_id)"
+          :class="{ active: !compact && selectedId === g.ai_group_id, off: !g.enabled }"
+          @click="openGroup(g.ai_group_id)"
         >
           <span class="index-item-title">
             <span class="owner-mark" :class="groupOwner(g)" role="img" :aria-label="ownerLabel(g)" :title="ownerLabel(g)">
@@ -52,7 +52,7 @@
       </aside>
 
       <!-- Team detail -->
-      <section v-if="selected" class="group-detail" :class="{ 'role-group-detail': selected.group_type === 'role' }">
+      <section v-if="selected && showDetail" class="group-detail" :class="{ 'role-group-detail': selected.group_type === 'role' }">
         <div class="group-detail-head">
           <div class="head-info">
             <h2>{{ selected.name }}</h2>
@@ -111,7 +111,7 @@
           </div>
         </div>
 
-        <AiRoleMatrix v-if="selected.group_type === 'role'" :key="selected.ai_group_id" :group-id="selected.ai_group_id" :can-edit="canEdit" />
+        <AiRoleMatrix v-if="selected.group_type === 'role'" :key="selected.ai_group_id" :group-id="selected.ai_group_id" :can-edit="canEdit" :compact="compact" />
         <template v-else>
         <!-- Members: roles and Supervisor are picked right on the member -->
         <div class="block">
@@ -278,7 +278,7 @@
         </template>
       </section>
 
-      <section v-else class="group-detail empty-detail">
+      <section v-else-if="!compact" class="group-detail empty-detail">
         <p>{{ groups.length ? t('gui.ai.groups.select_group_prompt') : t('gui.ai.groups.create_first') }}</p>
       </section>
     </div>
@@ -294,7 +294,7 @@
       :saving="busy"
       :error="dialogError"
       @close="groupDialog.open = false"
-      @save="onSaveGroup"
+      @save="saveGroup"
     />
     <AiGroupEditDialog
       :open="roleDialog.open"
@@ -332,6 +332,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -339,7 +340,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import Toggle from '@/components/ui/Toggle.vue'
-import { formatScore, type AiGroup, type ProviderItem } from '../types'
+import { formatScore, type AiGroup, type AiGroupCreateInput, type ProviderItem } from '../types'
 import AiIcon from '../AiIcon.vue'
 import AiGroupEditDialog from './AiGroupEditDialog.vue'
 import AiRoleMatrix from './AiRoleMatrix.vue'
@@ -349,9 +350,12 @@ const props = defineProps<{
   providers: ProviderItem[]
   ownProviders?: ProviderItem[]
   initialGroups: AiGroup[]
+  /** The phone: the list or one group, never side by side; `v-model:detail` is the open group's name (null = the list). */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ changed: [] }>()
+const detail = defineModel<string | null>('detail', { default: null })
 const { t } = useI18n()
 
 const {
@@ -404,6 +408,31 @@ const {
   getInitials,
   getAvatarClass,
 } = useAiGroupsPanel(props, emit)
+
+// The group opened on the phone. It is left when the screen goes back, or when the selection moves off it (deleted).
+const openedId = ref<string | null>(null)
+const opened = computed(() => (props.compact && selected.value?.ai_group_id === openedId.value ? selected.value : null))
+const showIndex = computed(() => !props.compact || !opened.value)
+const showDetail = computed(() => !props.compact || !!opened.value)
+
+function openGroup(id: string): void {
+  selectGroup(id)
+  openedId.value = id
+}
+
+async function saveGroup(input: AiGroupCreateInput): Promise<void> {
+  const before = selectedId.value
+  const creating = groupDialog.groupId === null
+  await onSaveGroup(input)
+  // A new group is shown at once, as beside the list on the PC.
+  if (creating && selectedId.value !== before) openedId.value = selectedId.value
+}
+
+watch(() => opened.value?.name ?? null, (name) => {
+  detail.value = name
+  if (name === null) openedId.value = null
+})
+watch(detail, (name) => { if (name === null) openedId.value = null })
 </script>
 
 <style scoped src="./AiGroupsPanel.css"></style>

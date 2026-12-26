@@ -6,14 +6,20 @@
   run, a start clears an earlier failure, a success completes the card (what follows it opens) and a stop leaves it
   open with an error code. A run a person starts on a card that is not open changes no Graph state.
 - ``working`` (the settlement): a Graph run whose command card still runs is not idle.
+- ``running_of_graph_run`` / ``ask_cancel`` / ``cancel_graph_run`` (the Graph run's Stop): the command runs it started
+  are cancelled and waited for; ``run_ended`` lets a Stop that waits for one go on.
+- ``ask_cancel_card`` / ``cancel_asked`` (``graph_execution_hooks``, the card's discard): the command run the Graph run
+  started on that card is cancelled; one a person started goes on.
 - ``recover`` (server start): rows a dead server left running are closed as interrupted.
 """
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Iterable, Optional
 
+from flowgate.infra.db.conflicts import locking_reads_see_latest
 from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.engine.run import command_node_service
 
 from flowgate.card_commands import repository, runner, service
@@ -26,10 +32,24 @@ def start_from_run(job: dict) -> None:
     try:
         service.start(job["flow_id"], job["node_key"], job.get("project_id"), service.TRIGGER_FLOW, None,
                       graph_run_id=job.get("run_id"))
-    except Exception:  # noqa: BLE001 - the card stays open, marked failed, and a person can run it again
-        _log.exception("command card start failed flow=%s node=%s", job.get("flow_id"), job.get("node_key"))
+    except Exception as exc:  # noqa: BLE001 - the card stays open, marked failed, and a person can run it again
+        refused = exc.code if isinstance(exc, GraphApiError) else None
+        if refused == service.CARD_NOT_OPEN:
+            _log.info("command card not started, its run was stopped flow=%s node=%s", job["flow_id"], job["node_key"])
+            return
+        if refused == service.COMMANDS_RUNNING:
+            # The card stays open and working: the end of the commands going on completes or fails it (``run_ended``).
+            _log.info("command card not started, its commands already run flow=%s node=%s", job["flow_id"],
+                      job["node_key"])
+            return
+        code = command_node_service.FAILED_CODE
+        if refused == service.CARD_DISCARDED:
+            _log.info("command card not started, it was discarded flow=%s node=%s", job["flow_id"], job["node_key"])
+            code = command_node_service.INTERRUPTED_CODE
+        else:
+            _log.exception("command card start failed flow=%s node=%s", job.get("flow_id"), job.get("node_key"))
         try:
-            command_node_service.failed(job["run_id"], job["node_key"], job.get("project_id"))
+            command_node_service.failed(job["run_id"], job["node_key"], job.get("project_id"), code)
         except Exception:  # noqa: BLE001
             _log.exception("command card failure mark failed node=%s", job.get("node_key"))
 
@@ -40,7 +60,18 @@ def run_started(flow_id: str, node_key: str, project_id: Optional[str]) -> None:
         command_node_service.started(run_id, node_key, project_id)
 
 
-def run_ended(flow_id: str, node_key: str, project_id: Optional[str], status: str) -> None:
+def run_ended(flow_id: str, node_key: str, project_id: Optional[str], status: str,
+              graph_run_id: Optional[str] = None) -> None:
+    """``graph_run_id``: the Graph run that started the commands; its Stop, when one waits for them, goes on."""
+    try:
+        _settle_card(flow_id, node_key, project_id, status)
+    finally:
+        if graph_run_id is not None:
+            from flowgate.flow.graph.run import stop
+            stop.on_execution_finished(flow_id, graph_run_id)
+
+
+def _settle_card(flow_id: str, node_key: str, project_id: Optional[str], status: str) -> None:
     run_id = command_node_service.open_command_node(flow_id, node_key)
     if run_id is None:
         return
@@ -53,7 +84,55 @@ def run_ended(flow_id: str, node_key: str, project_id: Optional[str], status: st
 
 
 def working(graph_run_id: str) -> bool:
+    return bool(repository.running_of_graph_run(graph_run_id))
+
+
+def running_of_graph_run(graph_run_id: str) -> list[str]:
+    """The ids of the command runs the Graph run started that have not ended."""
     return repository.running_of_graph_run(graph_run_id)
+
+
+def ask_cancel(graph_run_id: str) -> list[str]:
+    """Inside the Stop's first transaction: the commands registered for the Graph run's command runs end or are asked to
+    end with the Stop's own commit, so none starts after it. Returns the requests for ``cancel_graph_run``."""
+    from flowgate.infra.process import command_queue
+    # The queue's workers claim the requests outside this transaction, also since its first read.
+    with locking_reads_see_latest():
+        return [request_id for command_run_id in repository.running_of_graph_run(graph_run_id)
+                for request_id in command_queue.ask_cancel_source(runner.source_ref(command_run_id))]
+
+
+def ask_cancel_card(flow_id: str, node_key: str) -> list[str]:
+    """Inside the transaction that discards the card: as ``ask_cancel``, for the command run a Graph run started on it.
+    The run itself is asked to end too (``repository.ask_to_end``), so no later command of its list starts, on whichever
+    server it goes on and also when the discard is cancelled at once. Returns the requests for ``cancel_asked``; none
+    for a run a person started."""
+    from flowgate.infra.process import command_queue
+    run = repository.running(flow_id, node_key)
+    if run is None or run["graph_run_id"] is None:
+        return []
+    # The run saves its progress and its commands are claimed outside the guard, also since this read.
+    with locking_reads_see_latest():
+        repository.ask_to_end(run["command_run_id"])
+        return command_queue.ask_cancel_source(runner.source_ref(run["command_run_id"]))
+
+
+def cancel_asked(asked: Iterable[str]) -> None:
+    """After that commit, outside every guard: the workers of the requests ``asked`` to end are told now."""
+    from flowgate.infra.process import command_queue
+    command_queue.cancel_requests(asked)
+
+
+def cancel_graph_run(graph_run_id: str, asked: Iterable[str] = ()) -> None:
+    """End the commands of the runs the Graph run started: first the requests ``asked`` to end (``ask_cancel``), whose
+    workers are told now. Called again while the Stop waits: one not asked yet is cancelled too, one already asked to
+    end is left to it."""
+    from flowgate.infra.process import command_queue, command_runs
+    command_queue.cancel_requests(asked)
+    for command_run_id in repository.running_of_graph_run(graph_run_id):
+        source = runner.source_ref(command_run_id)
+        if any(not request.get("cancel_requested") for request in command_runs.by_source(source)):
+            command_queue.cancel_source(source)
 
 
 def wire(flow_id: str, node_key: str) -> Optional[dict]:
@@ -97,7 +176,7 @@ def recover() -> int:
                                   None)
         closed += 1
         try:
-            run_ended(run["group_id"], run["node_key"], None, repository.INTERRUPTED)
+            run_ended(run["group_id"], run["node_key"], None, repository.INTERRUPTED, run["graph_run_id"])
         except Exception:  # noqa: BLE001 - the record is closed; the card is settled by its next run
             _log.warning("command card recovery could not mark node=%s", run["node_key"], exc_info=True)
     return closed

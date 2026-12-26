@@ -1,7 +1,11 @@
 """Card recovery: protected diagnosis and N -> N+1."""
 import json
 from pathlib import Path
+
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_commit
 from flowgate.workspace.document.core import body_recovery as old
 from flowgate.flow.graph.ports import graph_source_hooks
@@ -12,6 +16,8 @@ from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.write import contacts
 from flowgate.flow.card.document_edit.contracts import Actor, Built, ContactHolder, DedicatedRequest, Origin, RestoreLog
 from flowgate.flow.card.document_edit.errors import internal_error
+
+_e = tables.workflow_events.c
 
 
 def own(doc, actor, build, reason):
@@ -117,9 +123,9 @@ def draft_recovery_lineage(doc):
     n = doc.get("revision_no")
     if type(n) is not int or n < 0:
         return False
+    of_document = sa.null() if doc["id"] is None else _e.document_id == doc["id"]    # ``== None`` would be IS NULL
     rows = get_store()._fetch_all(
-        "SELECT metadata FROM workflow_events WHERE document_id = ? AND event_type = 'doc_edited' ORDER BY id",
-        [doc["id"]])
+        sa.select(_e.metadata).where(of_document, _e.event_type == 'doc_edited').order_by(_e.id))
     if len(rows) != n:
         return False
     for i, row in enumerate(rows):

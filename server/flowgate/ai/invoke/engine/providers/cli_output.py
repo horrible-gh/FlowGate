@@ -127,3 +127,13 @@ def _cli_last_message(kind: str, stdout_text: str, last_message_file: Path) -> O
         blocks = [b.strip() for b in re.split(r"\n\s*\n", tail) if b.strip()]
         message = blocks[-1] if blocks else None
     return message
+
+
+def _cli_title_output(kind: str, stdout_text: str, last_message_file: Path) -> Optional[str]:
+    """What a title request reads: the last message where the kind marks it, else the whole stdout.
+
+    The title is found by its label, and the last block alone would lose it when the CLI prints its
+    own line after a blank one."""
+    if kind in ("claude", "codex", "gemini") or (kind == "copilot" and _copilot_last_message(stdout_text)):
+        return _cli_last_message(kind, stdout_text, last_message_file)
+    return stdout_text.strip() or None

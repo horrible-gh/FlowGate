@@ -32,7 +32,7 @@ withDefaults(
   align-items: center;
   min-width: 0;
   margin: 7px 0;
-  color: #94a8bd;
+  color: var(--fg2-theme-muted, #94a8bd);
   font-size: 12px;
 }
 

@@ -57,7 +57,7 @@ const noticeText = computed(() => {
 .cvn-live {
   display: block;
   padding: 6px 8px;
-  border: 1px dashed var(--fg2-line-strong);
+  border: 1px var(--fg2-theme-solid, dashed) var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius-sm);
   color: var(--fg2-muted-2, var(--fg2-muted));
   font: italic 12px/1.35 var(--fg2-font);

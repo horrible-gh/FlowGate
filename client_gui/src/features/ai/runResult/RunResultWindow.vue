@@ -157,15 +157,15 @@ const cause = computed(() => (props.result?.failure ? refusalCause(tr, has, prop
 <style scoped>
 /* no padding of its own — the shell's body already pads it (no doubled space around it). */
 .run-result { display: flex; flex-direction: column; gap: 12px; color: var(--fg2-text); font-size: 13px; }
-.run-result-state { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.run-result-state { display: flex; align-items: center; gap: 8px; font-size: var(--fg2-theme-fs-title, 15px); }
 .run-result-symbol { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-weight: 800;
   background: var(--fg2-status-success-bg, #12402c); color: var(--fg2-status-success-fg, #6fe0a8); }
 .run-result-state.is-failed .run-result-symbol { background: var(--fg2-status-danger-bg, #4a1c1c); color: var(--fg2-status-danger-fg, #f0a2a2); }
 .run-result-state.is-held { font-size: 16px; }
 .run-result-state.is-held .run-result-symbol { width: 26px; height: 26px; border-radius: 0; background: transparent; }
-.run-result-state.is-held strong { color: #ffc58a; }
+.run-result-state.is-held strong { color: var(--fg2-theme-warn, #ffc58a); }
 .run-result-warning { display: block; }
-.run-result-held, .run-result-steps li.is-held { color: #ffc58a; }
+.run-result-held, .run-result-steps li.is-held { color: var(--fg2-theme-warn, #ffc58a); }
 .run-result-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .run-result-metric { min-width: 0; padding: 9px 11px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); }
 .run-result-metric--steps { grid-column: 1 / -1; }
@@ -178,13 +178,13 @@ const cause = computed(() => (props.result?.failure ? refusalCause(tr, has, prop
 .run-result-more { color: var(--fg2-muted); }
 .run-result-issue { margin: 0; color: var(--fg2-status-danger-fg, #f0a2a2); line-height: 1.5; overflow-wrap: anywhere; }
 .run-result-footer { display: flex; justify-content: flex-end; gap: 8px; }
-.run-result-issue.is-held { padding: 9px 11px; border: 1px solid #6b5326; border-radius: 7px; background: #2a2213; color: #ffd79a; font-size: 12px; }
-.run-result-issue.is-held .run-result-label { color: #ffd79a; font-weight: 700; margin-right: 4px; }
+.run-result-issue.is-held { padding: 9px 11px; border: 1px solid var(--fg2-theme-warn-line, #6b5326); border-radius: var(--fg2-theme-r, 7px); background: var(--fg2-theme-warn-bg, #2a2213); color: var(--fg2-theme-warn, #ffd79a); font-size: 12px; }
+.run-result-issue.is-held .run-result-label { color: var(--fg2-theme-warn, #ffd79a); font-weight: 700; margin-right: 4px; }
 .run-result-attachments { margin: 0; color: var(--fg2-status-warning-fg, #e3b341); }
-.run-result-cause { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border: 1px solid #7f1d1d; border-radius: 7px; background: #1a1420;
+.run-result-cause { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border: 1px solid var(--fg2-theme-danger-line, #7f1d1d); border-radius: var(--fg2-theme-r, 7px); background: var(--fg2-theme-danger-bg, #1a1420);
   font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .run-result-cause-title { color: var(--fg2-status-danger-fg, #fca5a5); font-size: 13px; }
 .run-result-cause-ai { color: var(--fg2-text); }
 .run-result-cause-action { color: var(--fg2-muted); }
-.run-result-cause-code { align-self: flex-start; padding: 0 5px; border-radius: 4px; background: var(--fg2-control-surface-flat, #13203a); color: var(--fg2-muted); font-size: 11px; }
+.run-result-cause-code { align-self: flex-start; padding: 0 5px; border-radius: var(--fg2-theme-r, 4px); background: var(--fg2-control-surface-flat, #13203a); color: var(--fg2-muted); font-size: 11px; }
 </style>

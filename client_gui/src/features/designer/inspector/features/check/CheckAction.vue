@@ -166,7 +166,7 @@ watch(
 .inspector-check-dialog-title {
   margin: 0;
   padding: 16px 20px 0;
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   font-weight: 700;
 }
 
@@ -202,14 +202,16 @@ watch(
   gap: 8px;
   padding: 6px 8px;
   border: 1px solid var(--fg2-border, transparent);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
 }
 
 .inspector-check-dialog-choice[data-selected='true'] {
   border-color: var(--fg2-accent, currentColor);
 }
+
+:where(:root[data-flowgate-theme]) .inspector-check-dialog-choice[data-selected='true'] { background: var(--fg2-selected); }
 
 .inspector-check-dialog-choice span {
   display: flex;

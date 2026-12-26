@@ -5,7 +5,9 @@ from zipfile import ZipFile
 
 import pytest
 
+from flowgate.workspace.document.attachments import registry
 from testkit import seed
+from testkit.fakes import infra_db
 
 ONE, TWO = b"one", b"two"
 KEY = "unknown-key"
@@ -85,6 +87,19 @@ def test_taken_name_asks_before_it_is_kept_beside_the_first_file(client, window)
     assert asked.json()["error"]["details"]["key"] == first["key"]
     assert both["filename"] == "sample (2).txt"
     assert sorted(item["display_name"] for item in listed(client, window)) == ["sample (2).txt", "sample.txt"]
+
+
+def test_file_replaced_by_an_identical_one_in_the_same_second_counts_as_replaced(store, client, window, document):
+    stored(client, window)
+    row = registry.registry_get(document["doc_id"], "sample.txt")
+    same = {name: row[name] for name in ("doc_id", "filename", "original_filename", "size", "content_type",
+                                         "content_sha256", "uploaded_by", "uploaded_at")}
+
+    with infra_db.mysql_rules(store):
+        replaced = [registry.registry_replace(**same, expected_sha256=digest(ONE)) for _repeat in range(2)]
+        changed_meanwhile = registry.registry_replace(**same, expected_sha256=digest(TWO))
+
+    assert (replaced, changed_meanwhile) == ([1, 1], 0)
 
 
 def test_documents_of_the_flow_with_the_same_file_name_appear_together_under_distinct_keys(

@@ -152,6 +152,7 @@ describe('chat settings / mention', () => {
       contextTurnsMax: 100,
       sourceAccessModes: ['read_only', 'edit_once'],
       commandPolicy: 'user_approval',
+      caseSelfCheckAutoApprove: false,
       timeoutSeconds: null,
       commandTimeoutSeconds: null,
       cardFollowupLimit: null,

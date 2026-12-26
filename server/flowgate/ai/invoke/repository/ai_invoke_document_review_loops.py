@@ -2,7 +2,13 @@
 from __future__ import annotations
 
 from typing import Optional
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_d = tables.ai_invoke_document_review_loops.c
 
 _MUTABLE = frozenset({"round_no", "current_stage", "stop_reason", "stop_detail", "last_hop_kind", "last_hop_outcome", "attempts_used", "updated_at"})
 
@@ -12,13 +18,15 @@ def insert(row: dict) -> dict:
     if missing:
         raise ValueError("missing loop fields: " + ", ".join(missing))
     stamp = row.get("created_at") or now_iso()
-    values = [row[k] for k in required] + [row.get("rework_message", ""), int(row.get("round_no", 1)), int(row.get("attempts_used", 0)), stamp, row.get("updated_at") or stamp]
-    columns = list(required) + ["rework_message","round_no","attempts_used","created_at","updated_at"]
-    get_store()._execute("INSERT INTO ai_invoke_document_review_loops (" + ",".join(columns) + ") VALUES (" + ",".join("?" for _ in columns) + ")", values)
+    values = {key: row[key] for key in required}
+    values.update(rework_message=row.get("rework_message", ""), round_no=int(row.get("round_no", 1)),
+                  attempts_used=int(row.get("attempts_used", 0)), created_at=stamp,
+                  updated_at=row.get("updated_at") or stamp)
+    get_store()._execute(sa.insert(tables.ai_invoke_document_review_loops).values(values))
     return get(row["run_id"])
 
 def get(run_id: str) -> Optional[dict]:
-    return get_store()._fetch_one("SELECT * FROM ai_invoke_document_review_loops WHERE run_id = ?", [run_id])
+    return get_store()._fetch_one(sa.select(tables.ai_invoke_document_review_loops).where(_d.run_id == run_id))
 
 def checkpoint(run_id: str, *, expected_round_no: int, expected_stage: str, expected_updated_at: str, **updates) -> tuple[bool, Optional[dict]]:
     illegal = set(updates) - _MUTABLE
@@ -27,17 +35,20 @@ def checkpoint(run_id: str, *, expected_round_no: int, expected_stage: str, expe
     updates["updated_at"] = updates.get("updated_at") or now_iso()
     store = get_store()
     with store.transaction():
-        sets = ", ".join(f"{key} = ?" for key in updates)
-        affected = store._execute_affected("UPDATE ai_invoke_document_review_loops SET " + sets + " WHERE run_id = ? AND round_no = ? AND current_stage = ? AND updated_at = ?", [*updates.values(), run_id, expected_round_no, expected_stage, expected_updated_at])
-        latest = store._fetch_one("SELECT * FROM ai_invoke_document_review_loops WHERE run_id = ?", [run_id])
+        affected = store._execute_affected(
+            sa.update(tables.ai_invoke_document_review_loops)
+            .where(_d.run_id == run_id, _d.round_no == expected_round_no, _d.current_stage == expected_stage,
+                   _d.updated_at == expected_updated_at)
+            .values(updates))
+        latest = store._fetch_one(sa.select(tables.ai_invoke_document_review_loops).where(_d.run_id == run_id))
         return affected == 1, latest
 
 def list_active_unstopped(limit: Optional[int] = None) -> list[dict]:
     """Active loop candidates, including loops whose last hop already returned its lease."""
-    sql = ("SELECT * FROM ai_invoke_document_review_loops WHERE stop_reason IS NULL "
-           "AND current_stage IN ('review','rework') ORDER BY updated_at")
-    return get_store()._fetch_all(sql + (" LIMIT ?" if limit is not None else ""),
-                                 [limit] if limit is not None else [])
+    query = (sa.select(tables.ai_invoke_document_review_loops)
+             .where(_d.stop_reason.is_(None), _d.current_stage.in_(["review", "rework"]))
+             .order_by(_d.updated_at))
+    return get_store()._fetch_all(query.limit(limit) if limit is not None else query)
 
 
 def stop_unowned(run_id: str, *, stop_reason: str, detail: str,
@@ -46,11 +57,10 @@ def stop_unowned(run_id: str, *, stop_reason: str, detail: str,
     if stop_reason not in ("total_timeout", "retry_exhausted"):
         raise ValueError("invalid unowned loop stop reason: " + str(stop_reason))
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops "
-        "SET current_stage = 'stopped', stop_reason = ?, stop_detail = ?, updated_at = ? "
-        "WHERE run_id = ? AND current_stage IN ('review','rework') "
-        "AND stop_reason IS NULL AND updated_at = ?",
-        [stop_reason, detail, at or now_iso(), run_id, expected_updated_at],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.current_stage.in_(["review", "rework"]), _d.stop_reason.is_(None),
+               _d.updated_at == expected_updated_at)
+        .values(current_stage="stopped", stop_reason=stop_reason, stop_detail=detail, updated_at=at or now_iso())
     ) == 1
 
 
@@ -64,11 +74,10 @@ def stop_for_restart_orphan(run_id: str, *, at: Optional[str] = None,
     """
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops "
-        "SET current_stage = ?, stop_reason = ?, stop_detail = ?, updated_at = ? "
-        "WHERE run_id = ? AND current_stage IN (?, ?) AND stop_reason IS NULL",
-        ["stopped", "restart_orphaned", detail,
-         stamp, run_id, "review", "rework"],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.current_stage.in_(["review", "rework"]), _d.stop_reason.is_(None))
+        .values(current_stage="stopped", stop_reason="restart_orphaned",
+                stop_detail=detail, updated_at=stamp)
     ) == 1
 
 
@@ -84,11 +93,10 @@ def stop_for_checkpoint_failure(run_id: str, *, detail: str, at: Optional[str] =
     """
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops "
-        "SET current_stage = ?, stop_reason = ?, stop_detail = ?, updated_at = ? "
-        "WHERE run_id = ? AND current_stage IN (?, ?) AND stop_reason IS NULL",
-        ["stopped", "retry_exhausted", detail or "loop checkpoint could not be written",
-         stamp, run_id, "review", "rework"],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.current_stage.in_(["review", "rework"]), _d.stop_reason.is_(None))
+        .values(current_stage="stopped", stop_reason="retry_exhausted",
+                stop_detail=detail or "loop checkpoint could not be written", updated_at=stamp)
     ) == 1
 
 
@@ -106,11 +114,10 @@ def stop_for_abandoned_run(run_id: str, *, detail: str, at: Optional[str] = None
     """
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops "
-        "SET current_stage = ?, stop_reason = ?, stop_detail = ?, updated_at = ? "
-        "WHERE run_id = ? AND current_stage IN (?, ?) AND stop_reason IS NULL",
-        ["stopped", "retry_exhausted", detail or "run abandoned by post-process recovery",
-         stamp, run_id, "review", "rework"],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.current_stage.in_(["review", "rework"]), _d.stop_reason.is_(None))
+        .values(current_stage="stopped", stop_reason="retry_exhausted",
+                stop_detail=detail or "run abandoned by post-process recovery", updated_at=stamp)
     ) == 1
 
 
@@ -129,11 +136,10 @@ def stop_for_question_wait_handoff(run_id: str, *, successor_run_id: str, at: Op
     """
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops "
-        "SET current_stage = ?, stop_reason = ?, stop_detail = ?, updated_at = ? "
-        "WHERE run_id = ? AND current_stage IN (?, ?) AND stop_reason IS NULL",
-        ["stopped", "retry_exhausted", f"{QUESTION_WAIT_HANDED_ON_DETAIL}: {successor_run_id}"[:480],
-         stamp, run_id, "review", "rework"],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.current_stage.in_(["review", "rework"]), _d.stop_reason.is_(None))
+        .values(current_stage="stopped", stop_reason="retry_exhausted",
+                stop_detail=f"{QUESTION_WAIT_HANDED_ON_DETAIL}: {successor_run_id}"[:480], updated_at=stamp)
     ) == 1
 
 
@@ -151,11 +157,10 @@ def stop_for_question_wait_unconfirmed(run_id: str, *, detail: str, at: Optional
     """
     stamp = at or now_iso()
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops "
-        "SET current_stage = ?, stop_reason = ?, stop_detail = ?, updated_at = ? "
-        "WHERE run_id = ? AND current_stage IN (?, ?) AND stop_reason IS NULL",
-        ["stopped", "retry_exhausted", (detail or QUESTION_WAIT_UNCONFIRMED_DETAIL)[:480],
-         stamp, run_id, "review", "rework"],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.current_stage.in_(["review", "rework"]), _d.stop_reason.is_(None))
+        .values(current_stage="stopped", stop_reason="retry_exhausted",
+                stop_detail=(detail or QUESTION_WAIT_UNCONFIRMED_DETAIL)[:480], updated_at=stamp)
     ) == 1
 
 
@@ -171,13 +176,15 @@ def dismiss_card(run_id: str, *, at: Optional[str] = None) -> bool:
     that already happened (False) instead of reporting success twice for one card.
     """
     return get_store()._execute_affected(
-        "UPDATE ai_invoke_document_review_loops SET card_dismissed_at = ? "
-        "WHERE run_id = ? AND card_dismissed_at IS NULL",
-        [at or now_iso(), run_id],
+        sa.update(tables.ai_invoke_document_review_loops)
+        .where(_d.run_id == run_id, _d.card_dismissed_at.is_(None))
+        .values(card_dismissed_at=at or now_iso())
     ) == 1
 
 def list_by_group(group_id: str, limit: int = 50) -> list[dict]:
-    return get_store()._fetch_all("SELECT * FROM ai_invoke_document_review_loops WHERE group_id = ? ORDER BY updated_at DESC LIMIT ?", [group_id, limit])
+    return get_store()._fetch_all(sa.select(tables.ai_invoke_document_review_loops).where(_d.group_id == group_id)
+                                  .order_by(_d.updated_at.desc()).limit(limit))
 
 def list_by_document(doc_ref: str, limit: int = 50) -> list[dict]:
-    return get_store()._fetch_all("SELECT * FROM ai_invoke_document_review_loops WHERE doc_ref = ? ORDER BY updated_at DESC LIMIT ?", [doc_ref, limit])
+    return get_store()._fetch_all(sa.select(tables.ai_invoke_document_review_loops).where(_d.doc_ref == doc_ref)
+                                  .order_by(_d.updated_at.desc()).limit(limit))

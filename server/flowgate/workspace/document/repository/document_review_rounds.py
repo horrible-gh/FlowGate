@@ -29,8 +29,14 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.delivery.verify.repository import scenario_store
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_r = tables.document_reviews.c
+_c = tables.document_review_round_claims.c
 
 
 class RoundAlreadyClaimed(Exception):
@@ -68,8 +74,8 @@ def decided_round(doc: Optional[dict], review_run_id: Optional[str]) -> Optional
     if not review_run_id:
         return None
     row = get_store()._fetch_one(
-        "SELECT MAX(revision_no) AS round_no FROM document_reviews WHERE doc_id = ? AND review_run_id = ?",
-        [doc["doc_id"], review_run_id],
+        sa.select(sa.func.max(_r.revision_no).label("round_no"))
+        .where(_r.doc_id == doc["doc_id"], _r.review_run_id == review_run_id)
     )
     value = (row or {}).get("round_no")
     return None if value is None else int(value)
@@ -78,9 +84,8 @@ def decided_round(doc: Optional[dict], review_run_id: Optional[str]) -> Optional
 def get(review_run_id: str, doc_id: str, revision_no: int) -> Optional[dict]:
     """The claim row for one round, or None."""
     return get_store()._fetch_one(
-        "SELECT * FROM document_review_round_claims "
-        "WHERE review_run_id = ? AND doc_id = ? AND revision_no = ?",
-        [review_run_id, doc_id, int(revision_no)],
+        sa.select(tables.document_review_round_claims)
+        .where(_c.review_run_id == review_run_id, _c.doc_id == doc_id, _c.revision_no == int(revision_no))
     )
 
 
@@ -145,10 +150,9 @@ def claim(
     now = now_iso()
     try:
         get_store()._execute(
-            "INSERT INTO document_review_round_claims "
-            "(review_run_id, doc_id, revision_no, token_id, claimed_at, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            [review_run_id, doc_id, int(revision_no), token_id, now, now],
+            sa.insert(tables.document_review_round_claims).values(
+                review_run_id=review_run_id, doc_id=doc_id, revision_no=int(revision_no), token_id=token_id,
+                claimed_at=now, created_at=now)
         )
     except Exception as exc:  # noqa: BLE001 -- classified by the caller after rollback
         raise RoundAlreadyClaimed(str(exc)) from exc

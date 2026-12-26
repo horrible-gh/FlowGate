@@ -89,6 +89,12 @@ def wire(flow_id: str, row: dict, attempt_id: Optional[str], approval_wait_reaso
         _log.warning("judged approval evidence unreadable flow=%s node=%s", flow_id, row.get("node_key"), exc_info=True)
         shown["judged_approval"] = None
     try:
+        from flowgate.flow.card.settings.review import broken as review_broken
+        shown.update(review_broken.wire(row, approval_wait_reason))
+    except Exception:
+        _log.warning("broken cases unreadable flow=%s node=%s", flow_id, row.get("node_key"), exc_info=True)
+        shown["left_broken"] = None
+    try:
         # the card record of the report section's policy rejections
         from flowgate.workspace.question import report_policy_check
         shown.update(report_policy_check.wire(row, attempt_id))

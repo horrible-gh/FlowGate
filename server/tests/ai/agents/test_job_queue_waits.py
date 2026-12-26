@@ -54,7 +54,7 @@ def test_jobs_past_their_timeout_are_asked_to_stop_oldest_first(store, agent, ag
     for _ in OLDEST_FIRST:
         agent_seed.start(agent["credential"], agent_seed.claim(agent["credential"]))
     agent_job_clock.advance(95)
-    view, written = infra_db.record_writes(store, "AND status='STARTED' AND cancel_requested=FALSE")
+    view, written = infra_db.record_writes(store, "SET cancel_requested=TRUE")
 
     AgentJobService(view).advance_ai_jobs()
 

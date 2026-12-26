@@ -298,7 +298,7 @@ function onItemKey(event: KeyboardEvent, item: QuickMessage, index: number): voi
 
 /* ✎ Edit: every button gets a dotted border (the colours of an on button stay). */
 .conv-quick-btn.is-editing {
-  border-style: dashed;
+  border-style: var(--fg2-theme-solid, dashed);
   cursor: grab;
 }
 
@@ -311,7 +311,7 @@ function onItemKey(event: KeyboardEvent, item: QuickMessage, index: number): voi
   border-radius: 50%;
   background: transparent;
   color: var(--fg2-muted);
-  font: 10px/16px var(--fg2-font);
+  font: var(--fg2-theme-fs-xs, 10px)/16px var(--fg2-font);
   cursor: pointer;
 }
 

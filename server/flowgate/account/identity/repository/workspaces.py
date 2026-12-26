@@ -7,12 +7,24 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import connection as _connection
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import now_iso
 from flowgate.account.identity.repository.users import public_email
 
 DEFAULT_WORKSPACE_ID = "ws_default"
 SYSTEM_PROJECT = "__SYSTEM__"
+
+_w = tables.workspaces.c
+_p = tables.projects.c
+_u = tables.users.c
+_m = tables.workspace_members.c
+_t = tables.teams.c
+_wt = tables.workspace_teams.c
+_x = tables.workspace_project_access.c
+_a = tables.workspace_ai_allowlist.c
 
 
 def _store():
@@ -22,37 +34,36 @@ def _store():
 # ── workspaces ───────────────────────────────────────────────────────────────
 
 def get(workspace_id: str) -> Optional[dict]:
-    return _store()._fetch_one("SELECT * FROM workspaces WHERE workspace_id = ?", [workspace_id])
+    return _store()._fetch_one(sa.select(tables.workspaces).where(_w.workspace_id == workspace_id))
 
 
 def get_by_name_key(name_key: str) -> Optional[dict]:
-    return _store()._fetch_one("SELECT * FROM workspaces WHERE name_key = ?", [name_key])
+    return _store()._fetch_one(sa.select(tables.workspaces).where(_w.name_key == name_key))
 
 
 def get_default() -> Optional[dict]:
     return _store()._fetch_one(
-        "SELECT * FROM workspaces WHERE is_default = 1 ORDER BY created_at, workspace_id LIMIT 1"
+        sa.select(tables.workspaces).where(_w.is_default == 1).order_by(_w.created_at, _w.workspace_id).limit(1)
     )
 
 
 def list_all() -> list[dict]:
-    return _store()._fetch_all("SELECT * FROM workspaces ORDER BY is_default DESC, created_at, workspace_id")
+    return _store()._fetch_all(
+        sa.select(tables.workspaces).order_by(_w.is_default.desc(), _w.created_at, _w.workspace_id))
 
 
 def create(data: dict[str, Any]) -> dict:
     now = now_iso()
-    _store()._execute(
-        "INSERT INTO workspaces (workspace_id, name, name_key, status, is_default, ai_policy_mode, "
-        "project_create_policy, default_access_owner, default_access_admin, default_access_member, "
-        "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            data["workspace_id"], data["name"], data["name_key"], data.get("status", "active"),
-            int(data.get("is_default", 0)), data.get("ai_policy_mode", "off"),
-            data.get("project_create_policy", "owner_admin"),
-            data.get("default_access_owner", "admin"), data.get("default_access_admin", "dev"),
-            data.get("default_access_member", "none"), data.get("created_by"), now, now,
-        ],
-    )
+    _store()._execute(sa.insert(tables.workspaces).values(
+        workspace_id=data["workspace_id"], name=data["name"], name_key=data["name_key"],
+        status=data.get("status", "active"), is_default=int(data.get("is_default", 0)),
+        ai_policy_mode=data.get("ai_policy_mode", "off"),
+        project_create_policy=data.get("project_create_policy", "owner_admin"),
+        default_access_owner=data.get("default_access_owner", "admin"),
+        default_access_admin=data.get("default_access_admin", "dev"),
+        default_access_member=data.get("default_access_member", "none"),
+        created_by=data.get("created_by"), created_at=now, updated_at=now,
+    ))
     return get(data["workspace_id"])  # type: ignore[return-value]
 
 
@@ -60,16 +71,12 @@ def update(workspace_id: str, updates: dict[str, Any]) -> Optional[dict]:
     updates = {k: v for k, v in updates.items() if k not in ("workspace_id", "created_at", "created_by")}
     if updates:
         updates["updated_at"] = now_iso()
-        set_clause = ", ".join(f"{k} = ?" for k in updates)
-        _store()._execute(
-            f"UPDATE workspaces SET {set_clause} WHERE workspace_id = ?",
-            [*updates.values(), workspace_id],
-        )
+        _store()._execute(sa.update(tables.workspaces).where(_w.workspace_id == workspace_id).values(updates))
     return get(workspace_id)
 
 
 def delete(workspace_id: str) -> None:
-    _store()._execute("DELETE FROM workspaces WHERE workspace_id = ?", [workspace_id])
+    _store()._execute(sa.delete(tables.workspaces).where(_w.workspace_id == workspace_id))
 
 
 # ── projects ─────────────────────────────────────────────────────────────────
@@ -77,19 +84,22 @@ def delete(workspace_id: str) -> None:
 def list_projects(workspace_id: str, include_unassigned: bool = False) -> list[dict]:
     """Projects in a workspace. The default workspace also owns rows whose workspace_id is NULL
     (a project inserted by a path that predates migration 136)."""
-    sql = (
-        "SELECT project_id, project_name, is_active, color, workspace_id FROM projects "
-        "WHERE project_id <> ? AND (workspace_id = ?"
-        + (" OR workspace_id IS NULL" if include_unassigned else "")
-        + ") ORDER BY project_name, project_id"
+    # Only ``include_unassigned`` reads the projects without a workspace (``== None`` would be IS NULL).
+    in_workspace = sa.null() if workspace_id is None else _p.workspace_id == workspace_id
+    if include_unassigned:
+        in_workspace = sa.or_(in_workspace, _p.workspace_id.is_(None))
+    return _store()._fetch_all(
+        sa.select(_p.project_id, _p.project_name, _p.is_active, _p.color, _p.workspace_id)
+        .where(_p.project_id != SYSTEM_PROJECT, in_workspace)
+        .order_by(_p.project_name, _p.project_id)
     )
-    return _store()._fetch_all(sql, [SYSTEM_PROJECT, workspace_id])
 
 
 def project_counts() -> dict[Optional[str], int]:
     rows = _store()._fetch_all(
-        "SELECT workspace_id, COUNT(*) AS cnt FROM projects WHERE project_id <> ? GROUP BY workspace_id",
-        [SYSTEM_PROJECT],
+        sa.select(_p.workspace_id, sa.func.count().label("cnt"))
+        .where(_p.project_id != SYSTEM_PROJECT)
+        .group_by(_p.workspace_id)
     )
     return {row["workspace_id"]: int(row["cnt"]) for row in rows}
 
@@ -97,10 +107,8 @@ def project_counts() -> dict[Optional[str], int]:
 def set_project_workspace(project_id: str, workspace_id: str) -> None:
     from flowgate.infra.db import meta_cache
 
-    _store()._execute(
-        "UPDATE projects SET workspace_id = ?, updated_at = ? WHERE project_id = ?",
-        [workspace_id, now_iso(), project_id],
-    )
+    _store()._execute(sa.update(tables.projects).where(_p.project_id == project_id)
+                      .values(workspace_id=workspace_id, updated_at=now_iso()))
     meta_cache.invalidate_project(project_id)
 
 
@@ -136,10 +144,9 @@ def list_members(workspace_id: str) -> list[dict]:
     ids = sorted(uid for _wid, uid in entries)
     for start in range(0, len(ids), 500):
         chunk = ids[start:start + 500]
-        marks = ", ".join("?" for _ in chunk)
         for row in _store()._fetch_all(
-            "SELECT user_id, username, email, is_active, is_admin, last_login_at, invited_at "
-            f"FROM users WHERE user_id IN ({marks})", chunk,
+            sa.select(_u.user_id, _u.username, _u.email, _u.is_active, _u.is_admin, _u.last_login_at, _u.invited_at)
+            .where(_u.user_id.in_(chunk))
         ):
             users[row["user_id"]] = row
     rows = [
@@ -154,9 +161,7 @@ def list_members(workspace_id: str) -> list[dict]:
 def get_member(workspace_id: str, user_id: str) -> Optional[dict]:
     """The person's direct row (None for a non-member and for a member through teams only)."""
     return _store()._fetch_one(
-        "SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
-        [workspace_id, user_id],
-    )
+        sa.select(tables.workspace_members).where(_m.workspace_id == workspace_id, _m.user_id == user_id))
 
 
 def effective_member(workspace_id: str, user_id: str) -> Optional[dict]:
@@ -184,8 +189,10 @@ def delete_blockers() -> dict[str, dict[str, int]]:
     if not _permission._caps(_store())["workspace_teams"]:  # a schema before migration 217 has no teams
         return counts
     for row in _store()._fetch_all(
-        "SELECT wt.workspace_id, COUNT(*) AS cnt FROM workspace_teams wt "
-        "JOIN teams t ON t.team_id = wt.team_id GROUP BY wt.workspace_id"
+        sa.select(_wt.workspace_id, sa.func.count().label("cnt"))
+        .select_from(tables.workspace_teams)
+        .join(tables.teams, _t.team_id == _wt.team_id)
+        .group_by(_wt.workspace_id)
     ):
         counts.setdefault(row["workspace_id"], {"members": 0, "teams": 0})["teams"] = int(row["cnt"])
     return counts
@@ -193,8 +200,10 @@ def delete_blockers() -> dict[str, dict[str, int]]:
 
 def owners() -> dict[str, dict]:
     rows = _store()._fetch_all(
-        "SELECT m.workspace_id, m.user_id, u.username, u.email FROM workspace_members m "
-        "JOIN users u ON u.user_id = m.user_id WHERE m.role = 'owner'"
+        sa.select(_m.workspace_id, _m.user_id, _u.username, _u.email)
+        .select_from(tables.workspace_members)
+        .join(tables.users, _u.user_id == _m.user_id)
+        .where(_m.role == "owner")
     )
     return {row["workspace_id"]: {**row, "email": public_email(row.get("email"))} for row in rows}
 
@@ -219,49 +228,47 @@ def all_memberships() -> list[dict]:
 
 def add_member(workspace_id: str, user_id: str, role: str, added_by: Optional[str]) -> None:
     now = now_iso()
-    _store()._execute(
-        "INSERT INTO workspace_members (workspace_id, user_id, role, added_by, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        [workspace_id, user_id, role, added_by, now, now],
-    )
+    _store()._execute(sa.insert(tables.workspace_members).values(
+        workspace_id=workspace_id, user_id=user_id, role=role, added_by=added_by, created_at=now, updated_at=now))
 
 
 def set_member_role(workspace_id: str, user_id: str, role: str) -> None:
     _store()._execute(
-        "UPDATE workspace_members SET role = ?, updated_at = ? WHERE workspace_id = ? AND user_id = ?",
-        [role, now_iso(), workspace_id, user_id],
+        sa.update(tables.workspace_members)
+        .where(_m.workspace_id == workspace_id, _m.user_id == user_id)
+        .values(role=role, updated_at=now_iso())
     )
 
 
 def remove_member(workspace_id: str, user_id: str) -> None:
     _store()._execute(
-        "DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", [workspace_id, user_id]
-    )
+        sa.delete(tables.workspace_members).where(_m.workspace_id == workspace_id, _m.user_id == user_id))
 
 
 # ── teams added to a workspace (migration 217) ───────────────────────────────
 
 def list_workspace_teams(workspace_id: str) -> list[dict]:
     return _store()._fetch_all(
-        "SELECT t.team_id, t.name, t.is_active, wt.role, wt.created_at AS added_at "
-        "FROM workspace_teams wt JOIN teams t ON t.team_id = wt.team_id "
-        "WHERE wt.workspace_id = ? ORDER BY t.name, t.team_id",
-        [workspace_id],
+        sa.select(_t.team_id, _t.name, _t.is_active, _wt.role, _wt.created_at.label("added_at"))
+        .select_from(tables.workspace_teams)
+        .join(tables.teams, _t.team_id == _wt.team_id)
+        .where(_wt.workspace_id == workspace_id)
+        .order_by(_t.name, _t.team_id)
     )
 
 
 def get_workspace_team(workspace_id: str, team_id: str) -> Optional[dict]:
     return _store()._fetch_one(
-        "SELECT * FROM workspace_teams WHERE workspace_id = ? AND team_id = ?", [workspace_id, team_id]
-    )
+        sa.select(tables.workspace_teams).where(_wt.workspace_id == workspace_id, _wt.team_id == team_id))
 
 
 def workspaces_of_team(team_id: str) -> list[dict]:
     return _store()._fetch_all(
-        "SELECT w.workspace_id, w.name, w.status, w.is_default, wt.role FROM workspace_teams wt "
-        "JOIN workspaces w ON w.workspace_id = wt.workspace_id WHERE wt.team_id = ? "
-        "ORDER BY w.is_default DESC, w.name",
-        [team_id],
+        sa.select(_w.workspace_id, _w.name, _w.status, _w.is_default, _wt.role)
+        .select_from(tables.workspace_teams)
+        .join(tables.workspaces, _w.workspace_id == _wt.workspace_id)
+        .where(_wt.team_id == team_id)
+        .order_by(_w.is_default.desc(), _w.name)
     )
 
 
@@ -269,37 +276,31 @@ def set_workspace_team(workspace_id: str, team_id: str, role: str, added_by: Opt
     now = now_iso()
     if get_workspace_team(workspace_id, team_id):
         _store()._execute(
-            "UPDATE workspace_teams SET role = ?, updated_at = ? WHERE workspace_id = ? AND team_id = ?",
-            [role, now, workspace_id, team_id],
+            sa.update(tables.workspace_teams)
+            .where(_wt.workspace_id == workspace_id, _wt.team_id == team_id)
+            .values(role=role, updated_at=now)
         )
     else:
-        _store()._execute(
-            "INSERT INTO workspace_teams (workspace_id, team_id, role, added_by, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            [workspace_id, team_id, role, added_by, now, now],
-        )
+        _store()._execute(sa.insert(tables.workspace_teams).values(
+            workspace_id=workspace_id, team_id=team_id, role=role, added_by=added_by,
+            created_at=now, updated_at=now))
 
 
 def remove_workspace_team(workspace_id: str, team_id: str) -> None:
     _store()._execute(
-        "DELETE FROM workspace_teams WHERE workspace_id = ? AND team_id = ?", [workspace_id, team_id]
-    )
+        sa.delete(tables.workspace_teams).where(_wt.workspace_id == workspace_id, _wt.team_id == team_id))
 
 
 # ── per-person project access exceptions ─────────────────────────────────────
 
 def list_exceptions(workspace_id: str) -> list[dict]:
     return _store()._fetch_all(
-        "SELECT project_id, user_id, access FROM workspace_project_access WHERE workspace_id = ?",
-        [workspace_id],
-    )
+        sa.select(_x.project_id, _x.user_id, _x.access).where(_x.workspace_id == workspace_id))
 
 
 def get_exception(project_id: str, user_id: str) -> Optional[dict]:
     return _store()._fetch_one(
-        "SELECT * FROM workspace_project_access WHERE project_id = ? AND user_id = ?",
-        [project_id, user_id],
-    )
+        sa.select(tables.workspace_project_access).where(_x.project_id == project_id, _x.user_id == user_id))
 
 
 def set_exception(workspace_id: str, project_id: str, user_id: str, access: str,
@@ -307,47 +308,46 @@ def set_exception(workspace_id: str, project_id: str, user_id: str, access: str,
     now = now_iso()
     if get_exception(project_id, user_id):
         _store()._execute(
-            "UPDATE workspace_project_access SET access = ?, workspace_id = ?, updated_by = ?, updated_at = ? "
-            "WHERE project_id = ? AND user_id = ?",
-            [access, workspace_id, updated_by, now, project_id, user_id],
+            sa.update(tables.workspace_project_access)
+            .where(_x.project_id == project_id, _x.user_id == user_id)
+            .values(access=access, workspace_id=workspace_id, updated_by=updated_by, updated_at=now)
         )
     else:
-        _store()._execute(
-            "INSERT INTO workspace_project_access (project_id, user_id, workspace_id, access, updated_by, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            [project_id, user_id, workspace_id, access, updated_by, now],
-        )
+        _store()._execute(sa.insert(tables.workspace_project_access).values(
+            project_id=project_id, user_id=user_id, workspace_id=workspace_id, access=access,
+            updated_by=updated_by, updated_at=now))
 
 
 def clear_exception(project_id: str, user_id: str) -> None:
     _store()._execute(
-        "DELETE FROM workspace_project_access WHERE project_id = ? AND user_id = ?", [project_id, user_id]
-    )
+        sa.delete(tables.workspace_project_access).where(_x.project_id == project_id, _x.user_id == user_id))
 
 
 def clear_member_exceptions(workspace_id: str, user_id: str) -> None:
     _store()._execute(
-        "DELETE FROM workspace_project_access WHERE workspace_id = ? AND user_id = ?", [workspace_id, user_id]
+        sa.delete(tables.workspace_project_access)
+        .where(_x.workspace_id == workspace_id, _x.user_id == user_id)
     )
 
 
 def clear_project_exceptions(project_id: str) -> None:
-    _store()._execute("DELETE FROM workspace_project_access WHERE project_id = ?", [project_id])
+    _store()._execute(sa.delete(tables.workspace_project_access).where(_x.project_id == project_id))
 
 
 # ── AI allowlist ─────────────────────────────────────────────────────────────
 
 def list_allowlist(workspace_id: str) -> list[dict]:
     return _store()._fetch_all(
-        "SELECT * FROM workspace_ai_allowlist WHERE workspace_id = ? ORDER BY resource_type, created_at, resource_id",
-        [workspace_id],
+        sa.select(tables.workspace_ai_allowlist)
+        .where(_a.workspace_id == workspace_id)
+        .order_by(_a.resource_type, _a.created_at, _a.resource_id)
     )
 
 
 def get_allow_entry(workspace_id: str, resource_type: str, resource_id: str) -> Optional[dict]:
     return _store()._fetch_one(
-        "SELECT * FROM workspace_ai_allowlist WHERE workspace_id = ? AND resource_type = ? AND resource_id = ?",
-        [workspace_id, resource_type, resource_id],
+        sa.select(tables.workspace_ai_allowlist).where(
+            _a.workspace_id == workspace_id, _a.resource_type == resource_type, _a.resource_id == resource_id)
     )
 
 
@@ -356,13 +356,12 @@ def upsert_allow_entry(workspace_id: str, resource_type: str, resource_id: str, 
     now = now_iso()
     if get_allow_entry(workspace_id, resource_type, resource_id):
         _store()._execute(
-            "UPDATE workspace_ai_allowlist SET status = ?, decided_by = ?, updated_at = ? "
-            "WHERE workspace_id = ? AND resource_type = ? AND resource_id = ?",
-            [status, actor, now, workspace_id, resource_type, resource_id],
+            sa.update(tables.workspace_ai_allowlist)
+            .where(_a.workspace_id == workspace_id, _a.resource_type == resource_type,
+                   _a.resource_id == resource_id)
+            .values(status=status, decided_by=actor, updated_at=now)
         )
     else:
-        _store()._execute(
-            "INSERT INTO workspace_ai_allowlist (workspace_id, resource_type, resource_id, status, source, "
-            "requested_by, decided_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [workspace_id, resource_type, resource_id, status, source, actor, actor, now, now],
-        )
+        _store()._execute(sa.insert(tables.workspace_ai_allowlist).values(
+            workspace_id=workspace_id, resource_type=resource_type, resource_id=resource_id, status=status,
+            source=source, requested_by=actor, decided_by=actor, created_at=now, updated_at=now))

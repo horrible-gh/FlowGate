@@ -22,11 +22,14 @@ import { beginChatActivity } from './flowChatActivity'
 import { isDefaultChatTitle } from '@/app/i18n/defaultTitles'
 import { subscribeProjectEvents } from '../project/projectEvents'
 import { computed, reactive, readonly, ref, watch, getCurrentScope, onScopeDispose, type ComputedRef, type Ref } from 'vue'
-import { draftIntent, draftCreateIntent, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { draftIntent, draftCreateIntent, draftKey, draftStamp, draftUserId, dropDraftImages, hasStoredDraft, loadDraft, openDraftIntent, saveDraft, spendCreateIntent, spentCreateIntents, type DraftOwner, type DraftSendSnapshot } from './drafts'
 import { ConversationRequestError } from './api'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ConversationSession, SendTarget, StartStopState } from './conversationSession'
 import type { ConversationSource } from './conversationSource'
+import { typedTextOf } from './quickMessages/quickMarkup'
+import { sameAudio, sameImageIds } from './sessionHelpers'
+import { readStoredSends } from './sessionOutbox'
 import { knownSendAction } from './sessionProviders'
 import type { SendAction } from './types'
 
@@ -46,8 +49,8 @@ export interface ChatStart {
   readonly stopState: ComputedRef<StartStopState>
   /** B: the chat and its first message are still made; the AI call is not started. */
   stopCreate(): void
-  /** [+]: leave the open chat for a new, unsaved one. */
   readonly draftIntentId: Readonly<Ref<string | null>>
+  /** [+]: leave the open chat for the unsent new one still stored, or for a blank one. */
   startNew(): void
   rename(title: string): Promise<boolean>
   send(text: string, snapshot?: DraftSendSnapshot, trace?: SubmissionTrace): Promise<boolean>
@@ -59,9 +62,13 @@ export interface ChatStartOptions {
   source: ConversationSource
   /** The provisional title a new chat is created with. */
   defaultTitle: () => string
+  /** The stamp of the stored draft this window's composer last read or wrote. Absent: the stored one is this window's. */
+  seenDraftStamp?: (owner: DraftOwner) => string | null
+  /** The first message `sent` has its chat: what this window's composer still holds of it in the draft goes. */
+  draftSent?: (sent: DraftSendSnapshot) => void
 }
 
-export function createChatStart({ session, source, defaultTitle }: ChatStartOptions): ChatStart {
+export function createChatStart({ session, source, defaultTitle, seenDraftStamp = draftStamp, draftSent }: ChatStartOptions): ChatStart {
   const state = session.state
   const draftTitle = ref<string | null>(null)
   const draftIntentId = ref<string | null>(null)
@@ -144,8 +151,31 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
 
   const isDraft = computed(() => state.scope !== null && state.activeChatId === null)
 
+  // The drafts (draft keys) whose first message this window is sending: from the press until the send ended.
+  const firstSends = new Set<string>()
+  /** The first message of this draft is on its way, here or (its chat still being made) in another window. */
+  const firstSendRunning = (owner: DraftOwner): boolean => firstSends.has(draftKey(owner)) ||
+    readStoredSends(owner.userId, owner.projectId).some((e) => e.groupId === owner.groupId && e.intentId === owner.intentId &&
+      e.chatId === null && e.phase !== 'failed')
+
+  /** The unsent new chat [+] opens again: this window's own first, then the stored current one. */
+  function unsentDraft(scope: Pick<DraftOwner, 'userId' | 'projectId' | 'groupId'>): DraftOwner | null {
+    const drafts = [draftIntentId.value, draftIntent(scope)].flatMap((id): DraftOwner[] => id ? [{ ...scope, intentId: id, chatId: null }] : [])
+    const found = drafts.find((owner) => firstSendRunning(owner) || hasStoredDraft(owner))
+    return found && !firstSendRunning(found) ? found : null
+  }
+
   function startNew(): void {
-    if (state.scope) draftIntentId.value = draftIntent({ ...state.scope, userId: draftUserId() }, true)
+    if (state.scope) {
+      const scope = { ...state.scope, userId: draftUserId() }
+      const unsent = unsentDraft(scope)
+      // Another message written in it is another chat, also when a try that failed did make its chat (the answer was
+      // lost). The failed message itself keeps the create intent it was tried with.
+      if (unsent) draftCreateIntent(unsent, true)
+      // A failure to open a chat made from this draft is that chat's.
+      operations.value = operations.value.filter((op) => op.active || !op.origin.createdChatId)
+      draftIntentId.value = unsent ? openDraftIntent(scope, unsent.intentId) : draftIntent(scope, true)
+    }
     session.startDraft()
     draftTitle.value = null
   }
@@ -158,7 +188,8 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     return true
   }
 
-  async function send(text: string, snapshot?: DraftSendSnapshot, trace = createSubmissionTrace()): Promise<boolean> {
+  /** `retryOf`: the failed first message (local id) this send tries again as itself. */
+  async function send(text: string, snapshot?: DraftSendSnapshot, trace = createSubmissionTrace(), retryOf?: string): Promise<boolean> {
     trace.mark('handler')
     if (starting.value || (snapshot && !ownsScreen(snapshot))) return false
     if (!isDraft.value) {
@@ -182,12 +213,22 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     // so is the send-time action of this Flow — the screen may show another Flow (with its own
     // setting) by the time the create answers. Undecided while this Flow's settings have not answered.
     const sendAction = knownSendAction(state.settings, state.scope)
-    // the bubble shows now (Sending), before the create; a held try of this text keeps its intent.
-    const held = session.holdFirstSend({ intentId: origin.owner.intentId, createIntentId: draftCreateIntent(origin.owner),
+    const { owner } = origin
+    const seen = seenDraftStamp(owner)
+    // the same message another window failed to send from this draft asks for the same chat — unless its create intent
+    // made one since (for another text, or for these words sent elsewhere): then this is a new message with a new chat.
+    const spentIntents = spentCreateIntents(owner)
+    const tried = readStoredSends(owner.userId, owner.projectId).find((e) => e.groupId === owner.groupId && e.intentId === owner.intentId &&
+      e.chatId === null && !spentIntents.includes(e.createIntentId ?? '') &&
+      e.body === text.trim() && sameImageIds(e.images, origin.images) && sameAudio(e.audio, origin.audio))
+    const createIntentId = tried?.createIntentId ?? draftCreateIntent(owner)
+    // the bubble shows now (Sending), before the create; a held try of this text keeps its intent (a spent one only
+    // when the bubble itself is tried again).
+    const held = session.holdFirstSend({ intentId: owner.intentId, createIntentId, spentIntents, ...(retryOf ? { retryOf } : {}),
       // an undecided action stays absent on the held message (its PendingTurn.sendAction is optional).
       body: text, providerId, providerOrigin, sendAction: sendAction as SendAction, ...(origin.images?.length ? { images: origin.images } : {}),
       ...(origin.audio ? { audio: origin.audio } : {}) })
-    origin.createIntentId = held?.createIntentId ?? draftCreateIntent(origin.owner)
+    origin.createIntentId = held?.createIntentId ?? createIntentId
     const heldSendId = held?.localId
     const typed = draftTitle.value
     const title = typed ?? defaultTitle()
@@ -199,20 +240,33 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
     const update = (status: SubmissionPhase) => { const op = currentOperation(); if (op) op.status = status }
     const finishActivity = sendAction === 'invoke_ai' ? beginChatActivity(origin.owner.groupId) : () => {}
     const stopAi = () => currentOperation()?.stopAi === true
+    let made = false
+    // From here on the message is the chat's (its bubble, kept over F5): it leaves the draft, whatever becomes of the
+    // send. A text another window stored since stays, the same words included, and gets a chat of its own.
+    const leaveDraft = () => {
+      if (owner.userId !== draftUserId()) return
+      made = true
+      spendCreateIntent(owner, origin.createIntentId!)
+      if (!origin.audio && draftStamp(owner) === seen && loadDraft(owner).trim() === typedTextOf(origin.body)) saveDraft(owner, '')
+      if (origin.images?.length) dropDraftImages(owner, origin.images)
+    }
+    firstSends.add(draftKey(owner))
     try {
       const result = await session.createChat(title, typed === null ? { autoTitle: true } : undefined, {
         draftIntentId: origin.owner.intentId,
         createIntentId: origin.createIntentId,
         isCurrent: () => ownsScreen(origin),
+        onMade: leaveDraft,
         onCreated: (created) => { origin.createdChatId = created.chatId },
         onLoading: () => update({ phase: 'loading', stage: 'load', attempt: 1 }),
         trace,
         heldSendId,
         providerId,
       })
+      if (made) draftSent?.(origin)
       // once the create made the chat, its first message is sent to it even when the screen
       // moved on (another Flow, chat or draft) during the create or while the chat opened: the send goes on off screen,
-      // to that chat only, and the composer's draft clears only when the server accepted it. Never another user's.
+      // to that chat only. Never another user's.
       const madeOffScreen = result.chatId !== null && result.scope !== null &&
         (result.status === 'created' ? !ownsScreen(origin) : result.status === 'cancelled')
       if (madeOffScreen) {
@@ -240,6 +294,7 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       operations.value = operations.value.filter((op) => op.origin.createIntentId !== origin.createIntentId)
       return settle(result.chatId, ok)
     } finally {
+      firstSends.delete(draftKey(owner))
       finishActivity()
       const op = currentOperation()
       if (op) op.active = false
@@ -258,10 +313,7 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       const retrySnapshot: DraftSendSnapshot | undefined = item.images?.length || item.audio
         ? { owner, body: item.body, revision: 0, ...(item.images?.length ? { images: [...item.images] } : {}), ...(item.audio ? { audio: item.audio } : {}) }
         : undefined
-      const ok = await send(item.body, retrySnapshot)
-      // The composer still holds the text of a failed first send; once accepted it is not left to be sent again.
-      if (ok && loadDraft(owner).trim() === item.body) saveDraft(owner, '')
-      return ok
+      return send(item.body, retrySnapshot, undefined, item.localId)
     }
     const chatId = state.activeChatId
     return settle(chatId, await session.retry(localId))

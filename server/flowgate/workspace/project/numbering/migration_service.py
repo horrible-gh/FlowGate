@@ -10,8 +10,11 @@ import shutil
 import threading
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.project.repository import numbering_jobs as db_jobs
 from flowgate.workspace.project.repository import projects as db_projects
@@ -20,6 +23,16 @@ from flowgate.workspace.project.numbering.verify import verify_id_widths
 
 _JST = timezone(timedelta(hours=9))
 _worker_lock = threading.Lock()
+
+_g = tables.groups.c
+_sg = tables.sub_groups.c
+_d = tables.documents.c
+
+
+def _equals(column, value: Any):
+    """``column = value`` of a nullable column (SQLite: a TEXT PRIMARY KEY too). A missing value matches no row
+    (``== None`` would be IS NULL)."""
+    return sa.null() if value is None else column == value
 
 
 # ── Enqueue ───────────────────────────────────────────────────────────────────
@@ -66,19 +79,18 @@ def _backup_db_snapshot(project_id: str, backup_dir: Path) -> Path:
     store = get_store()
     snapshot = {
         "groups": store._fetch_all(
-            "SELECT * FROM groups WHERE project_id=?", [project_id]
+            sa.select(tables.groups).where(_g.project_id == project_id)
         ),
         "sub_groups": store._fetch_all(
-            "SELECT sg.* FROM sub_groups sg "
-            "JOIN groups g ON sg.group_id=g.group_id "
-            "WHERE g.project_id=?",
-            [project_id],
+            sa.select(tables.sub_groups)
+            .join(tables.groups, _sg.group_id == _g.group_id)
+            .where(_g.project_id == project_id)
         ),
         "documents": store._fetch_all(
-            "SELECT * FROM documents WHERE project_id=?", [project_id]
+            sa.select(tables.documents).where(_d.project_id == project_id)
         ),
         "id_counter": store._fetch_all(
-            "SELECT * FROM id_counter WHERE project_id=?", [project_id]
+            sa.select(tables.id_counter).where(tables.id_counter.c.project_id == project_id)
         ),
     }
     backup_dir.mkdir(parents=True, exist_ok=True)
@@ -114,20 +126,20 @@ def _restore_from_snapshot(snapshot_path: Path, renames: Optional[dict] = None) 
         for grp in data.get("groups", []):
             current = renames["group"].get(grp["group_id"], grp["group_id"])
             store._execute(
-                "UPDATE groups SET group_id=?, updated_at=? WHERE group_id=?",
-                [grp["group_id"], now_iso(), current],
+                sa.update(tables.groups).where(_equals(_g.group_id, current))
+                .values(group_id=grp["group_id"], updated_at=now_iso())
             )
         for sg in data.get("sub_groups", []):
             current = renames["subgroup"].get(sg["sub_group_id"], sg["sub_group_id"])
             store._execute(
-                "UPDATE sub_groups SET sub_group_id=?, updated_at=? WHERE sub_group_id=?",
-                [sg["sub_group_id"], now_iso(), current],
+                sa.update(tables.sub_groups).where(_equals(_sg.sub_group_id, current))
+                .values(sub_group_id=sg["sub_group_id"], updated_at=now_iso())
             )
         for doc in data.get("documents", []):
             current = renames["document"].get(doc["doc_id"], doc["doc_id"])
             store._execute(
-                "UPDATE documents SET doc_id=?, file_path=?, updated_at=? WHERE doc_id=?",
-                [doc["doc_id"], doc.get("file_path"), now_iso(), current],
+                sa.update(tables.documents).where(_d.doc_id == current)
+                .values(doc_id=doc["doc_id"], file_path=doc.get("file_path"), updated_at=now_iso())
             )
 
 
@@ -159,7 +171,7 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=N
 
     if target == "group":
         rows = store._fetch_all(
-            "SELECT group_id FROM groups WHERE project_id=?", [project_id]
+            sa.select(_g.group_id).where(_g.project_id == project_id)
         )
         for row in rows:
             old_id = row["group_id"]
@@ -169,8 +181,8 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=N
             if old_id == new_id:
                 continue
             store._execute(
-                "UPDATE groups SET group_id=?, updated_at=? WHERE group_id=?",
-                [new_id, now_iso(), old_id],
+                sa.update(tables.groups).where(_equals(_g.group_id, old_id))
+                .values(group_id=new_id, updated_at=now_iso())
             )
             renames["group"][old_id] = new_id
             # Rename in the filesystem
@@ -184,10 +196,9 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=N
 
     elif target == "subgroup":
         rows = store._fetch_all(
-            "SELECT sg.sub_group_id, sg.group_id FROM sub_groups sg "
-            "JOIN groups g ON sg.group_id=g.group_id "
-            "WHERE g.project_id=?",
-            [project_id],
+            sa.select(_sg.sub_group_id, _sg.group_id)
+            .join(tables.groups, _sg.group_id == _g.group_id)
+            .where(_g.project_id == project_id)
         )
         for row in rows:
             old_id = row["sub_group_id"]
@@ -200,8 +211,8 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=N
             if old_id == new_id:
                 continue
             store._execute(
-                "UPDATE sub_groups SET sub_group_id=?, updated_at=? WHERE sub_group_id=?",
-                [new_id, now_iso(), old_id],
+                sa.update(tables.sub_groups).where(_equals(_sg.sub_group_id, old_id))
+                .values(sub_group_id=new_id, updated_at=now_iso())
             )
             renames["subgroup"][old_id] = new_id
             affected += 1
@@ -209,7 +220,7 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=N
     elif target == "document":
         import re
         rows = store._fetch_all(
-            "SELECT doc_id, file_path FROM documents WHERE project_id=?", [project_id]
+            sa.select(_d.doc_id, _d.file_path).where(_d.project_id == project_id)
         )
         for row in rows:
             old_id = row["doc_id"]
@@ -239,8 +250,8 @@ def _apply_non_card_reformat(project_id, target, from_width, to_width, renames=N
                     renames["moves"].append((src, dst))
 
             store._execute(
-                "UPDATE documents SET doc_id=?, file_path=?, updated_at=? WHERE doc_id=?",
-                [new_id, new_path, now_iso(), old_id],
+                sa.update(tables.documents).where(_d.doc_id == old_id)
+                .values(doc_id=new_id, file_path=new_path, updated_at=now_iso())
             )
             renames["document"][old_id] = new_id
             affected += 1

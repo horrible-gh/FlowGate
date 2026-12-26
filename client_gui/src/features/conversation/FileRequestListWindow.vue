@@ -176,7 +176,7 @@ watch(() => props.group.id, () => { if (listEl.value) listEl.value.scrollTop = 0
   gap: 8px;
   color: var(--fg2-text);
   font-family: var(--fg2-font);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
 }
 
 .frl-tools {
@@ -248,7 +248,7 @@ watch(() => props.group.id, () => { if (listEl.value) listEl.value.scrollTop = 0
 }
 
 .frl-row.is-selected {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
 }
 
 .frl-tick {
@@ -308,7 +308,7 @@ watch(() => props.group.id, () => { if (listEl.value) listEl.value.scrollTop = 0
   flex: none;
   padding: 0 6px;
   border: 1px solid var(--fg2-status-warning-border);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: var(--fg2-bg);
   color: var(--fg2-status-warning-fg);
   font-size: 11px;

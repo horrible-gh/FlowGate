@@ -25,8 +25,8 @@ describe('Designer initial state: no work target right after entry', () => {
   it('keeps the whole layout frame: Top + Body, Left + Center + Right, Workspace + Bottom', async () => {
     const wrapper = await mountDesignerShell()
 
-    // The taskbar sits under the Body; hosts of windows draw no element of their own.
-    expect(dataTests(byTest(wrapper, 'designer-shell').element).filter((name) => name !== null)).toEqual(['designer-top', 'designer-body', 'designer-taskbar'])
+    // Hosts of windows draw no element of their own.
+    expect(dataTests(byTest(wrapper, 'designer-shell').element).filter((name) => name !== null)).toEqual(['designer-top', 'designer-body'])
     expect(dataTests(byTest(wrapper, 'designer-top').element)).toEqual(['designer-header', 'designer-menubar', 'designer-toolbar'])
     // a resize handle on each Dock <-> Center line.
     expect(dataTests(byTest(wrapper, 'designer-body').element)).toEqual([

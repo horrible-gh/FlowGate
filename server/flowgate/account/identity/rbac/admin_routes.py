@@ -25,6 +25,7 @@ Endpoints:
 from __future__ import annotations
 
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -37,6 +38,11 @@ from flowgate.account.identity.rbac.role import (
     list_project_members,
     list_user_roles,
 )
+from flowgate.infra.db import tables
+
+_t = tables.teams.c
+_tpr = tables.team_project_roles.c
+_wt = tables.workspace_teams.c
 
 router = APIRouter()
 
@@ -207,9 +213,9 @@ def project_member_candidates(project_id: str, actor: dict = Depends(get_current
     users = [{"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
              for row in workspaces.list_members(workspace_id) if row["is_active"]]
     teams = get_store()._fetch_all(
-        "SELECT t.team_id, t.name FROM teams t JOIN workspace_teams wt ON wt.team_id = t.team_id"
-        " WHERE wt.workspace_id = ? AND t.is_active = 1 ORDER BY t.name", [workspace_id],
-    )
+        sa.select(_t.team_id, _t.name).select_from(tables.teams)
+        .join(tables.workspace_teams, _wt.team_id == _t.team_id)
+        .where(_wt.workspace_id == workspace_id, _t.is_active == 1).order_by(_t.name))
     return {"users": users, "teams": teams}
 
 
@@ -223,8 +229,9 @@ def project_team_roles(project_id: str, actor: dict = Depends(get_current_user))
     except WorkspaceError as exc:
         raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
     return {"teams": get_store()._fetch_all(
-        "SELECT t.team_id, t.name, t.is_active, r.role_id FROM team_project_roles r"
-        " JOIN teams t ON t.team_id = r.team_id WHERE r.project_id = ? ORDER BY t.name", [project_id])}
+        sa.select(_t.team_id, _t.name, _t.is_active, _tpr.role_id).select_from(tables.team_project_roles)
+        .join(tables.teams, _t.team_id == _tpr.team_id)
+        .where(_tpr.project_id == project_id).order_by(_t.name))}
 
 
 @router.put("/projects/{project_id}/team-roles/{team_id}")

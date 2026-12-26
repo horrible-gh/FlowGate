@@ -97,7 +97,7 @@ const acknowledgeLabelText = computed(() => props.acknowledgeLabel ?? 'OK')
 }
 
 .ui-alert-message--danger {
-  color: #ff8fa0;
+  color: var(--fg2-theme-danger, #ff8fa0);
 }
 
 .ui-alert-actions {

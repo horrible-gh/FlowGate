@@ -145,4 +145,7 @@ function onKeydown(event: KeyboardEvent, key: string) {
 .ui-tabs.is-vertical .ui-tab.is-active {
   border-right-color: var(--fg2-blue);
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .ui-tab.is-active { background: var(--fg2-selected); }
 </style>
