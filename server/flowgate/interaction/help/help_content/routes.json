@@ -544,6 +544,16 @@
     "path": "/test-scenarios/{scenario_id}/reviews",
     "api": "v1"
   },
+  "scenario.self_check.request": {
+    "method": "POST",
+    "path": "/case-self-checks",
+    "api": "v1"
+  },
+  "scenario.self_check.read": {
+    "method": "GET",
+    "path": "/case-self-checks/{request_id}",
+    "api": "v1"
+  },
   "scenario.case.runs": {
     "method": "GET",
     "path": "/test-cases/{case_id}/runs",

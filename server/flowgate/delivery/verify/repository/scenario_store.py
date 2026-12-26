@@ -23,7 +23,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
-from flowgate.infra.db.dialect import MYSQL
+from flowgate.infra.db.dialect import MYSQL, SQLITE
 
 _s = tables.test_scenarios.c
 _c = tables.test_cases.c
@@ -616,6 +616,18 @@ def get_review(review_id: str) -> Optional[dict]:
 def list_reviews(case_id: str) -> list[dict]:
     return _all(sa.select(tables.test_case_reviews).where(_w.case_id == case_id)
                 .order_by(_w.created_at, _w.review_id))
+
+
+def hold_runs(exec_ids: Iterable[str]) -> None:
+    """Hold the runs until the open transaction ends: another transaction that holds one of them waits, then reads
+    what this one stored. The first statement of its transaction, so its reads are not older than the hold. SQLite has
+    no row lock: an UPDATE that changes nothing takes the write lock."""
+    store = get_store()
+    for exec_id in sorted(set(exec_ids)):
+        if store.dialect == SQLITE:
+            store._execute(sa.update(tables.test_case_runs).where(_r.exec_id == exec_id).values(state=_r.state))
+        else:
+            store._fetch_one(sa.select(_r.exec_id).where(_r.exec_id == exec_id).with_for_update())
 
 
 def list_run_reviews(exec_id: str) -> list[dict]:

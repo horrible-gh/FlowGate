@@ -26,6 +26,7 @@ export { ConversationRequestError, splitGroupId } from './apiRequest'
 export { autoTitleChat, createChat, fetchChats, issueChatMention, renameChat } from './chatsApi'
 export type { CreateChatOptions } from './chatsApi'
 export {
+  decideCaseSelfCheck,
   decideCommand,
   fetchActivities,
   fetchRunCommands,
@@ -34,6 +35,7 @@ export {
   toAttachmentActivity,
   toAttachmentGroups,
   toAttachmentRequest,
+  toCaseSelfChecks,
   toChatErrorRecords,
   toCommand,
   toCommandRuns,

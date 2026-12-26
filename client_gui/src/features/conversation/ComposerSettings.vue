@@ -144,6 +144,18 @@
                 @update:model-value="onChatLimit"
               />
             </div>
+            <template #after-title>
+              <div class="csx-row">
+                <span class="csx-label csx-label--words">{{ t('gui.conversation.settings.case_self_check_auto_approve') }}</span>
+                <Toggle
+                  class="csx-toggle"
+                  :model-value="draftSelfCheckAuto"
+                  :aria-label="t('gui.conversation.settings.case_self_check_auto_approve')"
+                  data-test="conv-setting-self-check-auto"
+                  @update:model-value="onSelfCheckAuto"
+                />
+              </div>
+            </template>
           </ComposerAiSettings>
         </div>
       </div>
@@ -156,6 +168,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Tabs, { type TabItem, type TabOrientation } from '../../components/ui/Tabs.vue'
+import Toggle from '../../components/ui/Toggle.vue'
 import ComposerAiSettings from './ComposerAiSettings.vue'
 import ComposerDurationInput from './ComposerDurationInput.vue'
 import ComposerCountInput from './ComposerCountInput.vue'
@@ -278,6 +291,12 @@ function onCardFollowup(count: number | null): void {
   draftCardFollowup.value = count ?? 0
   commit()
 }
+const draftSelfCheckAuto = ref(false)
+
+function onSelfCheckAuto(on: boolean): void {
+  draftSelfCheckAuto.value = on
+  commit()
+}
 const draftSendAction = ref<SendAction>('none')
 const draftCommandPolicy = ref<CommandPolicy>('user_approval')
 // A preset's number as text, 'custom' ("사용자 입력"), 'all' or 'checkpoint' ("체크포인트 사용").
@@ -319,6 +338,7 @@ function resetDrafts(): void {
   draftCardFollowup.value = props.settings.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT
   draftSendAction.value = props.settings.sendAction
   draftCommandPolicy.value = props.settings.commandPolicy ?? 'user_approval'
+  draftSelfCheckAuto.value = props.settings.caseSelfCheckAutoApprove
   // A saved number that is not a preset reopens as "사용자 입력" with that number filled in.
   draftRange.value =
     props.settings.contextMode === 'all' || props.settings.contextMode === 'checkpoint' || props.settings.contextMode === 'checkpoint_recent'
@@ -343,6 +363,13 @@ function onRangeChange(event: Event): void {
 // the ⋯ menu's Conversation settings item opens this same popover when the ⚙ button is folded away.
 defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
 
+/** The changed values, or null. The self-check approval goes alone: it changes nothing of the other settings. */
+function buildPatch(): ChatSettingsPatch | null {
+  const patch = buildChatPatch()
+  if (draftSelfCheckAuto.value === props.settings.caseSelfCheckAutoApprove) return patch
+  return { ...patch, case_self_check_auto_approve: draftSelfCheckAuto.value }
+}
+
 /**
  * The Conversation tab's values as a patch, or null when they are what the server already holds. Same shape as the former
  * Save: send_action and the context always, timeout_seconds / command_timeout_seconds only when they changed. Never context_turns with 'all' /
@@ -350,7 +377,7 @@ defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleS
  * While the typed context number is not valid, only the two times are sent (when they changed): Command timeout and
  * Maximum chat duration still save at once, and send action / context wait for a valid number as before.
  */
-function buildPatch(): ChatSettingsPatch | null {
+function buildChatPatch(): ChatSettingsPatch | null {
   const s = props.settings
   if (!turnsValid.value) {
     const times: ChatSettingsPatch = {}
@@ -572,6 +599,14 @@ function commit(): void {
   color: var(--fg2-text);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.csx-label--words {
+  word-break: keep-all;
+}
+
+.csx-toggle {
+  justify-self: start;
 }
 
 .csx-select {

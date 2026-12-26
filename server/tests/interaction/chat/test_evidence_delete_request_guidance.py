@@ -43,6 +43,8 @@ def test_cli_chat_mention_carries_the_evidence_delete_request(flow, chat, admin_
     assert "## Test evidence delete request" in prompt
     assert "Reading mode can request too." in prompt
     assert f"POST {BASE}/evidence-delete-requests" in prompt
+    # The self-check of test cases is told only where it can be asked for.
+    assert (f"POST {BASE}/case-self-checks" in prompt) is (mode != "read")
 
 
 @pytest.mark.parametrize("mode", MODES)

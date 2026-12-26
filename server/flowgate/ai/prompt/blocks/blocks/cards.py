@@ -1,4 +1,4 @@
-"""Card blocks: the bound Graph state read and the chat AI test evidence delete request.
+"""Card blocks: the bound Graph state read, the chat AI test evidence delete request and test case self-check.
 
 ``graph_state_read`` moved verbatim from ``flowgate.flow.graph.read.tools.cli_mention``;
 that function now delegates here. The card control and card
@@ -75,3 +75,30 @@ def evidence_delete_request_brief(api_base, raw_token):
 
 register(Block("cards.evidence_delete_request", brief=evidence_delete_request_brief,
                detail=evidence_delete_request_contract, help_leaf="cards/test"))
+
+
+def case_self_check(api_base, raw_token):
+    """How a chat AI hands test cases it fixed to the user, or judges them itself once the user delegated it. Execute
+    and edit modes only: reading mode cannot ask."""
+    base = api_base.rstrip("/")
+    return "\n".join([
+        "## Test case self-check",
+        "---",
+        "After you fixed a broken test case and ran it again, do not judge it. Give the case numbers in your reply",
+        "and ask the user to review them (\"검수해 주세요\").",
+        "Only when the user said that they delegate the verdict to you (\"너가 검수해\", \"위임한다\"), ask for a",
+        "self-check and judge the cases once it is approved. This holds while automatic approval is on too.",
+        "",
+        f"POST {base}/case-self-checks",
+        f"Authorization: Bearer {raw_token}",
+        "Content-Type: application/json",
+        "",
+        '{"scenario_id": "<scenario_id>", "case_ids": ["<case_id>"]}',
+        "",
+        f"While `terminal` is false, call GET {base}/case-self-checks/<request_id>?wait=60 again. When `status` is",
+        f"approved, judge each case once: POST {base}/test-scenarios/<scenario_id>/reviews",
+        f"GET {base}/help/items/cards/test",
+    ])
+
+
+register(Block("cards.case_self_check", brief=case_self_check, detail=case_self_check, help_leaf="cards/test"))

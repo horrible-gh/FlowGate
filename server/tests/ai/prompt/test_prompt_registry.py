@@ -11,6 +11,7 @@ from flowgate.interaction.help import loader
 BASE = "http://testserver/flowgate/api/v1"
 EXPECTED = {
     "attachments.upload_request": "attachments/upload_request",
+    "cards.case_self_check": "cards/test",
     "cards.evidence_delete_request": "cards/test",
     "cards.state": "cards/state",
     "chat.current_mode": None,
