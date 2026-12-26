@@ -188,6 +188,8 @@ def test_secrets_are_not_logged_and_not_left_in_a_file(logins, caplog, code):
 
     logins.reach(login, "done", "failed")
 
+    # The state changes before the end is logged.
+    wait.until(lambda: "login of gemini ended" in caplog.text, message="the end of the login was not logged")
     assert "login of gemini" in caplog.text and not any(secret in caplog.text for secret in SECRETS)
     written = [path for path in logins.folder.rglob("*") if path.is_file() and path.name != "login.json"
                and path != logins.login_file("gemini")]
