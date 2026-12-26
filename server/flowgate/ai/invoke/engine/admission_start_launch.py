@@ -68,7 +68,6 @@ def _start_issue_token(
     issue_builder, mention_builder, graph_exec_id, project_scoped, read_chat, run_id, lease,
     admission_identity, graph_execution_hooks, initial_stage=None, graph_loop_state=None, card_read=False,
     client_source_access_mode=None,
-    chat_followup=False,
     **_rest,
 ) -> dict:
     # The group lease is the serialization point: this check runs only after this request
@@ -183,7 +182,7 @@ def _start_issue_token(
                 client_device=client_device if action_scope == "chat" else None,
                 # The same narrowing as admission, so the token matches the admitted grant.
                 client_source_access_mode=(
-                    client_source_access_mode if action_scope == "chat" and not chat_followup else None
+                    client_source_access_mode if action_scope == "chat" else None
                 ),
                 # A call admitted as a read chat because a card holds the Flow stays read even if the card ends
                 # before this point (never a wider grant, never an error); a read chat keeps its own mode check
@@ -558,7 +557,7 @@ def _start_launch_run(
             # (only the CAS winner cleans up instead of admitting).
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
         # Microseconds, so restore_once can tell this commit's stamp from any later write of the row: every
-        # other writer (a settings save, a claim, a card hold) stamps whole seconds, even in the same second.
+        # other writer (a settings save, a claim) stamps whole seconds, even in the same second.
         committed_at = datetime.now(_COMMIT_TZ).isoformat(timespec="microseconds")
         try:
             commit_outcome = _commit_edit_once(

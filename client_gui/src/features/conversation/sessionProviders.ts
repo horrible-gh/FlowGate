@@ -501,6 +501,43 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     }
   }
 
+  let modeRefreshes = 0
+
+  /**
+   * The Flow's mode may have changed on the server (another window, an edit-once taken or given back): it is read again
+   * and shown. Only the mode is touched and no button is locked, so nothing the user is saving is held or undone; a mode
+   * save the user pressed is waited for first. Of overlapping reads the newest decides. A failed read leaves the mode
+   * unconfirmed: the next call reads it again (callMode).
+   */
+  async function refreshSourceMode(): Promise<void> {
+    const scope = state.scope ? { ...state.scope } : null
+    if (!scope || ctx.disposed) return
+    const gen = ctx.scopeGen
+    const key = scopeKey(scope)
+    const refresh = ++modeRefreshes
+    while (modeSaves.has(key)) await modeSaves.get(key)
+    if (refresh !== modeRefreshes || !settingsCurrent(gen, scope)) return
+    // The Flow's own first read is still out (or failed): that whole read is made again.
+    if (!sameScope(state.settings.sourceAccessScope, scope)) return loadSettings(scope)
+    const modeAt = modeMark(scope)
+    let mode: SourceAccessMode | null = null
+    try {
+      const read = await source.fetchChatSettings(scope)
+      if (sameScope(read.sourceAccessScope, scope)) mode = read.sourceAccessMode
+    } catch {
+      // Unconfirmed below.
+    }
+    if (refresh !== modeRefreshes || modeAt !== modeMark(scope)) return
+    if (mode === null || !settingsCurrent(gen, scope)) {
+      confirmedModes.delete(key)
+      return
+    }
+    // A settings read sent before this one never undoes it (applySettings).
+    nextModeEpoch(key)
+    confirmedModes.set(key, mode)
+    state.settings.sourceAccessMode = mode
+  }
+
   /** The Flow's mode read for a call while that Flow is not on screen (nothing shown changes); read_only on failure. */
   async function readModeOffScreen(scope: ConversationScope): Promise<SourceAccessMode> {
     try {
@@ -515,6 +552,6 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     settingsRequest: 0,
     loadProviders, stopProviderChanges, providersLoaded, applyChatProvider, persistChatProvider, loadChatDocSettings,
     loadDraftProvider, retryChatProvider, settingsCurrent, settingsMark, applySettings, loadSettings, callMode, settledMode,
-    beginModeSave,
+    beginModeSave, refreshSourceMode,
   }
 }
