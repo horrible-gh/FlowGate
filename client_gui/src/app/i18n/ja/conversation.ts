@@ -326,6 +326,19 @@ export default {
         failed: '画像をアップロードできませんでした',
       },
     },
+    // long pasted texts, kept as files: the chip in the composer and on the message.
+    text: {
+      expand: '本文に展開',
+      retry: '再試行',
+      making: 'ファイルを作成中',
+      failed: 'ファイルを作成できませんでした',
+      too_large: 'ファイルサイズの上限を超えています',
+      body_limit: 'メッセージ本文の上限（65,536バイト）を超えるため展開できません',
+      size: '{chars}文字 · {lines}行',
+      open: '貼り付けたテキストを表示: {head}',
+      remove: '貼り付けたテキストを外す',
+      viewer: '貼り付けたテキストの全文',
+    },
     settings: {
       title: '会話設定',
       send_action: '送信時',

@@ -126,7 +126,12 @@
       <!-- the message's images (thumbnails; one opens the original). -->
       <p v-if="mutationError" role="alert">{{ mutationError }}</p>
       <TimelineAudio v-if="!turn.deletedAt && turn.audio" :audio="turn.audio" />
-      <TimelineImages v-if="!turn.deletedAt && turn.images?.length" :images="turn.images" />
+      <!-- The long texts pasted into it come first, in the same wrapping row. -->
+      <div v-if="!turn.deletedAt && turn.texts?.length" class="tl-atts">
+        <TextChip v-for="text in turn.texts" :key="text.textId" :text="text" :read="() => fetchMessageText(text.url)" />
+        <TimelineImages v-if="turn.images?.length" :images="turn.images" />
+      </div>
+      <TimelineImages v-else-if="!turn.deletedAt && turn.images?.length" :images="turn.images" />
       <p v-if="failed" class="tl-note tl-note--failed">
         {{ t('gui.conversation.message.failed') }}
         <!-- A: the failure's short reason (class of the HTTP status, and the status). -->
@@ -144,6 +149,8 @@ import Button from '../../components/ui/Button.vue'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
 import TimelineAudio from './TimelineAudio.vue'
+import { fetchMessageText } from './api'
+import TextChip from './TextChip.vue'
 import TimelineImages from './TimelineImages.vue'
 import TimelineLinkedFiles from './TimelineLinkedFiles.vue'
 import TimelineMessageMenu from './TimelineMessageMenu.vue'
@@ -200,8 +207,8 @@ const deleting = ref(false)
 const editText = ref('')
 const mutating = ref(false)
 const mutationError = ref('')
-/** A message with images may have no text. */
-const canSaveEdit = computed(() => editText.value.trim() !== '' || !!props.turn.images?.length)
+/** A message with images or text files may have no text. */
+const canSaveEdit = computed(() => editText.value.trim() !== '' || !!props.turn.images?.length || !!props.turn.texts?.length)
 const canMutate = computed(() => !props.readOnly && !props.pending && !props.turn.deletedAt && props.turn.seq > 0 && props.turn.speaker === 'user' && !!props.myParticipantKey && props.turn.participantKey === props.myParticipantKey)
 const editInput = ref<HTMLTextAreaElement | null>(null)
 function startEdit(): void {

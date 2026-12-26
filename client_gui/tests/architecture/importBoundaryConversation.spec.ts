@@ -16,6 +16,9 @@ const TRANSPORT_FILES = [
 const PART_FILES = [
   // Message images: the composer's thumbnails, the message's thumbnails with the original view, the composer's image
   // state, the browser-side shrink and the limits and refusal wording.
+  // Long pasted texts: the limits, the composer's state of them, the chip (composer and message) and the full text window.
+  // The texts the server has no file of are kept in this browser's IndexedDB.
+  'messageTexts.ts', 'composerTexts.ts', 'draftTextStore.ts', 'TextChip.vue', 'TextViewer.vue',
   'ComposerImageStrip.vue', 'ComposerModelPicker.vue', 'ComposerSettings.vue',
   // The settings window's AI tab and the window's place, size and tab memory.
   'ComposerAiSettings.vue',

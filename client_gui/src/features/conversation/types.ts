@@ -47,6 +47,8 @@ export interface ConversationTurn {
   body: string
   /** the message images the turn points at (metadata only; bytes come from `url`). */
   images?: TurnImage[]
+  /** the long texts pasted into the message, kept as files (metadata only; the text comes from `url`). */
+  texts?: TurnText[]
   /** A voice message's recording (metadata only; the body already holds its transcript). */
   audio?: TurnAudio
   /** Server attribution only; null / missing is unknown. */
@@ -89,6 +91,20 @@ export interface TurnImage {
   width: number
   height: number
   /** The authenticated content endpoint; fetch it with the session's request, never as a bare `<img src>`. */
+  url: string
+}
+
+/** one pasted text file as the server lists it on a turn (never the text itself). */
+export interface TurnText {
+  textId: string
+  name: string
+  /** Bytes. */
+  size: number
+  chars: number
+  lines: number
+  /** The first line with something in it, cut short. */
+  head: string
+  /** The authenticated content endpoint. */
   url: string
 }
 

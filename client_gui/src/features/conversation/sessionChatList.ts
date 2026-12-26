@@ -1,6 +1,7 @@
 // Conversation session: the chat list, the scope switch, the outbox restore and opening a chat.
 import type { ConversationSource } from './conversationSource'
 import { draftUserId } from './drafts'
+import { storedTexts } from './messageTexts'
 import type { SessionChatListMembers, SessionContext } from './sessionContext'
 import { ACTIVE_RUN_ADOPT_ATTEMPTS, CATCHUP_MAX_ROUNDS, type LoadStatus, PREPEND_PAGE_SIZE, TURN_PAGE_SIZE } from './sessionContract'
 import { messageOf } from './sessionHelpers'
@@ -154,6 +155,7 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
         ...(entry.sendAction ? { sendAction: entry.sendAction } : {}),
         ...(entry.createIntentId ? { createIntentId: entry.createIntentId } : {}),
         ...(Array.isArray(entry.images) && entry.images.length ? { images: entry.images.filter((id) => typeof id === 'string') } : {}),
+        ...(storedTexts(entry.texts).length ? { texts: storedTexts(entry.texts) } : {}),
         ...(typeof entry.audio === 'string' && entry.audio ? { audio: entry.audio } : {}),
       }
       const key = entry.chatId !== null ? scopedOwnerKey(scope, entry.chatId) : draftOwnerKey(scope, userId, entry.intentId!)

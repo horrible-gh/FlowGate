@@ -349,7 +349,7 @@ _FLOW_ATTACHMENT_PATH = re.compile(r"^(?:/flowgate)?/api/v1/flows/[^/]+/attachme
 _FLOW_ATTACHMENT_ZIP_PATH = re.compile(r"^(?:/flowgate)?/api/v1/flows/[^/]+/attachments-zip/?$")
 
 
-_MESSAGE_IMAGE_PATH = re.compile(r"^(?:/flowgate)?/api/v1/flows/[^/]+/message-(?:images|audio)(?:/[^/]+)?/?$")
+_MESSAGE_IMAGE_PATH = re.compile(r"^(?:/flowgate)?/api/v1/flows/[^/]+/message-(?:images|texts|audio)(?:/[^/]+)?/?$")
 _SESSION_TURN_PATH = re.compile(r"^(?:/flowgate)?/api/v1/documents/[^/]+/conversation/turn/?$")
 
 

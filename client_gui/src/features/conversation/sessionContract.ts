@@ -23,6 +23,7 @@ import type {
   SendAction,
   SourceAccessMode,
   StatusTone,
+  TurnText,
 } from './types'
 
 // L0004 §1-5 screen parameters (same values as the v0.1 ConversationView).
@@ -217,6 +218,8 @@ export interface FirstSendHold {
   sendAction: SendAction
   /** ids of the message images the first message carries. */
   images?: string[]
+  /** the text files the first message carries. */
+  texts?: TurnText[]
   /** Id of the voice recording the first message carries. */
   audio?: string
 }
