@@ -1,8 +1,9 @@
 """Read-only recovery inputs. No provisioning, reconciliation, fetch or Git mutation.
 
-An explicit retry opens a new input boundary for that card: predecessor results,
-or the observed group HEAD when there are no predecessors. Existing attempts
-keep their pinned input; normal command windows keep their existing semantics.
+An explicit retry opens a new input boundary for that card: the observed group
+HEAD on line 1 when it holds the predecessor results or there are no
+predecessors, else the predecessor results. Existing attempts keep their pinned
+input; normal command windows keep their existing semantics.
 """
 import hashlib
 import json
@@ -53,8 +54,8 @@ def candidate(group, run, node_key, head):
         heads = [sha for sha in shas if not any(other != sha and
                  workspace.git._is_ancestor(Path(root), sha, other) for other in shas)]
         details = {"input_attempt_ids": [i[1] for i in inputs], "predecessors": [list(i) for i in inputs]}
-        # a card after a done join on line 1, and a test card on line 1, starts from the Flow branch HEAD, as its
-        # preparation does
+        # every card on line 1 but a join card or a subflow's end card starts from the Flow branch HEAD when that holds
+        # its inputs, as its preparation does
         after = (workspace._after_join(row, inputs, Path(root), head["commit"])
                  if inputs and head.get("commit") else None)
         if after:

@@ -99,11 +99,13 @@ def _plan(flow_id: str, assessment: dict, locale: str) -> dict:
         commits.append({"attempt_id": c["attempt_id"], "node_key": c["node_key"], "commit_sha": c["commit_sha"],
                         "result_commit": a.get("result_commit")})
     shas = [c["commit_sha"] for c in commits]
-    shared = [r for r in run_store._all(
-        sa.select(_a.attempt_id, _a.node_key, _a.integrated_commit).select_from(tables.graph_node_attempts)
+    # An attempt whose integrated commit is its input merged nothing itself: it only holds its predecessor's merge.
+    shared = [{k: r[k] for k in ("attempt_id", "node_key", "integrated_commit")} for r in run_store._all(
+        sa.select(_a.attempt_id, _a.node_key, _a.input_commit, _a.integrated_commit)
+        .select_from(tables.graph_node_attempts)
         .join(tables.graph_runs, _r.run_id == _a.run_id)
         .where(_r.group_id == flow_id, _a.integrated_commit.in_(shas)).order_by(_a.attempt_id))
-        if r["attempt_id"] not in attempts] if shas else []
+        if r["attempt_id"] not in attempts and r["integrated_commit"] != r["input_commit"]] if shas else []
     if shared:
         raise _blocked(assessment, [{"code": "integration_commit_shared", "attempts": shared}], locale)
     return {"node_key": assessment["node_key"], "node_keys": impact["node_keys"], "attempt_ids": sorted(attempts),
