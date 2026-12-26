@@ -2,7 +2,7 @@
   <div class="workspace-frame" data-test="workspace">
     <div class="workspace-panes">
       <WorkspacePane v-for="tab in workspace.tabs.value" :key="tab.key" v-slot="{ component }" :tab="tab" :workspace="workspace" :shown="tab.key === workspace.current.value">
-        <GitStationScreen v-if="tab.key === GIT_TAB" :project-id="designerTaskbarPort.projectId" :start="station.pick.value" :changed="onStationChanged" @pick="station.pick.value = $event" @to-window="station.toWindow()" @open-flow="openFlow" />
+        <GitStationScreen v-if="tab.key === GIT_TAB" :project-id="designerTaskbarPort.projectId" :start="station.pick.value" :start-base="station.base.value" :changed="onStationChanged" @pick="station.pick.value = $event" @base="station.base.value = $event" @to-window="station.toWindow()" @open-flow="openFlow" />
         <component :is="component" v-else @close-designer="emit('close-designer')" @git-station="openStation" />
         <SettingsWindows v-if="tab.key === DESIGNER_PANE" />
       </WorkspacePane>
@@ -17,8 +17,10 @@
         :read-only="false"
         can-tab
         :start="station.pick.value"
+        :start-base="station.base.value"
         :changed="onStationChanged"
         @pick="station.pick.value = $event"
+        @base="station.base.value = $event"
         @to-tab="workspace.openTab(GIT_TAB)"
         @close="station.closeWindow()"
       />

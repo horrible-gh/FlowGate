@@ -40,18 +40,20 @@ describe('where the Git station is shown', () => {
     expect([await station.open(), station.windowOpen.value, workspace.current.value]).toEqual([false, false, 'git'])
   })
 
-  it('goes from the tab into the window with what is picked, and forgets the pick when either is closed', async () => {
+  it('goes from the tab into the window with the pick and the chosen base, and forgets both when either is closed', async () => {
     const { router, workspace, station, keys } = await open()
     await router.push('/git')
     station.pick.value = PICK
+    station.base.value = 'main'
     await station.toWindow()
-    expect([keys(), workspace.current.value, station.windowOpen.value, station.pick.value]).toEqual([['designer'], 'designer', true, PICK])
+    expect([keys(), workspace.current.value, station.windowOpen.value, station.pick.value, station.base.value]).toEqual([['designer'], 'designer', true, PICK, 'main'])
     station.closeWindow()
-    expect([station.windowOpen.value, station.pick.value]).toEqual([false, null])
+    expect([station.windowOpen.value, station.pick.value, station.base.value]).toEqual([false, null, null])
     await workspace.openTab('git')
     station.pick.value = PICK
+    station.base.value = 'main'
     await workspace.closeTab('git')
-    expect([station.windowOpen.value, station.pick.value]).toEqual([false, null])
+    expect([station.windowOpen.value, station.pick.value, station.base.value]).toEqual([false, null, null])
   })
 
   it('needs a project, and closes the window with it', async () => {

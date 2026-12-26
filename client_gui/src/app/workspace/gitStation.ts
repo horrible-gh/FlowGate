@@ -1,5 +1,5 @@
 // Where the workspace shows the Git station: in a small window over the Designer or in the Git tab, never in both. What is
-// picked in it goes along from one to the other. It follows the project the Designer shows.
+// picked in it and the base chosen on its bar go along from one to the other. It follows the project the Designer shows.
 import { computed, ref, shallowRef, watch, type Ref, type ShallowRef } from 'vue'
 import { DESIGNER_PANE } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
@@ -14,6 +14,8 @@ export const stationConflicts = ref(0)
 export interface GitStationPlace {
   readonly windowOpen: Readonly<Ref<boolean>>
   readonly pick: ShallowRef<StationPick | null>
+  /** The base chosen on the bar; null for the first one of the server. */
+  readonly base: Ref<string | null>
   /** Shows the tab if there is one, else opens the window; answers whether the station is in the window. */
   open: () => Promise<boolean>
   closeWindow: () => void
@@ -25,18 +27,24 @@ export interface GitStationPlace {
 export function useGitStation(workspace: Workspace): GitStationPlace {
   const windowOpen = ref(false)
   const pick = shallowRef<StationPick | null>(null)
+  const base = ref<string | null>(null)
   const tabOpen = computed(() => workspace.tabs.value.some((tab) => tab.key === GIT_TAB))
   let moving = false
+
+  function forget(): void {
+    pick.value = null
+    base.value = null
+  }
 
   // The tab may also be opened by an address, Back or the menu.
   watch(tabOpen, (open) => {
     if (open) windowOpen.value = false
-    else if (!moving) pick.value = null
+    else if (!moving) forget()
   }, { flush: 'sync' })
 
   function closeWindow(): void {
     windowOpen.value = false
-    pick.value = null
+    forget()
   }
   watch(() => designerTaskbarPort.projectId, closeWindow, { flush: 'sync' })
 
@@ -54,5 +62,5 @@ export function useGitStation(workspace: Workspace): GitStationPlace {
     } finally { moving = false }
   }
 
-  return { windowOpen, pick, open, closeWindow, toWindow }
+  return { windowOpen, pick, base, open, closeWindow, toWindow }
 }

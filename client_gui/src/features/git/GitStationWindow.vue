@@ -5,7 +5,7 @@
       <IconButton v-if="canTab && !minimized" :label="word('to_tab')" :title="word('to_tab')" size="sm" data-modeless-action="to-tab" data-test="station-to-tab" @mousedown.stop @click="emit('to-tab')"><GitIcon name="tab" /></IconButton>
       <IconButton v-if="!minimized" class="station-fill" :label="word(filled ? 'unfill' : 'fill')" :title="word(filled ? 'unfill' : 'fill')" size="sm" data-modeless-action="fill" data-test="station-fill" @mousedown.stop @click="filled = !filled"><GitIcon :name="filled ? 'shrink' : 'grow'" /></IconButton>
     </template>
-    <GitStation v-if="open && projectId" ref="station" :project-id="projectId" :read-only="readOnly" :start="start" :changed="changed" @pick="emit('pick', $event)" @open-flow="openFlow" />
+    <GitStation v-if="open && projectId" ref="station" :project-id="projectId" :read-only="readOnly" :start="start" :start-base="startBase" :changed="changed" @pick="emit('pick', $event)" @base="emit('base', $event)" @open-flow="openFlow" />
   </ModelessShell>
 </template>
 
@@ -25,9 +25,10 @@ const props = defineProps<{
   /** The station can go on in a tab. */
   canTab?: boolean
   start?: StationPick | null
+  startBase?: string | null
   changed?: () => void
 }>()
-const emit = defineEmits<{ close: []; 'to-tab': []; pick: [pick: StationPick | null] }>()
+const emit = defineEmits<{ close: []; 'to-tab': []; pick: [pick: StationPick | null]; base: [name: string | null] }>()
 const { t } = useI18n({ useScope: 'global' })
 const word = (key: string): string => t(`gui.git.station.${key}`)
 const station = ref<InstanceType<typeof GitStation> | null>(null)

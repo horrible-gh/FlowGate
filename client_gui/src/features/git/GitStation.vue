@@ -131,7 +131,7 @@ const running = ref(new Set<string>())
 <script setup lang="ts">
 // The Git station itself, without a frame: the same part fills the small window (GitStationWindow.vue), the workspace's
 // Git tab and a phone's screen. It needs a project and no Flow. Whoever shows it keeps what is picked (`pick`) and
-// hands it back as `start` when the station moves to another place.
+// the chosen base (`base`), and hands them back as `start` and `startBase` when the station moves to another place.
 import { computed, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCapabilities } from '@shared/permissions/capabilities'
@@ -151,11 +151,15 @@ const props = defineProps<{
   readOnly: boolean
   /** What is picked at first; without it, the base. */
   start?: StationPick | null
+  /** The base chosen before; without it, the first one of the server. */
+  startBase?: string | null
   /** An action has changed the repository. A function and not an event: the action may end after the station was closed or moved. */
   changed?: () => void
 }>()
 const emit = defineEmits<{
   pick: [pick: StationPick | null]
+  /** The base chosen on the bar; null for the first one of the server. */
+  base: [name: string | null]
   /** Conflicts still open, as last read. */
   conflicts: [count: number]
   'open-flow': [flow: { flowId: string; flowName: string }]
@@ -173,8 +177,8 @@ const pages = ref<InstanceType<typeof GitStationPhone> | null>(null)
 watch(phone, (narrow) => {
   popup.value = null; side.value = undefined
   // A phone cannot choose the base: it goes by the first one.
-  if (narrow && wantedBase !== null) {
-    wantedBase = null
+  if (narrow && wantedBase.value !== null) {
+    wantedBase.value = null
     another = true
     void load()
   }
@@ -568,7 +572,8 @@ let reading: Promise<boolean> | null = null
 let restarts = 0
 const MAX_RESTARTS = 3
 /** The base that was chosen on the bar; null for the first one of the server. */
-let wantedBase: string | null = null
+const wantedBase = ref(props.startBase ?? null)
+watch(wantedBase, (name) => emit('base', name), { flush: 'sync' })
 /** The base that the shown history was asked for: its next pages go by the same one. */
 let shownBase: string | null = null
 /** The next first page is another history: it begins at the top with every row closed. */
@@ -576,7 +581,7 @@ let another = false
 /** Read the history on another base. What is shown stays until the answer is there; an answer for the base before it comes too late. */
 function chooseBase(name: string): void {
   closePopup()
-  wantedBase = name
+  wantedBase.value = name
   another = true
   choose({ kind: 'branch', name, remote: false })
   void load()
@@ -589,7 +594,7 @@ function read(cursor: string | null): Promise<boolean> {
 }
 async function readPage(project: string, at: number, cursor: string | null): Promise<boolean> {
   reads.value = cursor ? 'more' : 'first'; historyError.value = ''
-  const base = cursor ? shownBase : wantedBase
+  const base = cursor ? shownBase : wantedBase.value
   let again = false
   try {
     const page = await fetchStationHistory(project, base, cursor)
@@ -609,7 +614,7 @@ async function readPage(project: string, at: number, cursor: string | null): Pro
     // The chosen base is gone: the first one takes its place.
     const gone = base !== null && code === 'branch_not_found'
     if (gone) {
-      if (wantedBase === base) wantedBase = null
+      if (wantedBase.value === base) wantedBase.value = null
       another = true
     }
     // A branch moved between two pages: the list starts over.
@@ -697,6 +702,7 @@ watch(conflicts, (count) => emit('conflicts', count), { immediate: true })
 /** The first reading, then on to what was picked before the station moved here. */
 async function begin(): Promise<void> {
   const { start } = props
+  if (phone.value) wantedBase.value = null
   await load()
   if (disposed || !start || pick.value !== start) return
   // On a phone the list stands for the base, which is picked by itself.
@@ -706,7 +712,7 @@ async function begin(): Promise<void> {
 watch(() => props.projectId, () => {
   generation++; visit++; branches.value = []; merges.value = []; configured.value = 'unread'; listError.value = ''; loading.value = false
   side.value = undefined; pick.value = null; popup.value = null; refusal.value = ''; trigger = null
-  wantedBase = null; shownBase = null; another = false; home = null
+  wantedBase.value = null; shownBase = null; another = false; home = null
   history.value = null; reads.value = ''; historyError.value = ''; reading = null; toasts.value = []; setFresh(null)
   void load()
 })

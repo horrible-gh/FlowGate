@@ -7,7 +7,7 @@ import { pointerFake } from '@testkit/browser/pointerFake'
 import { expectAppChrome, openShellAt, startShellSession, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
 import { apiFake } from '@testkit/network/apiFake'
 import { signedIn } from '@testkit/network/signedIn'
-import { MERGE, serveStation } from '@testkit/seed/features/git/stationScreen'
+import { historyOf, MERGE, serveStation } from '@testkit/seed/features/git/stationScreen'
 import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
@@ -108,8 +108,11 @@ describe('the workspace in the real App', () => {
     expect(tabs(wrapper)).toEqual(['designer*', 'project', 'ai', 'settings'])
   })
 
-  it('shows the Git station in its tab or in the small window, never in both, and keeps what is picked', async () => {
+  it('shows the Git station in its tab or in the small window, never in both, and keeps what is picked and the chosen base', async () => {
     serveStation({ merges: [MERGE] })
+    apiFake.on('GET /api/v1/projects/:id/git/history', ({ query }) => apiFake.ok({
+      ...historyOf(), base: { branch: String(query.base ?? 'main'), tip: 'm2' }, base_choices: ['main', 'held'],
+    }))
     const { wrapper, router } = await openDesigner()
     // loaded on demand; the waits below count turns, not the time a module takes
     await import('@/app/workspace/GitStationScreen.vue')
@@ -129,14 +132,21 @@ describe('the workspace in the real App', () => {
     await waitUntil(() => picked()[0] === 'main')
     expect([tabs(wrapper), inWindow()]).toEqual([['designer', 'git*'], false])
     expect(wrapper.get(`${TAB}[data-tab="git"] .tab-count`).text()).toBe('1')
+    const base = () => document.querySelector('button .station-base-text')?.textContent
+    await waitUntil(() => base() === 'main')
+    await wrapper.get('[data-test="station-base-pick"]').trigger('click')
+    await wrapper.get('[data-popup="base"] [data-base="held"]').trigger('click')
+    await waitUntil(() => base() === 'held')
     await wrapper.get('[data-branch="feat/topic"] .branch-pick').trigger('click')
 
     await wrapper.get('[data-test="station-to-window"]').trigger('click')
-    await waitUntil(() => inWindow() && picked().length === 1)
+    await waitUntil(() => inWindow() && picked().length === 1 && base())
+    expect(base()).toBe('held')
     expect([tabs(wrapper), picked(), router.currentRoute.value.path]).toEqual([['designer*'], ['feat/topic'], '/designer'])
 
     document.querySelector<HTMLElement>('[data-test="station-to-tab"]')!.click()
-    await waitUntil(() => tabs(wrapper).length === 2 && picked().length === 1)
+    await waitUntil(() => tabs(wrapper).length === 2 && !inWindow() && picked().length === 1 && base())
+    expect(base()).toBe('held')
     expect([tabs(wrapper), picked(), inWindow()]).toEqual([['designer', 'git*'], ['feat/topic'], false])
   })
 

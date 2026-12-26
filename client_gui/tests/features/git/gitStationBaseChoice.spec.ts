@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import GitStation from '@/features/git/GitStation.vue'
 import { elementSize } from '@testkit/browser/elementSize'
 import { apiFake, type Reply } from '@testkit/network/apiFake'
 import { commit, flow, type Raw } from '@testkit/seed/features/git/stationHistoryData'
@@ -154,6 +155,30 @@ describe('Git station base', () => {
     await settle(3)
     expect(asked().at(-1)).toEqual([null, null])
     expect(baseName(w)).toBe(NEXT)
+  })
+
+  it('tells which base is chosen, and starts on the one it is given', async () => {
+    const w = await open()
+    byBase()
+    await choose(w, 'main')
+    expect(w.findComponent(GitStation).emitted('base')).toEqual([['main']])
+    await w.setProps({ open: false })
+    await w.setProps({ open: true, startBase: 'main' })
+    await settle(3)
+    expect(asked().slice(2)).toEqual([['main', null]])
+    expect([baseName(w), picked(w)]).toEqual(['main', 'main'])
+    await press(w, '[data-test=station-new]')
+    expect(w.find<HTMLSelectElement>('[data-test=branch-source]').element.value).toBe('main')
+  })
+
+  it('starts on the first base when the one it is given is gone, and tells so', async () => {
+    const w = await open()
+    await w.setProps({ open: false })
+    apiFake.on(HISTORY, ({ query }) => (query.base ? gone() : answer(NEXT)))
+    await w.setProps({ open: true, startBase: 'main' })
+    await settle(5)
+    expect(asked().slice(1)).toEqual([['main', null], [null, null]])
+    expect([baseName(w), w.findComponent(GitStation).emitted('base')]).toEqual([NEXT, [[null]]])
   })
 
   it('starts a new branch and a merge from the chosen base, and marks it in the lists', async () => {

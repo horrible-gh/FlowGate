@@ -6,7 +6,7 @@
       <span class="git-screen-project" :title="projectName">{{ projectName }}</span>
       <IconButton v-if="projectId" :label="t('gui.git.station.to_window')" :title="t('gui.git.station.to_window')" size="sm" data-test="station-to-window" @click="emit('to-window')"><svg class="git-screen-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS.window" /></svg></IconButton>
     </header>
-    <GitStation v-if="projectId" class="git-screen-body" :project-id="projectId" :read-only="false" :start="start" :changed="changed" @pick="emit('pick', $event)" @conflicts="stationConflicts = $event" @open-flow="emit('open-flow', $event)" />
+    <GitStation v-if="projectId" class="git-screen-body" :project-id="projectId" :read-only="false" :start="start" :start-base="startBase" :changed="changed" @pick="emit('pick', $event)" @base="emit('base', $event)" @conflicts="stationConflicts = $event" @open-flow="emit('open-flow', $event)" />
     <div v-else class="git-screen-none"><button type="button" class="git-screen-open" data-test="station-open-project" @click="projectStore.openDialog()">{{ t('gui.taskbar.pin_project') }}</button></div>
   </section>
 </template>
@@ -22,9 +22,10 @@ import { GitStation, type StationPick } from '@/features/git'
 import { useProjectStore } from '@/features/project'
 import { stationConflicts } from './gitStation'
 
-const props = defineProps<{ projectId: string | null; start: StationPick | null; changed: () => void }>()
+const props = defineProps<{ projectId: string | null; start: StationPick | null; startBase: string | null; changed: () => void }>()
 const emit = defineEmits<{
   pick: [pick: StationPick | null]
+  base: [name: string | null]
   'to-window': []
   'open-flow': [flow: { flowId: string; flowName: string }]
 }>()
