@@ -7,6 +7,9 @@ import re
 from urllib.parse import quote
 import uuid
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.gate import run_folders
 from flowgate.workspace.document.attachments.requests import service as attachments
@@ -17,6 +20,9 @@ from flowgate.workspace.conversation.media import image as images
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES, convert
 from flowgate.workspace.voice.service import manager
+
+_a = tables.message_audio.c
+_t = tables.conversation_turns.c
 
 
 def context(flow_id, user, write=False):
@@ -64,12 +70,11 @@ def upload(flow_id, part, user, service=None, model=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     target = file_path(row)
     try:
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        no_follow = os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(encoded)
-        columns = list(row)
-        get_store()._execute("INSERT INTO message_audio (" + ", ".join(columns) + ") VALUES (" +
-                             ", ".join("?" for _ in columns) + ")", list(row.values()))
+        get_store()._execute(sa.insert(tables.message_audio).values(row))
     except BaseException:
         target.unlink(missing_ok=True)
         raise
@@ -78,14 +83,16 @@ def upload(flow_id, part, user, service=None, model=None):
 
 def content(flow_id, audio_id, user):
     context(flow_id, user)
-    row = get_store()._fetch_one("SELECT * FROM message_audio WHERE flow_id = ? AND audio_id = ?", [flow_id, audio_id])
+    row = get_store()._fetch_one(
+        sa.select(tables.message_audio).where(_a.flow_id == flow_id, _a.audio_id == audio_id))
     if not row:
         raise VoiceError("message_audio_not_found", "Audio not found", 404)
     if row["state"] == "temp" and row["uploaded_by"] != attachments._user_id(user):
         raise VoiceError("message_audio_forbidden", "Audio belongs to another user", 403)
     if row["state"] == "linked":
-        turn = get_store()._fetch_one("SELECT deleted_at FROM conversation_turns WHERE doc_id = ? AND seq = ? AND audio_id = ?",
-                                      [row["conversation_id"], row["seq"], audio_id])
+        turn = get_store()._fetch_one(
+            sa.select(_t.deleted_at)
+            .where(_t.doc_id == row["conversation_id"], _t.seq == row["seq"], _t.audio_id == audio_id))
         if not turn or turn.get("deleted_at"):
             raise VoiceError("message_audio_not_found", "Audio message is deleted", 404)
     target = file_path(row)
@@ -98,11 +105,13 @@ def remove(flow_id, audio_id, user):
     context(flow_id, user, True)
     store = get_store()
     with store.transaction():
-        row = store._fetch_one("SELECT * FROM message_audio WHERE flow_id = ? AND audio_id = ?", [flow_id, audio_id])
+        row = store._fetch_one(
+            sa.select(tables.message_audio).where(_a.flow_id == flow_id, _a.audio_id == audio_id))
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
             raise VoiceError("message_audio_forbidden", "Only your unsent audio can be removed", 403)
         target = file_path(row)
-        if store._execute_affected("DELETE FROM message_audio WHERE audio_id = ? AND state = 'temp'", [audio_id]) != 1:
+        if store._execute_affected(
+                sa.delete(tables.message_audio).where(_a.audio_id == audio_id, _a.state == 'temp')) != 1:
             raise VoiceError("message_audio_conflict", "Audio was linked concurrently", 409)
         target.unlink(missing_ok=True)
     return {"ok": True}
@@ -112,8 +121,9 @@ def prepare(doc, actor, body, audio_id):
     if actor.get("kind") != "session" or not isinstance(audio_id, str) or not re.fullmatch(r"aud_[0-9a-f]{32}", audio_id):
         raise VoiceError("message_audio_invalid", "Invalid audio attachment", 422)
     row = get_store()._fetch_one(
-        "SELECT * FROM message_audio WHERE audio_id = ? AND flow_id = ? AND project_id = ? AND uploaded_by = ?",
-        [audio_id, doc["group_id"], doc["project_id"], actor.get("user_id")])
+        sa.select(tables.message_audio)
+        .where(_a.audio_id == audio_id, _a.flow_id == doc["group_id"], _a.project_id == doc["project_id"],
+               _a.uploaded_by == actor.get("user_id")))
     if not row:
         raise VoiceError("message_audio_invalid", "Audio is not owned by this user and Flow", 422)
     # Include the server's transcript, independent of client-provided text.
@@ -124,26 +134,33 @@ def prepare(doc, actor, body, audio_id):
 def link(doc, seq, user_id, audio_id):
     store = get_store()
     changed = store._execute_affected(
-        "UPDATE message_audio SET state = 'linked', conversation_id = ?, seq = ? "
-        "WHERE audio_id = ? AND flow_id = ? AND project_id = ? AND uploaded_by = ? AND state = 'temp'",
-        [doc["doc_id"], seq, audio_id, doc["group_id"], doc["project_id"], user_id])
+        sa.update(tables.message_audio)
+        .where(_a.audio_id == audio_id, _a.flow_id == doc["group_id"], _a.project_id == doc["project_id"],
+               _a.uploaded_by == user_id, _a.state == 'temp')
+        .values(state='linked', conversation_id=doc["doc_id"], seq=seq))
     if changed != 1:
         raise VoiceError("message_audio_invalid", "Audio is already linked or unavailable", 422)
-    store._execute("UPDATE conversation_turns SET audio_id = ? WHERE doc_id = ? AND seq = ?", [audio_id, doc["doc_id"], seq])
+    store._execute(sa.update(tables.conversation_turns)
+                   .where(_t.doc_id == doc["doc_id"], _t.seq == seq).values(audio_id=audio_id))
 
 
 def for_turn(row):
     if not row.get("audio_id") or row.get("deleted_at"):
         return None
-    audio = get_store()._fetch_one("SELECT * FROM message_audio WHERE audio_id = ? AND conversation_id = ? AND seq = ?",
-                                  [row["audio_id"], row["doc_id"], row["seq"]])
+    # Both columns are nullable and ``== None`` would match a stored NULL: a missing value matches no row.
+    in_chat = sa.null() if row["doc_id"] is None else _a.conversation_id == row["doc_id"]
+    at_seq = sa.null() if row["seq"] is None else _a.seq == row["seq"]
+    audio = get_store()._fetch_one(
+        sa.select(tables.message_audio).where(_a.audio_id == row["audio_id"], in_chat, at_seq))
     return metadata(audio) if audio else None
 
 
 def sweep_expired():
     cutoff = (datetime.now().astimezone() - timedelta(hours=24)).isoformat(timespec="seconds")
     store = get_store()
-    for row in store._fetch_all("SELECT * FROM message_audio WHERE state = 'temp' AND created_at < ?", [cutoff]):
+    for row in store._fetch_all(
+            sa.select(tables.message_audio).where(_a.state == 'temp', _a.created_at < cutoff)):
         with store.transaction():
-            if store._execute_affected("DELETE FROM message_audio WHERE audio_id = ? AND state = 'temp'", [row["audio_id"]]) == 1:
+            if store._execute_affected(
+                    sa.delete(tables.message_audio).where(_a.audio_id == row["audio_id"], _a.state == 'temp')) == 1:
                 file_path(row).unlink(missing_ok=True)

@@ -15,8 +15,13 @@ from __future__ import annotations
 import json
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.interaction.chat.repository import chat_activity_anchor as anchor
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_r = tables.chat_command_requests.c
 
 _MAX_TAIL_BYTES = 64 * 1024
 
@@ -56,18 +61,14 @@ def create(*, request_id: str, ai_run_id: str, doc_id: str, project_id: str, gro
            error_code: Optional[str] = None, run_start_seq: Optional[int] = None) -> dict:
     now = now_iso()
     terminal = status in TERMINAL_STATUSES
-    get_store()._execute(
-        "INSERT INTO chat_command_requests (request_id, ai_run_id, doc_id, project_id, group_id, "
-        "token_id, issued_to, provider_name, program, args_json, cwd_relative, timeout_seconds, "
-        "category, policy, status, decision_source, decided_at, finished_at, error_code, "
-        "run_start_seq, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [request_id, ai_run_id, doc_id, project_id, group_id, token_id, issued_to, provider_name,
-         program, json.dumps(list(args), ensure_ascii=False), cwd_relative, int(timeout_seconds),
-         category, policy, status, decision_source,
-         now if decision_source else None, now if terminal else None, error_code,
-         None if run_start_seq is None else int(run_start_seq), now, now],
-    )
+    get_store()._execute(sa.insert(tables.chat_command_requests).values(
+        request_id=request_id, ai_run_id=ai_run_id, doc_id=doc_id, project_id=project_id, group_id=group_id,
+        token_id=token_id, issued_to=issued_to, provider_name=provider_name, program=program,
+        args_json=json.dumps(list(args), ensure_ascii=False), cwd_relative=cwd_relative,
+        timeout_seconds=int(timeout_seconds), category=category, policy=policy, status=status,
+        decision_source=decision_source, decided_at=now if decision_source else None,
+        finished_at=now if terminal else None, error_code=error_code,
+        run_start_seq=None if run_start_seq is None else int(run_start_seq), created_at=now, updated_at=now))
     # Decided after the insert is visible: a reply turn committing concurrently is
     # either seen here or re-resolves this row itself (resolve_anchors_for_run).
     resolve_anchors_for_run(doc_id, ai_run_id)
@@ -76,8 +77,7 @@ def create(*, request_id: str, ai_run_id: str, doc_id: str, project_id: str, gro
 
 def get(request_id: str) -> Optional[dict]:
     return _normalize(get_store()._fetch_one(
-        "SELECT * FROM chat_command_requests WHERE request_id = ?", [request_id]
-    ))
+        sa.select(tables.chat_command_requests).where(_r.request_id == request_id)))
 
 
 def list_for_doc(doc_id: str, limit: int = 200, *, from_seq: Optional[int] = None,
@@ -138,24 +138,20 @@ def list_runs_to_resolve(doc_id: Optional[str] = None) -> list[dict]:
 
 def anchor_state_counts() -> dict:
     rows = get_store()._fetch_all(
-        "SELECT anchor_state, COUNT(*) AS total FROM chat_command_requests GROUP BY anchor_state"
-    )
+        sa.select(_r.anchor_state, sa.func.count().label("total")).group_by(_r.anchor_state))
     return anchor.summarize_counts(rows)
 
 
 def list_open_for_run(ai_run_id: str) -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM chat_command_requests WHERE ai_run_id = ? AND status IN (?, ?, ?) "
-        "ORDER BY created_at ASC",
-        [ai_run_id, *OPEN_STATUSES],
-    )
+        sa.select(tables.chat_command_requests)
+        .where(_r.ai_run_id == ai_run_id, _r.status.in_(OPEN_STATUSES)).order_by(_r.created_at))
     return [_normalize(row) for row in rows]
 
 
 def list_open() -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM chat_command_requests WHERE status IN (?, ?, ?)", list(OPEN_STATUSES)
-    )
+        sa.select(tables.chat_command_requests).where(_r.status.in_(OPEN_STATUSES)))
     return [_normalize(row) for row in rows]
 
 
@@ -174,11 +170,7 @@ def transition(request_id: str, from_statuses: Iterable[str], to_status: str, **
         if key == "timed_out":
             value = 1 if value else 0
         sets[key] = value
-    columns = ", ".join(f"{key} = ?" for key in sets)
-    placeholders = ", ".join("?" for _ in allowed)
     affected = get_store()._execute_affected(
-        f"UPDATE chat_command_requests SET {columns} "
-        f"WHERE request_id = ? AND status IN ({placeholders})",
-        [*sets.values(), request_id, *allowed],
-    )
+        sa.update(tables.chat_command_requests)
+        .where(_r.request_id == request_id, _r.status.in_(allowed)).values(sets))
     return get(request_id) if affected else None

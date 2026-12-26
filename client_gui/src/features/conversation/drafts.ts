@@ -41,7 +41,7 @@ const freshIntent = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toS
 const scopeKey = (scope: Pick<DraftOwner, 'userId' | 'projectId' | 'groupId'>) =>
   `flowgate.user.${scope.userId}.chat.draft-intents.${encodeURIComponent(scope.projectId)}.${encodeURIComponent(scope.groupId)}`
 
-/** The latest unsent intent survives re-entry; [+] explicitly allocates a different one. */
+/** The latest unsent intent survives re-entry; `fresh` allocates a different one ([+] with nothing unsent stored). */
 export function draftIntent(scope: Pick<DraftOwner, 'userId' | 'projectId' | 'groupId'>, fresh = false): string {
   const key = `${scopeKey(scope)}.current`
   let intent = intentFallback.get(key)
@@ -52,15 +52,56 @@ export function draftIntent(scope: Pick<DraftOwner, 'userId' | 'projectId' | 'gr
   return intent
 }
 
-/** Separate from the draft id, but stable for retries/re-entry of that same draft. */
-export function draftCreateIntent(owner: DraftOwner): string {
-  const key = `${scopeKey(owner)}.${encodeURIComponent(owner.intentId)}.create-intent`
-  let intent = intentFallback.get(key)
-  try { intent = localStorage.getItem(key) ?? intent } catch { /* best effort */ }
-  if (!intent) intent = `chat-${freshIntent()}`
+/** Makes `intent` the stored current one of its Flow. */
+export function openDraftIntent(scope: Pick<DraftOwner, 'userId' | 'projectId' | 'groupId'>, intent: string): string {
+  const key = `${scopeKey(scope)}.current`
   intentFallback.set(key, intent)
   try { localStorage.setItem(key, intent) } catch { /* best effort */ }
   return intent
+}
+
+/** Text or an attached image is stored for this draft. */
+export function hasStoredDraft(owner: DraftOwner): boolean {
+  return loadDraft(owner).trim() !== '' || loadDraftImages(owner).length > 0
+}
+
+/**
+ * Separate from the draft id, but stable for retries/re-entry of that same draft. `fresh` allocates a different one:
+ * the server answers the chat an intent already made, so what is written in the draft after that needs its own.
+ */
+export function draftCreateIntent(owner: DraftOwner, fresh = false): string {
+  const key = `${scopeKey(owner)}.${encodeURIComponent(owner.intentId)}.create-intent`
+  let intent = intentFallback.get(key)
+  try { intent = localStorage.getItem(key) ?? intent } catch { /* best effort */ }
+  if (fresh || !intent) intent = `chat-${freshIntent()}`
+  intentFallback.set(key, intent)
+  try { localStorage.setItem(key, intent) } catch { /* best effort */ }
+  return intent
+}
+
+// The create intents of a draft that made a chat. A first message that failed before may still be kept with one of them
+// (in any window), for its own retry only. A separate key: the draft's other keys keep their format.
+const spentKey = (owner: DraftOwner) => `${scopeKey(owner)}.${encodeURIComponent(owner.intentId)}.spent-create-intents`
+const spentFallback = new Map<string, string[]>()
+
+export function spentCreateIntents(owner: DraftOwner): string[] {
+  const key = spentKey(owner)
+  const here = spentFallback.get(key) ?? []
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return [...new Set([...here, ...(Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [])])]
+  } catch {
+    return here
+  }
+}
+
+/** `intent` made a chat: whatever is written in this draft from now on asks for another one. */
+export function spendCreateIntent(owner: DraftOwner, intent: string): void {
+  const key = spentKey(owner)
+  const spent = [...new Set([...spentCreateIntents(owner), intent])]
+  spentFallback.set(key, spent)
+  try { localStorage.setItem(key, JSON.stringify(spent)) } catch { /* best effort */ }
+  draftCreateIntent(owner, true)
 }
 
 export function draftKey(target: DraftTarget): string {
@@ -79,14 +120,36 @@ export function loadDraft(target: DraftTarget | null): string {
   }
 }
 
-export function saveDraft(target: DraftTarget | null, value: string): void {
-  if (!target) return
+// Every window of a chat writes the one stored text, and the same words may be another window's draft. The stamp
+// beside the text is new on each save, so a window can tell the draft it wrote or read from a later one. A separate
+// key: the v0.1 text key keeps its format, and a text saved without a stamp has none (null).
+const stampKey = (target: DraftTarget) => `${draftKey(target)}.stamp`
+
+export function draftStamp(target: DraftTarget | null): string | null {
+  if (!target) return null
   try {
-    if (value === '') localStorage.removeItem(draftKey(target))
-    else localStorage.setItem(draftKey(target), value)
+    return localStorage.getItem(stampKey(target))
+  } catch {
+    return null
+  }
+}
+
+/** Saves the text ('' removes it) and returns its stamp. */
+export function saveDraft(target: DraftTarget | null, value: string): string | null {
+  if (!target) return null
+  const stamp = value === '' ? null : freshIntent()
+  try {
+    if (stamp === null) {
+      localStorage.removeItem(draftKey(target))
+      localStorage.removeItem(stampKey(target))
+    } else {
+      localStorage.setItem(draftKey(target), value)
+      localStorage.setItem(stampKey(target), stamp)
+    }
   } catch {
     /* best effort */
   }
+  return stamp
 }
 
 // the draft's attached message images are kept as their image ids only (the bytes live on the
@@ -102,6 +165,11 @@ export function loadDraftImages(target: DraftTarget | null): string[] {
   } catch {
     return []
   }
+}
+
+/** Takes `ids` out of the stored images; the others (another window's too) stay. */
+export function dropDraftImages(target: DraftTarget | null, ids: readonly string[]): void {
+  saveDraftImages(target, loadDraftImages(target).filter((id) => !ids.includes(id)))
 }
 
 export function saveDraftImages(target: DraftTarget | null, ids: readonly string[]): void {

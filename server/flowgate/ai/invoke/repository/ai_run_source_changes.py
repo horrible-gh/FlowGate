@@ -12,8 +12,13 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.interaction.chat.repository import chat_activity_anchor as anchor
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_changes = tables.ai_run_source_changes.c
 
 
 def _normalize(row: Optional[dict]) -> Optional[dict]:
@@ -52,8 +57,7 @@ def upsert(*, run_id: str, doc_id: str, project_id: str, group_id: str, start_tr
 
 def get(run_id: str) -> Optional[dict]:
     return _normalize(get_store()._fetch_one(
-        "SELECT * FROM ai_run_source_changes WHERE run_id = ?", [run_id]
-    ))
+        sa.select(tables.ai_run_source_changes).where(_changes.run_id == run_id)))
 
 
 def list_for_doc(doc_id: str, limit: int = 200, *, from_seq: Optional[int] = None,
@@ -102,6 +106,5 @@ def list_runs_to_resolve(doc_id: Optional[str] = None) -> list[dict]:
 
 def anchor_state_counts() -> dict:
     rows = get_store()._fetch_all(
-        "SELECT anchor_state, COUNT(*) AS total FROM ai_run_source_changes GROUP BY anchor_state"
-    )
+        sa.select(_changes.anchor_state, sa.func.count().label("total")).group_by(_changes.anchor_state))
     return anchor.summarize_counts(rows)

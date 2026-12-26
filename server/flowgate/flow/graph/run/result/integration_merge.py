@@ -12,6 +12,9 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.document.repository import documents
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.delivery.report.repository import tr_commit_ledger
@@ -30,12 +33,15 @@ from flowgate.flow.graph.run.result import commit as result_commit, verify as re
 from flowgate.delivery.report.reflection import record as reflection
 from flowgate.flow.graph.run.result.integration_state import (
     CAUSE, CONFLICT, CONFLICT_DEFERRED, DEFERRED, FAILED, HOLDER, INTEGRATED, INTEGRATING, MERGE_SKIPPED, NONE,
-    PENDING, SESSION_KIND, SESSION_REASON, SKIPPED, STOPPING, TEST_CARD_NO_MERGE, WAITING, _group_root, _join_card,
-    _line_target, _merge_id, _node, _note, _session_blocks, _session_open, _set, _status, _trailer,
+    PENDING, SESSION_KIND, SESSION_REASON, SKIPPED, STOPPING, TEST_CARD_NO_MERGE, WAITING, _equals, _group_root,
+    _join_card, _line_target, _merge_id, _node, _note, _session_blocks, _session_open, _set, _status, _trailer,
 )
 
 # The logger of ``merge.py``, where this code lived: log records keep their logger name.
 log = logging.getLogger("flowgate.flow.graph.run.result.merge")
+
+_a = tables.graph_node_attempts.c
+_v = tables.graph_run_events.c
 
 
 # a confirm accepted with a publish job holds the group branch until its job pinned the
@@ -87,7 +93,7 @@ def _merge(row: dict, keep_session: bool = False, *, automatic: bool = False) ->
             try:
                 lines.reattach(project_id, flow_id, group_branch)
             except port.GraphSourceError as exc:
-                why = (getattr(exc, "details", None) or {}).get("reason")
+                why = (exc.details or {}).get("reason")
                 return FAILED, str(why or "line_worktree_unavailable")
         if not root.is_dir():
             return FAILED, "no_group_worktree"
@@ -196,10 +202,11 @@ def _finish(attempt_id: str, integrated: Optional[str], expect, *, merge_skipped
         if run is None or fencing._status(run["status"]) not in allowed:
             return SKIPPED
         if run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = ?, integration_reason = ?, "
-                "integrated_commit = ? WHERE attempt_id = ? AND status = 'active' "
-                "AND COALESCE(integration_status, 'none') = ?",
-                [to_status, to_reason, integrated, attempt_id, before]) != 1:
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status == "active",
+                       sa.func.coalesce(_a.integration_status, "none") == before)
+                .values(integration_status=to_status, integration_reason=to_reason,
+                        integrated_commit=integrated)) != 1:
             raise AssertionError("attempt integration changed while finishing")
         _note(current, to_status, to_reason, **({} if merge_skipped else {"integrated_commit": integrated}))
         ctx = run_apply.load_context(run_store.run_by_id(current["run_id"]), workspace._project(current), None, jobs)
@@ -344,8 +351,8 @@ def deferred_conflict(attempt_id: str) -> tuple[list[str], dict[str, str]]:
         return [], {}
     import json
     for event in run_store._all(
-            "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND cause = ? AND reason = ? "
-            "ORDER BY event_seq DESC LIMIT 50", [row["run_id"], CAUSE, CONFLICT]):
+            sa.select(_v.payload_json).where(_v.run_id == row["run_id"], _v.cause == CAUSE, _v.reason == CONFLICT)
+            .order_by(_v.event_seq.desc()).limit(50)):
         try:
             payload = json.loads(event.get("payload_json") or "{}")
         except (TypeError, ValueError):
@@ -365,10 +372,10 @@ def _waiting(flow_id: str, skip, statuses) -> list[str]:
     run = run_store.active_run(flow_id)
     if run is None or fencing._status(run["status"]) not in fencing.OPENING:
         return []
-    marks = ", ".join("?" for _ in statuses)
     return [r["attempt_id"] for r in run_store._all(
-        f"SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
-        f"AND integration_status IN ({marks}) ORDER BY created_at, attempt_id", [run["run_id"], *statuses])
+        sa.select(_a.attempt_id)
+        .where(_a.run_id == run["run_id"], _a.status == "active", _a.integration_status.in_(list(statuses)))
+        .order_by(_a.created_at, _a.attempt_id))
         if r["attempt_id"] not in skip]
 
 
@@ -406,8 +413,9 @@ def _groups_of(session: Optional[dict]) -> list[str]:
 
 def integrating(run_id: str) -> list[dict]:
     """The run's attempts whose merge is in progress: a Stop leaves them to their end."""
-    return run_store._all("SELECT attempt_id, node_key FROM graph_node_attempts WHERE run_id = ? "
-                          "AND status = 'active' AND integration_status = 'integrating'", [run_id])
+    return run_store._all(
+        sa.select(_a.attempt_id, _a.node_key)
+        .where(_a.run_id == run_id, _a.status == "active", _a.integration_status == "integrating"))
 
 
 def _recover_one(row: dict) -> None:

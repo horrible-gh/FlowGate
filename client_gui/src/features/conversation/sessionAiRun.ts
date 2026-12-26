@@ -176,13 +176,13 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       }
       if (run.status === 'running') {
         if (owned()) showRunDetail(run)
-        await readTurnPages(chatId, state.turns.at(-1)?.seq ?? 0, current)
+        await readTurnPages(chatId, ctx.turnsReadSeq, current)
         if (!current()) return
         await loadActivities(chatId, gen)
         if (!current()) return
         continue
       }
-      const afterSeq = bodyState(runId, 'failed') === 'present' ? state.turns.at(-1)?.seq ?? 0 : 0
+      const afterSeq = bodyState(runId, 'failed') === 'present' ? ctx.turnsReadSeq : 0
       const result = await finalTurnRead(chatId, current, afterSeq)
       if (!current() || result.status === 'discarded') return
       terminalRuns.set(runId, run)

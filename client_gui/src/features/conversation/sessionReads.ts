@@ -10,8 +10,8 @@ import { replaceServerActivities } from './timeline'
 import type { AiRunState } from './types'
 
 export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
-  const { applyPage, bodyState, keepOnScreen, logHistoryUnconfirmed, oldestSeq, readTurns, renderTerminal, runChecks,
-    running, selectChat, sleep, source, state, terminalRuns } = ctx
+  const { applyPage, bodyState, keepOnScreen, logHistoryUnconfirmed, noteTurnsRead, oldestSeq, readTurns, renderTerminal,
+    runChecks, running, selectChat, sleep, source, state, terminalRuns } = ctx
 
   /**
    * One full read of the chat's command requests and run changes.
@@ -71,11 +71,14 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       return
     }
     const gen = ctx.chatGen
+    const emptyScreen = state.turns.length === 0
     state.loadingOlder = true
     try {
       const page = await readTurns(chatId, { beforeSeq: before, limit: PREPEND_PAGE_SIZE }, trace, 'older')
       if (ctx.disposed || gen !== ctx.chatGen) return
       applyPage(page)
+      // The opening read brought no turn: this page is the newest one, so everything before `before` is read now.
+      if (emptyScreen) ctx.turnsReadSeq = Math.max(ctx.turnsReadSeq, before - 1)
       state.hasMoreBefore = page.prevBeforeSeq != null || oldestSeq() > 1
     } catch {
       // Keep what is on screen; the [Previous conversation] button stays to try again.
@@ -119,6 +122,11 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     () => void revealCheckpoint(),
   )
 
+  /** Where a read of everything on screen starts: before its oldest turn, and never past a gap in what was read. */
+  function beforeScreen(): number {
+    return Math.max(0, Math.min(oldestSeq() - 1, ctx.turnsReadSeq))
+  }
+
   /** Explicit completion contract: errors / a remaining cursor are never a completed read. */
   async function readTurnPages(chatId: string, afterSeq: number, current: () => boolean): Promise<TurnReadResult> {
     let cursor: number | null = afterSeq
@@ -133,6 +141,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       }
       if (!current()) return { status: 'discarded', nextAfterSeq: cursor }
       applyPage(keepOnScreen(page), round === 0)
+      noteTurnsRead(page, cursor)
       const next = page.nextAfterSeq
       if (next == null) return { status: 'complete', nextAfterSeq: null }
       if (next <= cursor) return { status: 'limited', nextAfterSeq: next }
@@ -168,7 +177,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     if (!chatId || ctx.disposed) return
     const gen = ctx.chatGen
     const current = () => ctx.isCurrentChat(chatId, gen)
-    const result = await readTurnPages(chatId, Math.max(0, oldestSeq() - 1), current)
+    const result = await readTurnPages(chatId, beforeScreen(), current)
     if (!current() || result.status === 'discarded') return
     await loadActivities(chatId, gen)
     if (!current()) return
@@ -244,7 +253,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     if (wanted.run && !running.value) await ctx.adoptActiveRun(chatId, gen, 1)
     if (!current()) return
     if (wanted.revised) {
-      await readTurnPages(chatId, Math.max(0, oldestSeq() - 1), current)
+      await readTurnPages(chatId, beforeScreen(), current)
       if (!current()) return
     }
     // The poll reads the turns and activities on every tick and ends the run with its own final reads.
@@ -254,7 +263,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       return
     }
     if (wanted.turns) {
-      const result = await readTurnPages(chatId, state.turns.at(-1)?.seq ?? 0, current)
+      const result = await readTurnPages(chatId, ctx.turnsReadSeq, current)
       if (!current() || result.status === 'discarded') return
     }
     if (wanted.activities) {
@@ -362,7 +371,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     const withoutBody = confirmed.filter((run) => !withBody.includes(run))
     for (const group of [withBody, withoutBody]) {
       if (!group.length) continue
-      const afterSeq = group === withBody ? state.turns.at(-1)?.seq ?? 0 : 0
+      const afterSeq = group === withBody ? ctx.turnsReadSeq : 0
       const result = await finalTurnRead(chatId, current, afterSeq)
       if (!current() || result.status === 'discarded') return
       for (const run of group) {

@@ -10,6 +10,9 @@ import logging
 from dataclasses import replace
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import now_iso
 from flowgate.infra.git.credentials import GitServiceError
 
@@ -24,6 +27,9 @@ from flowgate.delivery.gate.merge.finalize.target_workspace import release_works
 
 # The logger of ``target.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.gate.merge.finalize.target")
+
+_dec = tables.gate_decisions.c
+_eff = tables.gate_decision_effects.c
 
 
 # ── Attempt lifecycle ────────────────────────────────────────────────────────
@@ -373,13 +379,16 @@ def check_unmerge_target(group_id: str, state: Optional[dict], requested_sha: st
         # An unfinished decision's target_sha is its acceptance HEAD, not its result.
         store = decisions.get_store()
         if store.table_exists("gate_decisions"):
+            merged = sa.exists(
+                sa.select(_eff.decision_id)
+                .where(_eff.decision_id == _dec.decision_id, _eff.phase == "merge",
+                       _eff.status == decisions.DONE, _eff.sha_after.like(requested_sha + "%")))
             rows = store._fetch_all(
-                "SELECT d.decision_id FROM gate_decisions d WHERE d.group_id = ? "
-                "AND (EXISTS (SELECT 1 FROM gate_decision_effects e WHERE e.decision_id = d.decision_id "
-                "AND e.phase = 'merge' AND e.status = ? AND e.sha_after LIKE ?) "
-                "OR (d.status = ? AND d.completed_at IS NOT NULL AND d.target_sha LIKE ?)) "
-                "ORDER BY d.accepted_at DESC, d.decision_id DESC",
-                [group_id, decisions.DONE, requested_sha + "%", decisions.SUCCEEDED, requested_sha + "%"]) or []
+                sa.select(_dec.decision_id)
+                .where(_dec.group_id == group_id,
+                       sa.or_(merged, sa.and_(_dec.status == decisions.SUCCEEDED, _dec.completed_at.is_not(None),
+                                              _dec.target_sha.like(requested_sha + "%"))))
+                .order_by(_dec.accepted_at.desc(), _dec.decision_id.desc())) or []
             for row in rows:
                 candidate = decisions.get(dict(row)["decision_id"])
                 if (((candidate or {}).get("settings") or {}).get("effective") or {}).get("merge_mode") == "merge":

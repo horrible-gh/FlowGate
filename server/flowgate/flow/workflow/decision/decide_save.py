@@ -6,6 +6,7 @@ import json as _json
 from contextlib import contextmanager
 from typing import Optional
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.infra.db.connection import get_store, in_transaction
@@ -20,37 +21,41 @@ from flowgate.flow.workflow.decision.service import (
 from flowgate.flow.workflow.decision.sequence_query import _normalized_sequence_note
 
 
-def _log_force_encoding_reason(doc_id: str, doc: Optional[dict], reason: str) -> None:
+def _log_force_encoding_reason(
+    doc_id: str, doc: Optional[dict], reason: str, actor_user_id: Optional[str] = None
+) -> None:
     """Best-effort audit trail for a bypass.
 
     The workflow sequence tables have no meta column, so — like the chat path — the
-    reason goes to db_events. Never blocks the write it guards.
+    reason goes to db_events. Never blocks the write it guards: inside the caller's
+    transaction a failed INSERT is undone to its own savepoint.
     """
     try:
         import json as _json
 
         from flowgate.flow.workflow.repository import workflow_events as _db_events
 
-        _db_events.create({
-            "event_type": "action_taken",
-            "project_id": (doc or {}).get("project_id"),
-            "group_id": (doc or {}).get("group_id"),
-            "document_id": None,
-            "actor_user_id": "unknown",
-            "from_state": None,
-            "to_state": None,
-            "metadata": _json.dumps(
-                {
-                    "action_code": "force_encoding_reason_used",
-                    "path": "workflow_sequence",
-                    "doc_id": doc_id,
-                    "reason": reason,
-                },
-                ensure_ascii=False,
-            ),
-        })
+        with _best_effort_savepoint("force_encoding_reason"):
+            _db_events.create({
+                "event_type": "action_taken",
+                "project_id": (doc or {}).get("project_id"),
+                "group_id": (doc or {}).get("group_id"),
+                "document_id": None,
+                "actor_user_id": actor_user_id or SYSTEM_USER_ID,
+                "from_state": None,
+                "to_state": None,
+                "metadata": _json.dumps(
+                    {
+                        "action_code": "force_encoding_reason_used",
+                        "path": "workflow_sequence",
+                        "doc_id": doc_id,
+                        "reason": reason,
+                    },
+                    ensure_ascii=False,
+                ),
+            })
     except Exception:  # noqa: BLE001 — audit trail must never block the write
-        pass
+        _log.warning("force_encoding_reason event failed for %s", doc_id, exc_info=True)
 
 
 def expand_steps_with_reports(sequence: list[dict], locale: str = "ko") -> list[dict]:
@@ -157,6 +162,7 @@ def decide_workflow(
     sequence: list[dict],
     force_encoding_reason: Optional[str] = None,
     locale: str = "ko",
+    actor_user_id: Optional[str] = None,
 ) -> dict:
     """Save the workflow decision (one-time initial call).
 
@@ -168,6 +174,8 @@ def decide_workflow(
         Classification (R / Q / B)
     sequence : list[dict]
         Sequence item list (P002 §2-1 format)
+    actor_user_id : str | None
+        User who decided (a worker token's issuer), named by the recorded events
 
     Returns
     -------
@@ -198,7 +206,7 @@ def decide_workflow(
     # insert_sequence below — a rejection here leaves no partial sequence behind.
     _reject_corrupted_labels(sequence, force_encoding_reason, locale)
     if force_encoding_reason_accepted(force_encoding_reason):
-        _log_force_encoding_reason(doc_id, doc, force_encoding_reason)
+        _log_force_encoding_reason(doc_id, doc, force_encoding_reason, actor_user_id)
 
     store = get_store()
     with store.transaction():
@@ -237,7 +245,7 @@ def decide_workflow(
         with _best_effort_savepoint("work_started_signal"):
             _event_logger.log_work_started(
                 project_id=doc["project_id"],
-                actor_user_id=doc.get("owner_id") or "system",
+                actor_user_id=doc.get("owner_id") or actor_user_id or SYSTEM_USER_ID,
                 document_id=doc["id"],
                 doc_id=doc_id,
                 group_id=doc.get("group_id"),

@@ -12,7 +12,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import dialect as db_dialect
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import operation_job as db_jobs
 from flowgate.infra.db.connection import get_store, in_transaction
@@ -20,6 +23,8 @@ from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.infra.git.credentials import GitServiceError
 
 _log = logging.getLogger(__name__)
+
+_g = tables.groups.c
 
 
 def _normalized_ref(value: str) -> str:
@@ -374,7 +379,7 @@ def lock_group_row(group_id: str) -> Optional[dict]:
     if not in_transaction():
         raise RuntimeError("lock_group_row must run inside the transaction it locks for")
     store = get_store()
-    if getattr(store, "dialect", db_dialect.SQLITE) == db_dialect.SQLITE:
+    if store.dialect == db_dialect.SQLITE:
         locked = store._execute_affected(
             "UPDATE groups SET work_base_ref = work_base_ref WHERE group_id = ?", [group_id])
         if locked == 0:
@@ -516,20 +521,18 @@ def _busy_error() -> GitServiceError:
                            "group worktree provisioning is in progress")
 
 
+def _is_group(group_id: str):
+    """The row of ``group_id``. A missing id matches no row (``== None`` would be IS NULL)."""
+    return sa.null() if group_id is None else _g.group_id == group_id
+
+
 def _save_work_base_ref(group_id: str, stored: Optional[str], ref: str) -> int:
-    """Conditional save: only while the stored value (NULL included) is ``stored``."""
-    now = datetime.now().isoformat()
-    if stored is None:
-        return get_store()._execute_affected(
-            "UPDATE groups SET work_base_ref = ?, updated_at = ? "
-            "WHERE group_id = ? AND work_base_ref IS NULL",
-            [ref, now, group_id],
-        )
-    return get_store()._execute_affected(
-        "UPDATE groups SET work_base_ref = ?, updated_at = ? "
-        "WHERE group_id = ? AND work_base_ref = ?",
-        [ref, now, group_id, stored],
-    )
+    """Conditional save: only while the stored value (NULL included) is ``stored``. ``ref`` may be the stored
+    value itself, so the group is matched, not counted."""
+    held = (_is_group(group_id), _g.work_base_ref.is_(None) if stored is None else _g.work_base_ref == stored)
+    return get_store()._execute_matched(
+        sa.update(tables.groups).where(*held).values(work_base_ref=ref, updated_at=datetime.now().isoformat()),
+        sa.select(_g.group_id).where(*held))
 
 
 def group_work_base_view(group_id: str) -> dict:
@@ -680,7 +683,8 @@ def _change_once(group_id: str, value: str, expected, project_id: Optional[str])
         if _save_work_base_ref(group_id, stored, ref) != 1:
             raise _changed_error()
         saved = get_store()._fetch_one(
-            f"SELECT {_GROUP_ROW_COLUMNS} FROM groups WHERE group_id = ?", [group_id])
+            sa.select(_g.group_id, _g.project_id, _g.module, _g.work_base_ref, _g.updated_at)
+            .where(_is_group(group_id)))
     return {
         "group_id": group_id,
         "project_id": project_id,

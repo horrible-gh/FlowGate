@@ -4,15 +4,20 @@ from __future__ import annotations
 from typing import Optional
 
 import anyio.to_thread
+import sqlalchemy as sa
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
+from flowgate.infra.db import tables
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.conversation.turns import query as conversation_query_service
 from flowgate.workspace.conversation.turns import turn as conversation_turn_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.interaction.help.url import help_url
+
+_i = tables.message_images.c
+_l = tables.message_image_links.c
 
 router = APIRouter(prefix="/api/v1/conversation", tags=["Conversation"])
 
@@ -85,6 +90,11 @@ def _bearer(request: Request) -> Optional[str]:
     return value[7:] if value.startswith("Bearer ") and len(value) > 7 else None
 
 
+def _token_refusal(exc: Exception) -> JSONResponse:
+    status = exc.status_code if hasattr(exc, "status_code") else 401
+    return _fail(status, str(exc.detail if hasattr(exc, "detail") else exc))
+
+
 def _authenticate(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional[JSONResponse]]:
     """Resolve a chat-scoped worker token bound to this exact conversation.
 
@@ -96,8 +106,7 @@ def _authenticate(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional
     try:
         token = token_service.inspect_for_replay(raw_token)
     except Exception as exc:
-        status = getattr(exc, "status_code", 401)
-        return None, _fail(status, str(getattr(exc, "detail", exc)))
+        return None, _token_refusal(exc)
 
     if token.get("action_scope") != "chat" or token.get("doc_ref") != doc_id:
         return None, _fail(403, "Context binding mismatch. Use the correct token.")
@@ -120,8 +129,7 @@ def _authenticate_read(doc_id: str, raw_token: str) -> tuple[Optional[dict], Opt
     try:
         token = token_service.inspect_for_replay(raw_token)
     except Exception as exc:
-        status = getattr(exc, "status_code", 401)
-        return None, None, _fail(status, str(getattr(exc, "detail", exc)))
+        return None, None, _token_refusal(exc)
 
     if token.get("action_scope") != "chat":
         return None, None, _fail(403, "Context binding mismatch. Use the correct token.")
@@ -258,10 +266,9 @@ def worker_conversation_image(doc_id: str, image_id: str, request: Request):
     # Do not expose temporary uploads, images from another conversation or Flow,
     # or images belonging to another project even if an id is guessed.
     row = images.get_store()._fetch_one(
-        "SELECT i.* FROM message_images i JOIN message_image_links l ON l.image_id = i.image_id "
-        "WHERE l.conversation_id = ? AND i.image_id = ? AND i.flow_id = ? "
-        "AND i.project_id = ? AND i.state = 'linked'",
-        [doc_id, image_id, doc.get("group_id"), doc.get("project_id")])
+        sa.select(tables.message_images).join(tables.message_image_links, _l.image_id == _i.image_id)
+        .where(_l.conversation_id == doc_id, _i.image_id == image_id, _i.flow_id == doc.get("group_id"),
+               _i.project_id == doc.get("project_id"), _i.state == 'linked'))
     if not row:
         return _fail(404, "Message image not found")
     try:

@@ -15,6 +15,9 @@ import json
 import logging
 from typing import Callable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -28,6 +31,8 @@ __all__ = ["default_reviewer", "last_rejection", "start_review_loop", "approve",
            "approval_wait_reason"]
 
 _log = logging.getLogger(__name__)
+_d = tables.documents.c
+_ev = tables.graph_run_events.c
 
 LOCALE = "ko"
 # what the result writer is told when it works again with its questions' answers
@@ -81,13 +86,13 @@ def one_stage_scenario(flow_id: str, node_key: Optional[str], attempt_id: Option
     other document and an unreadable state have none."""
     if not node_key or (doc or {}).get("type_code") != "TSR":
         return None
-    from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415 — the stages use this module
+    from flowgate.flow.card.settings.stages import assignment as stages  # noqa: PLC0415 — the stages use this module
 
     try:
         if attempt_id is None:
             run = active_run(flow_id)
             attempt_id = active_attempt_id(run["run_id"], node_key) if run else None
-        first = sa.first_assignment(attempt_id)
+        first = stages.first_assignment(attempt_id)
         if (first is None or first.get("plan_instruction_type") or first.get("plan_result_type") != "TSR"
                 or first.get("node_key") != node_key):
             return None
@@ -140,7 +145,8 @@ def submit_for_card_review(doc_id: Optional[str], requested_by: Optional[str], *
         return None
     store = get_store()
     with store.transaction():
-        row = store._fetch_one("SELECT revision_no, status, doc_review_status FROM documents WHERE doc_id = ?", [doc_id])
+        row = store._fetch_one(
+            sa.select(_d.revision_no, _d.status, _d.doc_review_status).where(_d.doc_id == doc_id))
         if row is None or (row.get("doc_review_status") or ""):
             return None
         status = get_doc_review_rule("", CARD_REVIEW_SUBMIT_ACTION) or "pending_review"
@@ -236,7 +242,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
     refs = [scenario["doc_id"]] if scenario else None
 
     def _issue(ai_run_id: Optional[str] = None) -> dict:
-        if getattr(_issue, "loop_stage", None) == ai_invoke_service.REWORK_HOP_KIND:
+        if _issue.loop_stage == ai_invoke_service.REWORK_HOP_KIND:
             issued = invoke_mention_service.issue_rework_request(
                 doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), locale=LOCALE, ai_run_id=ai_run_id)
             from flowgate.flow.graph.ports import graph_execution_hooks
@@ -249,7 +255,7 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
             return {**issued, "mention": mention}
         issued = workflow_decision_service.request_review(
             doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), ref_doc_ids=refs, locale=LOCALE,
-            ai_run_id=ai_run_id, loop_start=getattr(_issue, "loop_start", None))
+            ai_run_id=ai_run_id, loop_start=_issue.loop_start)
         from flowgate.flow.graph.ports import graph_execution_hooks
         live = ai_invoke_service.get_run_record(ai_run_id) if ai_run_id else None
         graph_execution_hooks.call("map_token", (live or {}).get("graph_exec_id") or graph_exec_id, issued["token_id"])
@@ -261,6 +267,8 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
         return {"raw_token": issued["token"], "token_id": issued["token_id"],
                 "scratch_dir": issued["scratch_dir"], "mention": mention}
 
+    _issue.loop_stage = None                    # the loop sets the stage of its next hop here
+    _issue.loop_start = None                    # and where it started from here
     from flowgate.flow.graph.run.execution import service as execution
     try:
         submit_for_card_review(doc_id, issued_to)          # the card's review, never a refusal
@@ -481,8 +489,10 @@ def show_approved(doc_id: str, revision: int, record: Optional[dict]) -> None:
 
     store = get_store()
     store._execute_affected(
-        "UPDATE documents SET doc_review_status = 'approved', updated_at = ? WHERE doc_id = ? AND revision_no = ? "
-        "AND COALESCE(doc_review_status, '') NOT IN ('approved', 'wf_done')", [now_iso(), doc_id, int(revision)])
+        sa.update(tables.documents)
+        .where(_d.doc_id == doc_id, _d.revision_no == int(revision),
+               sa.func.coalesce(_d.doc_review_status, "").not_in(("approved", "wf_done")))
+        .values(doc_review_status="approved", updated_at=now_iso()))
     rec = record or {}
     db_events.insert_event(doc_id, COMPLETION_EVENT, note=json.dumps({
         "completion_id": rec.get("completion_id"), "cause": rec.get("cause"), "actor": SYSTEM_AUTHORITY,
@@ -520,9 +530,10 @@ def show_scenario_approved(scenario: dict, report_id: str, record: dict) -> None
 
     revision = int(scenario.get("revision_no") or 0)
     changed = get_store()._execute_affected(
-        "UPDATE documents SET doc_review_status = 'approved', rejection_reason = NULL, updated_at = ? "
-        "WHERE doc_id = ? AND revision_no = ? AND COALESCE(doc_review_status, '') NOT IN ('approved', 'wf_done')",
-        [now_iso(), scenario["doc_id"], revision])
+        sa.update(tables.documents)
+        .where(_d.doc_id == scenario["doc_id"], _d.revision_no == revision,
+               sa.func.coalesce(_d.doc_review_status, "").not_in(("approved", "wf_done")))
+        .values(doc_review_status="approved", rejection_reason=None, updated_at=now_iso()))
     if not changed:
         return
     db_events.insert_event(scenario["doc_id"], SCENARIO_CASCADE_EVENT, note=json.dumps({
@@ -564,7 +575,7 @@ def pinned(doc_id: str, revision: int, write, round_revision: Optional[int] = No
     store = get_store()
 
     def moved() -> bool:
-        row = store._fetch_one("SELECT revision_no FROM documents WHERE doc_id = ?", [doc_id])
+        row = store._fetch_one(sa.select(_d.revision_no).where(_d.doc_id == doc_id))
         if row is None or int(row["revision_no"] or 0) != int(revision):
             return True
         return round_revision is not None and review_rounds.round_revision(document_row(doc_id)) != int(round_revision)
@@ -652,8 +663,10 @@ def approval_waits(run_id: str, node_key: str, doc_id: Optional[str], attempt_id
     if not doc_id or not run_store.available():
         return []
     found = []
-    for row in run_store._all("SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? AND cause = ? "
-                              "ORDER BY event_seq", [run_id, run_events.RUN_STATUS, APPROVAL_WAIT_CAUSE]):
+    for row in run_store._all(
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == run_id, _ev.event_type == run_events.RUN_STATUS, _ev.cause == APPROVAL_WAIT_CAUSE)
+            .order_by(_ev.event_seq)):
         try:
             data = json.loads(row["payload_json"])
         except (TypeError, ValueError):
@@ -699,8 +712,10 @@ def approval_wait_rows(run_id: str, node_key: str, attempt_id: Optional[str] = N
     from flowgate.flow.graph.engine.run import events as run_events  # noqa: PLC0415
 
     out = []
-    for row in run_store._all("SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = ? AND cause = ? "
-                              "ORDER BY event_seq", [run_id, run_events.RUN_STATUS, APPROVAL_WAIT_CAUSE]):
+    for row in run_store._all(
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == run_id, _ev.event_type == run_events.RUN_STATUS, _ev.cause == APPROVAL_WAIT_CAUSE)
+            .order_by(_ev.event_seq)):
         try:
             data = json.loads(row["payload_json"])
         except (TypeError, ValueError):

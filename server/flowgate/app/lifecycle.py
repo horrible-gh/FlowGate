@@ -4,6 +4,9 @@ import io
 import threading
 import time
 import LogAssist.log as logger
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 
 
 def configure_console_encoding():
@@ -358,7 +361,9 @@ def check_agent_pepper():
                "and the server restarts.")
     try:
         from flowgate.infra.db.connection import get_store
-        row = get_store()._fetch_one("SELECT COUNT(*) AS n FROM agent_credentials WHERE revoked_at IS NULL", [])
+        row = get_store()._fetch_one(
+            sa.select(sa.func.count().label("n")).select_from(tables.agent_credentials)
+            .where(tables.agent_credentials.c.revoked_at.is_(None)))
         live = int((row or {}).get("n") or 0)
         if live:
             message += (f" {live} registered Agent credential(s) exist: restore the ORIGINAL value "

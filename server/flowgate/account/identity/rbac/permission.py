@@ -34,7 +34,22 @@ import threading
 from collections import OrderedDict
 from typing import Iterable, Optional
 
-from flowgate.infra.db import connection as _connection
+import sqlalchemy as sa
+
+from flowgate.infra.db import connection as _connection, tables
+
+_u = tables.users.c
+_p = tables.projects.c
+_perms = tables.permissions.c
+_rp = tables.role_permissions.c
+_upr = tables.user_project_roles.c
+_rs = tables.rbac_state.c
+_rm = tables.rbac_migrations.c
+_w = tables.workspaces.c
+_wpa = tables.workspace_project_access.c
+_t = tables.teams.c
+_tm = tables.team_members.c
+_tpr = tables.team_project_roles.c
 
 SYSTEM_PROJECT = "__SYSTEM__"
 MIGRATION_ID = "rbac_0090"
@@ -78,7 +93,11 @@ def get_store():
 
 
 def _store_key(store) -> int:
-    return id(getattr(store, "_db", None) or store)
+    try:
+        db = store._db
+    except AttributeError:
+        db = None
+    return id(db or store)
 
 
 def fixed_role(role_id: Optional[str]) -> Optional[str]:
@@ -99,7 +118,10 @@ def higher_role(a: Optional[str], b: Optional[str]) -> Optional[str]:
 # ── schema capabilities (a hand-built test schema may predate deploy SQL 214) ──
 
 def _table_exists(store, name: str) -> bool:
-    probe = getattr(store, "table_exists", None)
+    try:
+        probe = store.table_exists
+    except AttributeError:
+        probe = None
     if callable(probe):
         return bool(probe(name))
     # a minimal store double (tests) without the helper: they are all SQLite
@@ -134,9 +156,7 @@ def migration_status(store=None) -> Optional[str]:
     store = store or get_store()
     if not _caps(store)["migrations"]:
         return "completed"
-    row = store._fetch_one(
-        "SELECT status FROM rbac_migrations WHERE migration_id = ?", [MIGRATION_ID]
-    )
+    row = store._fetch_one(sa.select(_rm.status).where(_rm.migration_id == MIGRATION_ID))
     return (row or {}).get("status")
 
 
@@ -162,12 +182,10 @@ def _user_state(store, user_id: str) -> Optional[dict]:
     """is_admin, is_active and both versions of one person, in one query."""
     if _caps(store)["versions"]:
         row = store._fetch_one(
-            "SELECT u.is_admin, u.is_active, u.authz_version, s.global_version FROM users u"
-            " LEFT JOIN rbac_state s ON s.state_key = 'global' WHERE u.user_id = ?",
-            [user_id],
-        )
+            sa.select(_u.is_admin, _u.is_active, _u.authz_version, _rs.global_version).select_from(tables.users)
+            .outerjoin(tables.rbac_state, _rs.state_key == "global").where(_u.user_id == user_id))
     else:
-        row = store._fetch_one("SELECT is_admin, is_active FROM users WHERE user_id = ?", [user_id])
+        row = store._fetch_one(sa.select(_u.is_admin, _u.is_active).where(_u.user_id == user_id))
     if row is None:
         return None
     return {
@@ -200,10 +218,8 @@ def bump_user_versions(user_ids: Iterable[Optional[str]], store=None) -> None:
     if not _caps(store)["versions"]:
         return
     for chunk in _chunks(ids):
-        marks = ", ".join("?" for _ in chunk)
-        store._execute(
-            f"UPDATE users SET authz_version = authz_version + 1 WHERE user_id IN ({marks})", chunk
-        )
+        store._execute(sa.update(tables.users).where(_u.user_id.in_(chunk))
+                       .values(authz_version=_u.authz_version + 1))
 
 
 def bump_global_version(store=None) -> None:
@@ -215,11 +231,8 @@ def bump_global_version(store=None) -> None:
         _registered_cache.clear()
     if not _caps(store)["versions"]:
         return
-    store._execute(
-        "UPDATE rbac_state SET global_version = global_version + 1, updated_at = ?"
-        " WHERE state_key = 'global'",
-        [_connection.now_iso()],
-    )
+    store._execute(sa.update(tables.rbac_state).where(_rs.state_key == "global")
+                   .values(global_version=_rs.global_version + 1, updated_at=_connection.now_iso()))
 
 
 # ── role calculator (design 2.2-C) ───────────────────────────────────────────
@@ -301,33 +314,24 @@ def _workspace_grants(store, user_id: str, grants: dict) -> None:
     mine = {wid: entry["role"] for (wid, _uid), entry in workspace_memberships(store, user_id=user_id).items()}
     if not mine:
         return
-    marks = ", ".join("?" for _ in mine)
     memberships = [
         {**row, "role": mine[row["workspace_id"]]}
         for row in store._fetch_all(
-            "SELECT workspace_id, status, is_default, default_access_owner, default_access_admin,"
-            f" default_access_member FROM workspaces WHERE workspace_id IN ({marks})",
-            sorted(mine),
-        )
+            sa.select(_w.workspace_id, _w.status, _w.is_default, _w.default_access_owner, _w.default_access_admin,
+                      _w.default_access_member).where(_w.workspace_id.in_(sorted(mine))))
     ]
     active = {m["workspace_id"]: m for m in memberships if (m.get("status") or "active") == "active"}
     if not active:
         return
     default_member = next((wid for wid, m in active.items() if m.get("is_default")), None)
-    ids = sorted(active)
-    marks = ", ".join("?" for _ in ids)
-    sql = (
-        "SELECT project_id, workspace_id FROM projects WHERE project_id <> ?"
-        f" AND (workspace_id IN ({marks})"
-        + (" OR workspace_id IS NULL" if default_member else "")
-        + ")"
-    )
-    projects = store._fetch_all(sql, [SYSTEM_PROJECT, *ids])
+    in_active = _p.workspace_id.in_(sorted(active))
+    projects = store._fetch_all(
+        sa.select(_p.project_id, _p.workspace_id)
+        .where(_p.project_id != SYSTEM_PROJECT,
+               sa.or_(in_active, _p.workspace_id.is_(None)) if default_member else in_active))
     exceptions = {
         row["project_id"]: row["access"]
-        for row in store._fetch_all(
-            "SELECT project_id, access FROM workspace_project_access WHERE user_id = ?", [user_id]
-        )
+        for row in store._fetch_all(sa.select(_wpa.project_id, _wpa.access).where(_wpa.user_id == user_id))
     }
     for project in projects:
         workspace_id = project.get("workspace_id") or default_member
@@ -343,19 +347,17 @@ def compute_grants(user_id: str, store=None) -> dict[str, dict[str, str]]:
     store = store or get_store()
     grants: dict[str, dict[str, str]] = {}
     for row in store._fetch_all(
-        "SELECT project_id, role_id FROM user_project_roles WHERE user_id = ? AND project_id <> ?",
-        [user_id, SYSTEM_PROJECT],
+        sa.select(_upr.project_id, _upr.role_id).where(_upr.user_id == user_id, _upr.project_id != SYSTEM_PROJECT)
     ):
         _offer(grants, row["project_id"], row["role_id"], SOURCE_DIRECT)
     caps = _caps(store)
     if caps["teams"]:
-        for row in store._fetch_all(
-            "SELECT tpr.project_id, tpr.role_id FROM team_project_roles tpr"
-            " JOIN team_members tm ON tm.team_id = tpr.team_id"
-            " JOIN teams t ON t.team_id = tpr.team_id WHERE tm.user_id = ?"
-            + (" AND t.is_active = 1" if caps["team_status"] else ""),
-            [user_id],
-        ):
+        team_roles = (sa.select(_tpr.project_id, _tpr.role_id).select_from(tables.team_project_roles)
+                      .join(tables.team_members, _tm.team_id == _tpr.team_id)
+                      .join(tables.teams, _t.team_id == _tpr.team_id).where(_tm.user_id == user_id))
+        if caps["team_status"]:
+            team_roles = team_roles.where(_t.is_active == 1)
+        for row in store._fetch_all(team_roles):
             _offer(grants, row["project_id"], row["role_id"], SOURCE_TEAM)
     if caps["workspaces"]:
         _workspace_grants(store, user_id, grants)
@@ -390,11 +392,9 @@ def _role_permissions(store, global_version: int) -> dict[str, frozenset]:
     cached = _role_permission_cache.get(key)
     if cached is not None:
         return cached
-    marks = ", ".join("?" for _ in FIXED_ROLES)
     mapping: dict[str, set] = {role: set() for role in FIXED_ROLES}
     for row in store._fetch_all(
-        f"SELECT role_id, permission_id FROM role_permissions WHERE role_id IN ({marks})",
-        list(FIXED_ROLES),
+        sa.select(_rp.role_id, _rp.permission_id).where(_rp.role_id.in_(list(FIXED_ROLES)))
     ):
         if str(row["permission_id"]).startswith("project."):
             mapping[row["role_id"]].add(row["permission_id"])
@@ -412,7 +412,7 @@ def role_permissions(role_id: str, store=None) -> frozenset:
         return frozenset()
     state_version = 0
     if _caps(store)["versions"]:
-        row = store._fetch_one("SELECT global_version FROM rbac_state WHERE state_key = 'global'")
+        row = store._fetch_one(sa.select(_rs.global_version).where(_rs.state_key == "global"))
         state_version = int((row or {}).get("global_version") or 0)
     return _role_permissions(store, state_version).get(role, frozenset())
 
@@ -422,7 +422,7 @@ def _registered(store, global_version: int) -> frozenset:
     cached = _registered_cache.get(key)
     if cached is not None:
         return cached
-    ids = frozenset(row["permission_id"] for row in store._fetch_all("SELECT permission_id FROM permissions"))
+    ids = frozenset(row["permission_id"] for row in store._fetch_all(sa.select(_perms.permission_id)))
     with _lock:
         _registered_cache[key] = ids
     return ids
@@ -520,7 +520,11 @@ def invalidate_all() -> None:
 
     Without a database behind the store (TESTING without a store) only this process forgets."""
     store = get_store()
-    if getattr(store, "_db", True) is None:
+    try:
+        no_database = store._db is None
+    except AttributeError:
+        no_database = False
+    if no_database:
         clear_all_cache()
         return
     bump_global_version(store)

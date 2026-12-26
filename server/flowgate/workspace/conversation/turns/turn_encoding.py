@@ -9,6 +9,7 @@ import hashlib
 import logging
 from typing import Any, Optional
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.workspace.document.core import service as document_service
 from flowgate.ai.source import encoding_probe
 
@@ -256,7 +257,7 @@ def _log_force_encoding_reason(doc_id: str, actor: dict[str, Any], reason: str) 
         actor_id = (
             actor.get("user_id")
             or (actor.get("token") or {}).get("issued_to")
-            or "unknown"
+            or SYSTEM_USER_ID
         )
         _db_events.create({
             "event_type": "action_taken",

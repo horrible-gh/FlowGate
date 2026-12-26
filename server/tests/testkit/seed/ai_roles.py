@@ -139,6 +139,17 @@ def stage_attempt(flow: dict, *, node_key: str = "node-1") -> dict:
     return {"attempt_id": attempt_id, "run_id": run_id, "group_id": group_id, "node_key": node_key}
 
 
+def unnamed_execution(attempt: dict) -> str:
+    """A requested Graph execution of ``attempt`` that no AI run has taken yet (``ai_run_id`` is NULL); its id."""
+    from flowgate.infra.db.connection import get_store
+
+    exec_id = f"exec-{next(_numbers)}"
+    get_store()._execute(
+        "INSERT INTO graph_attempt_runs (exec_id, attempt_id, run_id, kind, status, created_at, request_json) "
+        "VALUES (?, ?, ?, 'write', 'requested', ?, '{}')", [exec_id, attempt["attempt_id"], attempt["run_id"], STAMP])
+    return exec_id
+
+
 def assignment_row(attempt: dict, *, stage: str = "result", seq: int | None = None, **fields) -> dict:
     """A valid stage assignment of an AI (``stage`` is ``result`` or ``result_review``; a review is ``seq`` 1 unless
     given). ``fields`` override any column."""

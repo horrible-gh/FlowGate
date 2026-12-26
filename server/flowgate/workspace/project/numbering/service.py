@@ -1,13 +1,18 @@
 """Numbering service — reserve and concurrency control.
 
 Uses the id_counter table to reserve group, subgroup, and document sequences atomically.
-In SQLite environments, process-local concurrency is controlled with threading.Lock.
+threading.Lock keeps the threads of one process apart; between processes the affected-row count of the
+UPDATE decides who got a number. MariaDB may give a transaction up instead of answering that count: ``_reserved``.
 """
 from __future__ import annotations
 
 import threading
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
+from flowgate.infra.db.conflicts import locking_reads_see_latest, run_again_when_lost
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.project.repository import groups as db_groups
@@ -16,6 +21,9 @@ from flowgate.workspace.project.numbering.id_formatter import (
     format_subgroup_code,
     format_doc_code,
 )
+
+_c = tables.id_counter.c
+_d = tables.documents.c
 
 # Project-specific advisory lock (in-process)
 _locks: dict[str, threading.Lock] = {}
@@ -49,6 +57,36 @@ _DOC_COUNTER_TYPE = "__doc__"
 
 # ── Internal: atomic id_counter increment ────────────────────────────────────
 
+def _counter_is(key: tuple) -> list:
+    """Conditions for the ``id_counter`` row of ``key``: project, module, group, subgroup, series, type."""
+    columns = (_c.project_id, _c.module, _c.group_seq, _c.sub_group_seq, _c.series, _c.type_code)
+    return [column == value for column, value in zip(columns, key)]
+
+
+def _insert_counter(store, key: tuple, last_seq: int) -> bool:
+    """Create the counter row of ``key``. False when another connection created it first.
+
+    The INSERT has its own savepoint, so a caller's open transaction stays usable after that conflict.
+    """
+    project_id, module, group_seq, sub_group_seq, series, type_code = key
+    with store.transaction():
+        return store.insert_isolated(sa.insert(tables.id_counter).values(
+            project_id=project_id, module=module, group_seq=group_seq, sub_group_seq=sub_group_seq,
+            series=series, type_code=type_code, last_seq=last_seq, updated_at=now_iso(),
+        ), None, "id_counter_insert")
+
+
+def _reserved(reserve) -> int:
+    """``reserve()``, also when another connection takes a number of the same counter at the same time.
+
+    Without a caller's transaction a reservation MariaDB gave up starts over. Within one it cannot: the caller's
+    earlier writes would be lost with it. There the counter row is read and changed by its latest value instead, and
+    the number still belongs to the caller's transaction and is given back when that rolls back.
+    """
+    with locking_reads_see_latest():
+        return run_again_when_lost(reserve)
+
+
 def _reserve_seq(
     project_id: str,
     module: str,
@@ -62,61 +100,46 @@ def _reserve_seq(
     """Atomically reserve and return the next seq from the id_counter table.
 
     _seed: Initial last_seq value when the counter row does not exist (starts at 1 when 0).
+
+    A number belongs to the caller whose own write counted: its INSERT, or its UPDATE when that changed
+    exactly one row. ``_get_lock`` only covers this process; another server process may read the same value.
     """
     store = get_store()
     key = (project_id, module, group_seq, sub_group_seq, series, type_code)
 
     for attempt in range(max_retry):
-        row = store._fetch_one(
-            "SELECT last_seq FROM id_counter "
-            "WHERE project_id=? AND module=? AND group_seq=? "
-            "AND sub_group_seq=? AND series=? AND type_code=?",
-            list(key),
-        )
+        current = sa.select(_c.last_seq).where(*_counter_is(key))
+        if attempt:
+            # Inside a MariaDB transaction a plain SELECT repeats the value of its first read; a locking read
+            # returns the latest committed one. SQLite has no row locks and leaves the clause out.
+            current = current.with_for_update()
+        row = store._fetch_one(current)
         if row is None:
             # Insert a new row (start from the seed value when _seed > 0)
-            init_seq = _seed + 1
-            try:
-                store._execute(
-                    "INSERT INTO id_counter "
-                    "(project_id, module, group_seq, sub_group_seq, series, type_code, "
-                    "last_seq, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-                    [*key, init_seq, now_iso()],
-                )
-                return init_seq
-            except Exception:
-                # UNIQUE conflict -> retry
-                if attempt == max_retry - 1:
-                    raise
-                continue
-        else:
-            next_seq = row["last_seq"] + 1
-            # CAS update
-            store._execute(
-                "UPDATE id_counter SET last_seq=?, updated_at=? "
-                "WHERE project_id=? AND module=? AND group_seq=? "
-                "AND sub_group_seq=? AND series=? AND type_code=? AND last_seq=?",
-                [next_seq, now_iso(), *key, row["last_seq"]],
-            )
-            # Verify that the update was applied
-            verify = store._fetch_one(
-                "SELECT last_seq FROM id_counter "
-                "WHERE project_id=? AND module=? AND group_seq=? "
-                "AND sub_group_seq=? AND series=? AND type_code=?",
-                list(key),
-            )
-            if verify and verify["last_seq"] == next_seq:
-                return next_seq
-            # Another thread incremented first -> retry
-            if attempt == max_retry - 1:
-                raise RuntimeError(
-                    f"Numbering collision: {key} — failed after {max_retry} retries"
-                )
+            if _insert_counter(store, key, _seed + 1):
+                return _seed + 1
+            continue
+        next_seq = row["last_seq"] + 1
+        # last_seq always changes, so MariaDB (which counts changed rows only) reports 1 as well.
+        if store._execute_affected(
+            sa.update(tables.id_counter)
+            .where(*_counter_is(key), _c.last_seq == row["last_seq"])
+            .values(last_seq=next_seq, updated_at=now_iso())
+        ) == 1:
+            return next_seq
+        # Another connection took next_seq first -> read again
 
-    raise RuntimeError(f"Numbering failed: {key}")
+    raise RuntimeError(f"Numbering collision: {key} — failed after {max_retry} retries")
 
 
 # ── Internal: initialize the group-shared document counter ───────────────────
+
+def _max_seq_of(group_id: Optional[str]):
+    """``max_seq``: the highest document seq of the group, 0 without documents. A missing group matches no row
+    (``== None`` would be IS NULL, the documents without a group)."""
+    in_group = sa.null() if group_id is None else _d.group_id == group_id
+    return sa.select(sa.func.coalesce(sa.func.max(_d.seq), 0).label("max_seq")).where(in_group)
+
 
 def _ensure_group_doc_counter(
     project_id: str,
@@ -132,32 +155,16 @@ def _ensure_group_doc_counter(
     store = get_store()
     shared_key = (project_id, module, group_id, sg_key, "", _DOC_COUNTER_TYPE)
 
-    existing = store._fetch_one(
-        "SELECT last_seq FROM id_counter "
-        "WHERE project_id=? AND module=? AND group_seq=? "
-        "AND sub_group_seq=? AND series=? AND type_code=?",
-        list(shared_key),
-    )
+    existing = store._fetch_one(sa.select(_c.last_seq).where(*_counter_is(shared_key)))
     if existing is not None:
         return  # Shared counter row already exists
 
     # Use the max(seq) from existing documents as the seed (or 0 if none exist)
-    max_row = store._fetch_one(
-        "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM documents WHERE group_id=?",
-        [group_id],
-    )
+    max_row = store._fetch_one(_max_seq_of(group_id))
     seed = max_row["max_seq"] if max_row else 0
 
-    try:
-        store._execute(
-            "INSERT INTO id_counter "
-            "(project_id, module, group_seq, sub_group_seq, series, type_code, "
-            "last_seq, updated_at) VALUES (?,?,?,?,?,?,?,?)",
-            [*shared_key, seed, now_iso()],
-        )
-    except Exception:
-        # Ignore concurrent INSERTs — _reserve_seq handles them correctly
-        pass
+    # False (created by another connection meanwhile) is fine: _reserve_seq goes on from that row.
+    _insert_counter(store, shared_key, seed)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -169,7 +176,7 @@ def reserve_group(
     """Reserve and return a new group code. Example: '0001'"""
     widths = _get_widths(project_id)
     with _get_lock(project_id):
-        seq = _reserve_seq(project_id, module, "", "", "", "")
+        seq = _reserved(lambda: _reserve_seq(project_id, module, "", "", "", ""))
     return format_group_code(seq, widths["group"])
 
 
@@ -189,7 +196,7 @@ def reserve_subgroup(
 
     # Use group_id itself as the group_seq key
     with _get_lock(project_id):
-        seq = _reserve_seq(project_id, module, group_id, "", "", "")
+        seq = _reserved(lambda: _reserve_seq(project_id, module, group_id, "", "", ""))
     return format_subgroup_code(seq, widths["subgroup"])
 
 
@@ -219,9 +226,13 @@ def reserve_document(
     widths = _get_widths(project_id)
 
     sg_key = sub_group_id or ""
-    with _get_lock(project_id):
+
+    def reserve() -> int:
         _ensure_group_doc_counter(project_id, module, group_id, sg_key)
-        seq = _reserve_seq(project_id, module, group_id, sg_key, "", _DOC_COUNTER_TYPE)
+        return _reserve_seq(project_id, module, group_id, sg_key, "", _DOC_COUNTER_TYPE)
+
+    with _get_lock(project_id):
+        seq = _reserved(reserve)
     return format_doc_code(doc_type, seq, widths["document"])
 
 
@@ -245,9 +256,6 @@ def peek_document_code(
     project_id = grp["project_id"]
     widths = _get_widths(project_id)
     store = get_store()
-    row = store._fetch_one(
-        "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM documents WHERE group_id=?",
-        [group_id],
-    )
+    row = store._fetch_one(_max_seq_of(group_id))
     seq = (row["max_seq"] if row else 0) + 1
     return format_doc_code(doc_type, seq, widths["document"])

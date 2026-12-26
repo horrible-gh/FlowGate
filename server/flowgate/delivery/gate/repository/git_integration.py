@@ -1,7 +1,6 @@
 """Git integration storage (, migration 056).
 
-project_git_config / group_git_state / git_merge_session(+_file) CRUD. Follows the dominant inline-SQL pattern (get_store()._fetch_one/_fetch_all/
-_execute) used by db/remote_tool_grants.py.
+project_git_config / group_git_state / git_merge_session(+_file) CRUD.
 
 Secret handling invariant (DB0007 I5): ``secret_enc`` only ever receives values
 produced by git_service.encrypt_secret() — this module stores what it is given
@@ -13,7 +12,9 @@ import json
 import logging
 from typing import Any, Optional
 
-from flowgate.infra.db import meta_cache
+import sqlalchemy as sa
+
+from flowgate.infra.db import meta_cache, tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.gate.repository.git_sessions import (  # noqa: F401 (re-exported)
     ACTION_VALUES, SESSION_KIND_MERGE, SESSION_KIND_TR_REVERT, SESSION_KIND_TR_REAPPLY,
@@ -30,6 +31,11 @@ from flowgate.delivery.gate.repository.git_sessions import (  # noqa: F401 (re-e
 
 _log = logging.getLogger(__name__)
 
+_config = tables.project_git_config.c
+_state = tables.group_git_state.c
+_session = tables.git_merge_session.c
+_group = tables.groups.c
+
 PROVIDER_VALUES = ("github", "gitlab", "gitea", "gitbucket", "generic")
 STATE_VALUES = (
     "none", "awaiting_choice", "merging", "conflict", "merged", "pushed", "waiting",
@@ -43,7 +49,7 @@ TR_SCOPE_STAGE_VALUES = ("observe", "warn", "enforce")
 
 def _get_config_db(project_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM project_git_config WHERE project_id = ?", [project_id]
+        sa.select(tables.project_git_config).where(_config.project_id == project_id)
     )
 
 
@@ -70,36 +76,25 @@ def upsert_config(project_id: str, data: dict[str, Any]) -> dict:
     store = get_store()
     if existing is None:
         store._execute(
-            "INSERT INTO project_git_config "
-            "(project_id, repo_url, provider, username, secret_enc, base_branch, "
-            "default_finalize_action, enabled, translate_url, author_name, author_email, "
-            "tr_scope_stage, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                project_id, data["repo_url"], data.get("provider") or "generic",
-                data.get("username"), data.get("secret_enc"),
-                data.get("base_branch") or "main",
-                data.get("default_finalize_action") or "wait",
-                1 if data.get("enabled") else 0, data.get("translate_url"),
-                data.get("author_name"), data.get("author_email"),
-                data.get("tr_scope_stage") or "observe", now, now,
-            ],
+            sa.insert(tables.project_git_config).values(
+                project_id=project_id, repo_url=data["repo_url"], provider=data.get("provider") or "generic",
+                username=data.get("username"), secret_enc=data.get("secret_enc"),
+                base_branch=data.get("base_branch") or "main",
+                default_finalize_action=data.get("default_finalize_action") or "wait",
+                enabled=1 if data.get("enabled") else 0, translate_url=data.get("translate_url"),
+                author_name=data.get("author_name"), author_email=data.get("author_email"),
+                tr_scope_stage=data.get("tr_scope_stage") or "observe", created_at=now, updated_at=now)
         )
     else:
         store._execute(
-            "UPDATE project_git_config SET repo_url = ?, provider = ?, username = ?, "
-            "secret_enc = ?, base_branch = ?, default_finalize_action = ?, enabled = ?, "
-            "translate_url = ?, author_name = ?, author_email = ?, tr_scope_stage = ?, "
-            "updated_at = ? WHERE project_id = ?",
-            [
-                data["repo_url"], data.get("provider") or "generic",
-                data.get("username"), data.get("secret_enc"),
-                data.get("base_branch") or "main",
-                data.get("default_finalize_action") or "wait",
-                1 if data.get("enabled") else 0, data.get("translate_url"),
-                data.get("author_name"), data.get("author_email"),
-                data.get("tr_scope_stage") or "observe", now, project_id,
-            ],
+            sa.update(tables.project_git_config).where(_config.project_id == project_id).values(
+                repo_url=data["repo_url"], provider=data.get("provider") or "generic",
+                username=data.get("username"), secret_enc=data.get("secret_enc"),
+                base_branch=data.get("base_branch") or "main",
+                default_finalize_action=data.get("default_finalize_action") or "wait",
+                enabled=1 if data.get("enabled") else 0, translate_url=data.get("translate_url"),
+                author_name=data.get("author_name"), author_email=data.get("author_email"),
+                tr_scope_stage=data.get("tr_scope_stage") or "observe", updated_at=now)
         )
     meta_cache.invalidate_git_config(project_id)
     return get_config(project_id)  # type: ignore[return-value]
@@ -114,8 +109,8 @@ def set_default_merge_target(project_id: str, branch: Optional[str]) -> None:
     if _get_config_db(project_id) is None:
         return
     get_store()._execute(
-        "UPDATE project_git_config SET default_merge_target = ? WHERE project_id = ?",
-        [branch or None, project_id],
+        sa.update(tables.project_git_config).where(_config.project_id == project_id)
+        .values(default_merge_target=branch or None)
     )
     meta_cache.invalidate_git_config(project_id)
 
@@ -124,7 +119,7 @@ def delete_config(project_id: str) -> bool:
     if _get_config_db(project_id) is None:
         return False
     get_store()._execute(
-        "DELETE FROM project_git_config WHERE project_id = ?", [project_id]
+        sa.delete(tables.project_git_config).where(_config.project_id == project_id)
     )
     meta_cache.invalidate_git_config(project_id)
     return True
@@ -134,7 +129,7 @@ def delete_config(project_id: str) -> bool:
 
 def get_state(group_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM group_git_state WHERE group_id = ?", [group_id]
+        sa.select(tables.group_git_state).where(_state.group_id == group_id)
     )
 
 
@@ -146,8 +141,7 @@ def get_state_by_branch(project_id: str, branch: str) -> Optional[dict]:
     group's work base merely because its worktree is currently absent.
     """
     return get_store()._fetch_one(
-        "SELECT * FROM group_git_state WHERE project_id = ? AND branch = ?",
-        [project_id, branch],
+        sa.select(tables.group_git_state).where(_state.project_id == project_id, _state.branch == branch)
     )
 
 
@@ -158,16 +152,14 @@ def register_worktree(group_id: str, project_id: str, branch: str) -> dict:
     existing = get_state(group_id)
     if existing is None:
         store._execute(
-            "INSERT INTO group_git_state "
-            "(group_id, project_id, branch, worktree_registered, status, created_at, updated_at) "
-            "VALUES (?, ?, ?, 1, 'none', ?, ?)",
-            [group_id, project_id, branch, now, now],
+            sa.insert(tables.group_git_state).values(
+                group_id=group_id, project_id=project_id, branch=branch, worktree_registered=1, status="none",
+                created_at=now, updated_at=now)
         )
     else:
         store._execute(
-            "UPDATE group_git_state SET branch = ?, worktree_registered = 1, updated_at = ? "
-            "WHERE group_id = ?",
-            [branch, now, group_id],
+            sa.update(tables.group_git_state).where(_state.group_id == group_id)
+            .values(branch=branch, worktree_registered=1, updated_at=now)
         )
     return get_state(group_id)  # type: ignore[return-value]
 
@@ -178,9 +170,8 @@ def unregister_worktree(group_id: str) -> None:
     simply stops counting as an active slot (list_states_of_project filters on
     worktree_registered = 1)."""
     get_store()._execute(
-        "UPDATE group_git_state SET worktree_registered = 0, updated_at = ? "
-        "WHERE group_id = ?",
-        [now_iso(), group_id],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id)
+        .values(worktree_registered=0, updated_at=now_iso())
     )
 
 
@@ -195,9 +186,8 @@ def set_initial_source_sync(group_id: str, sha: Optional[str]) -> None:
     calling this (marker recheck), so a second writer cannot be racing it.
     """
     get_store()._execute(
-        "UPDATE group_git_state SET initial_source_sync_at = ?, "
-        "initial_source_sync_sha = ?, updated_at = ? WHERE group_id = ?",
-        [now_iso(), sha, now_iso(), group_id],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id)
+        .values(initial_source_sync_at=now_iso(), initial_source_sync_sha=sha, updated_at=now_iso())
     )
 
 
@@ -237,11 +227,10 @@ def set_work_base_record(
         raise ValueError(f"invalid work base state: {state!r}")
     now = now_iso()
     get_store()._execute(
-        "UPDATE group_git_state SET work_base_sha = ?, work_base_sync_sha = ?, "
-        "work_base_state = ?, work_base_evidence = ?, work_base_recorded_at = ?, "
-        "updated_at = ? WHERE group_id = ?",
-        [work_base_sha, work_base_sync_sha, state,
-         json.dumps(evidence, ensure_ascii=False, sort_keys=True), now, now, group_id],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id).values(
+            work_base_sha=work_base_sha, work_base_sync_sha=work_base_sync_sha, work_base_state=state,
+            work_base_evidence=json.dumps(evidence, ensure_ascii=False, sort_keys=True),
+            work_base_recorded_at=now, updated_at=now)
     )
 
 
@@ -269,20 +258,17 @@ def record_legacy_work_base_if_missing(
             raise ValueError("group work-base ref changed during recovery")
         if not stored_ref:
             pinned = store._execute_affected(
-                "UPDATE groups SET work_base_ref = ?, updated_at = ? "
-                "WHERE group_id = ? AND work_base_ref IS NULL",
-                [work_base_ref, now_iso(), group_id],
+                sa.update(tables.groups).where(_group.group_id == group_id, _group.work_base_ref.is_(None))
+                .values(work_base_ref=work_base_ref, updated_at=now_iso())
             )
             if pinned != 1:
                 return False  # another request pinned it; re-read its record
         now = now_iso()
         recorded = store._execute_affected(
-            "UPDATE group_git_state SET work_base_sha = ?, work_base_sync_sha = NULL, "
-            "work_base_state = 'verified', work_base_evidence = ?, "
-            "work_base_recorded_at = ?, updated_at = ? "
-            "WHERE group_id = ? AND work_base_state IS NULL",
-            [work_base_sha, json.dumps(evidence, ensure_ascii=False, sort_keys=True),
-             now, now, group_id],
+            sa.update(tables.group_git_state).where(_state.group_id == group_id, _state.work_base_state.is_(None))
+            .values(work_base_sha=work_base_sha, work_base_sync_sha=None, work_base_state="verified",
+                    work_base_evidence=json.dumps(evidence, ensure_ascii=False, sort_keys=True),
+                    work_base_recorded_at=now, updated_at=now)
         )
         if recorded != 1:
             return False
@@ -304,10 +290,10 @@ def set_work_base_sync(group_id: str, sync_sha: str, expected_floor: Optional[st
     now = now_iso()
     floor = expected_floor or ""
     get_store()._execute(
-        "UPDATE group_git_state SET work_base_sync_sha = ?, work_base_recorded_at = ?, "
-        "updated_at = ? WHERE group_id = ? "
-        "AND COALESCE(work_base_sync_sha, work_base_sha, '') = ?",
-        [sync_sha, now, now, group_id, floor],
+        sa.update(tables.group_git_state)
+        .where(_state.group_id == group_id,
+               sa.func.coalesce(_state.work_base_sync_sha, _state.work_base_sha, "") == floor)
+        .values(work_base_sync_sha=sync_sha, work_base_recorded_at=now, updated_at=now)
     )
     row = get_state(group_id) or {}
     return row.get("work_base_sync_sha") == sync_sha
@@ -353,11 +339,12 @@ def advance_work_base_sync(
 
 def _restore_work_base_sync(group_id: str, written_sha: str, previous: dict) -> None:
     try:
+        # A missing value matches no row; ``== None`` would match a stored NULL.
+        held = sa.null() if written_sha is None else _state.work_base_sync_sha == written_sha
         get_store()._execute(
-            "UPDATE group_git_state SET work_base_sync_sha = ?, work_base_recorded_at = ?, "
-            "updated_at = ? WHERE group_id = ? AND work_base_sync_sha = ?",
-            [previous.get("work_base_sync_sha"), previous.get("work_base_recorded_at"),
-             now_iso(), group_id, written_sha],
+            sa.update(tables.group_git_state).where(_state.group_id == group_id, held)
+            .values(work_base_sync_sha=previous.get("work_base_sync_sha"),
+                    work_base_recorded_at=previous.get("work_base_recorded_at"), updated_at=now_iso())
         )
     except Exception:  # noqa: BLE001 -- the original failure is what propagates
         import logging
@@ -383,22 +370,20 @@ def append_work_base_log(
 
     log_id = uuid.uuid4().hex
     get_store()._execute(
-        "INSERT INTO group_work_base_sync_log "
-        "(log_id, group_id, project_id, kind, source_ref, source_sha, result_head, "
-        "merge_id, actor, evidence, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [log_id, group_id, project_id, kind, source_ref, source_sha, result_head,
-         merge_id, actor,
-         json.dumps(evidence, ensure_ascii=False, sort_keys=True) if evidence else None,
-         now_iso()],
+        sa.insert(tables.group_work_base_sync_log).values(
+            log_id=log_id, group_id=group_id, project_id=project_id, kind=kind, source_ref=source_ref,
+            source_sha=source_sha, result_head=result_head, merge_id=merge_id, actor=actor,
+            evidence=json.dumps(evidence, ensure_ascii=False, sort_keys=True) if evidence else None,
+            created_at=now_iso())
     )
     return log_id
 
 
 def list_work_base_log(group_id: str) -> list[dict]:
+    log = tables.group_work_base_sync_log.c
     return get_store()._fetch_all(
-        "SELECT * FROM group_work_base_sync_log WHERE group_id = ? "
-        "ORDER BY created_at ASC, log_id ASC",
-        [group_id],
+        sa.select(tables.group_work_base_sync_log).where(log.group_id == group_id)
+        .order_by(log.created_at, log.log_id)
     )
 
 
@@ -412,9 +397,8 @@ def set_status(
     if status not in STATE_VALUES:
         raise ValueError(f"invalid git state: {status!r}")
     get_store()._execute(
-        "UPDATE group_git_state SET status = ?, merge_id = ?, merge_commit = ?, "
-        "updated_at = ? WHERE group_id = ?",
-        [status, merge_id, merge_commit, now_iso(), group_id],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id)
+        .values(status=status, merge_id=merge_id, merge_commit=merge_commit, updated_at=now_iso())
     )
 
 
@@ -447,9 +431,8 @@ def set_final_approval_retry(group_id: str, retry: dict) -> None:
     value accepted by group_git_state.status.
     """
     get_store()._execute(
-        "UPDATE group_git_state SET final_approval_retry = ?, updated_at = ? "
-        "WHERE group_id = ?",
-        [json.dumps(retry, ensure_ascii=False), now_iso(), group_id],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id)
+        .values(final_approval_retry=json.dumps(retry, ensure_ascii=False), updated_at=now_iso())
     )
 
 
@@ -465,12 +448,9 @@ def set_status_with_final_approval_retry(
     if status not in STATE_VALUES:
         raise ValueError(f"invalid git state: {status!r}")
     get_store()._execute(
-        "UPDATE group_git_state SET status = ?, merge_id = ?, merge_commit = ?, "
-        "final_approval_retry = ?, updated_at = ? WHERE group_id = ?",
-        [
-            status, merge_id, merge_commit,
-            json.dumps(retry, ensure_ascii=False), now_iso(), group_id,
-        ],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id)
+        .values(status=status, merge_id=merge_id, merge_commit=merge_commit,
+                final_approval_retry=json.dumps(retry, ensure_ascii=False), updated_at=now_iso())
     )
 
 
@@ -482,10 +462,11 @@ def consume_final_approval_retry(group_id: str, approval_intent_id: str) -> bool
     if intent.get("approval_intent_id") != approval_intent_id:
         return False
     raw = (state or {}).get("final_approval_retry")
+    # A missing value matches no row; ``== None`` would match a stored NULL.
+    held = sa.null() if raw is None else _state.final_approval_retry == raw
     affected = get_store()._execute_affected(
-        "UPDATE group_git_state SET final_approval_retry = NULL, updated_at = ? "
-        "WHERE group_id = ? AND final_approval_retry = ?",
-        [now_iso(), group_id, raw],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id, held)
+        .values(final_approval_retry=None, updated_at=now_iso())
     )
     return affected == 1
 
@@ -493,9 +474,8 @@ def consume_final_approval_retry(group_id: str, approval_intent_id: str) -> bool
 def list_states_by_status(statuses: list[str]) -> list[dict]:
     if not statuses:
         return []
-    placeholders = ", ".join("?" for _ in statuses)
     return get_store()._fetch_all(
-        f"SELECT * FROM group_git_state WHERE status IN ({placeholders})", list(statuses)
+        sa.select(tables.group_git_state).where(_state.status.in_(list(statuses)))
     )
 
 
@@ -507,9 +487,8 @@ def list_states_of_project(project_id: str) -> list[dict]:
     idx_group_git_state_project(project_id, status) — no schema change (DB0005).
     """
     return get_store()._fetch_all(
-        "SELECT * FROM group_git_state "
-        "WHERE project_id = ? AND worktree_registered = 1",
-        [project_id],
+        sa.select(tables.group_git_state)
+        .where(_state.project_id == project_id, _state.worktree_registered == 1)
     )
 
 
@@ -532,12 +511,24 @@ def on_session_closed(callback) -> None:
 _write_guards: list = []
 
 
+def _callback_name(callback) -> tuple:
+    """Module and qualified name; None for one the callback does not have."""
+    try:
+        module = callback.__module__
+    except AttributeError:
+        module = None
+    try:
+        name = callback.__qualname__
+    except AttributeError:
+        name = None
+    return module, name
+
+
 def on_session_write(callback) -> None:
     """``callback(merge_id, operation)`` before each session-row write; raising refuses it.
     A callback with the same module/qualified name replaces the earlier one (reload-safe)."""
-    key = (getattr(callback, "__module__", None), getattr(callback, "__qualname__", None))
-    _write_guards[:] = [c for c in _write_guards
-                        if (getattr(c, "__module__", None), getattr(c, "__qualname__", None)) != key]
+    key = _callback_name(callback)
+    _write_guards[:] = [c for c in _write_guards if _callback_name(c) != key]
     _write_guards.append(callback)
 
 
@@ -551,8 +542,8 @@ def close_session(merge_id: int, status: str) -> None:
         raise ValueError(f"invalid session close status: {status!r}")
     _guard_session_write(merge_id, "close")
     get_store()._execute(
-        "UPDATE git_merge_session SET status = ?, closed_at = ? WHERE merge_id = ?",
-        [status, now_iso(), merge_id],
+        sa.update(tables.git_merge_session).where(_session.merge_id == merge_id)
+        .values(status=status, closed_at=now_iso())
     )
     for callback in list(_close_listeners):
         try:
@@ -569,9 +560,10 @@ def sessions_by_group(group_id: str) -> list[dict]:
     that session closed (re-approval), so the closed rows have to
     be reachable too.
     """
+    # A missing value matches no row; ``== None`` would match the sessions without a group.
+    owned = sa.null() if group_id is None else _session.group_id == group_id
     return get_store()._fetch_all(
-        "SELECT * FROM git_merge_session WHERE group_id = ? ORDER BY merge_id DESC",
-        [group_id],
+        sa.select(tables.git_merge_session).where(owned).order_by(_session.merge_id.desc())
     )
 
 
@@ -585,9 +577,11 @@ def cas_session_context(merge_id: int, expected_raw: Any, context: dict) -> bool
     inside a transaction the caller owns and the consume shares that unit of work.
     """
     _guard_session_write(merge_id, "cas_context")
+    # A missing value matches no row; ``== None`` would match a stored NULL.
+    held = sa.null() if expected_raw is None else _session.context == expected_raw
     affected = get_store()._execute_affected(
-        "UPDATE git_merge_session SET context = ? WHERE merge_id = ? AND context = ?",
-        [json.dumps(context or {}, ensure_ascii=False), merge_id, expected_raw],
+        sa.update(tables.git_merge_session).where(_session.merge_id == merge_id, held)
+        .values(context=json.dumps(context or {}, ensure_ascii=False))
     )
     return affected == 1
 
@@ -601,14 +595,14 @@ def set_session_context(merge_id: int, context: dict) -> None:
     """
     _guard_session_write(merge_id, "set_context")
     get_store()._execute(
-        "UPDATE git_merge_session SET context = ? WHERE merge_id = ?",
-        [json.dumps(context or {}, ensure_ascii=False), merge_id],
+        sa.update(tables.git_merge_session).where(_session.merge_id == merge_id)
+        .values(context=json.dumps(context or {}, ensure_ascii=False))
     )
 
 
 def list_open_sessions() -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM git_merge_session WHERE status = 'open'", []
+        sa.select(tables.git_merge_session).where(_session.status == "open")
     )
 
 
@@ -620,8 +614,7 @@ def touch_session(merge_id: int) -> None:
     call it (the earlier change the earlier implementation task 4(c)). A quiet session (no touch for the TTL window)
     is what the auto-recovery sweep reclaims."""
     get_store()._execute(
-        "UPDATE git_merge_session SET touched_at = ? WHERE merge_id = ?",
-        [now_iso(), merge_id],
+        sa.update(tables.git_merge_session).where(_session.merge_id == merge_id).values(touched_at=now_iso())
     )
 
 
@@ -642,17 +635,14 @@ def upsert_provision_failure(
         existing = get_state(group_id)
         if existing is None:
             store._execute(
-                "INSERT INTO group_git_state "
-                "(group_id, project_id, branch, worktree_registered, status, "
-                "provision_error, provision_failed_at, created_at, updated_at) "
-                "VALUES (?, ?, ?, 0, 'none', ?, ?, ?, ?)",
-                [group_id, project_id, branch or "", error, now, now, now],
+                sa.insert(tables.group_git_state).values(
+                    group_id=group_id, project_id=project_id, branch=branch or "", worktree_registered=0,
+                    status="none", provision_error=error, provision_failed_at=now, created_at=now, updated_at=now)
             )
         else:
             store._execute(
-                "UPDATE group_git_state SET provision_error = ?, "
-                "provision_failed_at = ?, updated_at = ? WHERE group_id = ?",
-                [error, now, now, group_id],
+                sa.update(tables.group_git_state).where(_state.group_id == group_id)
+                .values(provision_error=error, provision_failed_at=now, updated_at=now)
             )
 
 
@@ -660,9 +650,8 @@ def clear_provision_failure(group_id: str) -> None:
     """Clear the provisioning-failure marker after a successful provision (0205
     L §2.4). No-op when the group has no row. Cleared as a pair."""
     get_store()._execute(
-        "UPDATE group_git_state SET provision_error = NULL, "
-        "provision_failed_at = NULL, updated_at = ? WHERE group_id = ?",
-        [now_iso(), group_id],
+        sa.update(tables.group_git_state).where(_state.group_id == group_id)
+        .values(provision_error=None, provision_failed_at=None, updated_at=now_iso())
     )
 
 
@@ -673,5 +662,5 @@ def list_states_of_project_any(project_id: str) -> list[dict]:
     surface needs the UNregistered failure rows too. Covered by
     idx_group_git_state_project(project_id, status) left prefix (DB0005 §4)."""
     return get_store()._fetch_all(
-        "SELECT * FROM group_git_state WHERE project_id = ?", [project_id]
+        sa.select(tables.group_git_state).where(_state.project_id == project_id)
     )

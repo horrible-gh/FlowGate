@@ -19,9 +19,14 @@ import json
 import logging
 from typing import Any, Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 logger = logging.getLogger(__name__)
+
+_f = tables.register_context_failures.c
 
 AXES = ("action", "project", "group", "doc")
 BOUNDARY_LEGACY = "legacy_unclassified"
@@ -159,9 +164,8 @@ def _row_to_payload(row: dict) -> dict:
 
 def list_by_run(run_id: str, limit: int = 100) -> list[dict]:
     rows = get_store()._fetch_all(
-        "SELECT * FROM register_context_failures WHERE run_id = ? "
-        "ORDER BY recorded_at, id LIMIT ?",
-        [run_id, limit],
+        sa.select(tables.register_context_failures).where(_f.run_id == run_id)
+        .order_by(_f.recorded_at, _f.id).limit(limit)
     )
     return [_row_to_payload(row) for row in rows]
 
@@ -170,15 +174,15 @@ def existing_keys(run_id: str) -> set[tuple[str, str]]:
     """The (correlation_id, boundary) pairs already stored for a run — what the backfill
     consults so a re-run neither duplicates nor relies on catching a driver error."""
     rows = get_store()._fetch_all(
-        "SELECT correlation_id, boundary FROM register_context_failures WHERE run_id = ?",
-        [run_id],
+        sa.select(_f.correlation_id, _f.boundary).where(_f.run_id == run_id)
     )
     return {(str(row["correlation_id"]), str(row["boundary"])) for row in rows}
 
 
 def count_for_run(run_id: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM register_context_failures WHERE run_id = ?", [run_id]
+        sa.select(sa.func.count().label("cnt")).select_from(tables.register_context_failures)
+        .where(_f.run_id == run_id)
     )
     return int(row["cnt"]) if row else 0
 

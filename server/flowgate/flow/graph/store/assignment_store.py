@@ -9,11 +9,23 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 from flowgate.flow.graph.store.layout_store import utc_now_ms
 
 ASSIGNMENT_TABLE = "graph_assignments"
+
+_a = tables.graph_assignments.c
+_b = tables.graph_root_bindings.c
+
+
+def _equals(column, value):
+    """SQLite lets the ``group_id`` keys here hold NULL and ``== None`` would match it: a missing value matches no
+    row."""
+    return sa.null() if value is None else column == value
 
 
 def available() -> bool:
@@ -26,9 +38,8 @@ def assignment(flow_id: str) -> Optional[dict]:
     if not available():
         return None
     row = get_store()._fetch_one(
-        "SELECT group_id, assigned_revision_no, assigned_at, assigned_by FROM graph_assignments WHERE group_id = ?",
-        [flow_id],
-    )
+        sa.select(_a.group_id, _a.assigned_revision_no, _a.assigned_at, _a.assigned_by)
+        .where(_equals(_a.group_id, flow_id)))
     return dict(row) if row else None
 
 
@@ -37,26 +48,20 @@ def root_binding(flow_id: str) -> Optional[dict]:
     if not available():
         return None
     row = get_store()._fetch_one(
-        "SELECT group_id, node_key, doc_id, doc_type, bound_at_revision_no, bound_at, bound_by "
-        "FROM graph_root_bindings WHERE group_id = ?",
-        [flow_id],
-    )
+        sa.select(_b.group_id, _b.node_key, _b.doc_id, _b.doc_type, _b.bound_at_revision_no, _b.bound_at, _b.bound_by)
+        .where(_equals(_b.group_id, flow_id)))
     return dict(row) if row else None
 
 
 def insert_assignment(flow_id: str, revision_no: int, assigned_at: str, by: Optional[str]) -> None:
     """Q-W8 ④ — after the revision it points at (FK)."""
-    get_store()._execute(
-        "INSERT INTO graph_assignments (group_id, assigned_revision_no, assigned_at, assigned_by) VALUES (?, ?, ?, ?)",
-        [flow_id, revision_no, assigned_at, by],
-    )
+    get_store()._execute(sa.insert(tables.graph_assignments).values(
+        group_id=flow_id, assigned_revision_no=revision_no, assigned_at=assigned_at, assigned_by=by))
 
 
 def insert_root_binding(flow_id: str, node_key: str, doc_id: str, doc_type: str, revision_no: int,
                         by: Optional[str]) -> None:
     """Q-W8 ⑤ — after the assignment and the revision node it points at (FK)."""
-    get_store()._execute(
-        "INSERT INTO graph_root_bindings (group_id, node_key, doc_id, doc_type, bound_at_revision_no, bound_at, "
-        "bound_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [flow_id, node_key, doc_id, doc_type, revision_no, utc_now_ms(), by],
-    )
+    get_store()._execute(sa.insert(tables.graph_root_bindings).values(
+        group_id=flow_id, node_key=node_key, doc_id=doc_id, doc_type=doc_type, bound_at_revision_no=revision_no,
+        bound_at=utc_now_ms(), bound_by=by))

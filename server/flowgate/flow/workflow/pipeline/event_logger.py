@@ -8,7 +8,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import sqlalchemy as sa
+
 from flowgate.flow.workflow.repository import workflow_events as db_events
+from flowgate.infra.db import tables
+
+_e = tables.workflow_events.c
 
 
 # ── Event type constants ──────────────────────────────────────
@@ -518,9 +523,10 @@ def list_answer_deliveries(doc_id: str) -> list[dict]:
     from flowgate.infra.db.connection import get_store
 
     rows = get_store()._fetch_all(
-        "SELECT id, metadata FROM workflow_events WHERE event_type = ? AND metadata LIKE ? "
-        "ORDER BY id",
-        [EVT_QNA_ANSWERS_DELIVERED, f'%"doc_id": {json.dumps(doc_id, ensure_ascii=False)}%'],
+        sa.select(_e.id, _e.metadata)
+        .where(_e.event_type == EVT_QNA_ANSWERS_DELIVERED,
+               _e.metadata.like(f'%"doc_id": {json.dumps(doc_id, ensure_ascii=False)}%'))
+        .order_by(_e.id)
     )
     found: list[dict] = []
     for row in rows or []:
@@ -537,14 +543,11 @@ def count_review_annotation_failures(*, since: str | None = None) -> dict:
     """Count annotation failures in workflow_events, optionally from an ISO timestamp."""
     from flowgate.infra.db.connection import get_store
 
-    sql = ("SELECT event_type, COUNT(*) AS n FROM workflow_events "
-           "WHERE event_type IN (?, ?)")
-    params: list[Any] = [EVT_REVIEW_ANNOTATION_READ_FAILED, EVT_REVIEW_ANNOTATION_WRITE_FAILED]
+    statement = sa.select(_e.event_type, sa.func.count().label("n")).where(
+        _e.event_type.in_([EVT_REVIEW_ANNOTATION_READ_FAILED, EVT_REVIEW_ANNOTATION_WRITE_FAILED]))
     if since:
-        sql += " AND created_at >= ?"
-        params.append(since)
-    sql += " GROUP BY event_type"
-    rows = get_store()._fetch_all(sql, params)
+        statement = statement.where(_e.created_at >= since)
+    rows = get_store()._fetch_all(statement.group_by(_e.event_type))
     counts = {row["event_type"]: int(row["n"]) for row in rows}
     read = counts.get(EVT_REVIEW_ANNOTATION_READ_FAILED, 0)
     write = counts.get(EVT_REVIEW_ANNOTATION_WRITE_FAILED, 0)

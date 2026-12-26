@@ -355,7 +355,7 @@ def edit_workflow_pending(
     # pending item is deleted/replaced below.
     _reject_corrupted_labels(new_items, force_encoding_reason, locale)
     if force_encoding_reason_accepted(force_encoding_reason):
-        _log_force_encoding_reason(doc_id, db_documents.get_by_id(doc_id), force_encoding_reason)
+        _log_force_encoding_reason(doc_id, db_documents.get_by_id(doc_id), force_encoding_reason, applied_by)
 
     # A row rewrite changes item ids/item_seq and therefore the workflow tag even when the
     # definition did not change. Compare definition fields before writing so an identical

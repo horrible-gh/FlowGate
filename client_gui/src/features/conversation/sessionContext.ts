@@ -68,6 +68,7 @@ export interface SessionCoreMembers {
   chatsRequest: number
   unsubscribe: (() => void) | null
   reportedRead: number
+  turnsReadSeq: number
   activityReads: number
   activityApplied: number
   activityStaleUpTo: number
@@ -160,6 +161,8 @@ export interface SessionRunDisplayMembers {
   logHistoryUnconfirmed: (chatId: string, failedRuns: string[]) => void
   clearChat: () => void
   applyPage: (page: Awaited<ReturnType<ConversationSource["fetchTurns"]>>, participantsComplete?: boolean) => void
+  /** Notes a page read after `afterSeq` (null: the opening read) as read; a page past a gap changes nothing. */
+  noteTurnsRead: (page: Awaited<ReturnType<ConversationSource["fetchTurns"]>>, afterSeq: number | null) => void
   oldestSeq: () => number
 }
 

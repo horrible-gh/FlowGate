@@ -388,6 +388,13 @@ def main() -> None:
         sys.stdout.write(json.dumps({"event": "limit_failed"}) + "\n")
         sys.stdout.flush()
         return
+    if payload.get("hold"):
+        # The server decides now whether the target may start (executor.spawn's ``start``). Anything but "go",
+        # its end of file included, ends this supervisor before any target exists.
+        sys.stdout.write(json.dumps({"event": "ready"}) + "\n")
+        sys.stdout.flush()
+        if sys.stdin.buffer.readline().strip() != b"go":
+            return
     run_id = (payload.get("env") or {}).get(proof.MARKER_ENV)
     started_at = time.time()  # before spawning any target descendants
     # The checked real file (executor.ExecTarget), proved and pinned here -- in the process that

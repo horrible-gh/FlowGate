@@ -32,10 +32,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+import sqlalchemy as sa
 from fastapi import HTTPException
 
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.flow.workflow.repository import workflow_sequences as db_sequences
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_commit, get_store
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.document.core.roots import front_matter_identity as identity
@@ -155,9 +157,13 @@ def child_count(doc: dict) -> int:
     group_id = doc.get("group_id")
     if not group_id:
         return 0
+    _d = tables.documents.c
+    doc_id = doc["doc_id"]
+    # A missing id matches no row; ``!= None`` would be IS NOT NULL and match every document.
+    other = sa.null() if doc_id is None else _d.doc_id != doc_id
     rows = get_store()._fetch_all(
-        "SELECT doc_id FROM documents WHERE group_id = ? AND doc_id != ? AND (triggered_by = ? OR target_id = ?)",
-        [group_id, doc["doc_id"], doc["doc_id"], doc["doc_id"]],
+        sa.select(_d.doc_id)
+        .where(_d.group_id == group_id, other, sa.or_(_d.triggered_by == doc_id, _d.target_id == doc_id))
     )
     return len(rows or [])
 
@@ -256,10 +262,11 @@ def _group_counter(doc: dict) -> tuple[Optional[str], Optional[int]]:
     group = db_groups.get_by_id(group_id) if group_id else None
     if group is None:
         return None, None
+    _n = tables.id_counter.c
     row = get_store()._fetch_one(
-        "SELECT last_seq FROM id_counter WHERE project_id=? AND module=? AND group_seq=? AND sub_group_seq=? "
-        "AND series=? AND type_code=?",
-        [group["project_id"], doc.get("module") or "none", group_id, "", "", "__doc__"])
+        sa.select(_n.last_seq).where(
+            _n.project_id == group["project_id"], _n.module == (doc.get("module") or "none"),
+            _n.group_seq == group_id, _n.sub_group_seq == "", _n.series == "", _n.type_code == "__doc__"))
     return group["project_id"], (int(row["last_seq"]) if row and row.get("last_seq") is not None else None)
 
 
@@ -389,7 +396,11 @@ def _execute_in_guard(doc_id: str, new_type: Any, actor: Optional[str]) -> dict:
     if judged.kind == REFUSED:
         # The judgement's code (``decision_taken``, ``target_id_exists`` ...) rides along for callers that
         # answer with a code (the chat root kind tool); the route's answer does not change.
-        if getattr(judged.refusal, "conversion_code", None) is None:
+        try:
+            code = judged.refusal.conversion_code
+        except AttributeError:
+            code = None
+        if code is None:
             try:
                 judged.refusal.conversion_code = judged.code
             except AttributeError:

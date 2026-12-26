@@ -273,8 +273,10 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
   host: () => props.kindChoice ?? null,
   failed: (code) => session.notify('danger', 'kind_choice_failed', code),
 })
-const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
+const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title'),
+  seenDraftStamp: (owner) => composerEl.value?.draftStampOf(owner) ?? null,
+  draftSent: (sent) => composerEl.value?.draftSent(sent) })
 
 const activeChat = computed(() => (session.activeChat.value as ChatSummary | null) ?? null)
 
@@ -411,7 +413,10 @@ const noticeText = computed(() => {
 
 function onCreate(): void {
   start.startNew()
-  void nextTick(() => composerEl.value?.focus())
+  void nextTick(() => {
+    composerEl.value?.reread()
+    composerEl.value?.focus()
+  })
 }
 
 function reloadChat(): void {

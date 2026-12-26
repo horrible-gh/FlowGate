@@ -4,7 +4,10 @@ This module does not rewind, integrate code, cancel workers or start a run.
 """
 from __future__ import annotations
 
+import sqlalchemy as sa
+
 from flowgate.account.identity.repository import users
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.graph.engine import engine_router, graph_service
@@ -17,6 +20,10 @@ from flowgate.flow.card.settings.review import stage as review_stage
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
 from flowgate.flow.graph.run import editing
 from flowgate.flow.card.documents import decision_repository as repository
+
+_x = tables.graph_attempt_runs.c
+_r = tables.graph_runs.c
+_a = tables.graph_node_attempts.c
 
 
 def refuse(code, **params):
@@ -84,10 +91,10 @@ def require_editable(flow_id, node_key, docs, *, recovery_operation=None):
         refuse("document_decisions_unavailable")
     store = get_store()
     busy = store._fetch_one(
-        "SELECT x.exec_id FROM graph_attempt_runs x JOIN graph_runs r ON r.run_id = x.run_id "
-        "JOIN graph_node_attempts a ON a.attempt_id = x.attempt_id "
-        "WHERE r.group_id = ? AND a.node_key = ? AND x.status IN ('requested','running') LIMIT 1",
-        [flow_id, node_key])
+        sa.select(_x.exec_id).select_from(tables.graph_attempt_runs)
+        .join(tables.graph_runs, _r.run_id == _x.run_id)
+        .join(tables.graph_node_attempts, _a.attempt_id == _x.attempt_id)
+        .where(_r.group_id == flow_id, _a.node_key == node_key, _x.status.in_(('requested', 'running'))).limit(1))
     if busy or run_reads.node_running(flow_id, node_key) or any(
             review_stage.ai_working(flow_id, node_key, doc["doc_id"]) for doc in docs.values() if doc):
         refuse("document_decision_locked", flow_id=flow_id, node_key=node_key, reason="card_ai_working")

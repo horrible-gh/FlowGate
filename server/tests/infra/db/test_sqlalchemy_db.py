@@ -19,7 +19,10 @@ SELECT = "SELECT id, label FROM engine_rows ORDER BY id"
 
 
 class PymysqlLikeCursor(sqlite3.Cursor):
-    """Adds the column list the module reads from a pymysql cursor."""
+    """Adds the column list the module reads from a pymysql cursor and its empty tuple for a result without rows."""
+
+    def fetchall(self):
+        return super().fetchall() or ()
 
     @property
     def _result(self):
@@ -106,22 +109,22 @@ def test_reading_a_statement_without_rows_is_empty_on_sqlite_and_a_driver_error_
         on_engine(dialect.POSTGRESQL).fetch_all("PRAGMA foreign_keys = ON")
 
 
-@pytest.mark.parametrize("db_type,empty", [(dialect.SQLITE, []), (dialect.POSTGRESQL, []), (dialect.MYSQL, ())])
-def test_result_set_without_rows_has_the_type_of_the_driver(on_engine, db_type, empty):
+@pytest.mark.parametrize("db_type", [dialect.SQLITE, dialect.POSTGRESQL, dialect.MYSQL])
+def test_result_set_without_rows_is_an_empty_list_on_every_database(on_engine, db_type):
     store = connection.FlowGateStore()
     store._db = on_engine(db_type)
     nothing = "SELECT id FROM engine_rows"
 
-    assert store._db.fetch_all(nothing) == empty and store._fetch_all(nothing) == empty
+    assert store._db.fetch_all(nothing) == [] and store._fetch_all(nothing) == []
     with store.transaction():
-        assert store._fetch_all(nothing) == empty
+        assert store._fetch_all(nothing) == []
     with store._db.begin_transaction() as transaction:
         transaction.execute(nothing)
         assert transaction.fetchone() is None
-        assert transaction.fetchall() == empty and transaction.fetchall() == empty
+        assert transaction.fetchall() == [] and transaction.fetchall() == []
 
 
-def test_mysql_returns_a_list_after_a_read_row_and_for_a_statement_without_a_result_set(on_engine):
+def test_mysql_returns_a_list_whatever_was_read_before(on_engine):
     mysql = on_engine(dialect.MYSQL)
     mysql.execute(INSERT, [1, "one"])
 
@@ -131,7 +134,7 @@ def test_mysql_returns_a_list_after_a_read_row_and_for_a_statement_without_a_res
         transaction.execute(SELECT)
         assert transaction.fetchone() == {"id": 1, "label": "one"} and transaction.fetchall() == []
         transaction.execute("SELECT id FROM engine_rows WHERE id = 9")
-        assert transaction.fetchall() == ()
+        assert transaction.fetchall() == []
     assert mysql.fetch_all("PRAGMA foreign_keys = ON") == []
 
 

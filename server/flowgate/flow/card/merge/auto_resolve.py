@@ -16,6 +16,9 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.gate.repository import git_integration as sessions
 from flowgate.delivery.gate.merge.resolver_continue import CONTINUE, ai_failure, decide, end_reason
@@ -30,17 +33,23 @@ _commit = ContextVar("graph_merge_auto_commit", default=None)
 _claim_owner = ContextVar("graph_merge_auto_claim", default=None)
 _loop_lock = threading.Lock()
 _loop = None
+_m = tables.graph_merge_auto_resolve.c
+
+
+def _of_merge(merge_id):
+    """The row of ``merge_id``; no row for None (SQLite lets the key be NULL, and ``== None`` would be IS NULL)."""
+    return sa.null() if merge_id is None else _m.merge_id == merge_id
 
 
 def available():
     store = get_store()
-    return bool(store and getattr(store, "table_exists", lambda name: False)("graph_merge_auto_resolve"))
+    return bool(store and hasattr(store, "table_exists") and store.table_exists("graph_merge_auto_resolve"))
 
 
 def get(merge_id):
     if not available():
         return None
-    row = get_store()._fetch_one("SELECT * FROM graph_merge_auto_resolve WHERE merge_id = ?", [merge_id])
+    row = get_store()._fetch_one(sa.select(tables.graph_merge_auto_resolve).where(_of_merge(merge_id)))
     if row:
         row["data"] = json.loads(row["payload"])
     return row
@@ -49,9 +58,9 @@ def get(merge_id):
 def save(row):
     data = row["data"]
     n = get_store()._execute_affected(
-        "UPDATE graph_merge_auto_resolve SET state = ?, payload = ?, version = version + 1 "
-        "WHERE merge_id = ? AND version = ?",
-        [data["state"], json.dumps(data, ensure_ascii=False), row["merge_id"], row["version"]])
+        sa.update(tables.graph_merge_auto_resolve)
+        .where(_of_merge(row["merge_id"]), _m.version == row["version"])
+        .values(state=data["state"], payload=json.dumps(data, ensure_ascii=False), version=_m.version + 1))
     if n != 1:
         raise RuntimeError("auto_resolution_changed")
     row["version"] += 1
@@ -72,16 +81,16 @@ def wire(row):
 def view(flow_id, node_key, attempt_id=None):
     if not available():
         return None
-    row = get_store()._fetch_one(
-        "SELECT merge_id FROM graph_merge_auto_resolve WHERE group_id = ? AND node_key = ? "
-        + ("AND attempt_id = ? " if attempt_id else "") + "ORDER BY merge_id DESC LIMIT 1",
-        [flow_id, node_key] + ([attempt_id] if attempt_id else []))
+    query = sa.select(_m.merge_id).where(_m.group_id == flow_id, _m.node_key == node_key)
+    if attempt_id:
+        query = query.where(_m.attempt_id == attempt_id)
+    row = get_store()._fetch_one(query.order_by(_m.merge_id.desc()).limit(1))
     return wire(get(row["merge_id"])) if row else None
 
 
 def working(run_id):
     return available() and bool(get_store()._fetch_one(
-        "SELECT merge_id FROM graph_merge_auto_resolve WHERE run_id = ? AND state = 'running'", [run_id]))
+        sa.select(_m.merge_id).where(_m.run_id == run_id, _m.state == 'running')))
 
 
 def start(attempt, merge_id):
@@ -90,11 +99,9 @@ def start(attempt, merge_id):
         state = "skipped_paused" if not run or run["status"] in ("paused", "stopping") else "running"
         d = dict(state=state, attempt=1, max_attempts=3, attempts=[], unresolved=[], phase="next", ai_run_id=None)
         try:
-            get_store()._execute(
-                "INSERT INTO graph_merge_auto_resolve "
-                "(merge_id, attempt_id, group_id, node_key, run_id, state, payload) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [merge_id, attempt["attempt_id"], attempt["group_id"], attempt["node_key"], attempt["run_id"],
-                 state, json.dumps(d)])
+            get_store()._execute(sa.insert(tables.graph_merge_auto_resolve).values(
+                merge_id=merge_id, attempt_id=attempt["attempt_id"], group_id=attempt["group_id"],
+                node_key=attempt["node_key"], run_id=attempt["run_id"], state=state, payload=json.dumps(d)))
         except Exception:
             if not get(merge_id):
                 raise
@@ -103,9 +110,10 @@ def start(attempt, merge_id):
 
 def claim(merge_id, owner):
     return get_store()._execute_affected(
-        "UPDATE graph_merge_auto_resolve SET owner = ?, claim_until = ?, version = version + 1 WHERE merge_id = ? "
-        "AND (owner IS NULL OR claim_until < ?) AND state IN ('running', 'skipped_paused')",
-        [owner, int(time.time()) + CLAIM_SECONDS, merge_id, int(time.time())]) == 1
+        sa.update(tables.graph_merge_auto_resolve)
+        .where(_of_merge(merge_id), sa.or_(_m.owner.is_(None), _m.claim_until < int(time.time())),
+               _m.state.in_(('running', 'skipped_paused')))
+        .values(owner=owner, claim_until=int(time.time()) + CLAIM_SECONDS, version=_m.version + 1)) == 1
 
 
 def assert_running(merge_id):
@@ -553,10 +561,10 @@ def step(row):
             try:
                 launch(row, group, user, provider)
             except Exception as exc:
-                detail = getattr(exc, "detail", None)
+                detail = exc.detail if hasattr(exc, "detail") else None
                 # Admission raises HTTPException, not GitServiceError. Match the
                 # structured code only; other 409s remain actual errors.
-                if (getattr(exc, "status_code", None) == 409
+                if (hasattr(exc, "status_code") and exc.status_code == 409
                         and isinstance(detail, dict) and detail.get("code") == "run_in_progress"):
                     fresh = assert_running(merge_id)
                     if fresh["version"] != row["version"] or fresh["data"].get("ai_run_id"):
@@ -614,9 +622,9 @@ def step(row):
         try:
             commit_candidate(row)
         except Exception as exc:
-            if getattr(exc, "code", None) == "git_busy":
+            if hasattr(exc, "code") and exc.code == "git_busy":
                 return
-            finish_attempt(row, "check_failed", getattr(exc, "message", None) or str(exc))
+            finish_attempt(row, "check_failed", (exc.message if hasattr(exc, "message") else None) or str(exc))
         else:
             finish_attempt(row, "resolved")
 
@@ -633,13 +641,14 @@ def tick(merge_id):
         except Exception as exc:
             fresh = get(merge_id)
             if fresh and fresh["state"] == "running" and fresh["version"] == row["version"] and fresh["data"]["attempts"] and not fresh["data"].get("ai_run_id"):
-                finish_attempt(fresh, "check_failed" if getattr(exc, "code", None) == "verification_failed" else "ai_error", str(exc))
+                failed_check = hasattr(exc, "code") and exc.code == "verification_failed"
+                finish_attempt(fresh, "check_failed" if failed_check else "ai_error", str(exc))
             else:
                 log.info("Automatic resolution changed during tick %s", merge_id)
     finally:
         _claim_owner.reset(token)
-        get_store()._execute("UPDATE graph_merge_auto_resolve SET owner = NULL, claim_until = 0 "
-                             "WHERE merge_id = ? AND owner = ?", [merge_id, owner])
+        get_store()._execute(sa.update(tables.graph_merge_auto_resolve)
+                             .where(_of_merge(merge_id), _m.owner == owner).values(owner=None, claim_until=0))
 
 
 def ensure_loop():
@@ -653,8 +662,8 @@ def ensure_loop():
 def _run():
     while True:
         try:
-            rows = get_store()._fetch_all("SELECT merge_id FROM graph_merge_auto_resolve "
-                                          "WHERE state IN ('running', 'skipped_paused')", [])
+            rows = get_store()._fetch_all(
+                sa.select(_m.merge_id).where(_m.state.in_(('running', 'skipped_paused'))))
             for row in rows:
                 tick(row["merge_id"])
         except Exception:

@@ -5,7 +5,12 @@ import json
 import uuid
 from typing import Any
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_a = tables.tr2_approval_attempts.c
 
 _JSON = frozenset({"precheck_json", "apply_json", "validation_json", "commit_json", "ledger_json"})
 _FIELDS = frozenset({
@@ -20,54 +25,56 @@ def by_request_key(request_key: str | None) -> dict | None:
     if not request_key:
         return None
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE request_key = ?", [request_key])
+        sa.select(tables.tr2_approval_attempts).where(_a.request_key == request_key))
 
 
 def by_id(attempt_id: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE attempt_id = ?", [attempt_id])
+        sa.select(tables.tr2_approval_attempts).where(_a.attempt_id == attempt_id))
 
 
 def latest_by_doc(doc_id: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE tr2_doc_id = ? ORDER BY id DESC LIMIT 1",
-        [doc_id])
+        sa.select(tables.tr2_approval_attempts).where(_a.tr2_doc_id == doc_id)
+        .order_by(_a.id.desc()).limit(1))
 
 
 def latest_success(doc_id: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE tr2_doc_id = ? "
-        "AND state = 'succeeded' ORDER BY id DESC LIMIT 1", [doc_id])
+        sa.select(tables.tr2_approval_attempts).where(_a.tr2_doc_id == doc_id, _a.state == 'succeeded')
+        .order_by(_a.id.desc()).limit(1))
 
 
 def list_by_doc(doc_id: str, limit: int = 50) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM tr2_approval_attempts WHERE tr2_doc_id = ? ORDER BY id DESC LIMIT ?",
-        [doc_id, limit])
+        sa.select(tables.tr2_approval_attempts).where(_a.tr2_doc_id == doc_id)
+        .order_by(_a.id.desc()).limit(limit))
 
 
 def in_progress(doc_id: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE tr2_doc_id = ? "
-        "AND state = 'in_progress' ORDER BY id DESC LIMIT 1", [doc_id])
+        sa.select(tables.tr2_approval_attempts).where(_a.tr2_doc_id == doc_id, _a.state == 'in_progress')
+        .order_by(_a.id.desc()).limit(1))
 
 
 def recovery_required(doc_id: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE tr2_doc_id = ? "
-        "AND state = 'recovery_required' ORDER BY id DESC LIMIT 1", [doc_id])
+        sa.select(tables.tr2_approval_attempts).where(_a.tr2_doc_id == doc_id, _a.state == 'recovery_required')
+        .order_by(_a.id.desc()).limit(1))
 
 
 def successful_root(ledger_row_id: int) -> dict | None:
+    # The column is nullable and ``== None`` would match a stored NULL: no ledger row matches no attempt.
+    held = sa.null() if ledger_row_id is None else _a.ledger_row_id == ledger_row_id
     return get_store()._fetch_one(
-        "SELECT * FROM tr2_approval_attempts WHERE ledger_row_id = ? "
-        "AND state = 'succeeded' ORDER BY id DESC LIMIT 1", [ledger_row_id])
+        sa.select(tables.tr2_approval_attempts).where(held, _a.state == 'succeeded')
+        .order_by(_a.id.desc()).limit(1))
 
 def successful_by_group(group_id: str) -> list[dict]:
     """All durable succeeded approvals for one group, oldest first."""
     return get_store()._fetch_all(
-        "SELECT * FROM tr2_approval_attempts WHERE group_id = ? "
-        "AND state = 'succeeded' ORDER BY id ASC", [group_id])
+        sa.select(tables.tr2_approval_attempts).where(_a.group_id == group_id, _a.state == 'succeeded')
+        .order_by(_a.id))
 
 
 def _notify(row: dict | None) -> None:
@@ -104,16 +111,12 @@ def create(*, doc: dict, actor_user_id: str, spec_fingerprint: str,
     previous = latest_by_doc(doc["doc_id"])
     round_no = int(previous["approval_round"]) + 1 if previous else 1
     attempt_id = uuid.uuid4().hex
-    store._execute(
-        "INSERT INTO tr2_approval_attempts "
-        "(attempt_id,request_key,tr2_doc_id,project_id,group_id,document_revision,"
-        "document_etag,approval_round,actor_user_id,spec_fingerprint,baseline_fingerprint,"
-        "state,phase,started_at,heartbeat_at,updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,'in_progress','created',?,?,?)",
-        [attempt_id, request_key, doc["doc_id"], doc["project_id"], doc["group_id"],
-         int(doc.get("revision_no") or 0), doc.get("etag"), round_no, actor_user_id,
-         spec_fingerprint, baseline_fingerprint, now, now, now],
-    )
+    store._execute(sa.insert(tables.tr2_approval_attempts).values(
+        attempt_id=attempt_id, request_key=request_key, tr2_doc_id=doc["doc_id"], project_id=doc["project_id"],
+        group_id=doc["group_id"], document_revision=int(doc.get("revision_no") or 0), document_etag=doc.get("etag"),
+        approval_round=round_no, actor_user_id=actor_user_id, spec_fingerprint=spec_fingerprint,
+        baseline_fingerprint=baseline_fingerprint, state='in_progress', phase='created',
+        started_at=now, heartbeat_at=now, updated_at=now))
     row = by_id(attempt_id)
     _notify(row)
     return row
@@ -130,11 +133,8 @@ def update(attempt_id: str, **fields: Any) -> dict:
     now = now_iso()
     fields.setdefault("heartbeat_at", now)
     fields["updated_at"] = now
-    set_sql = ", ".join(f"{key} = ?" for key in fields)
     get_store()._execute(
-        f"UPDATE tr2_approval_attempts SET {set_sql} WHERE attempt_id = ?",
-        [*fields.values(), attempt_id],
-    )
+        sa.update(tables.tr2_approval_attempts).where(_a.attempt_id == attempt_id).values(fields))
     row = by_id(attempt_id)
     if row is None:
         raise LookupError(attempt_id)

@@ -8,12 +8,16 @@ import threading
 import time
 from datetime import datetime, timedelta
 from typing import Callable, Optional
+
+import sqlalchemy as sa
+
 from flowgate.ai.invoke.repository import ai_run_identity
 from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import connection as db_connection
+from flowgate.infra.db import tables
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
 from flowgate.account.identity.repository import tokens as db_tokens
@@ -30,6 +34,10 @@ from flowgate.ai.invoke.engine.runtime import (
     logger,
 )
 
+_o = tables.ai_run_owners.c
+_e = tables.graph_attempt_runs.c
+_g = tables.graph_runs.c
+
 
 def _record_orphaned_lease_run(lease_row: dict, end_reason: str) -> None:
     """Give a dead lease's run a durable end record, if it doesn't already have one
@@ -45,7 +53,7 @@ def _record_orphaned_lease_run(lease_row: dict, end_reason: str) -> None:
         return
     from flowgate.ai.invoke.repository import ai_run_identity
     identity_owner = ai_run_identity.get_store()._fetch_one(
-        "SELECT * FROM ai_run_owners WHERE run_id = ?", [run_id])
+        sa.select(tables.ai_run_owners).where(_o.run_id == run_id))
     if identity_owner and any(identity_owner.get(key) != lease_row.get(key)
                               for key in ("project_id", "group_id")):
         raise ai_run_identity.RunIdentityConflict()
@@ -142,12 +150,13 @@ def _recover_graph_lease_row(store, row: dict) -> None:
         "run_id": row["ai_run_id"], "group_id": row["group_id"],
         "project_id": group.get("project_id"), "acquired_at": row["created_at"],
     }, "orphaned_by_restart")
-    if row["status"] == "running":
+    if row["status"] == "running" and row["lease_token"] is not None:
         stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         store._execute(
-            "UPDATE graph_attempt_runs SET lease_expires_at = ? WHERE exec_id = ? "
-            "AND status = 'running' AND ai_run_id = ? AND lease_token = ?",
-            [stamp, row["exec_id"], row["ai_run_id"], row["lease_token"]])
+            sa.update(tables.graph_attempt_runs)
+            .where(_e.exec_id == row["exec_id"], _e.status == 'running', _e.ai_run_id == row["ai_run_id"],
+                   _e.lease_token == row["lease_token"])
+            .values(lease_expires_at=stamp))
 
 
 def _startup_recover_graph_leases(held: frozenset = frozenset()) -> None:
@@ -166,8 +175,8 @@ def _startup_recover_graph_leases(held: frozenset = frozenset()) -> None:
     if not store.table_exists("graph_attempt_runs"):
         return
     rows = store._fetch_all(
-        "SELECT e.*, r.group_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE e.status IN ('requested', 'running') AND e.ai_run_id IS NOT NULL", [])
+        sa.select(tables.graph_attempt_runs, _g.group_id).join(tables.graph_runs, _g.run_id == _e.run_id)
+        .where(_e.status.in_(['requested', 'running']), _e.ai_run_id.is_not(None)))
     for row in rows:
         if ai_run_identity.foreign_run_id(row["ai_run_id"]):
             continue  # a v0.1 run on the shared DB is never this process's orphan
@@ -309,7 +318,7 @@ def review_loop_owner_evidence(loop_row: dict, *, held, before, now=None,
         store = db_connection.get_store()
         if store.table_exists("graph_attempt_runs") and any(
                 ledger.handing_off(row["run_id"]) for row in store._fetch_all(
-                    "SELECT DISTINCT run_id FROM graph_attempt_runs WHERE ai_run_id = ?", [run_id])):
+                    sa.select(_e.run_id).where(_e.ai_run_id == run_id).distinct())):
             return "handoff"
         if store.table_exists("ai_invoke_paused_chains"):
             paused = db_paused.get_by_group(loop_row["group_id"])
@@ -338,8 +347,8 @@ def review_loop_owner_evidence(loop_row: dict, *, held, before, now=None,
     store = db_connection.get_store()
     if store.table_exists("graph_attempt_runs"):
         from flowgate.flow.graph.run.execution import store as ledger
-        for row in store._fetch_all("SELECT status, lease_expires_at FROM graph_attempt_runs "
-                                    "WHERE ai_run_id = ? AND status IN ('requested','running')", [run_id]):
+        for row in store._fetch_all(sa.select(_e.status, _e.lease_expires_at).where(
+                _e.ai_run_id == run_id, _e.status.in_(['requested', 'running']))):
             if row["status"] == "requested" or (row.get("lease_expires_at") and
                     _utc_instant(row["lease_expires_at"]) > _utc_instant(ledger.now())):
                 return "graph_lease"
@@ -377,7 +386,7 @@ def sweep_unowned_review_loops(*, now=None) -> int:
                         continue
                     group = db_groups.get_by_id(row["group_id"]) or {}
                     owner = ai_run_identity.get_store()._fetch_one(
-                        "SELECT * FROM ai_run_owners WHERE run_id = ?", [row["run_id"]])
+                        sa.select(tables.ai_run_owners).where(_o.run_id == row["run_id"]))
                     if owner and (owner.get("group_id") != row["group_id"] or
                                   owner.get("project_id") != group.get("project_id")):
                         logger.warning("[ai_invoke] review-loop sweep identity conflict for %s", row["run_id"])
@@ -415,7 +424,7 @@ def _close_orphan_review_loop(row: dict, *, held, before, remote_settled=False) 
         return False
     group = db_groups.get_by_id(row["group_id"]) or {}
     owner = ai_run_identity.get_store()._fetch_one(
-        "SELECT * FROM ai_run_owners WHERE run_id = ?", [row["run_id"]])
+        sa.select(tables.ai_run_owners).where(_o.run_id == row["run_id"]))
     if owner and (owner.get("group_id") != row["group_id"] or
                   owner.get("project_id") != group.get("project_id")):
         raise ai_run_identity.RunIdentityConflict()
@@ -477,9 +486,10 @@ def resume_remote_held_recovery(run_id: str) -> list[dict]:
     store = db_connection.get_store()
     rows = []
     if store.table_exists("graph_attempt_runs"):
+        of_run = sa.null() if run_id is None else _e.ai_run_id == run_id    # ``== None`` would be IS NULL
         rows = store._fetch_all(
-            "SELECT e.*, r.group_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-            "WHERE e.status IN ('requested', 'running') AND e.ai_run_id = ?", [run_id])
+            sa.select(tables.graph_attempt_runs, _g.group_id).join(tables.graph_runs, _g.run_id == _e.run_id)
+            .where(_e.status.in_(['requested', 'running']), of_run))
         for row in rows:
             _recover_graph_lease_row(store, row)
     held = _restart_held_run_ids()

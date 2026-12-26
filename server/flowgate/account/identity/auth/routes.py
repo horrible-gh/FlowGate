@@ -3,6 +3,7 @@ import logging
 from datetime import datetime,timezone
 from typing import Optional
 import jwt
+import sqlalchemy as sa
 from urllib.parse import urlsplit
 from fastapi import APIRouter,Depends,HTTPException,Request,Response
 from pydantic import BaseModel
@@ -16,6 +17,7 @@ from flowgate.account.identity.auth.token_store import blacklist_token,get_refre
 from flowgate.account.identity.auth.session_store import create_request_session,create_session,get_session,list_active_sessions,revoke_all_sessions,revoke_other_sessions,revoke_session,touch_session
 from flowgate.account.identity.auth.totp_service import TOTP_LOCK_MAX_ATTEMPTS,TOTP_LOCK_MINUTES,encrypt_totp_secret,generate_totp_secret,get_totp_provisioning_uri,verify_totp_code
 from flowgate.account.settings.system import security_policy as _security
+from flowgate.infra.db import tables
 from flowgate.infra.observability import current_request_id
 router=APIRouter()
 # every handler here does sync DB work (and login/
@@ -25,7 +27,10 @@ def _now_utc():return datetime.now(timezone.utc)
 def _roles(uid):
     try:
         from flowgate.infra.db.connection import get_store
-        return [r["role_name"] for r in get_store()._fetch_all("SELECT DISTINCT r.role_name FROM roles r JOIN user_project_roles upr ON r.role_id=upr.role_id WHERE upr.user_id=?",[uid])]
+        return [r["role_name"] for r in get_store()._fetch_all(
+            sa.select(tables.roles.c.role_name).distinct()
+            .join(tables.user_project_roles,tables.roles.c.role_id==tables.user_project_roles.c.role_id)
+            .where(tables.user_project_roles.c.user_id==uid))]
     except Exception:return []
 def _tokens(user,request):
     if not user.get("is_active"):raise HTTPException(403,"account_inactive")
@@ -219,8 +224,8 @@ def invite_accept(body:InviteAcceptRequest):
 # browser get logged out" could not be answered. Response status/detail are unchanged.
 _refresh_log=logging.getLogger("flowgate.auth.refresh")
 def _client_host(request):
-    client=getattr(request,"client",None)
-    return getattr(client,"host",None) or "-"
+    client=request.client
+    return (client.host if client else None) or "-"
 def _refresh_reject(request,reason,detail,uid=None,sid=None):
     _refresh_log.warning("auth.refresh rejected reason=%s user_id=%s session_id=%s request_id=%s client=%s",
         reason,uid or "-",sid or "-",current_request_id() or "-",_client_host(request))
@@ -326,9 +331,8 @@ def me(current_user:dict=Depends(get_current_user_allowing_password_change)):
             {"project_id": row["project_id"], "role": "role_admin",
              "sources": ["system_admin"], "grants": {"system_admin": "role_admin"}}
             for row in get_store()._fetch_all(
-                "SELECT project_id FROM projects WHERE project_id <> ? ORDER BY project_id",
-                [SYSTEM_PROJECT],
-            )
+                sa.select(tables.projects.c.project_id).where(tables.projects.c.project_id != SYSTEM_PROJECT)
+                .order_by(tables.projects.c.project_id))
         ]
     return {**access, "capabilities": capabilities.system(current_user), "user_id":current_user["user_id"],"username":current_user.get("username"),"email":_public_email(current_user),"auth_source":current_user.get("auth_source","local"),"is_admin":bool(current_user.get("is_admin")),"first_login_required":bool(current_user.get("first_login_required")),"roles":_roles(current_user["user_id"])}
 

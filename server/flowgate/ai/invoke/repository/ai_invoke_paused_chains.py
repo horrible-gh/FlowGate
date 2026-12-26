@@ -10,8 +10,13 @@ from __future__ import annotations
 import json
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import dialect as _dialect
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_paused = tables.ai_invoke_paused_chains.c
 
 
 def load_json_map(value) -> Optional[dict]:
@@ -238,9 +243,7 @@ def upsert(
 
 def get_by_group(group_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM ai_invoke_paused_chains WHERE group_id = ?",
-        [group_id],
-    )
+        sa.select(tables.ai_invoke_paused_chains).where(_paused.group_id == group_id))
 
 
 def exists(group_id: str) -> bool:
@@ -258,25 +261,17 @@ def delete_and_return(group_id: str) -> Optional[dict]:
     store = get_store()
     with store.transaction():
         row = store._fetch_one(
-            "SELECT * FROM ai_invoke_paused_chains WHERE group_id = ?",
-            [group_id],
-        )
+            sa.select(tables.ai_invoke_paused_chains).where(_paused.group_id == group_id))
         if row is None:
             return None
-        store._execute(
-            "DELETE FROM ai_invoke_paused_chains WHERE group_id = ?",
-            [group_id],
-        )
+        store._execute(sa.delete(tables.ai_invoke_paused_chains).where(_paused.group_id == group_id))
         return row
 
 
 def delete_by_group(group_id: str) -> None:
     """Chain-termination cleanup (transition table): a chain that ends for
     any reason other than the user pause must not leave a ghost paused card."""
-    get_store()._execute(
-        "DELETE FROM ai_invoke_paused_chains WHERE group_id = ?",
-        [group_id],
-    )
+    get_store()._execute(sa.delete(tables.ai_invoke_paused_chains).where(_paused.group_id == group_id))
 
 
 def delete_system_stop(group_id: str, stop_run_id: Optional[str]) -> None:
@@ -284,11 +279,9 @@ def delete_system_stop(group_id: str, stop_run_id: Optional[str]) -> None:
     if not stop_run_id:
         return
     get_store()._execute(
-        "DELETE FROM ai_invoke_paused_chains "
-        "WHERE group_id = ? AND COALESCE(stop_kind, 'user') = 'system' "
-        "AND stop_run_id = ?",
-        [group_id, stop_run_id],
-    )
+        sa.delete(tables.ai_invoke_paused_chains)
+        .where(_paused.group_id == group_id, sa.func.coalesce(_paused.stop_kind, "user") == "system",
+               _paused.stop_run_id == stop_run_id))
 
 
 def _is_mariadb_snapshot_isolation_checkread(exc: Exception) -> bool:
@@ -300,8 +293,7 @@ def _is_mariadb_snapshot_isolation_checkread(exc: Exception) -> bool:
     a driver-specific one -- SQLite and PostgreSQL never produce this code, so the
     check is safe even when this process has no MySQL driver installed at all.
     """
-    args = getattr(exc, "args", None)
-    return bool(args) and args[0] == 1020
+    return bool(exc.args) and exc.args[0] == 1020
 
 
 class ReleaseSuperseded:
@@ -437,7 +429,7 @@ def release_owned(
         # and needs none: it serializes writers, so by the time this transaction's own
         # DELETE has run, no concurrent writer could still be racing it.
         survivor_sql = "SELECT * FROM ai_invoke_paused_chains WHERE group_id = ?"
-        if getattr(store, "dialect", _dialect.SQLITE) != _dialect.SQLITE:
+        if store.dialect != _dialect.SQLITE:
             survivor_sql += " FOR UPDATE"
         survivor = store._fetch_one(survivor_sql, [group_id])
         if survivor is None:
@@ -453,10 +445,8 @@ def list_all_system_stops() -> list[dict]:
     be looked at exactly once.
     """
     return get_store()._fetch_all(
-        "SELECT * FROM ai_invoke_paused_chains "
-        "WHERE COALESCE(stop_kind, 'user') = 'system' ORDER BY paused_at DESC",
-        [],
-    )
+        sa.select(tables.ai_invoke_paused_chains)
+        .where(sa.func.coalesce(_paused.stop_kind, "user") == "system").order_by(_paused.paused_at.desc()))
 
 
 def mark_stop_code(group_id: str, stop_code: str, *, stop_run_id: Optional[str] = None) -> None:
@@ -467,19 +457,16 @@ def mark_stop_code(group_id: str, stop_code: str, *, stop_run_id: Optional[str] 
     provider / note / mode selections the row is being kept for. Scoped to system rows so a
     user pause written in between survives, and to ``stop_run_id`` when one is known.
     """
-    sql = (
-        "UPDATE ai_invoke_paused_chains SET stop_code = ?, updated_at = ? "
-        "WHERE group_id = ? AND COALESCE(stop_kind, 'user') = 'system'"
-    )
-    params = [stop_code, now_iso(), group_id]
+    statement = (
+        sa.update(tables.ai_invoke_paused_chains)
+        .where(_paused.group_id == group_id, sa.func.coalesce(_paused.stop_kind, "user") == "system")
+        .values(stop_code=stop_code, updated_at=now_iso()))
     if stop_run_id:
-        sql += " AND stop_run_id = ?"
-        params.append(stop_run_id)
-    get_store()._execute(sql, params)
+        statement = statement.where(_paused.stop_run_id == stop_run_id)
+    get_store()._execute(statement)
 
 
 def list_by_user(user_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM ai_invoke_paused_chains WHERE paused_by = ? ORDER BY paused_at DESC",
-        [user_id],
-    )
+        sa.select(tables.ai_invoke_paused_chains).where(_paused.paused_by == user_id)
+        .order_by(_paused.paused_at.desc()))
