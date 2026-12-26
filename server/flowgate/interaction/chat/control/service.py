@@ -78,7 +78,8 @@ PROTECTED = frozenset({"done", "open", "review"})
 GATE_LABELS = {"ko": "확인", "ja": "確認", "en": "Confirm"}
 RUN_FIELDS = ("run_id", "status", "revision_no", "mode", "subflow", "idle_reason", "open_node_keys",
               "pending_node_keys")
-NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. Write each card's instruction "
+NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short reason. If you tell the user what an "
+                    "instruction holds, name every part of it, and never say it holds only some of them. Write each card's instruction "
                     "into its instruction line (card document edit, slot=instruction): the user's own words, facts you checked (file:line), what was decided and rejected, the done "
                     "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start: "
                     "each comes with its card scenario (`scenario_id`, `scenario_api`). Register its cases through the scenario API "
@@ -90,7 +91,8 @@ NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / ac
 NEXT_SUBFLOW = "A new subflow is empty: place its cards with `subflow` set to its node_key."
 NEXT_AFTER_UNDO = ("Tell the user what each line of `facts` says, in their language: that is all this undo did. A card "
                    "placed with the tidy or later had no place before it, so never say that such a card went back or "
-                   "could not go back, or that every card stands as before the tidy. " + placement_roles.PLAIN_WORDS)
+                   "could not go back, or that every card stands as before the tidy. Stop after the facts: do not say "
+                   "where the user first wanted a card and suggest no other move. " + placement_roles.PLAIN_WORDS)
 NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
                     "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
                     "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "

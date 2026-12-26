@@ -1,7 +1,7 @@
 {
   "locale": "ko",
   "title": "카드 배치",
-  "summary": "카드 배치",
+  "summary": "카드를 놓거나, 정렬한 카드를 정렬 전 위치로 되돌립니다.",
   "purpose": "카드 배치",
   "request": {
     "context": "{{route:cards.context}}",
@@ -9,7 +9,7 @@
     "where": "사용자가 놓을 곳을 말하면 몇 장이든 모두 그대로 따릅니다. 메인에 놓으라고 하면 서브플로우를 만들지 않고 메인에 바로 놓습니다. 놓을 곳을 말하지 않았을 때만 다음을 따릅니다. 카드를 2장 이상 놓을 때는 메인에 카드가 몇 장 있든 서브플로우를 만들어 앞뒤 카드와 잇고, 그 안에 놓습니다. 1장은 메인에 놓습니다. 단, 바로 앞 카드가 아직 끝나지 않은 서브플로우이고 이어지는 일이면 1장도 그 안에 놓습니다. 시작했거나 끝난 카드는 나중에 서브플로우로 옮길 수 없으므로 놓을 때 정합니다.",
     "route": "{{route:cards.place}}",
     "authorization": "Bearer {{token}}",
-    "layout": "선택: `layout` 객체. direction(horizontal|vertical, 이번 배치만: \"이번엔 세로로\"), preference(horizontal|vertical|auto, 계정 선호로 저장: \"앞으로는 세로로\"), tidy(false면 정리하지 않고 이어 놓음. 사용자가 정리하지 말라거나 카드를 그대로 두라고 할 때만 보내며, 사람이 카드를 옮겼거나 전에 되돌렸다는 이유로는 보내지 않음), user_words(tidy false와 함께 보내는, 정리하지 말라고 한 사용자의 말. 이 대화의 사용자 메시지에서 그대로 옮김), wrap(z|rieul 줄바꿈 형태), undo_id(`last`: 직전 정리 되돌리기, cards 없이 단독. 사용자가 되돌려 달라고 할 때만 보냄). 좌표는 서버가 계산해 저장하며 카드에 x·y를 주면 그대로 씁니다. x·y는 사용자가 자리나 모양을 말했을 때만 줍니다. 빼면 서버가 빈자리를 찾습니다. x, y는 0 이상이어야 하며 밖이면 거절됩니다(422).",
+    "layout": "선택: `layout` 객체. direction(horizontal|vertical, 이번 배치만: \"이번엔 세로로\"), preference(horizontal|vertical|auto, 계정 선호로 저장: \"앞으로는 세로로\"), tidy(false면 정리하지 않고 이어 놓음. 사용자가 정리하지 말라거나 카드를 그대로 두라고 할 때만 보내며, 사람이 카드를 옮겼거나 전에 되돌렸다는 이유로는 보내지 않음), user_words(tidy false와 함께 보내는, 정리하지 말라고 한 사용자의 말. 이 대화의 사용자 메시지에서 그대로 옮김), wrap(z|rieul 줄바꿈 형태), undo_id(`last`: 직전 정리 되돌리기, cards 없이 단독. 사용자가 되돌려 달라고 할 때만 보냄. 정렬 전 위치로 되돌려 달라는 말은 캔버스의 카드 자리를 뜻하므로, 이 대화에 정렬한 기록이 없어도 보냄. 되돌릴 정렬이 없으면 서버가 알려 줌). 좌표는 서버가 계산해 저장하며 카드에 x·y를 주면 그대로 씁니다. x·y는 사용자가 자리나 모양을 말했을 때만 줍니다. 빼면 서버가 빈자리를 찾습니다. x, y는 0 이상이어야 하며 밖이면 거절됩니다(422).",
     "details": "POST에 cards 배열을 보냅니다. 카드마다 label, doc_type(카드 종류: T=작업, N=조사, TS=테스트, D=기본 설계, P=프로토콜, L=로직, DB=DB설계, R=요구사항, B=버그(빈 Flow의 시작 카드, 단독 배치)). 사용자가 말한 카드 종류의 doc_type을 반드시 지정합니다. 생략하면 작업(T)이 되고, label에 종류를 적어도 doc_type은 바뀌지 않습니다, roles, settings를 지정합니다. roles의 instruction/execution/review는 kind=assigned와 provider_id, 또는 kind=not_used를 사용합니다. settings에는 review_count(0, -1 또는 허용 횟수), restart, time_limit_sec(1800..14400초), verify_max_runs, verify_run_sec(60..1800초)를 지정합니다. 범위를 벗어난 시간은 경계값으로 맞춰 저장됩니다. TS 카드는 review_count, restart, time_limit_sec, verify_run_sec(케이스 하나의 실행)를 받습니다(cards/test 참고). after는 기준 node_key입니다. gate=false로 확인 카드 생성을 생략할 수 있습니다. 병렬 배치는 cards/topology를 봅니다.",
     "subflow": "서브플로우 카드는 `{\"kind\": \"subflow\"}`로 만들고 label만 줄 수 있습니다. 안에 놓을 때는 `subflow`에 그 node_key를 지정합니다. 빈 서브플로우에서는 after를 생략하면 시작과 종료 사이에 놓입니다. `$end`는 종료 카드입니다. 안에는 확인 카드를 자동으로 만들지 않으며, 안에 놓을 때 `gate: true`, `layout.wrap`은 거절됩니다. 안의 카드가 흐트러져 있으면 새 카드와 함께 시작부터 종료까지 정렬합니다. 정렬한 카드(layout.tidied)와 되돌리기(layout.undo_id `last`)는 메인과 같습니다. 사용자에게는 카드를 응답의 `names`에 있는 이름으로 부르고 node_key는 쓰지 않습니다.",
     "move": "{{route:cards.move}}\n`move_flow_cards` 도구와 같은 일입니다. 카드를 서브플로우에 넣거나 메인으로 뺍니다. 규칙은 cards/subflow를 봅니다.",

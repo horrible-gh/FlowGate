@@ -66,7 +66,8 @@ NEXT_AFTER_READ = ("To change a role or a run setting send PATCH (set_card_roles
                    "this settings_version (and context). Pick provider_id only from `options` and a setting value only "
                    "from its `choices` or documented seconds range.")
 NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only that read showing the new selection "
-                     "confirms the change. Tell the user what changed. " + placement_roles.PLAIN_WORDS)
+                     "confirms the change. Tell the user what changed and what each line of `facts` says. "
+                     + placement_roles.PLAIN_WORDS)
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
                 "run (-1 until done); time_limit_sec: 1800..14400 seconds (a new card: the user's own default, else 14400); "
                 "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (same, else 300). "
@@ -103,6 +104,24 @@ def require_owned(flow_id: str, node_key: Any, chat_doc_id: Optional[str]) -> di
     return row
 
 
+def _role_state(role: str, state: dict) -> dict:
+    """A role's state as the chat is told it. A review with no AI is ``no_review``, as the run takes it: ``person``
+    made a chat tell the user that a person reviews."""
+    told = {key: state.get(key) for key in STATE_KEYS}
+    if role == "review" and told["outcome"] == "person":
+        told["outcome"] = "no_review"
+    return told
+
+
+def _review_facts(roles: dict, run_values: dict) -> list[str]:
+    """What the user should know when reviews are counted but no AI is there to do them."""
+    count = (run_values.get("review_count") or {}).get("value")
+    if not count or (roles.get("review") or {}).get("outcome") != "no_review":
+        return []
+    return ["No review AI is chosen for this card, so no review runs, by an AI or by a person, whatever the review "
+            "count is. Reviews run once a review AI is chosen."]
+
+
 def _answer(caller: authz.Caller, node_key: str, record: dict) -> dict:
     """The card settings read narrowed to the AI roles (the v1 GET's own values, nothing else of the card)."""
     flow_id = caller.group["group_id"]
@@ -111,7 +130,8 @@ def _answer(caller: authz.Caller, node_key: str, record: dict) -> dict:
     block = read.get("ai_roles") if isinstance(read.get("ai_roles"), dict) else None
     roles = {}
     for role, state in ((block or {}).get("roles") or {}).items():
-        roles[role] = {key: state.get(key) for key in STATE_KEYS}
+        roles[role] = _role_state(role, state)
+    run_values = run_settings.view(read)
     return {
         "flow_id": flow_id, "node_key": node_key, "card_kind": kind,
         "applicable_roles": list(applicable_roles(kind)),
@@ -126,8 +146,9 @@ def _answer(caller: authz.Caller, node_key: str, record: dict) -> dict:
         "options": list((block or {}).get("options") or []),
         "placed": {"chat_doc_id": record.get("chat_doc_id"), "placed_at": record.get("placed_at")},
         "applicable_settings": run_settings.applicable(kind),
-        "settings": run_settings.view(read),
+        "settings": run_values,
         "settings_note": SETTING_NOTE,
+        "facts": _review_facts(roles, run_values),
     }
 
 

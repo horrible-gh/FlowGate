@@ -251,7 +251,9 @@ PLACE_SCHEMA = {
                                                "or z."},
                        "undo_id": {"type": "string", "minLength": 1,
                                    "description": "Alone with cards []: \"last\" puts back the cards the Flow's latest "
-                                                  "tidy moved."}}},
+                                                  "tidy moved. A user who asks for the places before the tidy means "
+                                                  "the cards on the canvas: send it even when this chat shows no tidy; "
+                                                  "the answer says when there is none."}}},
         "subflow": {"type": "string", "minLength": 1,
                     "description": "node_key of a subflow card: the cards go inside it (omitted: the main canvas)."},
         "after": {"type": "string", "minLength": 1, "description": "node_key of the card the chain follows."},

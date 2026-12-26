@@ -127,6 +127,7 @@ def test_the_last_tidy_is_put_back_once(move, put_back, three_lines):
         assert "in plain words only" in error["params"]["next"] and "undo_id" not in error["params"]
         assert "no card moved" in error["params"]["next"] and "went back" not in error["params"]["next"]
         assert error["code"] not in error["message"] + error["params"]["next"]
+    assert "Do not say that the cards stand" in again.json()["error"]["params"]["next"]
 
 
 def test_the_place_a_card_left_is_closed_in_the_direction_of_the_flow(move, flow, flow_id, admin_user):

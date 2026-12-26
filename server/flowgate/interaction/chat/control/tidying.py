@@ -27,9 +27,9 @@ UNDO_REFUSED = {
                             "Tell the user in plain words only that this Flow has no tidy to put back and that no card "
                             "moved. Nothing here tells who put a card where it stands, so do not say it."),
     "layout_undo_used": ("The tidy was already put back.",
-                         "Tell the user in plain words only that the latest tidy was already put back and that no card "
-                         "moved this time. Do not compare the cards with before the tidy: a card placed with the tidy or "
-                         "later had no place before it."),
+                         "Tell the user in plain words only this: the latest tidy was already put back once, so no card "
+                         "moved this time. Stop there. Do not say that the cards stand, look or were put back as before "
+                         "the tidy: a card placed with the tidy or later had no place before it."),
 }
 NO_CODES = " Never write this error code or a field name in your answer."
 
