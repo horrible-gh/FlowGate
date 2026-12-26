@@ -110,8 +110,9 @@ interface RawRunDetail {
 
 const runPath = (runId: string) => `${API}/ai-invoke/${encodeURIComponent(runId)}`
 
+/** Always a background read: it follows a run on a timer or after a request that reported itself (shared/api BackgroundReadOption). */
 export async function fetchRun(runId: string): Promise<ChatRunState> {
-  return toChatRun(runId, await call(() => getRequest<RawRunDetail>(runPath(runId))))
+  return toChatRun(runId, await call(() => getRequest<RawRunDetail>(runPath(runId), {}, { background: true })))
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

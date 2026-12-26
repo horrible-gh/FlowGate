@@ -1,4 +1,4 @@
-import { getRequest, postRequest } from '@shared/api'
+import { getRequest, postRequest, type BackgroundReadOption } from '@shared/api'
 import { chatErrorActivity, isChatErrorCode, type ChatErrorRecord } from './chatErrors'
 import { API, call, clientCheckFailure, nullableNumber, textOrNull } from './apiRequest'
 import type {
@@ -364,12 +364,15 @@ export async function decideCaseSelfCheck(requestId: string, decision: CommandDe
 /**
  * Command counts per run, commands, run changes, attachment, evidence delete and self-check requests of one CH, each with its
  * server anchor (reconciled server-side). The counts come first: they name every run, the oldest first.
+ * `background`: a timer read the person did not start (shared/api BackgroundReadOption).
  */
-export async function fetchActivities(chatId: string): Promise<ConversationActivity[]> {
+export async function fetchActivities(chatId: string, options: BackgroundReadOption = {}): Promise<ConversationActivity[]> {
   const data = await call(
     () =>
       getRequest<{ command_runs?: unknown; commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; evidence_deletes?: unknown; case_self_checks?: unknown; errors?: unknown }>(
         `${API}/chat-activity/${encodeURIComponent(chatId)}`,
+        {},
+        { background: options.background === true },
       ),
   )
   const commandRuns = toCommandRuns(data?.command_runs)

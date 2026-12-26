@@ -8,6 +8,9 @@ import { FINAL_TURN_READ_ATTEMPTS, RUN_ADOPT_GRACE_MS, RUN_POLL_MAX, RUN_POLL_MS
 import { isNoResponse, isSourceLocked, isStartCancelled, isStartPending, newStartRequest } from './sessionHelpers'
 import type { ProviderOrigin, SourceAccessMode } from './types'
 
+/** The reads of a poll tick: a timer, not the person, so no permission round starts (shared/api BackgroundReadOption). */
+const POLL_READ = { background: true }
+
 export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   const { accessOfMode, bodyState, currentPoll, enterFlowWait, finalTurnRead, hasProviders, isCurrentChat,
     loadActivities, loadFinalActivities, noteRunEnd, notify, notifyIfCurrent, providerName, queueFollowUp,
@@ -133,7 +136,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
           }
           continue
         }
-        await loadActivities(chatId, gen)
+        await loadActivities(chatId, gen, POLL_READ)
         if (!current()) return
         continue
       }
@@ -176,9 +179,9 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       }
       if (run.status === 'running') {
         if (owned()) showRunDetail(run)
-        await readTurnPages(chatId, ctx.turnsReadSeq, current)
+        await readTurnPages(chatId, ctx.turnsReadSeq, current, POLL_READ)
         if (!current()) return
-        await loadActivities(chatId, gen)
+        await loadActivities(chatId, gen, POLL_READ)
         if (!current()) return
         continue
       }

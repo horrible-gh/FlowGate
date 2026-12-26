@@ -1,6 +1,7 @@
 """How a chat AI learns the start card kind (requirement R / bug B): the CLI section of the kind tool points to the
 ``cards/state`` help leaf, where the conversion address, the bug/requirement judgement rule and the kind-choice marker
-live in every language; every chat mention template carries one kind line as a card line."""
+live in every language; every chat mention template carries one kind line as a card line, and the edit templates also one
+line that sends a card position, tidy or undo request to the canvas and ``cards/place``."""
 import pytest
 
 from flowgate.ai.prompt import prompt_selection as selection
@@ -14,6 +15,11 @@ BASE = "https://example.invalid/flowgate/api/v1"
 FLOW = "demo.test.0001"
 LOCALES = ("ko", "en", "ja")
 CHAT_MODES = ("chat.read", "chat.execute", "chat.edit", "chat.edit_once")
+PLACE_LINES = {
+    "ko": "카드 자리·정렬·되돌리기 요청: 답하기 전에 캔버스와 cards/place를 읽습니다.",
+    "en": "Card position, tidy or undo request: read the canvas and cards/place before you answer.",
+    "ja": "カードの位置・整理・元に戻す依頼: 回答する前にキャンバスとcards/placeを読みます。",
+}
 
 
 @pytest.mark.parametrize("can_write", [False, True])
@@ -74,3 +80,18 @@ def test_every_chat_mention_template_carries_one_kind_line_as_a_card_line(locale
         assert "cards/state" not in line and ("R/B" in line or "▾" in line)
     else:
         assert "kind_judgement" in line and "root_kind" in line and "cards/state" in line
+
+
+@pytest.mark.parametrize("mode", ("chat.edit", "chat.edit_once"))
+@pytest.mark.parametrize("locale", LOCALES)
+def test_edit_mention_templates_send_a_position_or_undo_request_to_cards_place(locale, mode):
+    item = loader.read_json(f"{locale}/mention/{mode}")
+    line = PLACE_LINES[locale]
+
+    lines = item["body"].split("\n")
+    [at] = [index for index, text in enumerate(lines) if text == line]
+
+    assert "{{help_more}}" in lines[at - 1]
+    assert item["card_lines"].count("\n" + line) == 1
+    assert line not in mention.without_card_lines(item)
+    assert "last_tidy" not in item["body"]
