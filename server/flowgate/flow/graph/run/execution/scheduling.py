@@ -147,6 +147,12 @@ def opening(ctx, keys):
     state = read_run_state(ctx)
     candidates = set(command_candidates(ctx.revision, state))
     ready = confirmed_inputs_ready(ctx, set(keys) & candidates, state)
+    if ready:
+        # The next card waits until every change of the source has its card (``source_card.pending``).
+        from flowgate.flow.graph.run.source_card import pending
+        if pending.holds(ctx.flow_id):
+            pending.reopen_given_up(ctx.flow_id)
+            return []
     return ordered(ctx.revision, ready)
 
 

@@ -89,6 +89,14 @@ def record_commit(
     return _latest_for_doc(doc_id)
 
 
+def move_live_commit(attempt_id: str, commit_sha: str, commit_subject: str) -> int:
+    """The attempt's ``live`` row names a later commit of the same card: work gathered into it. Affected rows."""
+    held = sa.null() if attempt_id is None else _l.attempt_id == attempt_id
+    return get_store()._execute_affected(
+        sa.update(tables.tr_commit_ledger).where(held, _l.state == 'live')
+        .values(commit_sha=commit_sha, commit_subject=commit_subject, updated_at=now_iso()))
+
+
 def record_reapply(
     *, group_id: str, doc_id: str, commit_sha: str, commit_subject: str,
     restored_from_id: int,

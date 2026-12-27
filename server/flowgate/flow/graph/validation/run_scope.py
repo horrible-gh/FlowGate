@@ -7,6 +7,9 @@ A run follows edges from its start nodes, so what a run may reach is decided by 
   root node with no edge at all is an isolated node (rule 1), not a start (turn 15 rule 3), so it neither
   counts for ``multiple_start`` nor is opened by a run;
 - the run targets are the nodes reachable from a run start node along live edges, the start nodes included;
+- so are the nodes reachable from a start node the server made for source changes no card made (a chat's work, a pull
+  of the upstream branch), that node included, with or without an edge: a Flow without a root card holds such cards
+  too. It is a target, never a run start node;
 - every other node is left out: an isolated node (rule 1) and a path whose head is no root node (rule 2), as a
   whole — nothing behind a left-out node is reached either.
 
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from flowgate.flow.graph.model.graph_model import SOURCE_CARD_PALETTE_IDS
 from flowgate.flow.graph.validation.registration import ROOT_DOC_TYPES, Graph, reachable
 
 
@@ -50,9 +54,15 @@ def run_starts(graph: Graph) -> list[str]:
             if n.key in starts and out[n.key] and n.node_type == "document" and n.doc_type in ROOT_DOC_TYPES]
 
 
+def source_heads(graph: Graph) -> list[str]:
+    """The start nodes that are cards of source changes no card made, stored order."""
+    starts = set(graph.start_keys())
+    return [n.key for n in graph.nodes if n.key in starts and n.palette_item_id in SOURCE_CARD_PALETTE_IDS]
+
+
 def run_scope(graph: Graph) -> RunScope:
     starts = run_starts(graph)
-    targets = reachable(starts, adjacency(graph))
+    targets = reachable(starts + source_heads(graph), adjacency(graph))
     return RunScope(
         starts=tuple(starts),
         targets=frozenset(targets),

@@ -62,6 +62,7 @@ from flowgate.delivery.gate.merge.conflict_record import (
     resolver_attempt,
 )
 from flowgate.delivery.gate.merge.conflict_supersede import _supersede_findings
+from flowgate.shared import ai_run_ports
 
 # The logger of ``conflict.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.gate.merge.conflict")
@@ -264,6 +265,7 @@ def _apply_conflict_resolution_locked(
     )
 
     automatic = False
+    pulled_head: Optional[str] = None
     snapshot: Optional[dict] = None
     result: Optional[dict] = None
     try:
@@ -416,7 +418,9 @@ def _apply_conflict_resolution_locked(
                 },
             }
         elif is_update:
+            rebuilds = _gs.db_git.session_context(session).get("reconstruct_head")
             committed = commit_group_update(group_id, merge_id, root, cfg)
+            pulled_head = None if rebuilds else committed.get("result_head")
             result = {
                 "ok": True,
                 "result": {
@@ -487,6 +491,8 @@ def _apply_conflict_resolution_locked(
     finally:
         _bmp.session_unlock(lock_ctx, held)
 
+    if pulled_head:
+        ai_run_ports.base_pulled(group_id)
     # approve_merge_review takes its own locks (the same target domain plus R). Taking R
     # while this hold is still open would be legal now, but the review keeps its own
     # boundary as before.

@@ -19,6 +19,10 @@ the adoption goes on. The check (``protect_run_definition``) stays read only —
 cards are put back by ``adopt_revision`` (the command) or ``release_cards`` (the draft confirmation before it), both
 under the exclusive Stop gate their entry took (``release_due`` -> ``command_fence``); without that gate the refusal
 is told as before.
+
+``placed``: a revision the server itself made by putting finished cards in (``run.source_card``). The arrows of those
+cards are no change of the cards around them, and a rejected confirm card does not refuse it: the rework that puts that
+card back waits for these cards, so they may not wait for the rework.
 """
 import sqlalchemy as sa
 
@@ -51,7 +55,7 @@ def _blockers(exc: GraphApiError) -> set:
     return {k for entry in params.get("blocked") or () for k in entry.get("started_next_node_keys") or ()}
 
 
-def protect_run_definition(flow_id: str, nodes: list, edges: list, run) -> frozenset:
+def protect_run_definition(flow_id: str, nodes: list, edges: list, run, placed=frozenset()) -> frozenset:
     """``protect_definition`` + ``protect_placement`` for a definition the run is about to use. Read only. A refusal
     whose every blocking card may go back to pending now (``release.releasable``) is not raised: those cards are
     returned for the caller to put back before it writes. Any other refusal is raised as it is."""
@@ -61,7 +65,7 @@ def protect_run_definition(flow_id: str, nodes: list, edges: list, run) -> froze
     for check in (protect_definition, protect_placement):
         while True:
             try:
-                check(flow_id, nodes, edges, run, ignore=frozenset(ignore))
+                check(flow_id, nodes, edges, run, ignore=frozenset(ignore), placed=placed)
                 break
             except GraphApiError as exc:
                 if exc.code not in RELEASE_CODES:
@@ -141,7 +145,8 @@ def release_cards(flow_id: str, project_id, keys, actor, jobs: list) -> list:
     return sorted(keys)
 
 
-def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, releases=None) -> tuple:
+def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, releases=None,
+                            placed=frozenset()) -> tuple:
     """Check a candidate definition without writes; draft and confirmed adoption use this same path.
 
     The number only labels refusal params. Policy requirements use the candidate's nodes/edges
@@ -171,7 +176,8 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
             "node_keys": node_keys, "node_keys_total": len(keys),
             "blockers": [{"node_key": k, "row_status": statuses.get(k), "active_attempt": k in active}
                          for k in node_keys]})
-    _refuse_unresolved_gates(flow_id, run_id, rows, old_no, latest)
+    if not placed:
+        _refuse_unresolved_gates(flow_id, run_id, rows, old_no, latest)
     from flowgate.delivery.gate.decisions import rounds, repository as gate_decisions
     gate_jobs = rounds.unfinished(flow_id)
     reservations = gate_decisions.reservations_of_group(flow_id)
@@ -185,7 +191,7 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
     # card attach rule: a card drawn after a next card that was still waiting at save time is refused here once
     # that next card has started (requirement 3.5, the third check point). But for a started card that may go
     # back to pending (``protect_run_definition``).
-    found = protect_run_definition(flow_id, record["nodes"], record["edges"], run)
+    found = protect_run_definition(flow_id, record["nodes"], record["edges"], run, placed)
     if releases is not None:
         releases.update(found)
     candidate = {**run, "revision_no": latest}
@@ -235,7 +241,7 @@ def draft_adoption_releases(group: dict) -> frozenset:
     return frozenset(releases)
 
 
-def _adopted_idle_reason(group: dict, run: dict, actor) -> None:
+def judge_idle_reason(group: dict, run: dict, actor) -> None:
     """in ``adopt_revision`` (``judge_idle``), once the run's revision, node rows and policies are the adopted
     ones and before the adoption's event is made, an idle run's idle reason follows the new definition, as the Time
     Machine's rewind judges it again (``settle.idle_reason``; a Stop's ``stopped`` is kept). A ``completed`` run that
@@ -252,9 +258,10 @@ def _adopted_idle_reason(group: dict, run: dict, actor) -> None:
 
 
 def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step: bool = False,
-                   judge_idle: bool = False) -> bool:
+                   judge_idle: bool = False, placed=frozenset()) -> bool:
     """``keep_step``: a step keeps its targets still in the revision (a discarded card deleted while running).
-    ``judge_idle``: an idle run's reason is judged again on the adopted definition before the event is made."""
+    ``judge_idle``: an idle run's reason is judged again on the adopted definition before the event is made.
+    ``placed``: the cards the server itself put into the revision (module docstring)."""
     flow_id, run_id = run["group_id"], run["run_id"]
     latest = definition_store.latest_revision_no(flow_id)
     old_no = int(run["revision_no"])
@@ -264,7 +271,7 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
     if record is None:
         raise GraphApiError(404, "revision_not_found", {"flow_id": flow_id, "revision_no": latest})
     releases: set = set()
-    rows, targets, snapshot = check_revision_adoption(group, run, record, latest, releases)
+    rows, targets, snapshot = check_revision_adoption(group, run, record, latest, releases, placed)
     if releases:
         # Every check passed; the started cards in the way of the definition go back to pending first.
         from flowgate.flow.graph.run import release
@@ -313,7 +320,7 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
         adopted = {**run, "revision_no": latest, "policy_source": snapshot["source"],
                    "policy_set_id": snapshot["set_id"], "policy_set_version": snapshot["set_version"],
                    "policy_digest": snapshot["digest"], "step_node_keys": step}
-        _adopted_idle_reason(group, adopted, actor)
+        judge_idle_reason(group, adopted, actor)
         run["idle_reason"] = candidate["idle_reason"] = adopted.get("idle_reason")
     seq = int(run["last_event_seq"]) + 1
     payload = run_events.run_status_payload(candidate, seq, run["status"], run["status"],

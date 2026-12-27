@@ -42,6 +42,10 @@ answers and is not ``error``. No new idle reason value is added either: the run'
 without that card (as an instruction stage that ended on its own and waits for its answers), and the card tells its wait
 by its question mark (``run_service.question_nodes``).
 
+While a card of source changes no card made (an edit-mode chat's work, a pull) is still to be made, no next card opens
+(``source_card.pending``): the run stays running, a worker takes the card up, and its end judges the run again. A card
+that could not be made in many tries ends the wait: the run is idle with ``error``, and the next command tries again.
+
 (0084, idle reason only, no new value): that question wait hid the card's stop as
 ``no_targets`` ("실행할 카드 없음") once its responder failed. An open card whose own AI asked a question nobody has answered
 yet (``_asks``) now waits for a person (``waiting_approval``), and its card shows the question mark; a card of a
@@ -471,6 +475,9 @@ def idle_reason(ctx, rows: list[dict], state) -> str:
         return IDLE_MERGE_CONFLICT                           # conflict / failed merges left
     if any(_failed(ctx, r) or _system_error(ctx, r) for r in rows):
         return IDLE_ERROR                                    # T-2: a failed automatic completion path too
+    from flowgate.flow.graph.run.source_card import pending
+    if pending.given_up(ctx.flow_id):
+        return IDLE_ERROR                                    # a card of source changes that could not be made
     if _recovery_reset(ctx, rows):
         return IDLE_BLOCKED_RECOVERY                         # an abandoned recovery waits for its round split
     if any(r["status"] == "rejected" for r in rows):
@@ -509,9 +516,9 @@ def _candidates(ctx, state) -> list[str]:
 
 
 def settle_plan(ctx) -> Optional[tuple[str, object]]:
-    """What ``settle_run`` would do now (nothing written): ``("open", keys)``, ``("idle", reason)``, ``("running",
-    None)`` for an idle run whose existing work goes on again, ``("reason", reason)`` for an idle run whose reason
-    changed, or None."""
+    """What ``settle_run`` would do now (nothing written): ``("open", keys)``, ``("source_cards", None)`` when those
+    wait for a card of source changes, ``("idle", reason)``, ``("running", None)`` for an idle run whose existing work
+    goes on again, ``("reason", reason)`` for an idle run whose reason changed, or None."""
     status = ctx.run.get("status")
     if status not in (engine.RUNNING, engine.PAUSED, engine.IDLE):
         return None
@@ -531,7 +538,11 @@ def settle_plan(ctx) -> Optional[tuple[str, object]]:
     if status == engine.RUNNING:
         more = _candidates(ctx, state)
         if more and scheduling.can_open(ctx):
-            return ("open", more)
+            from flowgate.flow.graph.run.source_card import pending
+            if not pending.holds(ctx.flow_id):
+                return ("open", more)
+            if not pending.given_up(ctx.flow_id):
+                return ("source_cards", None)
         if working(ctx, rows):
             return None
         return ("idle", idle_reason(ctx, rows, state))
@@ -596,6 +607,9 @@ def settle_run(ctx) -> None:
                 engine.apply_decision(ctx, engine.Decision(open=more), settle=False)
     elif action == "open":
         engine.apply_decision(ctx, engine.Decision(open=list(value)))
+    elif action == "source_cards":
+        from flowgate.flow.graph.run.source_card import job as source_card_job
+        ctx.jobs.append(lambda: source_card_job.wake(ctx.flow_id))
     elif action == "idle":
         _assert_one(engine.set_run_status(ctx.run_id, engine.RUNNING, engine.IDLE, str(value)), "idle")
         ctx.run["idle_reason"] = str(value)

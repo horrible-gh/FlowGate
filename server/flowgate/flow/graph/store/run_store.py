@@ -444,6 +444,47 @@ def current_attempts(run_id: str) -> dict[str, str]:
     return out
 
 
+# ── Attempts of the cards the server makes for source changes no card made ───
+
+def insert_source_attempt(run_id: str, node_key: str, revision_no: int, before_sha: str, result_sha: str,
+                          reason: Optional[str] = None) -> str:
+    """The ended attempt of such a card: its commits are on the Flow branch already, from after ``before_sha`` up to
+    ``result_sha``. Nothing worked in it, so it names no input attempt."""
+    attempt_id = ATTEMPT_ID_PREFIX + secrets.token_hex(12)
+    now = utc_now_ms()
+    get_store()._execute(sa.insert(tables.graph_node_attempts).values(
+        attempt_id=attempt_id, run_id=run_id, node_key=node_key, revision_no=revision_no, status="ended",
+        active_node_key=None, input_commit=before_sha, created_at=now, ended_at=now, result_commit=result_sha,
+        integration_status="integrated", integration_reason=reason, integrated_commit=result_sha))
+    return attempt_id
+
+
+def move_source_attempt(attempt_id: str, expected_sha: str, result_sha: str) -> int:
+    """Later work gathered into the card: its ended attempt goes up to ``result_sha``. Affected rows."""
+    return _affected(sa.update(tables.graph_node_attempts)
+                     .where(_equals(_a.attempt_id, attempt_id), _a.status == "ended",
+                            _a.integrated_commit == expected_sha)
+                     .values(result_commit=result_sha, integrated_commit=result_sha))
+
+
+def committed_attempts(flow_id: str) -> list[dict]:
+    """The Flow's attempts that name a commit, oldest first, each with the palette id of its card."""
+    if not available():
+        return []
+    node = tables.graph_revision_nodes.c
+    return _all(
+        sa.select(_a.attempt_id, _a.run_id, _a.node_key, _a.status, _a.input_commit, _a.result_commit,
+                  _a.integrated_commit, node.palette_item_id)
+        .select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .outerjoin(tables.graph_revision_nodes,
+                   sa.and_(node.group_id == _r.group_id, node.revision_no == _a.revision_no,
+                           node.node_key == _a.node_key))
+        .where(_r.group_id == flow_id,
+               sa.or_(_a.result_commit.is_not(None), _a.integrated_commit.is_not(None)))
+        .order_by(_a.created_at, _a.attempt_id))
+
+
 # ── Token map (T18) ──────────────────────────────────────────────────────────
 
 def map_token(token_id: str, run_id: str, node_key: str, stage: Optional[str] = None, *, map_kind: str) -> None:
