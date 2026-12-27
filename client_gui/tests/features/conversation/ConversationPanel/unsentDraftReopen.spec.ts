@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { draftIntent, draftUserId, loadDraft, loadDraftImages, saveDraft, type DraftOwner } from '@/features/conversation/drafts'
+import { draftIntent, draftUserId, loadDraft, loadDraftImages, loadDraftTexts, saveDraft, saveDraftTexts, type DraftOwner } from '@/features/conversation/drafts'
 import { buildQuickBody } from '@/features/conversation/quickMessages/quickMarkup'
 import { conversationRequestError, conversationTurn } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { imageFile, imageIdOf, pasteInto, restoreImageWork, serveMessageImages } from '@testkit/seed/features/conversation/messageImageComposer'
+import { rawText, serveMessageTexts, textIdOf } from '@testkit/seed/features/conversation/messageTextComposer'
 import { callsOf, mountPanel, PANEL_SCOPE, type MountedPanel } from '@testkit/seed/features/conversation/panelMount'
 import { SEND_SCOPE, setupSend } from '@testkit/seed/features/conversation/sendFlowSetup'
 import { deferred } from '@testkit/time/deferred'
@@ -18,6 +19,10 @@ const oneChat = () => ({
   chats: [{ id: A, title: 'Auth bug', updatedAt: '2026-10-06T09:00:00Z' }],
   turns: { [A]: [conversationTurn(1, 'user', 'look')] },
 })
+
+const LONG = 'a'.repeat(1001)
+/** A text file as another window stored it in a draft. */
+const storedText = (n: number) => ({ textId: textIdOf(n), name: '', size: 2000, chars: 2000, lines: 21, head: `head ${n}`, url: rawText(n).url })
 
 const scope = () => ({ userId: draftUserId(), ...PANEL_SCOPE })
 const ownerOf = (intentId: string): DraftOwner => ({ ...scope(), intentId, chatId: null })
@@ -68,17 +73,26 @@ describe('[+] with an unsent new chat stored', () => {
     expect(inputOf(panel)).toBe('half written')
   })
 
-  it('opens its attached image again after a reload when there is no text', async () => {
+  it.each([['attached image', 'conv-image', ''], ['pasted text file', 'text-chip', LONG]])('opens its %s again after a reload when there is no text', async (_case, shown, text) => {
     serveMessageImages()
+    serveMessageTexts()
     const before = await mountPanel(oneChat())
     await plus(before)
-    pasteInto(before.wrapper, [imageFile()])
+    pasteInto(before.wrapper, text ? [] : [imageFile()], text)
     await settle()
     before.wrapper.unmount()
     const panel = await mountPanel(oneChat())
-    expect(panel.findAll('conv-image')).toHaveLength(0)
+    expect(panel.findAll(shown)).toHaveLength(0)
     await plus(panel)
-    expect(panel.findAll('conv-image')).toHaveLength(1)
+    expect(panel.findAll(shown)).toHaveLength(1)
+  })
+
+  it('shows the text file another window stored in the blank new chat already on screen', async () => {
+    serveMessageTexts()
+    const panel = await mountPanel()
+    saveDraftTexts(currentOwner(), [storedText(5)])
+    await plus(panel)
+    expect(panel.findAll('text-chip')).toHaveLength(1)
   })
 
   it('looks at the draft of this window first and then at the stored current one, which it makes its own', async () => {
@@ -232,7 +246,8 @@ describe('a chat made from the draft before', () => {
       expect(writer.findAll('tl-retry')).toHaveLength(0)
     })
 
-  it.each([['the retry of its bubble keeps its create intent', true], ['the same words typed again get their own', false]])(
+  // The failed try went along into the chat made: its retry goes there, and a new chat of the same words asks for its own.
+  it.each([['the retry of its bubble goes to the chat made', true], ['the same words typed in a new chat get their own create intent', false]])(
     'after a reload with the failed try still kept: %s', async (_case, viaBubble) => {
       const before = await mountPanel()
       const intent = await madeByAnotherText(before)
@@ -242,9 +257,12 @@ describe('a chat made from the draft before', () => {
       if (viaBubble) {
         await panel.find('tl-retry').trigger('click')
         await settle()
-      } else await submit(panel, 'hello')
-      expect(callsOf(panel.calls, 'postTurn')).toHaveLength(1)
-      expect(createIntents(panel)).toEqual([viaBubble ? intent : expect.not.stringMatching(intent)])
+      } else {
+        await plus(panel)
+        await submit(panel, 'hello')
+      }
+      expect(callsOf(panel.calls, 'postTurn')).toEqual([[viaBubble ? FIRST_NEW : expect.any(String), expect.objectContaining({ body: 'hello' })]])
+      expect(createIntents(panel)).toEqual(viaBubble ? [] : [expect.not.stringMatching(intent)])
     })
 })
 
@@ -275,6 +293,26 @@ describe('a new chat that was made but whose first message failed', () => {
     expect(loadDraftImages(draft)).toEqual([])
     await plus(panel)
     expect(panel.findAll('conv-image')).toHaveLength(0)
+  })
+
+  it('keeps the text file in that chat only, and leaves the one another window stored meanwhile', async () => {
+    serveMessageTexts()
+    const panel = await mountPanel()
+    const draft = currentOwner()
+    const textIds = (owner: DraftOwner) => loadDraftTexts(owner).map((text) => text.textId)
+    pasteInto(panel.wrapper, [], LONG)
+    await settle()
+    expect(textIds(draft)).toEqual([textIdOf(1)])
+    const answer = deferred<{ id: string; title: string; updatedAt: null }>()
+    panel.once('createChat', () => answer.promise)
+    refuse(panel, 'postTurn', 422)
+    await submit(panel)
+    saveDraftTexts(draft, [...loadDraftTexts(draft), storedText(5)])
+    answer.resolve({ id: FIRST_NEW, title: 'new', updatedAt: null })
+    await settle()
+    expect(panel.findAll('text-chip-remove')).toHaveLength(1)
+    expect(textIds({ ...draft, chatId: FIRST_NEW })).toEqual([textIdOf(1)])
+    expect(textIds(draft)).toEqual([textIdOf(5)])
   })
 
   it('does not come back when the chat was made by the retry of the bubble', async () => {

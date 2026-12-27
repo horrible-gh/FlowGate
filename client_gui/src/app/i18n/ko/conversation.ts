@@ -58,6 +58,8 @@ export default {
       system: `${PRODUCT_NAME}`,
       sending: '보내는 중',
       failed: '전송하지 못했습니다.',
+      not_sent: '전송 실패',
+      resend_in: '{n}초 뒤 재전송',
       // the failed bubble's short reason.
       failure: {
         rejected: '서버가 메시지를 거부했습니다',
@@ -327,6 +329,7 @@ export default {
       notice: {
         limit: '메시지당 5장까지 붙일 수 있습니다',
         not_image: '이미지 파일만 붙일 수 있습니다',
+        ai_unsupported: '이 AI는 이미지를 받지 못해 이미지만 보낼 수 없습니다',
         unsupported: 'PNG·JPEG·GIF·WebP 이미지만 붙일 수 있습니다',
         too_large: '이미지가 5MB를 넘습니다',
         unreadable: '이미지를 읽을 수 없습니다',
@@ -335,6 +338,19 @@ export default {
         disposed: '폐기된 흐름에는 올릴 수 없습니다',
         failed: '이미지를 올리지 못했습니다',
       },
+    },
+    // long pasted texts, kept as files: the chip in the composer and on the message.
+    text: {
+      expand: '본문으로 펼치기',
+      retry: '다시 시도',
+      making: '파일로 만드는 중',
+      failed: '파일로 만들지 못했습니다',
+      too_large: '파일 크기 상한을 넘습니다',
+      body_limit: '메시지 본문 상한(65,536바이트)을 넘어 펼칠 수 없습니다',
+      size: '{chars}자 · {lines}줄',
+      open: '붙여넣은 글 보기: {head}',
+      remove: '붙여넣은 글 빼기',
+      viewer: '붙여넣은 글 전문',
     },
     settings: {
       title: '대화 설정',

@@ -19,6 +19,7 @@ import { createSessionProviders } from './sessionProviders'
 import { createSessionChatList } from './sessionChatList'
 import { createSessionReads } from './sessionReads'
 import { createSessionChatCreate } from './sessionChatCreate'
+import { createSessionResend } from './sessionResend'
 import { createSessionSend } from './sessionSend'
 import { createSessionAiRun } from './sessionAiRun'
 import { createSessionActions } from './sessionActions'
@@ -29,7 +30,7 @@ import { sweepStoredSends } from './sessionOutbox'
 export {
   ACTIVE_RUN_ADOPT_ATTEMPTS, CATCHUP_MAX_ROUNDS, FINAL_ACTIVITY_READ_ATTEMPTS, FINAL_TURN_READ_ATTEMPTS, FLOW_WAIT_POLL_MS,
   FULL_CHAT_REFRESH, PREPEND_PAGE_SIZE, REVISIT_CATCHUP_MIN_MS, RUN_ADOPT_GRACE_MS, RUN_HISTORY_DETAIL_LIMIT,
-  RUN_HISTORY_INITIAL_LIMIT, RUN_HISTORY_MAX_LIMIT, RUN_POLL_MAX, RUN_POLL_MS, SEND_RETRY_MAX, START_RECOVERY_MS,
+  RUN_HISTORY_INITIAL_LIMIT, RUN_HISTORY_MAX_LIMIT, RUN_POLL_MAX, RUN_POLL_MS, SEND_RESEND_DELAYS_MS, SEND_RETRY_MAX, START_RECOVERY_MS,
   START_RESEND_MAX, TURN_PAGE_SIZE, mergeChatRefresh,
 } from './sessionContract'
 export type {
@@ -50,6 +51,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
   Object.assign(ctx, createSessionChatList(ctx))
   Object.assign(ctx, createSessionReads(ctx))
   Object.assign(ctx, createSessionChatCreate(ctx))
+  Object.assign(ctx, createSessionResend(ctx))
   Object.assign(ctx, createSessionSend(ctx))
   Object.assign(ctx, createSessionAiRun(ctx))
   Object.assign(ctx, createSessionActions(ctx))

@@ -16,7 +16,8 @@ import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, imageErr
  * after 24 hours). It holds the send like `uploading` and becomes `ready` only once its content was fetched.
  */
 export type ComposerImageStatus = 'uploading' | 'checking' | 'ready' | 'failed' | 'missing'
-export type ImageNoticeKey = ImageErrorKey | 'limit' | 'not_image'
+/** `ai_unsupported`: images alone were about to go to an AI that cannot take them (set by the composer). */
+export type ImageNoticeKey = ImageErrorKey | 'limit' | 'not_image' | 'ai_unsupported'
 
 export interface ComposerImage {
   localId: string
@@ -208,7 +209,8 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     void upload(key, owner.groupId, localId)
   }
 
-  function remove(localId: string): void {
+  /** `keep`: image ids a message not stored yet still carries; those are not deleted on the server. */
+  function remove(localId: string, keep: readonly string[] = []): void {
     const owner = visibleOwner()
     if (!owner) return
     const key = keyOf(owner)
@@ -221,7 +223,7 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     else sources.delete(localId)
     // An uploaded temp image is deleted on the server (also one restored from the draft that is still being checked);
     // a failed delete only leaves it to the 24 hour clean-up.
-    if (current.status !== 'missing' && current.imageId && owner.groupId) void deleteMessageImage(owner.groupId, current.imageId).catch(() => undefined)
+    if (current.status !== 'missing' && current.imageId && !keep.includes(current.imageId) && owner.groupId) void deleteMessageImage(owner.groupId, current.imageId).catch(() => undefined)
     persist(key)
   }
 
@@ -238,20 +240,24 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     dropDraftImages(from, moved.flatMap((image) => image.imageId ? [image.imageId] : []))
   }
 
-  /** The server accepted a message with these images: they are linked now, so they leave the composer (not deleted). */
-  function sent(targets: readonly DraftOwner[], ids: readonly string[]): void {
-    for (const owner of targets) {
+  /**
+   * A stored message carries these images: they are linked to it and no other message may take them, so they leave the
+   * composer (not deleted), whichever draft of this window they are in, or only the drafts given. Another window's images
+   * stay in the stored drafts. Whether any left the composer.
+   */
+  function sent(ids: readonly string[], from: Iterable<DraftOwner> = owners.values()): boolean {
+    if (!ids.length) return false
+    const isSent = (image: ComposerImage) => image.imageId !== null && ids.includes(image.imageId)
+    let left = false
+    for (const owner of from) {
       const key = keyOf(owner)
       dropDraftImages(owner, ids)
-      if (!lists.value[key]) continue
-      const keep: ComposerImage[] = []
-      for (const image of listOf(key)) {
-        if (image.imageId && ids.includes(image.imageId)) revoke(image.previewUrl)
-        else keep.push(image)
-      }
-      setList(key, keep)
-      owners.set(key, owner)
+      if (!listOf(key).some(isSent)) continue
+      left = true
+      for (const image of listOf(key)) if (isSent(image)) revoke(image.previewUrl)
+      setList(key, listOf(key).filter((image) => !isSent(image)))
     }
+    return left
   }
 
   function dismissNotice(): void {

@@ -91,6 +91,7 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
       projectId: owner.projectId, groupId: owner.groupId, chatId: owner.chatId, intentId: owner.intentId, createIntentId: owner.createIntentId,
       phase, providerId: item.providerId, ...(item.sendAction ? { sendAction: item.sendAction } : {}),
       ...(item.images?.length ? { images: [...item.images] } : {}),
+      ...(item.texts?.length ? { texts: [...item.texts] } : {}),
       ...(item.audio ? { audio: item.audio } : {}),
     }
   }

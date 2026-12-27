@@ -2,8 +2,19 @@
   <!-- the composer's attached message images: a thumbnail per image above the input, each
        with its own state (uploading / checking a restored one / failed with Retry / gone) and a ✕ to take it out, then the notes that apply
        (what was refused and images that hold the send). -->
-  <div v-if="images.length || notice" class="conv-imgs" data-test="conv-images">
-    <ul v-if="images.length" class="conv-imgs-list">
+  <div v-if="images.length || notice || texts.length || textNotice" class="conv-imgs" data-test="conv-images">
+    <ul v-if="images.length || texts.length" class="conv-imgs-list">
+      <!-- the long pasted texts come first, in paste order (TextChip.vue). -->
+      <li v-for="text in texts" :key="text.localId" class="conv-txt" data-test="conv-text">
+        <TextChip
+          :text="text"
+          :status="text.status"
+          :read="() => readText(text.localId)"
+          @remove="emit('remove-text', text.localId)"
+          @retry="emit('retry-text', text.localId)"
+          @expand="emit('expand-text', text.localId)"
+        />
+      </li>
       <li
         v-for="(image, index) in images"
         :key="image.localId"
@@ -50,6 +61,10 @@
       {{ t(`gui.conversation.image.notice.${notice}`) }}
       <button type="button" class="conv-img-retry" :aria-label="t('gui.conversation.close')" @click="emit('dismiss-notice')">✕</button>
     </p>
+    <p v-if="textNotice" class="conv-imgs-note conv-imgs-note--warn" role="status" data-test="conv-text-notice">
+      {{ t('gui.conversation.text.body_limit') }}
+      <button type="button" class="conv-img-retry" :aria-label="t('gui.conversation.close')" @click="emit('dismiss-text-notice')">✕</button>
+    </p>
     <ImageViewer
       v-if="openIndex >= 0"
       :images="viewerImages"
@@ -64,14 +79,23 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ImageViewer from './ImageViewer.vue'
+import TextChip from './TextChip.vue'
 import type { ComposerImage, ImageNoticeKey } from './composerImages'
+import type { ComposerText } from './composerTexts'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   images: readonly ComposerImage[]
   notice: ImageNoticeKey | null
-}>()
+  texts?: readonly ComposerText[]
+  /** A chip was not opened into the input: the message would be over its limit. */
+  textNotice?: boolean
+  readText?: (localId: string) => Promise<string>
+}>(), { texts: () => [], textNotice: false, readText: async () => '' })
 
-const emit = defineEmits<{ remove: [localId: string]; retry: [localId: string]; 'dismiss-notice': [] }>()
+const emit = defineEmits<{
+  remove: [localId: string]; retry: [localId: string]; 'dismiss-notice': []
+  'remove-text': [localId: string]; 'retry-text': [localId: string]; 'expand-text': [localId: string]; 'dismiss-text-notice': []
+}>()
 
 const { t } = useI18n()
 
@@ -103,6 +127,10 @@ watch(openIndex, (index) => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.conv-txt {
+  max-width: 100%;
 }
 
 .conv-img {

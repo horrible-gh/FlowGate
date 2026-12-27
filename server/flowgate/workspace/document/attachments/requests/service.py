@@ -708,6 +708,8 @@ def sweep_all() -> dict:
             logger.warning("attachment request orphan sweep failed", exc_info=True)
         from flowgate.workspace.conversation.media.image import sweep_expired
         images_expired = sweep_expired()
+        from flowgate.workspace.conversation.media.text import sweep_expired as sweep_texts_expired
+        sweep_texts_expired()
         from flowgate.workspace.conversation.media.audio import sweep_expired as sweep_audio_expired
         sweep_audio_expired()
         return {"expired": expired, "orphans": orphans, "message_images_expired": images_expired}

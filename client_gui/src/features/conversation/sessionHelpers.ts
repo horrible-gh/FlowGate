@@ -1,5 +1,6 @@
 // Conversation session helpers: request error checks, request ids and the default wait.
 import { ConversationRequestError } from './api'
+import { textIds } from './messageTexts'
 
 /**
  * (WP answer 2): the server refused an edit / edit-once source access because the Flow's Graph
@@ -51,6 +52,11 @@ export function sameImageIds(a: readonly string[] | undefined, b: readonly strin
   const left = a ?? []
   const right = b ?? []
   return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
+/** Like the images: a key may only go out again with the text files it first went with. */
+export function sameTexts(a: readonly { textId: string }[] | undefined, b: readonly { textId: string }[] | undefined): boolean {
+  return sameImageIds(textIds(a), textIds(b))
 }
 
 /** Like the images: a key may only go out again with the voice recording it first went with. */

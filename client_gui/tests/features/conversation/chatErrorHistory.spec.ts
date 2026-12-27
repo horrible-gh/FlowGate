@@ -69,15 +69,15 @@ describe('chat errors are part of the history', () => {
     expect(keys.indexOf(`status:${errorLines(session)[0].id}`)).toBeGreaterThan(keys.indexOf('turn:2'))
   })
 
-  it('without an answer the error stays in this browser (no secret) and comes back from there', async () => {
-    const { session, calls } = setup({}, {
-      postTurn: async () => { throw new ConversationRequestError('network down Authorization: Bearer abc.def', null, null) },
+  it('a refusal the server could not record stays in this browser (no secret) and comes back from there', async () => {
+    const { session } = setup({}, {
+      postTurn: async () => { throw new ConversationRequestError('refused Authorization: Bearer abc.def', 422, null) },
+      recordChatError: async () => { throw new ConversationRequestError('network down', null, null) },
     })
     await session.setScope(SCOPE)
     await settle()
     expect(await session.send('hello')).toBe(false)
     await settle()
-    expect(argsOf(calls, 'recordChatError')).toHaveLength(0)
     const kept = readLocalChatErrors('guest', A)
     expect(kept).toMatchObject([{ code: 'send_failed' }])
     expect(kept[0].message).not.toContain('abc.def')
@@ -86,6 +86,20 @@ describe('chat errors are part of the history', () => {
     await session.selectChat(A)
     await settle()
     expect(errorLines(session)).toMatchObject([{ code: 'send_failed', id: `chat-error:${kept[0].id}` }])
+  })
+
+  it('a send that got no answer adds no line: its bubble says so', async () => {
+    const { session, calls } = setup({}, {
+      postTurn: async () => { throw new ConversationRequestError('network down', null, null) },
+    })
+    await session.setScope(SCOPE)
+    await settle()
+    expect(await session.send('hello')).toBe(false)
+    await settle()
+    expect(errorLines(session)).toEqual([])
+    expect(argsOf(calls, 'recordChatError')).toHaveLength(0)
+    expect(readLocalChatErrors('guest', A)).toEqual([])
+    expect(session.state.pending).toMatchObject([{ body: 'hello', failed: true, failure: { reason: 'network' } }])
   })
 
   it('a record the server could not take is kept in this browser instead', async () => {

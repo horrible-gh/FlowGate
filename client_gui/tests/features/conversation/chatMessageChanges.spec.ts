@@ -11,6 +11,7 @@ import { mergeTurns } from '@/features/conversation/timeline'
 import type { CommandRequestActivity } from '@/features/conversation/types'
 import FileExplorerToolbar from '@/features/files/FileExplorerToolbar.vue'
 import { mountApp } from '@testkit/mount/mountApp'
+import { apiFake } from '@testkit/network/apiFake'
 import { settle } from '@testkit/time/settle'
 
 const turn = { seq: 1, speaker: 'user', participantKey: 'user:me', body: 'original', createdAt: null, messageVersion: 1 }
@@ -39,6 +40,23 @@ describe('message changes', () => {
     await w.setProps({ turn: { ...turn, body: '', messageVersion: 2, deletedAt: 'now' } })
     expect(w.find('[data-test="tl-copy"]').exists()).toBe(false)
     expect(w.find('[data-test="tl-deleted"]').exists()).toBe(true)
+  })
+
+  it('saves an empty text only on a message with images', async () => {
+    const image = { imageId: 'img_1', mediaType: 'image/png', size: 1, width: 1, height: 1, url: '/api/v1/flows/f/message-images/img_1/content' }
+    apiFake.on('GET /api/v1/flows/f/message-images/:image/content', apiFake.ok(new Blob(['x'], { type: 'image/png' })))
+    const { wrapper: w } = await mountApp(TimelineMessage, { props: { turn, pending: false, failed: false, myParticipantKey: 'user:me' } })
+    await w.get('[data-test="tl-more"]').trigger('click')
+    await w.get('[data-test="tl-edit"]').trigger('click')
+    const input = w.get('[data-test="tl-edit-input"]')
+    await input.setValue('')
+    expect(w.get('[data-test="tl-mutate-save"]').attributes('disabled')).toBeDefined()
+    await input.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(w.emitted('mutate')).toBeUndefined()
+    await w.setProps({ turn: { ...turn, images: [image] } })
+    expect(w.get('[data-test="tl-mutate-save"]').attributes('disabled')).toBeUndefined()
+    await input.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(w.emitted('mutate')![0].slice(0, 2)).toEqual([1, ''])
   })
 
   it('edits at full width with Ctrl+Enter to save and Esc to cancel; a deletion asks with a red Delete button', async () => {

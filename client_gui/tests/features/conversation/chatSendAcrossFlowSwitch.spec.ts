@@ -96,13 +96,13 @@ describe('an open chat: the POST has started when the Flow changes', () => {
     expect(posts).toHaveLength(SEND_RETRY_MAX + 1)
     expect(posts.every((p) => p.chatId === A1 && p.key === posts[0].key)).toBe(true)
     expect(x.bodies(A1)).toEqual(['A 대화'])
-    expect(x.argsOf('recordChatError')).toContainEqual([A1, expect.objectContaining({ code: 'send_failed' })])
+    expect(x.argsOf('recordChatError')).toEqual([])
 
     await x.session.setScope(FLOW_A)
     await settle()
     expect(x.session.state.activeChatId).toBe(A1)
     expect(x.session.state.pending).toMatchObject([{ body: '실패할 메시지', failed: true, idempotencyKey: posts[0].key }])
-    expect(chatErrors(x)).toHaveLength(1)
+    expect(chatErrors(x)).toEqual([])
 
     expect(await x.start.retry(x.session.state.pending[0].localId)).toBe(true)
     await settle()
@@ -112,7 +112,7 @@ describe('an open chat: the POST has started when the Flow changes', () => {
     expect(x.session.state.turns.map((t) => t.body)).toEqual(['A 대화', '실패할 메시지'])
   })
 
-  it('the recorded failure survives a reload: a new session on Flow A shows it', async () => {
+  it('the failed message survives a reload: a new session on Flow A shows its bubble', async () => {
     const x = await setupFlowSwitch({ aChats: true })
     const answer = deferred()
     x.steps.push({ gate: answer.promise, outcome: 500 })
@@ -127,7 +127,7 @@ describe('an open chat: the POST has started when the Flow changes', () => {
     await fresh.setScope(FLOW_A)
     await settle()
     expect(fresh.state.activeChatId).toBe(A1)
-    expect(fresh.state.activities.filter((a) => a.kind === 'status' && a.code === 'send_failed')).toHaveLength(1)
+    expect(fresh.state.pending).toMatchObject([{ body: '실패', failed: true }])
     fresh.dispose()
   })
 })
@@ -242,13 +242,13 @@ describe('a new chat: the Flow changes before its first POST starts', () => {
     expect(posts).toHaveLength(SEND_RETRY_MAX + 1)
     expect(posts.every((p) => p.chatId === made && p.key === posts[0].key)).toBe(true)
     expect(x.bodies(made)).toEqual([])
-    expect(x.argsOf('recordChatError')).toContainEqual([made, expect.objectContaining({ code: 'send_failed' })])
+    expect(x.argsOf('recordChatError')).toEqual([])
 
     await x.session.setScope(FLOW_A)
     await settle()
     expect(x.session.state.activeChatId).toBe(made)
     expect(x.session.state.pending).toMatchObject([{ body: '실패한 첫 메시지', failed: true, idempotencyKey: posts[0].key }])
-    expect(chatErrors(x)).toHaveLength(1)
+    expect(chatErrors(x)).toEqual([])
     expect(await x.start.retry(x.session.state.pending[0].localId)).toBe(true)
     await settle()
     expect(x.posts().at(-1)).toEqual({ chatId: made, key: posts[0].key, body: '실패한 첫 메시지' })

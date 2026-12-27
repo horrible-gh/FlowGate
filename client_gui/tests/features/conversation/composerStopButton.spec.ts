@@ -43,6 +43,17 @@ describe('composer stop button', () => {
     expect(button.attributes('aria-label')).toBe('AI 호출 중지')
   })
 
+  it('a click that stops never submits the form, a click that sends does', async () => {
+    const click = (button: Element) => button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    const stopping = await mountComposer('available')
+    expect(click(stopping.wrapper.get('[data-test="conv-send"]').element)).toBe(false)
+    expect(stopping.wrapper.emitted('stop')).toHaveLength(1)
+
+    const sending = await mountComposer('none')
+    expect(click(sending.wrapper.get('[data-test="conv-send"]').element)).toBe(true)
+    expect(sending.wrapper.emitted('stop')).toBeUndefined()
+  })
+
   it('a stop under way is a ring, not ■, and cannot be pressed again', async () => {
     const { wrapper } = await mountComposer('requested')
     const button = wrapper.get('[data-test="conv-send"]')

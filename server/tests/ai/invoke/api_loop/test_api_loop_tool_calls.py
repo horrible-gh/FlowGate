@@ -175,11 +175,36 @@ def test_read_only_chat_is_refused_the_command_tool(api_loop):
 
     api_loop.execute(scope="chat")
 
-    assert api_loop.requests[0].tools == ["read_chat_history", "read_help", "send_chat_reply"]
+    assert api_loop.requests[0].tools == [
+        "read_chat_history", "search_text_file", "read_text_file", "read_help", "send_chat_reply"]
     assert json.loads(api_loop.tool_results()[0][1])["error"] == {
         "code": "chat_command_capability_required",
         "message": "this AI chat run was issued without source write access; no command was run",
         "details": {"reason": "chat_command_capability_required"}}
+
+
+def test_chat_model_reads_a_pasted_text_and_answers_from_it(api_loop):
+    api_loop.context = (200, {"head_seq": 3, "turns": [{"seq": 3, "body": "", "texts": [{"text_id": "txt_1"}]}]})
+    search, read = {"text_id": "txt_1", "q": "x"}, {"text_id": "txt_1", "offset": 0}
+    api_loop.model(call("search_text_file", search, "a"), call("read_text_file", read, "b")).model(
+        call("send_chat_reply", {"body": "Hi."}, "c"))
+
+    api_loop.execute(scope="chat")
+
+    assert api_loop.sent[:2] == [("search_text_file", FIRST_TOKEN, search), ("read_text_file", FIRST_TOKEN, read)]
+    assert "search_text_file" in api_loop.requests[0].conversation[-1]["content"]
+    assert api_loop.tool_results()[:2] == [("a", '{"ok": true}'), ("b", '{"ok": true}')]
+
+
+def test_only_a_new_piece_of_a_text_leaves_the_turn_limit_as_it_was(api_loop):
+    read = {"text_id": "txt_1", "offset": 0}
+    for _ in range(5):
+        api_loop.answer("read_text_file", 200, {"ok": True, "offset": 0, "end_offset": 9})
+        api_loop.model(call("read_text_file", read, "a"))
+
+    api_loop.execute(scope="chat")
+
+    assert (api_loop.run["api_turns_used"], api_loop.run["turn_limit_exhausted"]) == (5, True)
 
 
 def test_every_chat_call_is_accepted_once_before_its_input_is_checked(api_loop):

@@ -56,6 +56,17 @@ describe('taking an image out', () => {
     expect(thumbs(w)).toHaveLength(0)
   })
 
+  it('an image a failed message still carries is taken out of the input but not deleted on the server', async () => {
+    const { remove } = serveMessageImages()
+    const w = await mountComposer({ unsentImageIds: [imageIdOf(1)] })
+    paste(w, [file()])
+    await settle()
+    await press(w, 'conv-image-remove')
+    await settle()
+    expect(thumbs(w)).toHaveLength(0)
+    expect(remove.requests).toHaveLength(0)
+  })
+
   it('the remove button on a failed image removes it without a server call', async () => {
     const { remove } = serveMessageImages({ uploads: [httpError(500, { ok: false })] })
     const w = await mountComposer()
@@ -86,6 +97,28 @@ describe('the AI that cannot take images', () => {
     expect(send(w).attributes('disabled')).toBeUndefined()
     await submit(w)
     expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['an open chat', {}],
+    ['a new chat', { chatId: null, draftIntentId: 'intent-1' }],
+    ['a chat whose AI answers', { running: true, stopState: 'available' }],
+  ])('does not send images alone to an AI that cannot take them, says why and keeps them: %s', async (_case, props) => {
+    serveMessageImages()
+    const onSend = vi.fn(async () => true)
+    const w = await mountComposer({ providers, selectedProviderId: 'codex', onSend, ...props })
+    paste(w, [file()])
+    await settle()
+    expect(w.find('[data-test="conv-image-notice"]').exists()).toBe(false)
+    await submit(w)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(w.get('[data-test="conv-image-notice"]').text()).toContain('이 AI는 이미지를 받지 못해 이미지만 보낼 수 없습니다')
+    expect(thumbs(w)).toHaveLength(1)
+    // An AI that takes images: the notice goes and the same images are sent.
+    await w.setProps({ selectedProviderId: 'claude' })
+    expect(w.find('[data-test="conv-image-notice"]').exists()).toBe(false)
+    await submit(w)
+    expect(sentImages(onSend)).toEqual([imageIdOf(1)])
   })
 
   it('keeps the unsupported-AI notice absent across AI changes and image removal', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { execCommandFake } from '@testkit/seed/core/interaction/clipboardCopy'
+import { conversationRequestError } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { PANEL_CHAT_A as A, panelChats } from '@testkit/seed/features/conversation/panelChatData'
 import { callsOf, mountPanel } from '@testkit/seed/features/conversation/panelMount'
 import { settle } from '@testkit/time/settle'
@@ -25,7 +26,7 @@ describe('sending a message', () => {
 
   it('keeps the draft and offers a retry when sending fails', async () => {
     const { find, wrapper } = await mountPanel(panelChats(), {}, {
-      postTurn: async () => { throw Object.assign(new Error('nope'), { status: 422 }) },
+      postTurn: async () => { throw conversationRequestError(422, 'nope') },
     })
     const input = find('conv-input')
     await input.setValue('hello')
