@@ -197,7 +197,7 @@ WORK_BASE_VERIFIED = "verified"
 WORK_BASE_UNVERIFIED = "unverified"
 WORK_BASE_CONFIRMED = "confirmed"
 WORK_BASE_STATES = (WORK_BASE_VERIFIED, WORK_BASE_UNVERIFIED, WORK_BASE_CONFIRMED)
-WORK_BASE_LOG_KINDS = ("fork", "reopen_fork", "update", "backfill", "manual_confirm")
+WORK_BASE_LOG_KINDS = ("fork", "reopen_fork", "update", "backfill", "manual_confirm", "rewind")
 
 
 def work_base_evidence(state: Optional[dict]) -> dict:

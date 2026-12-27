@@ -34,6 +34,11 @@ REPORT_DOC_TYPES = frozenset({"NR", "TR", "TR2", "TSR"})
 # document card like Investigation · Work — its lines are a work instruction and its report (card_documents.slots
 # CUSTOM_DOC_TYPES T / TR), so its run hands it out and binds its result as the work instruction (T).
 CUSTOM_RUN_DOC_TYPE = "T"
+# The palette ids of the work (T) cards the server itself makes for source changes no card made: a chat's work, and a
+# pull of the upstream branch. The id tells such a card everywhere; a copy of one is a plain work card with its plain id.
+CHAT_WORK_PALETTE_ID = "chat_work"
+BASE_PULL_PALETTE_ID = "base_pull"
+SOURCE_CARD_PALETTE_IDS = (CHAT_WORK_PALETTE_ID, BASE_PULL_PALETTE_ID)
 
 NODE_KEY_PREFIX = "gn_"
 EDGE_ID_PREFIX = "ge_"
