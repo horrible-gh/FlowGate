@@ -210,6 +210,14 @@
         <span>{{ t('gui.designer.shell.tool_file') }}</span>
         <i v-if="rightDockTools.fileOpen" class="designer-tool-attachment-dot" data-test="flow-files-dot" aria-hidden="true" />
       </button>
+      <!-- [테스트] (the Flow's test cases) right after [소스], the same shape; lit with a dot while its window is open. Pressed again it closes. -->
+      <button type="button" class="designer-tool designer-tool-attachment" :class="{ 'has-window': testCasesOpen }"
+        :disabled="disabled || testCasesBusy" :title="t('gui.designer.shell.tool_test_hint')"
+        data-test="flow-test-cases-open" :data-state="testCasesOpen ? 'on' : 'off'" @click="emit('command', 'view.test-cases')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4z M7.2 9l1.4 1.4L11 7.8 M13.5 9h3.5 M7.2 15.5l1.4 1.4L11 14.3 M13.5 15.5h3.5" /></svg>
+        <span>{{ t('gui.designer.shell.tool_test') }}</span>
+        <i v-if="testCasesOpen" class="designer-tool-attachment-dot" data-test="flow-test-cases-dot" aria-hidden="true" />
+      </button>
     </div>
   </div>
 </template>
@@ -257,6 +265,10 @@ const props = withDefaults(
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
+    /** The open Flow's test case window is open. */
+    testCasesOpen?: boolean
+    /** That window is saving a case: its button is off until it is done. */
+    testCasesBusy?: boolean
     /** The server refused this person `project.run` here: the run buttons (not ■ Stop) are off. */
     runRefused?: boolean
     /** Why (one sentence from the server's refusal), shown as the run buttons' tooltip. */

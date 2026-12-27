@@ -557,6 +557,11 @@ export function useScenarioCases(target: () => InspectorTarget): ScenarioCases {
   if (getCurrentScope()) onScopeDispose(() => { if (mine.leave() === 0 && scenarioStores.get(key) === mine) scenarioStores.delete(key) })
   return mine
 }
+/** Reads again every scenario of the Flow a window shows (its cases were changed outside these windows). */
+export async function reloadFlowScenarios(flowId: string): Promise<void> {
+  const prefix = scenarioCountKey({ flowId, nodeId: '' })
+  await Promise.all([...scenarioStores].filter(([key]) => key.startsWith(prefix)).map(([, store]) => store.load()))
+}
 
 /**
  * The case window's evidence rows and windows over the scenario API: the files of every run of the case, every kind the

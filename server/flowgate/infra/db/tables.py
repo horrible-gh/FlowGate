@@ -883,7 +883,16 @@ test_cases = table("test_cases", *map(column, (
     "case_id", "scenario_id", "case_label", "order_no", "title", "category", "content", "case_procedure", "expected",
     "check_method", "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points",
     "test_assets", "required", "definition_version", "state", "removed_at", "removed_by", "created_by", "created_at",
-    "updated_by", "updated_at", "retest_of")))
+    "updated_by", "updated_at", "retest_of", "flow_case_id")))
+
+flow_test_case_groups = table("flow_test_case_groups", *map(column, (
+    "case_group_id", "flow_id", "name", "created_by", "created_at", "updated_by", "updated_at")))
+
+flow_test_cases = table("flow_test_cases", *map(column, (
+    "flow_case_id", "flow_id", "case_group_id", "title", "title_edited_at", "content", "case_procedure", "expected",
+    "check_method", "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points",
+    "test_assets", "content_edited_at", "content_edited_over", "set_in_window_at", "merged_into", "created_by",
+    "created_at", "updated_by", "updated_at")))
 
 test_case_versions = table("test_case_versions", *map(column, (
     "case_id", "definition_version", "title", "required", "content", "case_procedure", "expected", "check_method",
