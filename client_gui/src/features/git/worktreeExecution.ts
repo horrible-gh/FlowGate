@@ -1,7 +1,7 @@
 // Git execution runs of the Group worktree session (gitWorktreeSession.ts): execute, reconstruct and update from base.
 import { randomUuid } from '@shared/utils/uuid'
 import { worktreeErrorOf } from './api'
-import { executeGit, newExecution, type GitExecutionScope } from './gitExecution'
+import { executeGit, newExecution, type GitExecution, type GitExecutionScope } from './gitExecution'
 import {
   SESSION_CARDS,
   type WorktreeCore,
@@ -21,11 +21,50 @@ export interface WorktreeExecutionDeps {
   noticeCodes: readonly string[]
 }
 
+// The stopped run a person closed with ×, one per Flow, kept in this browser: the server keeps answering its latest run, so the
+// next read, a Flow switch or a reload would bring it back. Without storage it is kept until the panel goes.
+const CLOSED_RUN_KEY = 'flowgate.git.closedRun.'
+function storedClosedRun(flowKey: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(CLOSED_RUN_KEY + flowKey) ?? null
+  } catch {
+    return null
+  }
+}
+function storeClosedRun(flowKey: string, jobId: string): void {
+  try {
+    globalThis.localStorage?.setItem(CLOSED_RUN_KEY + flowKey, jobId)
+  } catch {
+    // kept in memory only
+  }
+}
+
 export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecutionDeps) {
   const { git, state, marks, src, wsrc } = core
   const { ticket, isCurrent, reportError, setNotice, afterRemote, write, noticeCodes } = deps
   let executionTimer: ReturnType<typeof setTimeout> | null = null
   let executionRead = 0
+  const closedRuns = new Map<string, string>()
+  const flowKeyOf = (held: WorktreeTicket) => `${held.projectId}:${held.groupId}`
+
+  function isClosed(held: WorktreeTicket, execution: GitExecution | null): boolean {
+    if (execution?.status !== 'stopped' || !execution.jobId) return false
+    const flowKey = flowKeyOf(held)
+    return closedRuns.get(flowKey) === execution.jobId || storedClosedRun(flowKey) === execution.jobId
+  }
+
+  /** ×: the run leaves the screen and stays away; another run (another job) is shown as usual. */
+  function clearExecution(): void {
+    if (state.busy) return
+    const held = ticket()
+    const run = state.execution
+    if (held && run?.status === 'stopped' && run.jobId) {
+      closedRuns.set(flowKeyOf(held), run.jobId)
+      storeClosedRun(flowKeyOf(held), run.jobId)
+    }
+    state.execution = null
+  }
+
   function stopExecutionPoll(): void {
     ++executionRead
     if (executionTimer !== null) clearTimeout(executionTimer)
@@ -39,8 +78,9 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
     stopExecutionPoll()
     const seq = executionRead
     try {
-      const execution = await api.loadExecution(held.groupId)
+      const answer = await api.loadExecution(held.groupId)
       if (!isCurrent(held) || seq !== executionRead) return
+      const execution = isClosed(held, answer) ? null : answer
       const wasRunning = state.execution?.status === 'running'
       const before = state.execution
       state.execution = execution
@@ -193,5 +233,5 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
     }
   }
 
-  return { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase, previewRollback, rollbackMerge }
+  return { stopExecutionPoll, readExecution, clearExecution, execute, reconstruct, updateFromBase, previewRollback, rollbackMerge }
 }

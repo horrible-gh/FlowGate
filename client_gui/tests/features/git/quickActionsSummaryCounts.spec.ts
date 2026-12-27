@@ -41,7 +41,7 @@ describe('summary line merge and push counts', () => {
     it(`${locale}: ahead 1 and no files show branch 1 and origin`, async () => {
       const w = await setup(locale, 1, 0)
       expect((w.find('[data-test=git-individual-rows]').element as HTMLElement).style.display).toBe('none')
-      expect(cellsOf(w)).toEqual([`${files} 0/0`, `${update} 13`, 'v0.2 1', 'origin'])
+      expect(cellsOf(w)).toEqual([`${files} 0`, `${update} 13`, 'v0.2 1', 'origin'])
       const n = w.find('[data-test=git-summary-merge-ahead]')
       expect(n.element.tagName).toBe('B')
       expect(n.text()).toBe('1')
