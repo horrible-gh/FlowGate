@@ -116,7 +116,7 @@
         :title="sendTitle"
         :aria-label="sendTitle"
         :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || (draft.trim() === '' && !hasQuick && !hasImages && !hasTexts) || attach.blocked.value || files.blocked.value"
-        @click="isStop && emit('stop')"
+        @click="onSendButton"
       >
         <!-- T: a stop under way is a muted spinning ring instead of ■ (… with reduced motion), so a
              pressed stop button no longer looks like the one that can still be pressed. -->
@@ -572,6 +572,16 @@ async function sendAudio(audio: TurnAudio, owner: DraftOwner): Promise<boolean> 
   } finally {
     pending.delete(send)
   }
+}
+
+/**
+ * A stop that ends at once turns this button back into the submit button before the browser is done with the same
+ * click, which would then send what is left in the composer: a click used as a stop never submits.
+ */
+function onSendButton(event: MouseEvent): void {
+  if (!isStop.value) return
+  event.preventDefault()
+  emit('stop')
 }
 
 async function submit(): Promise<void> {
