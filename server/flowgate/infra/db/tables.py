@@ -765,6 +765,18 @@ user_chat_command_policy = table("user_chat_command_policy", *map(column, (
 user_chat_case_self_check = table("user_chat_case_self_check", *map(column, (
     "user_id", "auto_approve", "created_at", "updated_at")))
 
+user_chat_edge_level = table("user_chat_edge_level", *map(column, (
+    "user_id", "level", "created_at", "updated_at")))
+
+chat_edge_lines = table("chat_edge_lines", *map(column, (
+    "line_key", "sort_order", "text_ko", "text_en", "text_ja", "for_low", "for_mid", "for_high",
+    "only_when_step_missing", "enabled", "created_at", "updated_at")))
+
+chat_edge_calls = table("chat_edge_calls", *map(column, (
+    "token_id", "user_id", "project_id", "group_id", "doc_id", "ai_run_id", "level", "fallback", "turn_seq",
+    "allowance_id", "blocked_action", "missing_steps", "allow_text", "request_seq", "changed_source",
+    "source_before", "source_same", "edit_once_carry", "created_at", "updated_at")))
+
 user_chat_execution_limits = table("user_chat_execution_limits", *map(column, (
     "user_id", "timeout_seconds", "command_timeout_seconds", "card_followup_limit", "created_at", "updated_at")))
 
@@ -883,7 +895,16 @@ test_cases = table("test_cases", *map(column, (
     "case_id", "scenario_id", "case_label", "order_no", "title", "category", "content", "case_procedure", "expected",
     "check_method", "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points",
     "test_assets", "required", "definition_version", "state", "removed_at", "removed_by", "created_by", "created_at",
-    "updated_by", "updated_at", "retest_of")))
+    "updated_by", "updated_at", "retest_of", "flow_case_id")))
+
+flow_test_case_groups = table("flow_test_case_groups", *map(column, (
+    "case_group_id", "flow_id", "name", "created_by", "created_at", "updated_by", "updated_at")))
+
+flow_test_cases = table("flow_test_cases", *map(column, (
+    "flow_case_id", "flow_id", "case_group_id", "title", "title_edited_at", "content", "case_procedure", "expected",
+    "check_method", "checker", "run_command", "run_cwd", "automation_ref", "timeout_sec", "input", "check_points",
+    "test_assets", "content_edited_at", "content_edited_over", "set_in_window_at", "merged_into", "created_by",
+    "created_at", "updated_by", "updated_at")))
 
 test_case_versions = table("test_case_versions", *map(column, (
     "case_id", "definition_version", "title", "required", "content", "case_procedure", "expected", "check_method",

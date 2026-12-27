@@ -36,6 +36,11 @@ SOURCE_DIRTY_FILES_LIMIT = 20
 
 API_MAX_TURNS_PER_DOC = 4        # API agent loop cap = docs_target × 4
 
+# A turn that got a new piece of a pasted text file (or a new search in one) does not use up the cap above: one answer
+# holds 15,000 bytes, so reading a long text to its end takes more turns than that. At most this many such turns in a
+# run, enough for the largest file (5MB / 15,000 bytes = 350); the same piece asked for again counts as any other turn.
+API_TEXT_READ_MAX_TURNS = 400
+
 # a resolve_conflict API run reads its chunks through the read tools
 # (the mention stops carrying their text past 4,000 chars) and submits file by file, so
 # its budget follows the conflict instead of the flat 4 turns a one-shot submit needed:

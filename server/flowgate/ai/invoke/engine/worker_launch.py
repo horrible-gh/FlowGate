@@ -16,6 +16,7 @@ from flowgate.flow.card.identity import node_title_hooks
 from flowgate.ai.prompt.blocks.blocks import submit as _submit_block
 from flowgate.ai.invoke.engine import admission, oracle as oracle_module, review
 from flowgate.delivery.report.self_check import progress as selfcheck_progress
+from flowgate.shared import ai_run_ports
 from flowgate.ai.invoke.engine.providers import remote as provider_remote, terminal
 from flowgate.ai.invoke.engine.provenance import effective_action_scope
 from flowgate.ai.invoke.engine.runtime import (
@@ -217,6 +218,16 @@ _REMOTE_CLI_CHAT_TRANSPORT = _submit_block.REMOTE_CLI_CHAT_TRANSPORT
 
 
 def _provider_prompt(run: dict, provider: dict, prompt: str) -> str:
+    """The prompt as this provider gets it. The lines of a chat's edge level come after everything else, so nothing
+    settles the text again; an API provider gets them behind its first conversation (``prepare_loop``)."""
+    settled = _settled_prompt(run, provider, prompt)
+    if provider.get("exec_type") == "api" or run.get("action_scope") != "chat":
+        return settled
+    _, task = terminal_prompt.split(prompt)
+    return ai_run_ports.chat_edge_prompt(settled, run, (task or {}).get("locale") or run.get("locale"))
+
+
+def _settled_prompt(run: dict, provider: dict, prompt: str) -> str:
     """Add transport rules that apply only at a concrete provider boundary."""
     # A claiming Graph AI start receives a card title request worded for this provider;
     # any other token's prompt is returned unchanged.

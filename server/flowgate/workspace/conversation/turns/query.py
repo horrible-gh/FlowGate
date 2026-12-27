@@ -15,9 +15,11 @@ from typing import Any, Optional
 
 from flowgate.ai.invoke import response_slim as ai_response_slim
 from flowgate.workspace.conversation.media import image as message_image_service
+from flowgate.workspace.conversation.media import text as message_text_service
 from flowgate.workspace.conversation.turns import wire_format as legacy_conversation
 from flowgate.workspace.conversation.repository import conversation_turns as turn_store
 from flowgate.workspace.document.core import service as document_service
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.conversation.turns.turn import (
     CONVERSATION_TYPE_CODES,
     ConversationTurnError,
@@ -328,6 +330,8 @@ def list_turns(
 
     page_images = (message_image_service.for_range(doc_id, int(picked[0]["seq"]), int(picked[-1]["seq"]))
                    if picked and legacy_rows is None else {})
+    page_texts = (message_text_service.for_range(doc_id, int(picked[0]["seq"]), int(picked[-1]["seq"]))
+                  if picked and legacy_rows is None else {})
     head_seq = len(legacy_rows) if legacy_rows is not None else turn_store.current_head_seq(doc_id)
     head = build_head(doc) if include_head else None
     if head is not None and legacy_rows is not None:
@@ -344,7 +348,8 @@ def list_turns(
         "has_more": more,
         "truncated_by": truncated_by,
         "head": head,
-        "turns": [turn_wire(row, images=page_images.get(int(row["seq"]), [])) for row in picked if actor.get("kind") != "worker" or not row.get("deleted_at")],
+        "turns": [turn_wire(row, images=page_images.get(int(row["seq"]), []), texts=page_texts.get(int(row["seq"]), []))
+                  for row in picked if actor.get("kind") != "worker" or not row.get("deleted_at")],
         # The participant row and the read boundary must be complete after the single
         # entry call; scroll-up pages leave them alone.
         "participants": (
@@ -362,9 +367,13 @@ def list_turns(
             if turn.get("images"):
                 turn["images"] = [dict(image, url=message_image_service.conversation_image_url(
                     base, doc_id, image["image_id"])) for image in turn["images"]]
+            # A text file opens only with the token of its own conversation; elsewhere it has no address to offer.
+            turn["texts"] = [dict(text, url=None if foreign_read else message_text_service.worker_url(
+                base, doc_id, text["text_id"])) for text in turn["texts"]]
         # An AI reads the page without the reader's own participant rows, read
         # boundary and null / empty fields. A session reader (the screen) gets the page above as is.
         return ai_response_slim.slim_turn_page(response)
+    response["turns"] = ai_run_ports.chat_edge_turns(doc_id, response["turns"])
     return response
 
 

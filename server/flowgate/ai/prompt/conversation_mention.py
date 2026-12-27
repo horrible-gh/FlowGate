@@ -109,6 +109,26 @@ def _conversation_reread_lines(locale: Optional[str]) -> list[str]:
     ]
 
 
+def _image_only_line(locale: Optional[str]) -> str:
+    """A message that arrives while the AI answers has no delivered image files; its page entry is all the AI sees."""
+    return {
+        "ko": "`body`가 비고 `images`가 있으면 이미지만 보낸 메시지입니다. 이미지를 열어 보고 답하십시오. 파일 경로 안내가 없으면 `images`의 `url`을 같은 Authorization으로 내려받아 여십시오.",
+        "en": "An empty `body` with `images` is a message sent as images only. Open the images before answering; without a file path for them, download each `url` in `images` with the same Authorization.",
+        "ja": "`body` が空で `images` があれば、画像だけのメッセージです。画像を開いて確認してから答えてください。ファイルパスの案内がなければ、`images` の `url` を同じ Authorization でダウンロードして開きます。",
+    }[_locale(locale)]
+
+
+def _text_files_line(locale: Optional[str], api_base: str, doc_id: str) -> str:
+    """A long pasted text is delivered as its name, size and head; this says how to search and read the rest."""
+    base = f"{api_base}/conversation/{doc_id}/texts/<text_id>"
+    search, read = f"GET {base}/search?q=<text>", f"GET {base}/content?start_line=1&end_line=200"
+    return {
+        "ko": f"메시지의 `texts`는 사용자가 붙여넣은 긴 글을 담은 파일이며, 메시지에는 첫머리(`head`)만 보입니다. 필요한 곳을 찾아 읽고 답하십시오. 같은 Authorization으로 검색은 `{search}`, 읽기는 `{read}`(글자 위치로 읽으려면 `?offset=0`)입니다. 검색의 `next_cursor`는 `cursor`로, 읽기의 `next_offset`은 `offset`으로 넘겨 null이 될 때까지 이어 부르면 전부 볼 수 있습니다.",
+        "en": f"`texts` of a message are files holding long texts the user pasted; the message shows only their `head`. Find and read what you need before answering. With the same Authorization, search with `{search}` and read with `{read}` (or `?offset=0` to read by character position). Pass a search's `next_cursor` as `cursor`, and a read's `next_offset` as `offset`, until it is null to see everything.",
+        "ja": f"メッセージの `texts` は、ユーザーが貼り付けた長い文章を収めたファイルで、メッセージには冒頭(`head`)だけが出ます。必要な箇所を探して読んでから答えてください。同じ Authorization で、検索は `{search}`、読み取りは `{read}`(文字位置で読むなら `?offset=0`)です。検索の `next_cursor` は `cursor`、読み取りの `next_offset` は `offset` に渡し、null になるまで続けるとすべて読めます。",
+    }[_locale(locale)]
+
+
 def _start_paragraph(folded: int) -> list[str]:
     """Explain the invocation-local meaning of ``after_seq``."""
     del folded
@@ -227,7 +247,9 @@ def _compact_chat_mention(
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
-        materials = [f"## {title}\n{request}"] if request else []
+        materials = [_image_only_line(lang), _text_files_line(lang, api_base, doc_id)]
+        if request:
+            materials.append(f"## {title}\n{request}")
         if image_count:
             materials.append(f"## {image_title}\n{image_note}")
         # The chat user's section policies (qa, report, test) in their own words.
@@ -362,6 +384,8 @@ def build_conversation_mention(
         "",
         *_start_paragraph(folded),
         *_conversation_reread_lines(locale),
+        _image_only_line(locale),
+        _text_files_line(locale, api_base, doc_id),
         "When paging this selected context, keep through_seq and limit from the initial URL unchanged.",
     ]
     from flowgate.ai.prompt.blocks.registry import brief

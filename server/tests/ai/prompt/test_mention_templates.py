@@ -126,6 +126,33 @@ def test_chat_mention_of_a_live_token_leads_with_the_task_block(flow, conversati
     assert text.splitlines()[0] == "## What to do now"
 
 
+@pytest.mark.parametrize("live", [True, False], ids=["template", "full-text"])
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_chat_mention_says_once_how_to_read_a_message_of_images_alone(
+        flow, conversation, admin_user, chat_token, live, locale):
+    text = invoke_mention.build_conversation_mention(
+        doc_id=conversation["doc_id"], project=flow["project_id"], module="none", group_name=flow["group_id"],
+        raw_token=chat_token["raw_token"] if live else "not-a-real-token", token_id=chat_token["token_id"],
+        api_base_url=BASE, user_id=admin_user["user_id"], source_access="read", locale=locale)
+
+    lines = [line for line in text.splitlines() if "`body`" in line and "`images`" in line]
+    assert len(lines) == 1 and "`url`" in lines[0]
+
+
+@pytest.mark.parametrize("live", [True, False], ids=["template", "full-text"])
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_chat_mention_says_once_how_to_search_and_read_a_pasted_text(
+        flow, conversation, admin_user, chat_token, live, locale):
+    text = invoke_mention.build_conversation_mention(
+        doc_id=conversation["doc_id"], project=flow["project_id"], module="none", group_name=flow["group_id"],
+        raw_token=chat_token["raw_token"] if live else "not-a-real-token", token_id=chat_token["token_id"],
+        api_base_url=BASE, user_id=admin_user["user_id"], source_access="read", locale=locale)
+
+    [line] = [line for line in text.splitlines() if "`texts`" in line]
+    address = f"GET {BASE}/conversation/{conversation['doc_id']}/texts/<text_id>"
+    assert f"{address}/search?q=" in line and f"{address}/content?start_line=" in line
+
+
 def test_chat_mention_that_cannot_use_the_template_keeps_the_block_at_the_end(flow, conversation, admin_user):
     text = invoke_mention.build_conversation_mention(
         doc_id=conversation["doc_id"], project=flow["project_id"], module="none", group_name=flow["group_id"],

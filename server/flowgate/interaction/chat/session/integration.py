@@ -31,6 +31,7 @@ from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import commands
 from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import run_changes
+from flowgate.shared import ai_run_ports
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +215,19 @@ HANDLERS = {
 }
 
 
+def _edge_handlers() -> dict:
+    """The edge level of a chat call, for token issue, the prompts and the conversation turns."""
+    from flowgate.interaction.chat.edge import calls, section, turn_view
+    from flowgate.interaction.chat.runtime import settings
+    return {
+        ai_run_ports.CHAT_EDGE_LEVEL: settings.edge_level_for_call,
+        ai_run_ports.CHAT_EDGE_ISSUED: calls.issued,
+        ai_run_ports.CHAT_EDGE_PROMPT: section.with_section,
+        ai_run_ports.CHAT_EDGE_ANSWERED: calls.answered,
+        ai_run_ports.CHAT_EDGE_TURNS: turn_view.for_screen,
+    }
+
+
 def register() -> None:
     """Connect every Conversation handler to its port (idempotent)."""
     from flowgate.flow.graph.ports import first_names_hooks
@@ -226,6 +240,8 @@ def register() -> None:
     card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
+    for name, handler in _edge_handlers().items():
+        ai_run_ports.register(name, handler)
 
 
 def unregister() -> None:
@@ -237,6 +253,8 @@ def unregister() -> None:
     card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
+    for name in _edge_handlers():
+        ai_run_ports.unregister(name)
 
 
 def recover_on_startup() -> dict:

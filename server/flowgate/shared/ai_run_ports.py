@@ -18,9 +18,19 @@ ON_TEST_CARD = "on_test_card"
 API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 SOURCE_CHANGES = "source_changes"
+# the edge level of a chat call (interaction/chat/edge)
+CHAT_EDGE_LEVEL = "chat_edge_level"
+CHAT_EDGE_ISSUED = "chat_edge_issued"
+CHAT_EDGE_PROMPT = "chat_edge_prompt"
+CHAT_EDGE_ANSWERED = "chat_edge_answered"
+CHAT_EDGE_TURNS = "chat_edge_turns"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
-              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES)
+              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES,
+              CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS)
+
+# the level of a chat that has none
+CHAT_EDGE_BASE = "base"
 
 # the error code of an ``api_only_refusal`` / ``new_scenario_refusal`` answer: a test card's TS goes through the
 # scenario API only
@@ -137,3 +147,32 @@ def source_changes(scenario: dict) -> dict:
     the cases whose pass stands with the files changed since their runs, by the commit the runs were made on:
     ``{"cases", "source_commit", "paths" (None: not told), "partial"}``."""
     return _call(SOURCE_CHANGES, scenario)
+
+
+# The edge level of a chat call. With no handler registered every chat is one without a level.
+
+def chat_edge_level(user_id: Optional[str]) -> tuple[str, bool]:
+    """``(level, fallback)`` a chat token of the user is issued with; ``fallback``: the level could not be read."""
+    return _call(CHAT_EDGE_LEVEL, user_id) if registered(CHAT_EDGE_LEVEL) else (CHAT_EDGE_BASE, False)
+
+
+def chat_edge_issued(token: dict, level: str, fallback: bool) -> None:
+    """The chat token ``token`` (the values of its row) was issued with this level."""
+    if registered(CHAT_EDGE_ISSUED):
+        _call(CHAT_EDGE_ISSUED, token, level, fallback)
+
+
+def chat_edge_prompt(prompt: str, call: dict, locale: Optional[str]) -> str:
+    """``prompt``, settled for the AI, with the lines of the level of the chat call ``call`` at its end."""
+    return _call(CHAT_EDGE_PROMPT, prompt, call, locale) if registered(CHAT_EDGE_PROMPT) else prompt
+
+
+def chat_edge_answered(token_id: str, seq: int) -> None:
+    """The chat call of ``token_id`` wrote the turn ``seq``."""
+    if registered(CHAT_EDGE_ANSWERED):
+        _call(CHAT_EDGE_ANSWERED, token_id, seq)
+
+
+def chat_edge_turns(doc_id: str, turns: list[dict]) -> list[dict]:
+    """The turns of a conversation as a signed-in screen gets them (``edge_context``); never for an AI."""
+    return _call(CHAT_EDGE_TURNS, doc_id, turns) if registered(CHAT_EDGE_TURNS) else turns

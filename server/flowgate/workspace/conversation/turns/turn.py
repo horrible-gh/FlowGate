@@ -1,6 +1,7 @@
 """Shared human/AI append service for conversation turns."""
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import re
@@ -23,8 +24,10 @@ from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.conversation.media import image as message_image_service
+from flowgate.workspace.conversation.media import text as message_text_service
 from flowgate.workspace.conversation.media import audio as message_audio_service
 from flowgate.workspace.conversation.turns import attachment_links as conversation_attachment_links
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.workspace.conversation.turns.turn_encoding import (  # noqa: F401 - re-exported
@@ -124,9 +127,10 @@ def normalize_body(raw: str) -> str:
     return value.strip()
 
 
-def _validate_input(body_raw: str, idempotency_key: str) -> tuple[str, str, str, str]:
+def _validate_input(body_raw: str, idempotency_key: str, *, allow_empty: bool = False) -> tuple[str, str, str, str]:
+    """``allow_empty``: the message carries images or text files, so it may have no text."""
     body = normalize_body(body_raw)
-    if not body:
+    if not body and not allow_empty:
         raise ConversationTurnError(422, "Turn body must not be empty.")
     if len(body.encode("utf-8")) > TURN_BODY_BYTE_MAX:
         raise ConversationTurnError(422, "Turn body exceeds the size limit.")
@@ -189,7 +193,7 @@ def resolve_actor(actor: dict[str, Any], display_name_hint: Optional[str] = None
     raise ConversationTurnError(401, "Invalid conversation actor.")
 
 
-def _turn_wire(row: dict, *, images=None) -> dict:
+def _turn_wire(row: dict, *, images=None, texts=None) -> dict:
     from flowgate.ai.invoke.repository import chat_ai_leases
     return {
         "seq": int(row["seq"]),
@@ -205,6 +209,8 @@ def _turn_wire(row: dict, *, images=None) -> dict:
         "deleted_at": row.get("deleted_at"),
         "images": [] if row.get("deleted_at") else (message_image_service.for_turn(row.get("doc_id"), int(row["seq"]))
                    if images is None else images),
+        "texts": [] if row.get("deleted_at") else (message_text_service.for_turn(row.get("doc_id"), int(row["seq"]))
+                  if texts is None else texts),
         "based_on_seq": int(row.get("based_on_seq") or 0),
         "stale_since_seq": (
             int(row["stale_since_seq"]) if row.get("stale_since_seq") is not None else None
@@ -218,13 +224,13 @@ def _turn_wire(row: dict, *, images=None) -> dict:
     }
 
 
-def turn_wire(row: dict, *, images=None) -> dict:
+def turn_wire(row: dict, *, images=None, texts=None) -> dict:
     """Public alias for the shared turn serializer.
 
     Both HTTP families and the SSE payload must serialize a turn identically.
     The query adapter and event publisher use this shared implementation.
     """
-    return _turn_wire(row, images=images)
+    return _turn_wire(row, images=images, texts=texts)
 
 
 def participant_wire(row: dict) -> dict:
@@ -269,8 +275,23 @@ def _result(doc_id: str, row: dict, resolved: dict, replayed: bool) -> dict:
     }
 
 
+def _answer(actor: dict, result: dict) -> dict:
+    """``result`` as ``actor`` gets it: the turn of a signed-in screen also carries ``edge_context``, an AI's never."""
+    if actor.get("kind") != "session":
+        return result
+    return {**result, "turn": ai_run_ports.chat_edge_turns(result["doc_id"], [result["turn"]])[0]}
+
+
+def _for_actor(append: Callable[..., dict]) -> Callable[..., dict]:
+    """``append``, its result as its ``actor`` gets it (``_answer``), whichever way it ended."""
+    @functools.wraps(append)
+    def appended(*, actor: dict[str, Any], **turn) -> dict:
+        return _answer(actor, append(actor=actor, **turn))
+    return appended
+
+
 def _replay_or_conflict(
-    doc_id: str, existing: dict, body_hash: str, resolved: dict, images=None, audio_id=None
+    doc_id: str, existing: dict, body_hash: str, resolved: dict, images=None, audio_id=None, texts=None
 ) -> dict:
     if existing.get("audio_id") != audio_id:
         raise ConversationTurnError(409, "idempotency_key already used with different audio.")
@@ -278,6 +299,8 @@ def _replay_or_conflict(
     actual_images = [i["image_id"] for i in message_image_service.for_turn(doc_id, existing["seq"])]
     if actual_images != expected_images:
         raise ConversationTurnError(409, "idempotency_key already used with different images.")
+    if [t["text_id"] for t in message_text_service.for_turn(doc_id, existing["seq"])] != (texts or []):
+        raise ConversationTurnError(409, "idempotency_key already used with different text files.")
     if existing.get("body_hash") != body_hash:
         raise ConversationTurnError(409, "idempotency_key already used with a different body.")
     if existing.get("participant_key") != resolved["participant_key"]:
@@ -459,6 +482,7 @@ def timing_record(trace_id, doc_id, stage, started, previous, now, status=None):
             "status": status if isinstance(status, int) else None}
 
 
+@_for_actor
 def append_turn(
     *,
     doc_id: str,
@@ -477,6 +501,7 @@ def append_turn(
     audio_id: Optional[str] = None,
     naming_title: Optional[str] = None,
     naming_flow_title: Optional[str] = None,
+    texts: Optional[list[str]] = None,
 ) -> dict:
     """Append one turn for either a session user or a token-bound AI worker."""
     if audio_id is not None:
@@ -490,7 +515,9 @@ def append_turn(
     checked_body, probe_status, probe_received = encoding_probe.split_probe(
         body_raw, _expected_probe(actor)
     )
-    body, key, body_hash, idempotency_hash = _validate_input(checked_body, idempotency_key)
+    # A person may send images or text files alone; the ids themselves are checked below and when they are linked.
+    body, key, body_hash, idempotency_hash = _validate_input(
+        checked_body, idempotency_key, allow_empty=actor.get("kind") == "session" and bool(images or texts))
     # reject a corrupted/fingerprint-mismatched body here — before any
     # side effect, including _validate_document_for_append's possible migration write.
     # only a worker's transport can be lossy. A browser session
@@ -516,7 +543,8 @@ def append_turn(
 
     try:
         images = message_image_service.validate_ids(images)
-    except message_image_service.MessageImageError as exc:
+        texts = message_text_service.validate_ids(texts)
+    except (message_image_service.MessageImageError, message_text_service.MessageTextError) as exc:
         raise ConversationTurnError(exc.status, exc.code) from exc
 
     # Cheap replay path.  The unique constraints remain the authority for the race
@@ -525,7 +553,7 @@ def append_turn(
     if existing is not None:
         if timing is not None:
             timing.mark("replay")
-        return _replay_or_conflict(doc_id, existing, body_hash, resolved, images, audio_id)
+        return _replay_or_conflict(doc_id, existing, body_hash, resolved, images, audio_id, texts)
 
     last_exc: Optional[BaseException] = None
     for attempt in range(SEQ_RETRY_MAX + 1):
@@ -556,7 +584,8 @@ def append_turn(
                 assigned = int(row["seq"])
                 try:
                     message_image_service.link(doc, assigned, actor.get("user_id"), images)
-                except message_image_service.MessageImageError as exc:
+                    message_text_service.link(doc, assigned, actor.get("user_id"), texts, resolved["locale"])
+                except (message_image_service.MessageImageError, message_text_service.MessageTextError) as exc:
                     raise ConversationTurnError(exc.status, exc.code) from exc
                 if audio_id is not None:
                     try:
@@ -583,6 +612,8 @@ def append_turn(
                     seen_at=row["created_at"],
                 )
                 row["stale_since_seq"] = stale
+                if actor.get("kind") == "worker":
+                    ai_run_ports.chat_edge_answered((actor.get("token") or {}).get("token_id"), assigned)
             if timing is not None:
                 timing.mark("commit")
             result = {
@@ -644,7 +675,7 @@ def append_turn(
             if existing is not None:
                 if timing is not None:
                     timing.mark("replay")
-                return _replay_or_conflict(doc_id, existing, body_hash, resolved, images, audio_id)
+                return _replay_or_conflict(doc_id, existing, body_hash, resolved, images, audio_id, texts)
             if attempt >= SEQ_RETRY_MAX:
                 break
             time.sleep(SEQ_RETRY_BACKOFF_MS[attempt] / 1000.0)
@@ -733,7 +764,7 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
     if type(expected_version) is not int or expected_version < 1:
         raise ConversationTurnError(422, "expected_version must be a positive integer.")
     doc = _validate_document_for_append(doc_id)
-    body = "" if delete else _validate_input(body_raw, "message-edit")[0]
+    body = "" if delete else _validate_input(body_raw, "message-edit", allow_empty=True)[0]
     with get_store().transaction():
         row = turn_store.get_turn(doc_id, seq)
         if row is None:
@@ -745,6 +776,9 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
                 raise ConversationTurnError(409, "The message has been deleted.")
         else:
             if not delete:
+                if (not body and not message_image_service.for_turn(doc_id, seq)
+                        and not message_text_service.for_turn(doc_id, seq)):
+                    raise ConversationTurnError(422, "Turn body must not be empty.")
                 _validate_attachment_links(doc, body)
             now = now_iso()
             affected = get_store()._execute_affected(
@@ -759,8 +793,9 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
             if delete:
                 get_store()._execute(
                     sa.delete(tables.message_image_links).where(_l.conversation_id == doc_id, _l.seq == seq))
+                message_text_service.unlink_turn(doc_id, seq)
             row = turn_store.get_turn(doc_id, seq)
     result = {"ok": True, "doc_id": doc_id, "head_seq": turn_store.current_head_seq(doc_id), "turn": turn_wire(row)}
     from flowgate.workspace.conversation.turns.events import broadcast_turn_appended
     broadcast_turn_appended(doc, dict(result, changed=True))
-    return result
+    return _answer(actor, result)
