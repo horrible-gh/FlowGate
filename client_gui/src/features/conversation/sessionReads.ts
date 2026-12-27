@@ -1,7 +1,7 @@
 // Conversation session: activity and turn reads, older pages, catch-up, recovery and the run history restore.
 import { watch } from 'vue'
-import type { BackgroundReadOption } from '@shared/api'
 import { ConversationRequestError } from './api'
+import type { BackgroundReadOption } from './chatActivityApi'
 import { runBelongsToChat, type TurnReadResult } from './runAssessment'
 import { runLookupFailure, runMembershipFailure, type RunRestoreFailure } from './runRestoreDiagnostics'
 import type { LivePoll, Recovery, SessionContext, SessionReadsMembers } from './sessionContext'

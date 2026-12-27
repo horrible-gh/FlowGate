@@ -263,13 +263,13 @@ def test_a_line_of_two_flow_cases_is_in_no_group_after_its_group_is_deleted(clie
 def test_only_a_change_of_what_is_there_now_is_taken(client, flow_id, nodes, register, change):
     case = register(nodes[0], "Sign in")
     other = register(nodes[0], "Other", "TC-002")
-    path = f"/api/v1/flows/{flow_id}/test-cases/{case['case_id']}"
-    seen = client.get(path).json()["case"]["revision"]
+    seen = client.get(f"/api/v1/flows/{flow_id}/test-cases/{case['case_id']}").json()["case"]["revision"]
     same = change(case["case_id"], title="Sign in", expected="a list", run_command="")
     assert same.status_code == 200 and flow_case_store.list_flow_cases(flow_id) == []
     service.update_case(case, {"expected": "changed", "expected_definition_version": 1}, by="ai")
 
-    late = client.patch(path, json={"expected": "mine", "expected_revision": seen})
+    late = client.patch(f"/api/v1/flows/{flow_id}/test-cases/{case['case_id']}",
+                        json={"expected": "mine", "expected_revision": seen})
 
     assert late.status_code == 409 and late.json()["error"] == "flow_case_conflict"
     for body, status, code in (

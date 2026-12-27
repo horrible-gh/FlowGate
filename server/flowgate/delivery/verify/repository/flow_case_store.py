@@ -13,9 +13,18 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.delivery.verify.repository.scenario_store import (
     _all, _definition, _insert, _new_id, _one, DEFINITION_FIELDS)
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_g = tables.flow_test_case_groups.c
+_f = tables.flow_test_cases.c
+_c = tables.test_cases.c
+_s = tables.test_scenarios.c
+_v = tables.test_case_versions.c
 
 EDITED_FIELDS = ("title", "title_edited_at", *DEFINITION_FIELDS, "content_edited_at", "content_edited_over",
                  "case_group_id", "set_in_window_at", "merged_into")
@@ -30,8 +39,8 @@ def _update(table: str, key: str, value: str, sets: dict) -> None:
 
 def list_groups(flow_id: str) -> list[dict]:
     """Oldest first."""
-    return _all("SELECT * FROM flow_test_case_groups WHERE flow_id = ? ORDER BY created_at ASC, case_group_id ASC",
-                [flow_id])
+    return _all(sa.select(tables.flow_test_case_groups).where(_g.flow_id == flow_id)
+                .order_by(_g.created_at, _g.case_group_id))
 
 
 def insert_group(flow_id: str, name: str, *, by: Optional[str] = None) -> Optional[dict]:
@@ -59,7 +68,7 @@ def delete_group(case_group_id: str, *, also_leave: Iterable[str] = ()) -> None:
 
 def list_flow_cases(flow_id: str) -> list[dict]:
     """Oldest first, the ones another took over (``merged_into``) included."""
-    return _all("SELECT * FROM flow_test_cases WHERE flow_id = ? ORDER BY created_at ASC, flow_case_id ASC", [flow_id])
+    return _all(sa.select(tables.flow_test_cases).where(_f.flow_id == flow_id).order_by(_f.created_at, _f.flow_case_id))
 
 
 def insert_flow_case(flow_id: str, *, title: str, definition: dict, by: Optional[str] = None, **edited) -> dict:
@@ -69,7 +78,7 @@ def insert_flow_case(flow_id: str, *, title: str, definition: dict, by: Optional
            "title": title, **_definition(definition), **edited,
            "created_by": by, "created_at": now, "updated_by": by, "updated_at": now}
     _insert("flow_test_cases", row, "fg_tfc_ins")
-    return _one("SELECT * FROM flow_test_cases WHERE flow_case_id = ?", [row["flow_case_id"]])
+    return _one(sa.select(tables.flow_test_cases).where(_f.flow_case_id == row["flow_case_id"]))
 
 
 def update_flow_case(flow_case_id: str, sets: dict, *, by: Optional[str] = None) -> None:
@@ -90,11 +99,12 @@ def delete_flow_case(flow_case_id: str) -> None:
 def list_card_cases(flow_id: str) -> list[dict]:
     """The cases of every scenario of the Flow, the removed ones too, with their card (``node_key``) and the time their
     content last changed (``content_changed_at``: their current definition version's)."""
-    return _all("SELECT c.*, s.node_key, v.changed_at AS content_changed_at FROM test_cases c "
-                "JOIN test_scenarios s ON s.scenario_id = c.scenario_id "
-                "LEFT JOIN test_case_versions v ON v.case_id = c.case_id "
-                "AND v.definition_version = c.definition_version "
-                "WHERE s.flow_id = ? ORDER BY c.created_at ASC, c.case_id ASC", [flow_id])
+    return _all(sa.select(tables.test_cases, _s.node_key, _v.changed_at.label("content_changed_at"))
+                .select_from(tables.test_cases)
+                .join(tables.test_scenarios, _s.scenario_id == _c.scenario_id)
+                .outerjoin(tables.test_case_versions, sa.and_(_v.case_id == _c.case_id,
+                                                              _v.definition_version == _c.definition_version))
+                .where(_s.flow_id == flow_id).order_by(_c.created_at, _c.case_id))
 
 
 def link_cases(case_ids: Iterable[str], flow_case_id: str) -> None:
