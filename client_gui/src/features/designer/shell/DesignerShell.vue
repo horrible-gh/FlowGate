@@ -47,7 +47,6 @@
       :archive-reason="archiveReason"
       @archive="archiveActiveFlow"
       :select-mode="center.selectMode.value"
-      :run-band="runBand"
       :run-refused="runRefusal !== null"
       :run-refused-reason="runRefusalText"
       :test-cases-open="testCaseHost?.isOpen ?? false" :test-cases-busy="testCaseHost?.isBusy ?? false"
@@ -504,7 +503,7 @@ const { targetProjectId, rememberRow } = useTargetProject({ projectId, explorerS
 const explorerExpanded = ref<readonly string[]>([])
 
 const {
-  runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
+  runPhase, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity: pickDensity, moveStep,
 } = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal, projectNameOf: (pid) => projectStore.projectNameOf(pid) })
 
 // the Window menu and the Host's `show-tool` follow the right tools' places (rightDockTools.ts). A tool out in a

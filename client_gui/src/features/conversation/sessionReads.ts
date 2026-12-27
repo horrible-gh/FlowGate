@@ -1,5 +1,6 @@
 // Conversation session: activity and turn reads, older pages, catch-up, recovery and the run history restore.
 import { watch } from 'vue'
+import type { BackgroundReadOption } from '@shared/api'
 import { ConversationRequestError } from './api'
 import { runBelongsToChat, type TurnReadResult } from './runAssessment'
 import { runLookupFailure, runMembershipFailure, type RunRestoreFailure } from './runRestoreDiagnostics'
@@ -18,13 +19,14 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
    * T-A2 (NR ④⑤): true once the server answered — applied, or dropped because a newer read
    * or a decision already answered after it started, or because the chat / generation is gone — and false when the
    * read failed. A failed read changes nothing on screen.
+   * `background` is for the run poll only: every other read may start a permission round.
    */
-  async function loadActivities(chatId: string, gen: number): Promise<boolean> {
+  async function loadActivities(chatId: string, gen: number, options?: BackgroundReadOption): Promise<boolean> {
     if (!source.supportsActivities) return true
     ctx.activityReads += 1
     const read = ctx.activityReads
     try {
-      const list = await source.listActivities(chatId)
+      const list = await (options ? source.listActivities(chatId, options) : source.listActivities(chatId))
       if (!ctx.isCurrentChat(chatId, gen) || read <= ctx.activityApplied || read <= ctx.activityStaleUpTo) return true
       ctx.activityApplied = read
       state.activities = replaceServerActivities(state.activities, list, state.deciding)
@@ -127,15 +129,15 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     return Math.max(0, Math.min(oldestSeq() - 1, ctx.turnsReadSeq))
   }
 
-  /** Explicit completion contract: errors / a remaining cursor are never a completed read. */
-  async function readTurnPages(chatId: string, afterSeq: number, current: () => boolean): Promise<TurnReadResult> {
+  /** Explicit completion contract: errors / a remaining cursor are never a completed read. `background`: see loadActivities. */
+  async function readTurnPages(chatId: string, afterSeq: number, current: () => boolean, options?: BackgroundReadOption): Promise<TurnReadResult> {
     let cursor: number | null = afterSeq
     for (let round = 0; round < CATCHUP_MAX_ROUNDS; round++) {
       if (!current()) return { status: 'discarded', nextAfterSeq: cursor }
       let page
       try {
         // Reuse the existing head contract once per refresh to keep the participant strip current.
-        page = await source.fetchTurns(chatId, { afterSeq: cursor, limit: TURN_PAGE_SIZE, ...(round === 0 ? { includeHead: true } : {}) })
+        page = await source.fetchTurns(chatId, { afterSeq: cursor, limit: TURN_PAGE_SIZE, ...(round === 0 ? { includeHead: true } : {}), ...options })
       } catch {
         return { status: current() ? 'failed' : 'discarded', nextAfterSeq: cursor }
       }

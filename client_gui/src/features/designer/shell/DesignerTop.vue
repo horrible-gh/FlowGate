@@ -39,7 +39,6 @@
       :can-redo="targets.canRedo !== false"
       :select-mode="selectMode"
       :targets="targets"
-      :run-band="runBand"
       :run-refused="runRefused"
       :run-refused-reason="runRefusedReason"
       :test-cases-open="testCasesOpen" :test-cases-busy="testCasesBusy"
@@ -61,7 +60,6 @@ import {
   type DesignerMenuTargets,
   type DesignerRecentLists,
   type DesignerRecentRequest,
-  type DesignerRunBand,
   type DesignerRunPhase,
   type DesignerSearchRequest,
   type DesignerTopCommand,
@@ -93,8 +91,6 @@ withDefaults(
     archiveReason?: string
     /** the Toolbar's [선택] mode is on (the Center session's). */
     selectMode?: boolean
-    /** the open Flow's run band (runBandView), or null. */
-    runBand?: DesignerRunBand | null
     /** 0090: the server refused this person `project.run`; the Toolbar's run buttons are off. */
     runRefused?: boolean
     runRefusedReason?: string
@@ -103,7 +99,7 @@ withDefaults(
     /** That window is saving a case: its button is off until it is done. */
     testCasesBusy?: boolean
   }>(),
-  { recent: () => EMPTY_RECENT_LISTS, flowActivity: () => NO_FLOW_AI_ACTIVITY, canValidate: false, selectMode: false, runBand: null, runRefused: false, runRefusedReason: '' },
+  { recent: () => EMPTY_RECENT_LISTS, flowActivity: () => NO_FLOW_AI_ACTIVITY, canValidate: false, selectMode: false, runRefused: false, runRefusedReason: '' },
 )
 
 const emit = defineEmits<{

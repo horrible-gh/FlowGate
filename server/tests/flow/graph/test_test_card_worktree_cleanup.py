@@ -110,14 +110,16 @@ def test_a_test_card_done_with_no_merge_hands_on_its_predecessors_result(graph_c
     base = slot.work("rev-parse", "HEAD")
     slot.work("commit", "--allow-empty", "-m", "Work result")
     work_result = slot.work("rev-parse", "HEAD")
-    slot.work("commit", "--allow-empty", "-m", "Test result")
-    test_result = slot.work("rev-parse", "HEAD")
+    # A result an earlier merge wait made: it is in no branch.
+    test_result = slot.work("commit-tree", "HEAD^{tree}", "-p", work_result, "-m", "Test result")
+    slot.work("commit", "--allow-empty", "-m", "Chat fix")
+    flow_head = slot.work("rev-parse", "HEAD")
     work = graph_cards.attempt("work", status="ended", integration="integrated",
                                input_commit=base, result_commit=work_result)
     test = graph_cards.attempt("ts", status="ended", integration="none",
                                input_commit=work_result, result_commit=test_result)
 
-    for status, expected, predecessor in [("none", work_result, work), ("integrated", test_result, test)]:
+    for status, expected, predecessor in [("none", flow_head, work), ("integrated", test_result, test)]:
         graph_cards.set_result(test, status, result_commit=test_result)
         next_attempt = graph_cards.attempt("next", input_commit=None, prepared=False)
         graph_cards.run_status("running")

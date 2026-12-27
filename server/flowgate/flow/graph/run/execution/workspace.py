@@ -4,10 +4,11 @@ Git changes precede journal changes. Git locks are never acquired inside a Flow
 guard/transaction and are released before admission or any provider is started.
 
 the attempt starts from its predecessors' results (``_inputs``): a start node from the group branch HEAD
-(``run_base``), one predecessor from its ended attempt's ``result_commit``, a Join from those results merged in the
-attempt worktree in node_key order (``predecessors``); a predecessor with no attempt commit (a gate) hands its own
-input on. Inputs that reach the start without a commit (an approved root, a gate) start from the run's base
-(``_run_base``): the commit a valid (not invalidated) ``run_base`` attempt of the current base window recorded, not
+(``run_base``), a card on line 1 from the group branch HEAD once that holds those results (``_after_join``), one
+predecessor on another line or with a result the HEAD lacks from its ended attempt's ``result_commit``, a Join from
+those results merged in the attempt worktree in node_key order (``predecessors``); a predecessor with no attempt commit
+(a gate) hands its own input on. Inputs that reach the start without a commit (an approved root, a gate) start from
+the run's base (``_run_base``): the commit a valid (not invalidated) ``run_base`` attempt of the current base window recorded, not
 the group branch HEAD that has moved since, so a branch integrated meanwhile stays out of the window; a window with no
 such attempt starts from the group branch HEAD. The window is what follows the run's
 last command start -- a ``user_start`` / ``user_command`` / ``user_resume`` run status event to ``running`` not from

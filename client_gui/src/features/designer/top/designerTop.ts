@@ -364,8 +364,8 @@ export function runCommandHold(run: DesignerRunHoldFacts | null | undefined): bo
 
 /**
  * the phase the run buttons and the Run menu follow for a server run: the run's
- * own (`runPhaseOf`), except an idle run whose card's question an AI holds now (the server's `qa_responding`): it reads
- * "Running · Q Answering" on the band and offers what a running run offers — Pause / Stop, which the server takes for
+ * own (`runPhaseOf`), except an idle run whose card's question an AI holds now (the server's `qa_responding`): it
+ * offers what a running run offers — Pause / Stop, which the server takes for
  * such an idle run too (`pause_run` idle -> paused, `stop_run` stops the answering AI and hands the question to a
  * person). Next Step / Run All are then not offered (Q-6, the server refuses them: 409 `qa_responding`). Only on the
  * server's word: an older server (absent) or a person's wait (false) keeps the idle buttons.
@@ -432,12 +432,12 @@ export interface DesignerRunBand {
   readonly pendingCount: number
   readonly pendingNodeKeys: readonly string[]
   /**
-   * an AI holds a card's question of this run now (the server's `qa_responding`) — the
-   * band reads "실행 중 · Q 답변 중", an idle run whose card's question an AI holds included. False when not told and
+   * an AI holds a card's question of this run now (the server's `qa_responding`),
+   * an idle run whose card's question an AI holds included. False when not told and
    * on a stopping run (its stop stops the answering AI too, Q-7).
    */
   readonly qaResponding: boolean
-  /** the cards whose question an AI holds as the run read names them (`qa_responders[].label`), for the tooltip. */
+  /** the cards whose question an AI holds as the run read names them (`qa_responders[].label`). */
   readonly qaLabels: readonly string[]
 }
 

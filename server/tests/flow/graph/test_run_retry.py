@@ -4,8 +4,10 @@ its cards and its events as they were."""
 import pytest
 
 from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.run.execution import workspace
 from flowgate.flow.graph.run.recovery import basis, service as recovery
-from testkit.seed import flow_graph
+from testkit.seed import flow_graph, flow_graph_release as states
+from testkit.seed.graph_test_cards import git_slot, graph_cards  # noqa: F401  (graph_cards: fixture)
 
 
 @pytest.fixture
@@ -68,3 +70,26 @@ def test_retry_without_an_input_basis_for_the_new_attempt_is_refused(flow, run, 
     assert (refused.value.status, refused.value.code) == (409, "recovery_basis_unavailable")
     assert refused.value.params["reason"] == current["new_attempt"]["reason"]
     assert snapshot(run) == before
+
+
+def test_a_retried_work_card_starts_from_the_latest_flow_branch_commit(graph_cards, git_remote):
+    slot = git_slot(graph_cards, git_remote)
+    base = slot.work("rev-parse", "HEAD")
+    slot.work("commit", "--allow-empty", "-m", "Work result")
+    result = slot.work("rev-parse", "HEAD")
+    graph_cards.attempt("work", status="ended", integration="integrated", input_commit=base, result_commit=result)
+    card = graph_cards.keys["next"]
+    old = states.started(graph_cards.run_id, card, "open")
+    graph_cards.attempt("next", input_commit=result, attempt_id=old)
+    slot.work("commit", "--allow-empty", "-m", "Chat fix")
+    head = slot.work("rev-parse", "HEAD")
+
+    current = basis.view(graph_cards.flow, card)
+    assert (current["existing_attempt"]["commit"], current["new_attempt"]["commit"]) == (result, head)
+    answer = retry(graph_cards.flow, graph_cards.user, card, {"request_id": "r1", "expected_context": current["context"]})
+
+    assert states.attempt(old) == ("invalidated", "explicit_retry")
+    assert answer["new_attempt_id"] != old and answer["selected_basis"]["commit"] == head
+    workspace.prepare_attempt(answer["new_attempt_id"], project_id=graph_cards.project_id,
+                              group_id=graph_cards.flow_id)
+    assert workspace.attempt(answer["new_attempt_id"])["input_commit"] == head

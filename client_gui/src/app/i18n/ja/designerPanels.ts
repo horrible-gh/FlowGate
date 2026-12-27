@@ -334,9 +334,7 @@ export default {
     run_completed_ack: 'すでに完了した実行のため、コマンドは何も行いませんでした。新しい構成を確定すると再度実行できます。',
     run_requested: '要求 {n}',
     run_waiting_cards: '次のカード {n} 件待ち',
-    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
-    run_qa_responding: '実行中 · Q回答中',
-    run_qa_responders: 'Q回答: {cards}',
+    // the bell's progress mark.
     bell_ai_running: 'フローでAI実行中',
     // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '他{n}件',

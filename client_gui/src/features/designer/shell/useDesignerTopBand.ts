@@ -5,7 +5,7 @@
 //
 // the run buttons follow the open Flow's run phase (idle / running / paused / stopping) and
 // each sends one command to the Center session — Next Step / Run All (step / full), Pause, Resume, Stop; Rerun is never
-// available. The band shows the run's status, command, idle reason and executions. The 0061 refusals whose wording is
+// available. The 0061 refusals whose wording is
 // the server's (graph_run_locked, graph_git_required, …) show the server's message in the same toast. While the Flow's
 // run locks it, the Conversation's AI source access mode cannot change (`sourceLocked`, WP answer 2) — its messages
 // and read use stay as they are; the Canvas / Inspector lock is the Center session's, a separate rule.
@@ -16,7 +16,6 @@
 // selection alike. Choosing a density moves no card, saves nothing, adds no undo entry, changes no zoom and
 // neither starts nor stops auto-layout.
 //
-// a stopped run with cards approved meanwhile shows "Stopped · Next card: N waiting" in the band.
 // Refused run commands, [승인] and Hold are toasts (useShellToasts.ts).
 import { computed, type ComputedRef, type Ref } from 'vue'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -24,7 +23,6 @@ import type { ExplorerSelection } from '@/features/project/explorer/projectExplo
 import {
   DENSITY_MOVE_STEP,
   isMenuCommandEnabled,
-  runBandView,
   runButtonPhase,
   runCommandHold,
   zoomPercent,
@@ -56,7 +54,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   const { center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal, projectNameOf } = deps
   // the run buttons follow the server run of the open Flow (the Center
   // session's): its phase decides which two show; while a command is answered every run button waits (`runBusy`).
-  // the phase and the band follow the session's confirmed run status (the run read, else the Canvas read's);
+  // the phase follows the session's confirmed run status (the run read, else the Canvas read's);
   // until it is confirmed no run command is available (`runUnknown`).
   const runPhase = computed(() => {
     if (!center.canRun) return top.runPhase
@@ -65,8 +63,6 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     // an idle run an AI answers for offers Pause / Stop as a running run does (`runButtonPhase`).
     return runButtonPhase(center.activeRunStatus.value.run)
   })
-  // The band: status, command, idle reason, executions and the cards waiting for the next command (O1 §4-2's place).
-  const runBand = computed(() => (hasWorkTarget.value ? runBandView(center.activeRunStatus.value.run) : null))
   // the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
   // and the run tab's "<card name> · Q Answer" rows. A sample source (no server run) tells none.
   const flowActivity = computed(() => (center.canRun
@@ -160,5 +156,5 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   /** the step a card drag moves in at the chosen density (null = freeform, none). */
   const moveStep = computed(() => DENSITY_MOVE_STEP[top.density])
 
-  return { runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep }
+  return { runPhase, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep }
 }

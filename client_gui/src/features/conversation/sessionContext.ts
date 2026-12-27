@@ -1,5 +1,6 @@
 // Conversation session context: the object the session parts share, and the types only the parts use.
 import type { ComputedRef, DeepReadonly, Reactive, Ref, WatchHandle } from 'vue'
+import type { BackgroundReadOption } from '@shared/api'
 import type { CreateChatOptions } from './api'
 import type { ConversationSource } from './conversationSource'
 import type { DraftSendSnapshot } from './drafts'
@@ -200,11 +201,11 @@ export interface SessionChatListMembers {
 }
 
 export interface SessionReadsMembers {
-  loadActivities: (chatId: string, gen: number) => Promise<boolean>
+  loadActivities: (chatId: string, gen: number, options?: BackgroundReadOption) => Promise<boolean>
   loadFinalActivities: (chatId: string, gen: number) => Promise<void>
   loadOlder: (trace?: SubmissionTrace) => Promise<void>
   stopRevealWatch: WatchHandle
-  readTurnPages: (chatId: string, afterSeq: number, current: () => boolean) => Promise<TurnReadResult>
+  readTurnPages: (chatId: string, afterSeq: number, current: () => boolean, options?: BackgroundReadOption) => Promise<TurnReadResult>
   finalTurnRead: (chatId: string, current: () => boolean, afterSeq?: number) => Promise<TurnReadResult>
   catchUp: () => Promise<void>
   currentPoll: (chatId: string, gen: number) => LivePoll | null
