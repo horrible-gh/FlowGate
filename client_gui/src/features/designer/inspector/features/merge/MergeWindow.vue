@@ -297,7 +297,7 @@ const summary = computed(() => ({ before: tc('gui.inspector.merge.needs_choice.b
 const reasonText = computed(() => {
   const reason = state.value?.reason ?? null
   if (!reason) return ''
-  return t(`gui.inspector.merge.reasons.${mergeReasonKey(reason)}`, { reason })
+  return t(`gui.inspector.merge.reasons.${mergeReasonKey(reason)}`)
 })
 
 // The server's automatic conflict resolution: shown as it is read; this screen never starts or stops it.

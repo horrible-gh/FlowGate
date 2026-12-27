@@ -297,6 +297,7 @@ export function createCenterCards(deps: CenterCardDeps) {
       nodeStatus: cardStatus(flowId, nodeId),
       gate: graphNode(flowId, nodeId)?.definition?.nodeType === 'gate',
       gateRecoveryResetRequired: runMarks(flowId).nodeRuns.get(nodeId)?.gateRecoveryResetRequired === true,
+      alreadyPublished: runMarks(flowId).nodeRuns.get(nodeId)?.alreadyPublished === true,
       hold: cardHold(flowId, nodeId),
       stored: cardStored(flowId, nodeId),
       lock: runMarks(flowId).lock,

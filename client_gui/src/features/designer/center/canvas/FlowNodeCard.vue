@@ -63,6 +63,13 @@
       <span class="flow-node-kind" data-test="designer-canvas-node-kind">{{ t(kindLabelKey) }}</span>
       <!-- the card number right after the kind name (`work #3`); its hover names the short id. -->
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
+      <!-- a work card the project's chat or a pull made: its mark right before the state, its name on hover. -->
+      <span v-if="data.source" class="flow-node-mark" :class="`flow-node-mark--${data.source}`" role="img" :aria-label="sourceTitle" :title="sourceTitle"
+        data-test="designer-canvas-node-source" :data-source="data.source">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path :d="CARD_MARK_ICONS[data.source]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
       <!-- an AI Unavailable card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
            title tooltip; its screen reader label is the bubble's first line. -->
       <span v-if="!data.hold && !data.discarded && !data.commandCard && headerState && headerGlyph" ref="stateBadge" class="flow-node-state is-card is-icon"
@@ -200,6 +207,16 @@
             :d="documentIcon(doc)"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
+        <!-- A chat, pull or join card has no document: its button opens its reflection (dashed while a join has not run). -->
+        <button v-if="data.reflection" type="button"
+          class="flow-node-document nodrag nopan" :class="{ 'is-empty': data.reflection.empty }"
+          :title="t('gui.reflection_window.open_card')" :aria-label="t('gui.reflection_window.open_card')" :disabled="!data.reflection.stored"
+          data-test="designer-canvas-node-reflection" :data-empty="data.reflection.empty ? 'true' : 'false'"
+          @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop
+          @click.stop="emit('open-document', { nodeId: id, docId: '', reflection: true })">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="CARD_DOCUMENT_ICONS.reflection"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
       </div>
       <!-- merge conflict (a `conflict` event, never the selection or a drag). It opens
            the card's 'Merge · Conflict' Inspector tab (DesignerCenter), no longer the Git tool panel; same place and size. -->
@@ -290,6 +307,8 @@ const CARD_DOCUMENT_ICONS = {
   report: 'M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 3h6v3H9z M9 14l2 2l4-4',
   // the test card's scenario — a checkbox list, apart from the report's clipboard with a check.
   scenario: 'M3.5 6.5l1.5 1.5l3-3 M3.5 14.5l1.5 1.5l3-3 M12 7h8 M12 15h8 M12 19h5',
+  // the reflection: a page with a plus over a minus, as a diff.
+  reflection: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M12 10v5 M9.5 12.5h5 M9.5 18h5',
 } as const
 function documentIcon(doc: CardDocumentButton): string {
   // the test card's Instruction wears the work card's instruction icon.
@@ -306,6 +325,9 @@ const CARD_MARK_ICONS = {
   conflict: 'M6 3v5l12 8v5 M18 3v5L6 16v5 M3 3h6 M15 3h6',
   uncarried: 'M3 13h5l1.5 3h5L16 13h5 M5 13l2-8h10l2 8v6H5z M4 4l16 16',
   approve: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M8.5 12l2.5 2.5l4.5-5',
+  // where a work card came from: a speech bubble (the project's chat), an arrow into a tray (a pull).
+  chat: 'M4 5h16v11H10l-4 4v-4H4z',
+  pull: 'M12 4v11 M7 11l5 5 5-5 M5 20h14',
 } as const
 
 const SUBFLOW_RUNNING_ICON = 'M12 3a9 9 0 1 0 9 9'
@@ -338,6 +360,7 @@ function documentLabel(doc: CardDocumentButton): string {
 // a join card has its own glyph, color and name (it is no work card: no document, no AI).
 const kind = computed(() => (props.data.join ? JOIN_KIND_VIEW : flowNodeKindView(props.data.kind, props.data.docType)))
 const kindLabelKey = computed(() => kind.value.labelKey)
+const sourceTitle = computed(() => (props.data.source ? t(`gui.designer.lines.${props.data.source}_card`) : undefined))
 /** A command card's ✎ (a pencil, as the head row's Modified glyph) and its head-row run icons. */
 const COMMAND_EDIT_ICON = 'M4 16v4h4L20 8l-4-4L4 16z M13 7l4 4'
 const COMMAND_RUN_ICONS = {

@@ -25,7 +25,7 @@ function emptyLine(line: { docType: string | null; hasBody?: boolean }): boolean
   return line.hasBody === false && !ALWAYS_FILLED_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')
 }
 /** `scenario` tells the Scenario button (it opens the test card's scenario window). */
-export interface CardDocumentOpen { nodeId: string; docId: string; scenario?: boolean; brief?: boolean }
+export interface CardDocumentOpen { nodeId: string; docId: string; scenario?: boolean; brief?: boolean; /** The card's reflection, which is no document (`docId` ''). */ reflection?: boolean }
 /** Stable key of a button: the Scenario / Instruction buttons keep their own keys apart from a document button of the same id. */
 export const cardDocumentButtonKey = (doc: Pick<CardDocumentButton, 'docId' | 'scenario' | 'brief'>): string =>
   doc.scenario ? `${doc.docId}#scenario` : doc.brief ? `${doc.docId}#brief` : doc.docId

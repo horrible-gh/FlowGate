@@ -74,6 +74,7 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
     ...('intervention' in raw ? { intervention: raw.intervention ?? null } : {}),
+    ...(typeof raw.already_published === 'boolean' ? { alreadyPublished: raw.already_published } : {}),
     ...('gate' in raw ? { gate: toRunGateState(raw.gate) } : {}),
     ...(raw.gate && typeof raw.gate === 'object' ? { gateRecoveryResetRequired: (raw.gate as Raw).recovery_reset_required === true } : {}),
   }
