@@ -19,6 +19,7 @@ from flowgate.flow.graph.run.execution import store as ledger, workspace, schedu
 from flowgate.flow.graph.run import stop, hold, editing, command
 from flowgate.flow.graph.run.result import merge as result_merge
 from flowgate.flow.graph.run.result import join as join_card
+from flowgate.flow.graph.run.source_card import rerun as source_rerun
 
 # Moved out of this module; re-exported so ``service.<name>`` keeps working for callers and tests.
 from flowgate.flow.graph.run.execution.service_requests import (
@@ -773,6 +774,8 @@ def _command_cards():
 _ACTIONS = {
     # The join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
+    # A source card open again after a rewind: its work is put into the source again
+    "source_card_open": source_rerun.open_card,
     "start_node_commands": lambda job: _command_cards().start_from_run(job),
     "command_card_wire": lambda flow_id, node_key: _command_cards().wire(flow_id, node_key),
     # a discarded card's commands: asked to end inside the discard's transaction, their workers told after it

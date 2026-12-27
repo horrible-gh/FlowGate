@@ -285,6 +285,9 @@ def _make(group: dict, job: dict, root: Path, branch: str) -> str:
         return "commits_gone"
     if kind == BASE_PULL_PALETTE_ID and not split.git(root, "diff", "--name-only", "--no-renames", start, end).strip():
         return "nothing_changed"            # the pull brought nothing the branch did not have already
+    pulling = run_store.pulling_card(group_id, start) if kind == BASE_PULL_PALETTE_ID else None
+    if pulling is not None:
+        return pulling                      # a card run again pulls: it records what it brought in itself
     commits = [end] if kind == BASE_PULL_PALETTE_ID else [c.sha for c in split.commits_between(root, start, end)]
     attempts = run_store.committed_attempts(group_id)
     owner = _owner(root, attempts, write.node_key_of(job["job_id"]), kind, start, end)

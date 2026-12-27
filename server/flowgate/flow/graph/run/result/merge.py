@@ -32,6 +32,10 @@ one line at a time under G), a conflict keeps the merge as the group's session w
 join stops; the screen resolves it), and its end makes the card done by ``join_merged`` (no approval, no result
 document) and closes the merged lines.
 
+(source card): the card of a chat's work or of a pull, open again after a rewind, is integrated here too, its own way
+(``source_card.rerun``): the drain puts its commits into the Flow branch again, or pulls the upstream branch, and the
+card is done by ``source_put_in`` (no approval, no result document).
+
 Every integration of a Flow runs in that Flow's one drain (``retry``: in attempt order, one at a time), outside every
 Flow guard and DB transaction (``integrate``):
 
@@ -271,6 +275,12 @@ def integrate(attempt_id: str) -> str:
         # A join card's merge is its incoming lines into its own line (``join.integrate``), never a result
         from flowgate.flow.graph.run.result import join as join_card
         status = join_card.integrate(attempt_id)
+        _after(attempt_id)
+        return status
+    from flowgate.flow.graph.run.source_card import rerun as source_rerun
+    if source_rerun.is_source_card(row):
+        # Its work is put into the source again (``rerun.integrate``): no result document, no approval
+        status = source_rerun.integrate(attempt_id)
         _after(attempt_id)
         return status
     node = _node(row)
@@ -622,6 +632,7 @@ def abort_for_stop(flow_id: str, run_id: str) -> list[str]:
     invalidates them and returns their nodes to pending. A session a person committed first finishes its attempt
     (done stays done). Returns the attempts whose session is still open (lock busy, Git failed): the Stop does
     nothing more and stays stopping until a repeated Stop or the server start aborts them."""
+    from flowgate.flow.graph.run.source_card import rerun as source_rerun
     left: list[str] = []
     _local.quiet = True
     try:
@@ -633,7 +644,8 @@ def abort_for_stop(flow_id: str, run_id: str) -> list[str]:
             merge_id = _merge_id(row) if row else None
             if _session_open(merge_id):
                 try:
-                    conflict.abort_tr_conflict(flow_id, merge_id)
+                    if not source_rerun.abort_session(row, merge_id):       # a pull's window is an update session
+                        conflict.abort_tr_conflict(flow_id, merge_id)
                 except Exception:  # noqa: BLE001 — the session stays; the Stop stays stopping and retries
                     log.warning("Graph stop could not abort the merge session %s of attempt %s", merge_id,
                                 r["attempt_id"], exc_info=True)
@@ -761,6 +773,14 @@ def recover() -> None:
         return
     from flowgate.flow.card.merge import auto_resolve
     auto_resolve.recover()
+    from flowgate.flow.graph.run.source_card import rerun as source_rerun
+    for r in run_store._all(
+            sa.select(_a.attempt_id).where(_a.status == "active", _a.integration_status == "conflict")
+            .order_by(_a.created_at, _a.attempt_id)):
+        try:
+            source_rerun.recover_conflict(workspace.attempt(r["attempt_id"]))
+        except Exception:  # noqa: BLE001 -- its window stays open: a person closes it
+            log.exception("source card conflict recovery failed for %s", r["attempt_id"])
     for r in run_store._all(
             sa.select(_a.attempt_id).where(_a.status == "active", _a.integration_status == "integrating")
             .order_by(_a.created_at, _a.attempt_id)):

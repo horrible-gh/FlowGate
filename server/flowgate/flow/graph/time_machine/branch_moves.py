@@ -280,22 +280,11 @@ class _Work:
         self.note(conflict_at={"commit": sha, "branch": move["branch"], "head": onto})
         self.point(move, onto)
         root = self.attached(move)
-        fits = [(raw, new) for raw, _old, new in _changes(root, onto, conflict.tree) if raw not in conflict.stages]
         try:
-            pre = [_pre_of(root, raw) for raw in [*(raw for raw, _new in fits), *conflict.stages]]
+            pre = put_down(root, self.operation_id, conflict)
         except _Refused as refused:
             return self.give_up(refused.code, commit_sha=sha)
-        _mark(root, self.operation_id, {"kind": STEP_MOVE, "commit": sha, "head": onto, "parents": conflict.parents,
-                                        "pre": pre})
         card = self.card_of(sha)
-        for raw, new in fits:
-            if new:
-                _put(root, raw, *new)
-            else:
-                _delete(root, raw)
-        for raw, stages in conflict.stages.items():
-            _set_index(root, raw, stages)
-        _raw(root, ["update-ref", "REVERT_HEAD", sha])         # in flight for the sweeps and gates, as a revert's
         line = {"line_branch": move["branch"]} if move["line_no"] > lines.FIRST_LINE else {}
         parked = open_tr_conflict_session(
             {**self.session, "wt_path": root}, kind=git.db_git.SESSION_KIND_TR_REAPPLY, group_id=self.flow_id,
@@ -362,6 +351,26 @@ class _Work:
         return made
 
 
+def put_down(root, operation_id: str, conflict: replay.Conflict, *, message: Optional[str] = None) -> list[dict]:
+    """The change that does not fit, laid on HEAD (``conflict.parents[0]``) for the conflict window: what fits of it is
+    written, the files that do not are unmerged index entries only. Noted in the step before anything is written.
+    ``message``: of the commit the window makes, else the original's. Returns what the paths held before."""
+    onto = conflict.parents[0]
+    fits = [(raw, new) for raw, _old, new in _changes(root, onto, conflict.tree) if raw not in conflict.stages]
+    pre = [_pre_of(root, raw) for raw in [*(raw for raw, _new in fits), *conflict.stages]]
+    _mark(root, operation_id, {"kind": STEP_MOVE, "commit": conflict.commit, "head": onto, "parents": conflict.parents,
+                               "pre": pre, **({"message": message} if message else {})})
+    for raw, new in fits:
+        if new:
+            _put(root, raw, *new)
+        else:
+            _delete(root, raw)
+    for raw, stages in conflict.stages.items():
+        _set_index(root, raw, stages)
+    _raw(root, ["update-ref", "REVERT_HEAD", conflict.commit])      # in flight for the sweeps and gates, as a revert's
+    return pre
+
+
 def _finish_resolution(root, step: dict) -> None:
     """The branch goes on to the resolved commit, whose files and index are there already. Idempotent."""
     if _head(root) == step["head"] != step["resolved"]:
@@ -372,7 +381,7 @@ def _finish_resolution(root, step: dict) -> None:
 def commit_resolution(root, operation_id: str, step: dict, tree: str) -> str:
     """The conflict window's commit of a parked replay: the original commit again with the resolved ``tree``. It is
     noted in the step before the branch moves: nobody could make it a second time."""
-    made = replay.recommit(root, step["commit"], tree, step["parents"])
+    made = replay.recommit(root, step["commit"], tree, step["parents"], step.get("message"))
     step = {**step, "resolved": made}
     _mark(root, operation_id, step)
     _finish_resolution(root, step)

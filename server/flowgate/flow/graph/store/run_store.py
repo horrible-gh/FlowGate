@@ -31,7 +31,7 @@ from typing import Optional
 
 import sqlalchemy as sa
 
-from flowgate.flow.graph.model.graph_model import Graph
+from flowgate.flow.graph.model.graph_model import BASE_PULL_PALETTE_ID, Graph
 from flowgate.flow.graph.model.run_scope_ports import run_scope
 
 from flowgate.infra.db import tables
@@ -483,6 +483,20 @@ def committed_attempts(flow_id: str) -> list[dict]:
         .where(_r.group_id == flow_id,
                sa.or_(_a.result_commit.is_not(None), _a.integrated_commit.is_not(None)))
         .order_by(_a.created_at, _a.attempt_id))
+
+
+def pulling_card(flow_id: str, input_commit: str) -> Optional[str]:
+    """The card of a pull that is run again now and pulled from ``input_commit`` on: what that pull brings in is its."""
+    node = tables.graph_revision_nodes.c
+    row = _one(
+        sa.select(_a.node_key).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .join(tables.graph_revision_nodes,
+              sa.and_(node.group_id == _r.group_id, node.revision_no == _a.revision_no, node.node_key == _a.node_key))
+        .where(_r.group_id == flow_id, _a.status == ATTEMPT_ACTIVE, _a.input_commit == input_commit,
+               _a.integration_status.in_(["integrating", "conflict"]), node.palette_item_id == BASE_PULL_PALETTE_ID)
+        .limit(1))
+    return row["node_key"] if row else None
 
 
 # ── Token map (T18) ──────────────────────────────────────────────────────────

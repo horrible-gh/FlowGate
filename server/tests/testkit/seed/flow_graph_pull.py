@@ -14,22 +14,30 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from testkit import git
-from testkit.seed import flow_graph_work
+from testkit.seed import flow_graph_work, source_cards
 from testkit.seed.flow_graph_rewind import head
 
 
 def begin(flow: dict, user: dict, main, *, pulls=(), chats=()):
-    """``flow_graph_work.begin`` with the work cards ``pulls`` / ``chats`` marked as the server's own cards."""
+    """``flow_graph_work.begin`` with the work cards ``pulls`` / ``chats`` to be the server's own cards (``MarkedWork``)."""
     from flowgate.flow.graph.model import graph_model
-    from flowgate.infra.db.connection import get_store
 
-    work = flow_graph_work.Work(flow, user, flow_graph_work.confirmed(flow, user, main))
-    for aliases, palette in ((pulls, graph_model.BASE_PULL_PALETTE_ID), (chats, graph_model.CHAT_WORK_PALETTE_ID)):
-        for alias in aliases:
-            get_store()._execute("UPDATE graph_revision_nodes SET palette_item_id = ? WHERE group_id = ? AND node_key = ?",
-                                 [palette, work.flow_id, work.keys[alias]])
+    work = MarkedWork(flow, user, flow_graph_work.confirmed(flow, user, main))
+    work.palettes = {**dict.fromkeys(pulls, graph_model.BASE_PULL_PALETTE_ID),
+                     **dict.fromkeys(chats, graph_model.CHAT_WORK_PALETTE_ID)}
     work.start()
     return work
+
+
+class MarkedWork(flow_graph_work.Work):
+    """``palettes``: the server's own cards by alias. The server would run such a card as soon as it opened, so each is
+    marked once ``Pulls.card`` finished it."""
+
+    def mark(self, alias: str) -> None:
+        from flowgate.infra.db.connection import get_store
+
+        get_store()._execute("UPDATE graph_revision_nodes SET palette_item_id = ? WHERE group_id = ? AND node_key = ?",
+                             [self.palettes[alias], self.flow_id, self.keys[alias]])
 
 
 def files_of(folder, tree: str) -> dict[str, str]:
@@ -53,8 +61,9 @@ class Pulls:
     # -- the pull ----------------------------------------------------------------------------------------------------
 
     def button(self, status: str = "updated") -> None:
-        """The pull button of the screen."""
-        response = self.client.post(f"/api/v1/groups/{self.flow['group_id']}/git/worktree/update-from-base")
+        """The pull button of the screen. No card is made of the pull: the test has its own (``card``)."""
+        with self._without_a_card():
+            response = self.client.post(f"/api/v1/groups/{self.flow['group_id']}/git/worktree/update-from-base")
         if response.status_code != 200 or response.json()["result"]["status"] != status:
             raise AssertionError(response.json())
 
@@ -64,10 +73,20 @@ class Pulls:
         from flowgate.delivery.gate.repository import git_integration
 
         merge_id = int(git_integration.get_open_session_by_group(self.flow["group_id"])["merge_id"])
-        conflict.resolve_conflicts(self.flow["group_id"], merge_id,
-                                   [{"path": path, "content": text} for path, text in files.items()], True)
+        with self._without_a_card():
+            conflict.resolve_conflicts(self.flow["group_id"], merge_id,
+                                       [{"path": path, "content": text} for path, text in files.items()], True)
         if git_integration.get_session(merge_id)["status"] != "done":
             raise AssertionError("the update was not committed")
+
+    @contextmanager
+    def _without_a_card(self):
+        from flowgate.infra.db.connection import get_store
+
+        with source_cards.pull_not_followed():
+            yield
+        get_store()._execute("DELETE FROM operation_job WHERE group_id = ? AND kind = 'source_card_create'",
+                             [self.flow["group_id"]])
 
     def chat(self, *, forward: bool = False) -> None:
         """The pull a chat makes with Git itself: nothing records where the upstream stood."""
@@ -114,3 +133,4 @@ class Pulls:
                                               resolved=resolved, **named)]
         if not made or not all(view["recorded"] for view in made):
             raise AssertionError(made)
+        work.mark(alias)

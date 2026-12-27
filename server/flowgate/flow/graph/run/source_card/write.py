@@ -257,7 +257,7 @@ def _finish(group: dict, card: Card, key: str, number: int, run: Optional[dict],
     _one(run_store.transition_node_run(ctx.run_id, key, "pending", None, "done", None, finished=True), "card row")
     attempt_id = run_store.insert_source_attempt(ctx.run_id, key, number, card.before_sha, card.result_sha,
                                                  FAST_FORWARD if card.forward else None)
-    tr_commit_ledger.record_commit(group_id=flow_id, doc_id=_ledger_document(flow_id, key, card),
+    tr_commit_ledger.record_commit(group_id=flow_id, doc_id=ledger_document(flow_id, key, card.chat_doc_id),
                                    commit_sha=card.result_sha, commit_subject=card.subject, attempt_id=attempt_id,
                                    node_key=key)
     emit_node_state(ctx, key, "pending", "done", CAUSE, None)
@@ -272,12 +272,12 @@ def _finish(group: dict, card: Card, key: str, number: int, run: Optional[dict],
     return Written(key, attempt_id)
 
 
-def _ledger_document(flow_id: str, key: str, card: Card) -> str:
+def ledger_document(flow_id: str, key: str, chat_doc_id: Optional[str]) -> str:
     """The document the ledger row names: the card's report, else its instruction, else the chat, else the Flow's root
     or any other live document of it."""
     own = card_document_ports.card_line_doc_ids(flow_id, node_key=key)
-    if own or card.chat_doc_id:
-        return own[-1] if own else card.chat_doc_id
+    if own or chat_doc_id:
+        return own[-1] if own else chat_doc_id
     alive = alive_documents(read_snapshot(flow_id))
     found = resolve_root(alive)[1] or alive
     if not found:

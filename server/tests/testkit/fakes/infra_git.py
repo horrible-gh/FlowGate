@@ -1,5 +1,6 @@
 """Stand-ins for the git tests: a fake ``/proc`` for the lockfile tests, a held group lock and a server that
-dies in the middle of a Git execution step (``execution_crash``) or of a rewind that moves branches (``move_crash``).
+dies in the middle of a Git execution step (``execution_crash``), of a rewind that moves branches (``move_crash``) or
+of a source card that runs again (``source_card_crash``).
 
 ``lockfile.live_git`` looks at the OS process list, so the verdict on an old lock would depend on the
 machine the test runs on. ``process_table`` points the module at a folder built here instead: the test
@@ -213,3 +214,28 @@ class BranchMoveCrash:
 @pytest.fixture
 def move_crash(monkeypatch):
     return BranchMoveCrash(monkeypatch)
+
+
+class SourceCardCrash:
+    """``with source_card_crash.before_the_record():`` the server stops once a source card that runs again has its
+    commits on the branch and before anything of them is recorded."""
+
+    def __init__(self, monkeypatch):
+        self._monkeypatch = monkeypatch
+
+    @contextmanager
+    def before_the_record(self):
+        from flowgate.delivery.report.reflection import record
+
+        def stopping(**_told):
+            raise ServerStop("record")
+
+        with self._monkeypatch.context() as patch, pytest.raises(ServerStop):
+            patch.setattr(record, "record_direct_commit", stopping)
+            patch.setattr(record, "record_pull_commit", stopping)
+            yield
+
+
+@pytest.fixture
+def source_card_crash(monkeypatch):
+    return SourceCardCrash(monkeypatch)
