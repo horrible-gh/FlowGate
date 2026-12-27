@@ -197,6 +197,9 @@
 .flow-node-state + .flow-node-mark,
 .flow-node-question + .flow-node-mark,
 .flow-node-mark + .flow-node-mark,
+.flow-node-mark + .flow-node-state,
+.flow-node-mark + .flow-node-question,
+.flow-node-mark + .flow-node-discarded,
 .flow-node-question + .flow-node-hold,
 .flow-node-mark + .flow-node-hold {
   margin-left: 4px;
@@ -216,6 +219,8 @@
 .flow-node-mark--info { color: var(--fg2-status-info-fg); }
 .flow-node-mark--warning { color: var(--fg2-status-warning-fg); }
 .flow-node-mark--danger { color: var(--fg2-status-danger-fg); }
+.flow-node-mark--chat { color: #61c6ff; }
+.flow-node-mark--pull { color: #c5a3ff; }
 .flow-node-mark.is-spinning svg { animation: flow-node-state-spin 1s linear infinite; }
 
 /* The name an icon carries for assistive technology (its hover text is the title). */
@@ -505,6 +510,11 @@
 
 .flow-node-card.is-join .flow-node-head {
   padding-left: 16px;
+}
+
+/* Clear of the round corner. */
+.flow-node-card.is-join .flow-node-footer {
+  padding-left: 18px;
 }
 
 /* The three subflow kinds are light: their glyph is drawn dark. */
