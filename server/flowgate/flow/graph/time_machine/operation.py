@@ -22,8 +22,8 @@ One operation, in this order (Git first, the DB after it; no Flow guard or DB tr
 Git and the DB are not one transaction: a DB step that fails after Git (or a compensation or restore that could not
 prove the starting state, a failed Git read, a Git step whose outcome is unknown) is recorded ``partial_failed`` (409
 ``graph_time_machine_partial_failed``) and the Flow stays refused; ``blocked`` (which frees the Flow) is recorded only
-with ``git_revert``'s proof that nothing of the operation is left. A range with a join or with a card of another line than
-the Flow branch is a branch move (``branch_move``, ``plan["kind"]``): it is checked further before it starts, in the Git
+with ``git_revert``'s proof that nothing of the operation is left. A range with a join, a pull of the upstream branch or a
+card of another line than the Flow branch is a branch move (``branch_move``, ``plan["kind"]``): it is checked further before it starts, in the Git
 session its Git step (``branch_moves``) goes on in, and (c) also writes the new commits into the records (``moved_ids``).
 At the server start (``recover``, before the Graph
 execution recovery replays anything) every unfinished operation goes on from its journal: an interrupted Git step's
@@ -297,7 +297,8 @@ def execute(group: dict, run_id: str, node_key: str, user_id: str, locale: str =
         if found:
             plan["commits"] = move_targets.reverted(found["targets"], found.get("drop") or ())
         if moves:
-            plan.update(kind=branch_move.MOVE_KIND, **{key: found[key] for key in ("targets", "drop", "moves")})
+            plan.update(kind=branch_move.MOVE_KIND,
+                        **{key: found[key] for key in ("targets", "drop", "moves", "upstream")})
         ctx = run_apply.load_context(run, group.get("project_id"), user_id)
         journal.emit(ctx, operation_id, journal.STARTED, node_key=node_key, plan=plan)
         return assessment, plan

@@ -28,15 +28,19 @@ _p = tables.tr2_approval_attempts.c
 
 
 def _floor(flow_id: str, root, moves: list[dict]) -> Optional[dict]:
-    """The upstream commit the Flow holds up to now, when the move took the recorded one out."""
+    """The upstream commit the Flow holds up to now, when the move took the recorded one out: of those ever recorded the
+    last one the new head holds. The upstream only goes on, so the last one holds the others; the times do not tell it
+    (two records can have the same). ``after`` None: nothing pulled is left, the commit the Flow started from counts."""
     state = git.db_git.get_state(flow_id) or {}
     before, branch = state.get("work_base_sync_sha"), state.get("branch")
     head = next((move["new_tip"] for move in moves if move["branch"] == branch), None)
     if not before or not head or git._is_ancestor(root, before, head) is True:
         return None
-    logged = [row["source_sha"] for row in git.db_git.list_work_base_log(flow_id) if row.get("source_sha")]
-    after = next((sha for sha in reversed(logged) if git._is_ancestor(root, sha, head) is True), None)
-    return {"before": before, "after": after or state.get("work_base_sha"), "head": head}
+    start = after = state.get("work_base_sha")
+    for sha in dict.fromkeys(row["source_sha"] for row in git.db_git.list_work_base_log(flow_id) if row["source_sha"]):
+        if git._is_ancestor(root, sha, head) is True and (not after or git._is_ancestor(root, after, sha) is True):
+            after = sha
+    return {"before": before, "after": None if after == start else after, "head": head}
 
 
 def prepare(flow_id: str, moved: Mapping[str, str], moves: list[dict]) -> dict:
@@ -125,11 +129,10 @@ def record(ctx, plan: dict, moved: Mapping[str, str], placed: Mapping[str, str],
         rewound.record_replayed(prepared["contents"], operation_id)
         rewound.mark_removed(flow_id, list(placed), operation_id)
     floor = prepared["floor"]
-    if floor and floor["after"]:
-        git.db_git.set_work_base_sync(flow_id, floor["after"], floor["before"])
-        git.db_git.append_work_base_log(
-            flow_id, ctx.project_id, "rewind", source_sha=floor["after"], result_head=floor["head"], actor=ctx.actor,
-            evidence={"operation_id": operation_id, "floor_before": floor["before"]})
+    if floor and not git.db_git.rewind_work_base_sync(
+            flow_id, ctx.project_id, floor["after"], floor["before"], result_head=floor["head"], actor=ctx.actor,
+            evidence={"operation_id": operation_id, "floor_before": floor["before"]}):
+        raise RuntimeError("the recorded work base changed during the rewind")
     return {"canceled": canceled, "attempts": attempts}
 
 

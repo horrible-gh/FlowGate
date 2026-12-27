@@ -1,9 +1,9 @@
 """What a rewind takes back and on which branches, read from the attempts, the reflections and the repository.
 
-A rewind that only undoes commits of the Flow branch keeps its way: revert commits, no move. As soon as a join's merge
-or a commit of another line is in the range, the operation is a branch move (``branch_moves``): it backs up every branch
-it touches, takes the joins out of them and undoes what is left by revert commits on the branch it was merged into.
-Reads only, outside every Flow guard.
+A rewind that only undoes commits of the Flow branch keeps its way: revert commits, no move. As soon as a join's merge,
+a pull of the upstream branch or a commit of another line is in the range, the operation is a branch move
+(``branch_moves``): it backs up every branch it touches, takes the joins and pulls out of them and undoes what is left by
+revert commits on the branch it was merged into. Reads only, outside every Flow guard.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from flowgate.delivery.report.reflection.record import ReflectionError
 from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.flow.graph.run.execution import lines, workspace
 from flowgate.flow.graph.run.result import join
-from flowgate.flow.graph.time_machine import branch_move as contract, replay
+from flowgate.flow.graph.time_machine import branch_move as contract, published, pulls, replay
 from flowgate.flow.graph.time_machine.git_revert_state import GitReadError, _lines, _parents
 
 
@@ -126,10 +126,17 @@ def _verify(target: dict, branches: _Branches) -> None:
             raise Refused(contract.COMMITS_UNVERIFIED, commit_sha=sha, node_key=target["node_key"])
 
 
+def taken_out(targets: list[dict]) -> set[str]:
+    """The merges of the joins and pulls: they go by moving the branch, whatever else is in the range."""
+    return {merge["commit_sha"] for t in targets for merge in t.get("merges") or ()} \
+        | {t["commit_sha"] for t in targets if t["kind"] == contract.BASE_PULL}
+
+
 def collect(flow_id: str, impact: dict) -> Optional[dict]:
-    """``{targets, drop, moves, moved}`` of a rewind that moves branches (``moved``: every commit that gets another id
-    or is taken out, never journaled); ``{targets}`` only when direct commits of the Flow branch are undone with its
-    cards; None when the range has nothing but cards of the Flow branch. Raises ``Refused``."""
+    """``{targets, drop, moves, upstream, moved}`` of a rewind that moves branches (``upstream``: the commits whose
+    history is not laid again; ``moved``: every commit that gets another id or is taken out, never journaled);
+    ``{targets}`` only when direct commits of the Flow branch are undone with its cards; None when the range has nothing
+    but cards of the Flow branch. Raises ``Refused``."""
     try:
         return _collect(flow_id, impact)
     except (GitReadError, ReflectionError) as exc:
@@ -145,19 +152,22 @@ def collect(flow_id: str, impact: dict) -> Optional[dict]:
 def _collect(flow_id: str, impact: dict) -> Optional[dict]:
     rows = [workspace.attempt(a["attempt_id"]) for a in impact["attempts"] if a.get("input_source") != "document_only"]
     flow_branch = lines.flow_branch(flow_id)
-    targets, joins = [], []
+    targets, joins, pulled = [], [], []
     for row in rows:
         if join.is_join(row):
             target, found = _join(row)
             if target:
                 targets.append(target)
                 joins.append((row, found, target))
+        elif pulls.is_card(row):
+            pulled.append(row)
         else:
             target = _card_merge(row, flow_branch)
             if target:
                 targets.append(target)
     direct = impact.get("direct_commits") or []
-    if not direct and all(t["kind"] == contract.CARD_MERGE and t["branch"] == flow_branch for t in targets):
+    if not direct and not pulled and all(
+            t["kind"] == contract.CARD_MERGE and t["branch"] == flow_branch for t in targets):
         return None
     repo = git.effective_src_root(workspace._project(rows[0]) if rows else git._project_of_group(flow_id), flow_id)
     if repo is None:
@@ -169,8 +179,9 @@ def _collect(flow_id: str, impact: dict) -> Optional[dict]:
             branches.restore(merge["line_no"] or lines.FIRST_LINE, merge["line_tip"])
         for number in sorted(set(found.sources) - merged - {found.line_no}):
             branches.restore(number, _line_end(row, found, number))
+    targets += [target for target in (pulls.target(branches.repo, row, flow_branch) for row in pulled) if target]
     targets += _direct(direct, {a["node_key"]: a["attempt_id"] for a in impact["attempts"]}, branches)
-    if all(t["kind"] != contract.JOIN and t["branch"] == flow_branch for t in targets):
+    if all(t["kind"] not in contract.MOVED_KINDS and t["branch"] == flow_branch for t in targets):
         return {"targets": targets}
     return {"targets": targets, **_moves(flow_id, targets, branches)}
 
@@ -180,16 +191,22 @@ def _moves(flow_id: str, targets: list[dict], branches: _Branches) -> dict:
         if branches.start(target["branch"]) is None:
             raise Refused(contract.LINE_TIP_MISSING, line_no=target["line_no"], node_key=target["node_key"])
         _verify(target, branches)
-    joined = {merge["commit_sha"] for t in targets for merge in t.get("merges") or ()}
+    out, bases, upstream = taken_out(targets), pulls.bases(targets), []
+    if any(t["kind"] == contract.BASE_PULL for t in targets):
+        upstream = sorted({t["source_commit"] for t in targets if t["kind"] == contract.BASE_PULL}
+                          | set(pulls.recorded(branches.repo, flow_id))
+                          | published.target_tips(git._project_of_group(flow_id), flow_id, branches.repo,
+                                                  branches.flow_branch))
     starts = {branch: branches.start(branch) for branch in [*branches.tips, *branches.restored]}
-    commits = replay.span(branches.repo, starts.values(), joined)
-    held = replay.tainted(commits, joined)
-    # a commit of the range that stands on a join goes out with it, by no commit of its own
-    drop = joined | {t["commit_sha"] for t in targets if t["commit_sha"] in held}
-    commits = replay.span(branches.repo, starts.values(), drop)
+    commits = replay.span(branches.repo, starts.values(), out, bases, upstream)
+    held = replay.tainted(commits, out)
+    # a commit of the range that stands on a join or a pull goes out with it, by no commit of its own
+    drop = out | {t["commit_sha"] for t in targets if t["commit_sha"] in held}
+    commits = replay.span(branches.repo, starts.values(), drop, bases, upstream)
     held = replay.tainted(commits, drop)
     replay.check(commits, drop, held)
-    undone_on = {t["branch"] for t in targets if t["commit_sha"] not in drop}
+    # the branch of a pull is one of the operation even when a later pull keeps it where it stands
+    undone_on = {t["branch"] for t in targets if t["commit_sha"] not in drop or t["kind"] == contract.BASE_PULL}
     backup = rollback._backup_ref(flow_id)
     moves = []
     for branch in sorted(starts, key=branches.number.get):
@@ -199,7 +216,8 @@ def _moves(flow_id: str, targets: list[dict], branches: _Branches) -> dict:
         suffix = "" if number <= lines.FIRST_LINE else f"_{number:02d}"
         moves.append({"branch": branch, "line_no": number, "old_tip": old, "start_tip": starts[branch],
                       "new_tip": None, "backup_ref": backup + suffix if old else None})
-    return {"drop": [sha for sha in commits.order if sha in drop], "moves": moves, "moved": sorted(held)}
+    return {"drop": [sha for sha in commits.order if sha in drop], "moves": moves, "upstream": upstream,
+            "moved": sorted(held)}
 
 
 def reverted(targets: list[dict], drop=()) -> list[dict]:

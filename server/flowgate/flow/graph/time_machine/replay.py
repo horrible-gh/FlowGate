@@ -4,6 +4,9 @@
 again, oldest first. Each is the original's own change (its first parent to it) on the new first parent, with every
 parent replaced by its new commit, so a conflict someone resolved by hand stays resolved. A dropped commit gets no new
 one: what stood on it stands on the commit in its place. ``lay`` stops at a commit whose change does not fit any more.
+
+A pull of the upstream branch that stays is merged again instead when a pull under it goes (``_merged_again``): the
+upstream commit it names holds what the earlier pull brought in, which its own change does not.
 """
 from __future__ import annotations
 
@@ -12,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Collection, Optional
 
 from flowgate.delivery.gate.merge import review as git
-from flowgate.flow.graph.time_machine.git_revert import _run_raw
+from flowgate.flow.graph.time_machine.git_revert import _changes, _run_raw, _tree_entry, _tree_with
 from flowgate.flow.graph.time_machine.git_revert_state import GitReadError, _lines, _read
 from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
 
@@ -32,6 +35,11 @@ class Unverified(Exception):
 class Span:
     order: list[str] = field(default_factory=list)                  # oldest first
     parents: dict[str, list[str]] = field(default_factory=dict)
+    bases: dict[str, str] = field(default_factory=dict)             # see ``span``
+
+    def under(self, dropped: str) -> str:
+        """The commit in the place of a dropped one, by its old id."""
+        return self.bases.get(dropped) or self.parents[dropped][0]
 
 
 @dataclass
@@ -55,26 +63,31 @@ def parents_of(repo, shas: Collection[str]) -> dict[str, list[str]]:
     return found
 
 
-def span(repo, tips: Collection[str], dropped: Collection[str]) -> Span:
+def span(repo, tips: Collection[str], dropped: Collection[str], bases: Optional[dict[str, str]] = None,
+         upstream: Collection[str] = ()) -> Span:
     """The commits of ``tips`` down to below the oldest dropped one. What only a dropped merge brought in is left out:
-    of a dropped commit the first parent goes on alone."""
+    of a dropped commit the first parent goes on alone. ``bases``: a dropped commit the branch was only moved forward to
+    -> where it stood before. ``upstream``: commits whose history is not the Flow's; none of it is laid again."""
     if not dropped or not tips:
         return Span()
-    floors = sorted({parents[0] for parents in parents_of(repo, dropped).values() if parents})
-    below = _lines(repo, ["merge-base", "--octopus", *floors])[:1] if floors else []
-    found = Span()
-    for line in _lines(repo, ["rev-list", "--topo-order", "--reverse", "--parents", *sorted(set(tips)),
-                              *("^" + sha for sha in below)]):
+    bases = {sha: before for sha, before in (bases or {}).items() if sha in dropped}
+    floors = sorted({bases.get(sha) or parents[0] for sha, parents in parents_of(repo, dropped).items()
+                     if parents or sha in bases})
+    below = ["^" + sha for sha in _lines(repo, ["merge-base", "--octopus", *floors])[:1]] if floors else []
+    foreign = set(_lines(repo, ["rev-list", *sorted(set(upstream)), *below])) - set(dropped) if upstream else set()
+    found = Span(bases=bases)
+    for line in _lines(repo, ["rev-list", "--topo-order", "--reverse", "--parents", *sorted(set(tips)), *below]):
         sha, *parents = line.split()
-        found.order.append(sha)
-        found.parents[sha] = parents
-    stays, left = set(), list(tips)
+        if sha not in foreign:
+            found.order.append(sha)
+            found.parents[sha] = parents
+    stays, left = set(), [*tips, *bases]        # a later pull can have moved the branch on past one of ``bases``
     while left:
         sha = left.pop()
         if sha in found.parents and sha not in stays:
             stays.add(sha)
-            left.extend(found.parents[sha][:1] if sha in dropped else found.parents[sha])
-    return Span([sha for sha in found.order if sha in stays], {sha: found.parents[sha] for sha in stays})
+            left.extend([found.under(sha)] if sha in dropped else found.parents[sha])
+    return Span([sha for sha in found.order if sha in stays], {sha: found.parents[sha] for sha in stays}, bases)
 
 
 def tainted(commits: Span, dropped: Collection[str]) -> dict[str, frozenset]:
@@ -112,9 +125,11 @@ def reaches(commits: Span, tip: str, sha: str) -> bool:
     return False
 
 
-def _merged(repo, base: str, onto: str, commit: str) -> tuple[str, dict[bytes, list[list[str]]]]:
-    """``(tree, conflicted paths)`` of the change from ``base`` to ``commit`` on ``onto``."""
-    proc = _run_raw(repo, ["merge-tree", "--write-tree", "-z", f"--merge-base={base}", onto, commit])
+def _merged(repo, base: Optional[str], onto: str, commit: str) -> tuple[str, dict[bytes, list[list[str]]]]:
+    """``(tree, conflicted paths)`` of the change from ``base`` to ``commit`` on ``onto``; without a ``base`` of the
+    merge of both, from where their histories met."""
+    proc = _run_raw(repo, ["merge-tree", "--write-tree", "-z", *([f"--merge-base={base}"] if base else []), onto,
+                           commit])
     tree = _OID.match(proc.stdout or b"")
     if proc.returncode not in (0, 1) or tree is None:
         raise GitReadError(f"merge-tree failed: {(proc.stderr or b'').decode('utf-8', 'replace').strip()[:200]}")
@@ -128,6 +143,44 @@ def _merged(repo, base: str, onto: str, commit: str) -> tuple[str, dict[bytes, l
         if not stages:
             raise GitReadError("merge-tree named no conflicted path")
     return tree.group().decode("ascii"), stages
+
+
+def _met(repo, one: str, other: str) -> list[str]:
+    """Where two histories met; [] when they never did."""
+    proc = _run_raw(repo, ["merge-base", "--all", one, other])
+    if proc.returncode not in (0, 1):
+        raise GitReadError(f"merge-base failed: {(proc.stderr or b'').decode('utf-8', 'replace').strip()[:200]}")
+    return sorted(proc.stdout.decode("ascii").split())
+
+
+def _brings_more(repo, sha: str, old: list[str], new: list[str]) -> bool:
+    """The merge ``sha`` names a commit that stays as it is, and that commit holds more than before of what the branch
+    under the merge does not: something it shares with a dropped pull."""
+    more = any(_met(repo, old[0], parent) != _met(repo, new[0], parent) for parent in old[1:] if parent in new[1:])
+    if more and len(old) != 2:
+        raise Unverified(sha)
+    return more
+
+
+def _merged_again(repo, sha: str, old: list[str], new: list[str]) -> tuple[str, dict[bytes, list[list[str]]]]:
+    """``(tree, conflicted paths)`` of the merge ``sha`` made again on ``new``. What somebody did by hand in it stays
+    where it still answers the same question: the resolution of a conflict that is the same again, the edit of a file
+    both merges make alike. A conflict there is not any more needs none; every other one is for a person."""
+    was, before = _merged(repo, None, *old)
+    tree, now = _merged(repo, None, *new)
+    differs = {raw for raw, _was, _now in _changes(repo, was, tree)}
+    kept = []
+    for raw, merged, made in _changes(repo, was, sha):
+        if raw in before or raw in now:
+            if before.get(raw) != now.get(raw):
+                continue
+            del now[raw]
+        elif raw in differs:
+            sides = ((merged, "1"), (_tree_entry(repo, tree, raw), "2"), (made, "3"))
+            now[raw] = [[*side, stage] for side, stage in sides if side]
+            continue
+        kept.append((raw, made))
+    return _tree_with(repo, sha, tree, kept) if kept else tree, now
 
 
 def recommit(repo, original: str, tree: str, parents: list[str]) -> str:
@@ -158,12 +211,13 @@ def lay(repo, commits: Span, dropped: Collection[str], names: dict[str, str]) ->
             continue
         old = commits.parents[sha]
         if sha in dropped:
-            names[sha] = names.get(old[0], old[0])
+            names[sha] = names.get(commits.under(sha), commits.under(sha))
             continue
         new = _new_parents(old, names)
         if new == old:
             continue
-        tree, stages = _merged(repo, old[0], new[0], sha)
+        tree, stages = _merged_again(repo, sha, old, new) if _brings_more(repo, sha, old, new) \
+            else _merged(repo, old[0], new[0], sha)
         if stages:
             return Conflict(sha, new, tree, stages)
         names[sha] = recommit(repo, sha, tree, new)
@@ -176,7 +230,6 @@ def verify(repo, commits: Span, dropped: Collection[str], kept: dict[str, str]) 
     names = dict(kept)
     for sha in commits.order:
         if sha in dropped:
-            first = commits.parents[sha][0]
-            names[sha] = names.get(first, first)
+            names[sha] = names.get(commits.under(sha), commits.under(sha))
         elif sha in kept and made.get(kept[sha]) != _new_parents(commits.parents[sha], names):
             raise Unverified(sha)
