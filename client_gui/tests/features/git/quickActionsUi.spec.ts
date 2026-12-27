@@ -22,7 +22,7 @@ describe('quick execution UI', () => {
   it('starts collapsed and filters a hundred files without any network fetch', async () => {
     const { wrapper: w, wt } = await setup()
     expect((w.find('[data-test=git-individual-rows]').element as HTMLElement).style.display).toBe('none')
-    await w.find('.gq-files').trigger('click')
+    await w.find('[data-test=git-files-toggle]').trigger('click')
     await settle()
     expect(w.findAll('[data-test=git-file-list] label')).toHaveLength(100)
     await w.find('[data-test=git-file-search]').setValue('file-99')
@@ -41,7 +41,19 @@ describe('quick execution UI', () => {
     expect(count(wt, 'commit')).toBe(1)
     expect(count(wt, 'manualMerge')).toBe(0)
     expect(count(wt, 'pushMergeResult')).toBe(0)
-    expect(w.find('[data-test=git-execution-result]').text()).toContain('완료')
+    expect(w.findAll('[data-test=git-execution-steps] .st.done').map((step) => step.text())).toEqual(['커밋'])
+    expect(w.find('[data-test=git-execution-result]').exists()).toBe(false)
+  })
+
+  it('opens and closes the individual actions from the icon of the footer row', async () => {
+    const { wrapper: w } = await setup()
+    const rows = w.find('[data-test=git-individual-rows]').element as HTMLElement
+    const toggle = w.find('.gq-footer [data-test=git-individual]')
+    expect([toggle.element.tagName, toggle.attributes('title'), toggle.attributes('aria-expanded')]).toEqual(['BUTTON', '개별 실행', 'false'])
+    await toggle.trigger('click')
+    expect([rows.style.display, toggle.attributes('aria-expanded')]).toEqual(['', 'true'])
+    await toggle.trigger('click')
+    expect(rows.style.display).toBe('none')
   })
 
   it('offers no writable execution on a read-only Flow', async () => {

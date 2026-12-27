@@ -37,9 +37,11 @@ function reset(): void {
   state.value = 'idle'
 }
 
-async function copy(): Promise<void> {
+async function copy(event: MouseEvent): Promise<void> {
   const text = props.text
-  const copied = await copyToClipboard(text)
+  // The fallback copy needs the focus, which an open modal keeps inside itself.
+  const modal = (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('[data-modal-focus-scope]')
+  const copied = await copyToClipboard(text, modal)
   if (text !== props.text) return
   reset()
   state.value = copied ? 'done' : 'failed'

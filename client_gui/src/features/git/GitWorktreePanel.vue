@@ -13,9 +13,17 @@
         {{ t('gui.git.worktree.read_forbidden') }}
       </p>
       <p v-if="areaState === 'unavailable'" class="gw-summary is-muted" data-test="git-worktree-unavailable">{{ t('gui.git.worktree.unavailable') }}</p>
-      <GitQuickActions v-if="areaState === 'ready'" @details="openWindow" @settings="emit('settings')" @station="emit('station')" />
-      <nav class="gq-footer">
-        <button v-if="areaState === 'unavailable'" type="button" data-test="git-worktree-entry" data-tab="merge" :title="t('gui.git.worktree.nav.merge')" :aria-label="t('gui.git.worktree.nav.merge')" @click="openWindow('merge')"><GitIcon name="merge" /></button>
+      <GitQuickActions v-if="areaState === 'ready'" @details="openWindow" @settings="emit('settings')" @station="emit('station')">
+        <template #footer="{ open, label, toggle }">
+          <nav class="gq-footer is-row">
+            <button type="button" class="gq-each" data-test="git-individual" :aria-expanded="open" :title="label" :aria-label="label" @click="toggle"><GitIcon name="down" /></button>
+            <button type="button" data-test="git-open-station" :title="t('gui.git.header.station')" :aria-label="t('gui.git.header.station')" @click="emit('station')"><GitIcon name="git" /></button>
+            <button type="button" data-test="git-worktree-entry" data-tab="diff" :title="t('gui.git.worktree.nav.diff')" :aria-label="t('gui.git.worktree.nav.diff')" @click="openWindow('diff')"><GitIcon name="diff" /></button>
+          </nav>
+        </template>
+      </GitQuickActions>
+      <nav v-else class="gq-footer">
+        <button type="button" data-test="git-worktree-entry" data-tab="merge" :title="t('gui.git.worktree.nav.merge')" :aria-label="t('gui.git.worktree.nav.merge')" @click="openWindow('merge')"><GitIcon name="merge" /></button>
         <button type="button" data-test="git-open-station" :title="t('gui.git.header.station')" :aria-label="t('gui.git.header.station')" @click="emit('station')"><GitIcon name="git" /></button>
         <button type="button" data-test="git-worktree-entry" data-tab="diff" :title="t('gui.git.worktree.nav.diff')" :aria-label="t('gui.git.worktree.nav.diff')" @click="openWindow('diff')"><GitIcon name="diff" /></button>
       </nav>
@@ -102,8 +110,13 @@ watch(context, (next, previous) => {
 .gq-footer { display:flex; justify-content:flex-end; gap:6px; border-top:1px solid var(--fg2-theme-line, #1b2b42); padding-top:8px; margin-top:10px }
 .gq-footer button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid var(--fg2-theme-line-strong, #2a3a52); border-radius:var(--fg2-theme-r, 6px); background:transparent; color:var(--fg2-theme-text-2, #d6e3f2); cursor:pointer }
 .gq-footer button:hover { border-color:var(--fg2-accent, #4ba3ff) }
+/* Under the run box: no rule, the individual actions' toggle at the left end and their list right below. */
+.gq-footer.is-row { margin-top:0; padding-top:0; border-top:0 }
+.gq-footer .gq-each { margin-right:auto }
+.gq-footer .gq-each[aria-expanded='true'] { background:var(--fg2-selected, #1d3a63); border-color:var(--fg2-accent, #4ba3ff); color:var(--fg2-theme-text, #fff) }
 /* 32px buttons 12px apart, each with a centred 44px touch area; the right padding keeps the last area inside. */
 html[data-device]:not([data-device='desktop']) .gq-footer { gap:12px; padding-right:6px }
+html[data-device]:not([data-device='desktop']) .gq-footer.is-row { padding-left:6px }
 html[data-device]:not([data-device='desktop']) .gq-footer button { position:relative; width:32px; height:32px }
 html[data-device]:not([data-device='desktop']) .gq-footer button::after { content:''; position:absolute; top:50%; left:50%; width:44px; height:44px; transform:translate(-50%, -50%) }
 </style>

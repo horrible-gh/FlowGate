@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GitWorktreeSource } from '@/features/git/gitSource'
+import { newExecution, type GitExecution } from '@/features/git/gitExecution'
 import { createGitSourceFake, gitError, type SourceCall } from '@testkit/seed/features/git/gitSourceFake'
 import { mountPanel } from '@testkit/seed/features/git/gitPanelScreen'
 import { createWorktreeSourceFake, type WorktreeFakeState } from '@testkit/seed/features/git/worktreeSourceFake'
@@ -37,11 +38,10 @@ describe('quick execution feedback', () => {
     )
     await w.find('[data-test=git-execute]').trigger('click')
     await settle(2)
-    const result = w.find('[data-test=git-execution-result]')
-    expect(result.text()).toContain('받아오기에서 멈춤')
+    expect(w.find('[data-test=git-execution-steps] .st.bad').text()).toBe('받아오기')
     expect(w.find('[data-test=git-stop-reason]').text()).toContain('작업 파일이 받아오기를 막음')
     expect(w.find('[data-test=git-stop-reason]').attributes('title')).toContain('group_untracked_conflict')
-    expect(w.find('[data-test=git-fix-files]').exists()).toBe(true)
+    expect(w.find('[data-test=git-fix-files]').text()).toBe('파일 보기')
     failing = false
     await w.find('[data-test=git-retry]').trigger('click')
     await settle(2)
@@ -60,6 +60,19 @@ describe('quick execution feedback', () => {
       expect(result.attributes('title')).toContain(code)
       w.unmount()
     }
+  })
+
+  it('shows the files button as a named icon beside the two text buttons of an uncommitted stop', async () => {
+    const run: GitExecution = { ...newExecution('push', 'v0.2'), jobId: 'job-1', completed: ['commit'], cursor: 1, status: 'stopped', error: 'uncommitted_changes' }
+    const { wrapper: w } = await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
+    const files = w.findAll('[data-test=git-fix-files]')
+    expect(files).toHaveLength(1)
+    expect(files[0]!.text()).toBe('')
+    expect(files[0]!.find('[data-icon=file]').exists()).toBe(true)
+    expect([files[0]!.attributes('title'), files[0]!.attributes('aria-label')]).toEqual(['파일 보기', '파일 보기'])
+    expect(w.findAll('[data-test=git-stop-actions] .gq-right button').map((b) => b.text())).toEqual(['다시 시도', '커밋하고 계속'])
+    await files[0]!.trigger('click')
+    expect(w.findComponent({ name: 'GitQuickActions' }).emitted('details')).toEqual([['files']])
   })
 
   it('shows what an individual update did right in the Git tab', async () => {
