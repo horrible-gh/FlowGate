@@ -93,13 +93,14 @@ describe('remote failure reason', () => {
     }
   })
 
-  it('says on the result line why a run passed the update step over', async () => {
+  it('says on the result line that a run passed the update step over, and why on hover', async () => {
     const w = await setup(failing('network'), done())
     await w.find('[data-test=git-execute]').trigger('click')
     await settle(2)
     const result = w.find('[data-test=git-execution-result]')
     expect(result.text()).toContain('받아오기 건너뜀')
-    expect(result.text()).toContain('원격에 연결하지 못함')
+    expect(result.text()).not.toContain('원격에 연결하지 못함')
+    expect(result.attributes('title')).toContain('원격에 연결하지 못함')
     expect(result.attributes('title')).toContain('git_error · network')
   })
 
@@ -115,7 +116,25 @@ describe('remote failure reason', () => {
     }
     const w = await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
     const result = w.find('[data-test=git-execution-result]')
-    expect(result.text()).toContain('완료 · 받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
+    expect(result.text()).toBe('받아오기 건너뜀')
+    expect(result.classes()).toContain('left')
+    expect(result.attributes('title')).toContain('받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
+  })
+
+  it('leaves the cause to the hover when changes remain after the run too', async () => {
+    const run: GitExecution = {
+      ...newExecution('push', 'v0.2'),
+      jobId: 'job-1',
+      completed: ['commit', 'update', 'merge', 'push'],
+      cursor: 4,
+      status: 'remaining',
+      skipped: { update: 'git_error' },
+      skippedDetail: { update: 'auth' },
+    }
+    const w = await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
+    const result = w.find('[data-test=git-execution-result]')
+    expect(result.text()).toBe('완료 · 남은 변경 있음 · 받아오기 건너뜀')
+    expect(result.attributes('title')).toContain('원격 인증 실패')
   })
 
   it('says on the update step that it was passed over, and on the stop line the stop reason alone', async () => {

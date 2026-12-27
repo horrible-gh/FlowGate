@@ -88,7 +88,7 @@
             </template>
           </div>
           <!-- The done marks say that a run is complete; a line is left only for what they do not say. -->
-          <div v-if="plan && ended && (plan.status === 'remaining' || plan.skipped?.update)" class="res" :class="plan.status === 'complete' ? 'ok' : 'left'" role="status" data-test="git-execution-result" :title="skipTitle">{{ resultTitle }}</div>
+          <div v-if="plan && ended && (plan.status === 'remaining' || plan.skipped?.update)" class="res left" role="status" data-test="git-execution-result" :title="skipTitle">{{ resultTitle }}</div>
         </template>
       </div>
 
@@ -119,10 +119,11 @@
       <div v-else-if="plan && !folded" class="gq-act" data-test="git-stop-actions">
         <div class="bar">
           <button type="button" class="ib" data-test="git-cancel" :title="words.close" :aria-label="words.close" @click="wt.clearExecution()"><GitIcon name="x" :size="14" /></button>
+          <button v-if="filesIcon" type="button" class="ib" data-test="git-fix-files" :title="words.fix_files" :aria-label="words.fix_files" @click="runFix('files')"><GitIcon name="file" :size="14" /></button>
           <button v-if="rejectLines.length" type="button" class="ib" data-test="git-reject-open" aria-haspopup="dialog" :title="words.errorOpen" :aria-label="words.errorOpen" @click="errorOpen = true"><GitIcon name="detail" :size="14" /></button>
           <button v-if="sameReject && rb?.phase !== 'done'" type="button" class="ib" data-test="git-reject-rollback" :title="words.rbOpen" :aria-label="words.rbOpen" :disabled="disabled || session.state.mergeReadOnly || rb?.phase === 'loading' || rb?.phase === 'busy'" @click="openRollback"><GitIcon name="undo" :size="14" /></button>
           <div class="gq-right">
-            <button v-for="fix in stopFixes" :key="fix" type="button" class="tb gq-ghost" :data-test="'git-fix-' + fix" @click="runFix(fix)">{{ words['fix_' + fix] }}</button>
+            <button v-for="fix in textFixes" :key="fix" type="button" class="tb gq-ghost" :data-test="'git-fix-' + fix" @click="runFix(fix)">{{ words['fix_' + fix] }}</button>
             <button v-if="(plan.error !== 'merge_conflict' || !conflict) && rb?.phase !== 'done'" type="button" class="tb" :class="sameReject || plan.error === 'uncommitted_changes' ? 'gq-ghost' : 'gq-main'" data-test="git-retry" :disabled="disabled" @click="execute(true)">{{ retryLabel }}</button>
             <button v-if="plan.error === 'uncommitted_changes'" type="button" class="tb gq-main" data-test="git-commit-continue" :disabled="disabled" @click="commitRemaining">{{ words.commitContinue }}</button>
           </div>
@@ -484,7 +485,7 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled && !(mergeNothing.value && !wt.state.merge?.recovery))
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
-// why the update was passed over, in words on the line itself (not on hover only).
+// Why the update was passed over, in words.
 function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
   const code = p.skipped?.update
   return code ? causeReason(code, p.skippedDetail?.update)?.[lang.value] ?? reasonText(code) : null
@@ -492,11 +493,10 @@ function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>
 const resultTitle = computed(() => {
   const p = plan.value
   if (!p) return ''
+  // A finished run says only that Fetch was passed over: the cause may be fixed by now, so it is left to the hover (skipTitle).
+  if (p.status === 'complete') return p.skipped?.update ? words.value.updateSkipped : words.value.complete
+  if (p.status === 'remaining') return p.skipped?.update ? `${words.value.remaining} · ${words.value.updateSkipped}` : words.value.remaining
   const why = skippedUpdateWhy(p)
-  if (p.status === 'complete' || p.status === 'remaining') {
-    if (!p.skipped?.update) return words.value[p.status]
-    return `${words.value[p.status]} · ${words.value.updateSkipped}${why ? ' · ' + why : ''}`
-  }
   const step = p.steps[p.cursor]
   const stopped = words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
   if (!p.skipped?.update || p.status !== 'stopped') return stopped
@@ -579,6 +579,10 @@ const stopTitle = computed(() => {
 })
 const errorOpen = ref(false)
 const stopFixes = computed<Fix[]>(() => rejectKind.value ? (rejectKind.value === 'auth' ? ['settings'] : []) : stopReason(plan.value)?.fixes || [])
+// Uncommitted files already bring two text buttons (retry, commit and continue): the files button is an icon there, so
+// the row stays on one line in a narrow panel.
+const filesIcon = computed(() => plan.value?.error === 'uncommitted_changes' && stopFixes.value.includes('files'))
+const textFixes = computed(() => filesIcon.value ? stopFixes.value.filter((fix) => fix !== 'files') : stopFixes.value)
 // Fold a stopped run only beside a different conflict session. The merge ID decides, regardless of the error.
 // A new run or a different session resets the toggle, even if one refresh swaps the sessions.
 const foldable = computed(() => {
@@ -780,7 +784,7 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-rb code { color:var(--fg2-accent, #7cc0ff) }
 .gq-rb .rbh { color:var(--fg2-theme-muted, #8ea3bd); margin-top:2px }
 .gq-rb .rbwarn { color:var(--fg2-theme-warn, #ffd27a); border:1px solid var(--fg2-theme-warn-line, #6b5426); border-radius:var(--fg2-theme-r, 4px); background:var(--fg2-theme-warn-bg, #2a2110); padding:4px 6px }
-.res.ok { color:var(--fg2-theme-ok, #5fe3b3) } .res.left { color:var(--fg2-theme-warn, #ffc072) }
+.res.left { color:var(--fg2-theme-warn, #ffc072) }
 .ad { flex:1; min-width:0; font-size:var(--fg2-theme-fs-sub, 11.5px); color:var(--fg2-theme-text-2, #b9c9db); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .ad em { font-style:normal; color:var(--fg2-theme-text, #fff); font-weight:700 }
 .ad i { font-style:normal; color:var(--fg2-theme-warn, #ffc072) }
