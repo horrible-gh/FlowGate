@@ -1,6 +1,6 @@
 // While an AI holds a card's question ("Answering Q"): the run commands wait for an idle or paused run the server says an
-// AI holds (the server refuses them too), a running run keeps pause and stop, and the band line reads "실행 중 · Q 답변 중"
-// only while an AI holds a question. The run read carries the new fields only when the server sends them.
+// AI holds (the server refuses them too), a running run keeps pause and stop, and the toolbar draws no
+// status line beside the run buttons. The run read carries the new fields only when the server sends them.
 import { describe, expect, it } from 'vitest'
 import { mountApp } from '@testkit/mount/mountApp'
 import { ALL_MENU_TARGETS, isMenuCommandEnabled, runBandTone, runBandView, runButtonPhase, runCommandHold, runPhaseOf, type DesignerMenuTargets } from '@/features/designer/top/designerTop'
@@ -44,8 +44,7 @@ describe('the run commands while an AI holds a card\'s question', () => {
   })
 
   it('the Toolbar of a running run that answers a question shows pause and stop enabled and sends them', async () => {
-    const band = runBandView({ status: 'running', mode: 'full', qaResponding: true })
-    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'running', density: 'normal', zoom: 100, runBand: band, targets: held({ status: 'running', qaResponding: true }) } })
+    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'running', density: 'normal', zoom: 100, targets: held({ status: 'running', qaResponding: true }) } })
     const buttons = wrapper.findAll('[data-test="designer-tool-run"]')
     expect(buttons.map((b) => [b.attributes('data-command'), b.attributes('disabled') === undefined])).toEqual([['run.pause', true], ['run.stop', true]])
     for (const button of buttons) await button.trigger('click')
@@ -55,14 +54,13 @@ describe('the run commands while an AI holds a card\'s question', () => {
   it('an idle run an AI answers for offers pause and stop (the running run\'s buttons); next and all are not offered', async () => {
     const run = { status: 'idle', idleReason: 'waiting_answer', qaResponding: true }
     expect(runButtonPhase(run)).toBe('running')
-    expect(runPhaseOf(run.status)).toBe('idle')                                 // the band keeps the server's status
+    expect(runPhaseOf(run.status)).toBe('idle')                                 // the phase itself keeps the server's status
     for (const after of [{ status: 'idle', qaResponding: false }, { status: 'idle' }, { status: 'paused', qaResponding: true }, null]) {
       expect(runButtonPhase(after)).toBe(runPhaseOf(after?.status))             // a person's wait / older server / others: as before
     }
-    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: runButtonPhase(run), density: 'normal', zoom: 100, runBand: runBandView(run), targets: held(run) } })
+    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: runButtonPhase(run), density: 'normal', zoom: 100, targets: held(run) } })
     const buttons = wrapper.findAll('[data-test="designer-tool-run"]')
     expect(buttons.map((b) => [b.attributes('data-command'), b.attributes('disabled') === undefined])).toEqual([['run.pause', true], ['run.stop', true]])
-    expect(wrapper.get('[data-test="designer-run-qa-band"]').text()).toBe('실행 중 · Q 답변 중')
     for (const button of buttons) await button.trigger('click')
     expect(wrapper.emitted('command')).toEqual([['run.pause'], ['run.stop']])
     expect(isMenuCommandEnabled('run.next', runButtonPhase(run), held(run))).toBe(false)
@@ -71,14 +69,14 @@ describe('the run commands while an AI holds a card\'s question', () => {
 
   it('the Toolbar of a paused run that answers a question keeps resume disabled', async () => {
     const run = { status: 'paused', qaResponding: true }
-    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'paused', density: 'normal', zoom: 100, runBand: runBandView(run), targets: held(run) } })
+    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'paused', density: 'normal', zoom: 100, targets: held(run) } })
     const resume = wrapper.get('[data-command="run.resume"]')
     expect(resume.attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-command="run.stop"]').attributes('disabled')).toBeUndefined()
   })
 })
 
-describe('the band line "Running · Answering Q"', () => {
+describe('the run facts while an AI holds a question', () => {
   it('runBandView tells it for idle, running and paused runs the server says an AI holds, never for a stopping run', () => {
     for (const status of ['idle', 'running', 'paused']) {
       const band = runBandView({ status, idleReason: status === 'idle' ? 'needs_intervention' : null, qaResponding: true, qaResponders: [responder(), responder({ itemId: 12, seq: 2 }), responder({ label: '작업 B · Q 답변', nodeKey: 'gn_b', itemId: 13 })] })!
@@ -95,33 +93,14 @@ describe('the band line "Running · Answering Q"', () => {
     }
   })
 
-  it('the Toolbar draws the line only while an AI holds a question, with the cards in its tooltip', async () => {
-    const run = { status: 'idle', idleReason: 'needs_intervention', qaResponding: true, qaResponders: [responder()] }
-    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'idle', density: 'normal', zoom: 100, runBand: runBandView(run), targets: held(run) } })
-    const line = wrapper.get('[data-test="designer-run-qa-band"]')
-    expect(line.attributes('role')).toBe('status')
-    expect(line.text()).toBe('실행 중 · Q 답변 중')
-    expect(line.attributes('title')).toBe('Q 답변: 작업 A · Q 답변')
-    // Q-6 on screen: next and all wait beside it
-    expect(wrapper.findAll('[data-test="designer-tool-run"]').map((b) => b.attributes('disabled') !== undefined)).toEqual([true, true])
-  })
-
-  it('no line for a person\'s wait, an older server, a stopping run or without a work target', async () => {
-    for (const run of [{ status: 'idle', idleReason: 'needs_intervention', qaResponding: false }, { status: 'idle', idleReason: 'needs_intervention' }, { status: 'stopping', qaResponding: true }]) {
-      const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: runPhaseOf(run.status), density: 'normal', zoom: 100, runBand: runBandView(run) } })
+  it('the Toolbar draws no status line beside the run buttons while an AI holds a question', async () => {
+    for (const status of ['idle', 'running', 'paused', 'stopping']) {
+      const run = { status, qaResponding: true }
+      const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: runButtonPhase(run), density: 'normal', zoom: 100, targets: held(run) } })
       expect(wrapper.find('[data-test="designer-run-qa-band"]').exists()).toBe(false)
       expect(wrapper.find('[role="status"]').exists()).toBe(false)
-      wrapper.unmount()
-    }
-    const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'running', density: 'normal', zoom: 100, disabled: true, runBand: runBandView({ status: 'running', qaResponding: true }) } })
-    expect(wrapper.find('[data-test="designer-run-qa-band"]').exists()).toBe(false)
-  })
-
-  it('the line has words in ko / en / ja', async () => {
-    const run = { status: 'running', qaResponding: true }
-    for (const [locale, words] of [['en', 'Running · Answering Q'], ['ja', '実行中 · Q回答中']] as const) {
-      const { wrapper } = await mountApp(DesignerToolbar, { props: { runPhase: 'running', density: 'normal', zoom: 100, runBand: runBandView(run) }, locale })
-      expect(wrapper.get('[data-test="designer-run-qa-band"]').text()).toBe(words)
+      expect(wrapper.text()).not.toContain('Q 답변 중')
+      expect(wrapper.findAll('[data-test="designer-tool-run"]')).toHaveLength(2)
       wrapper.unmount()
     }
   })

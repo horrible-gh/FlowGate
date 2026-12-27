@@ -17,8 +17,7 @@
        preset, e.g. 115%) and chooses a preset; the zoom is never shown twice. The density radios set the
        step a card drag moves in.
        runPhase controls the run buttons; runBusy disables commands while pending.
-       the entire status area beside the run buttons is removed — but for the line while an AI holds a card's
-       question ("실행 중 · Q 답변 중").
+       there is no status area beside the run buttons, whatever the run or an AI answering a card's question does.
        Run state and command handling remain unchanged. -->
   <!-- `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
        label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
@@ -125,18 +124,6 @@
         <svg v-else class="is-run" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4l8 6-8 6zM10 4l8 6-8 6z" /></svg>
         <span>{{ t(`gui.designer.top.tools.${run.label}`) }}</span>
       </button>
-      <!-- the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
-           holds a card's question (`runBand.qaResponding`, the server's `qa_responding`; an idle run whose question an AI
-           holds included: its buttons are then Pause / Stop, `runButtonPhase`), so the run reads as working and a locked
-           Resume says why. Nothing in any other state (the
-           0083 status area stays removed); its tooltip names the cards ("<card name> · Q Answer"). -->
-      <span
-        v-if="runBand?.qaResponding && !disabled"
-        class="designer-run-qa"
-        role="status"
-        :title="qaBandTitle"
-        data-test="designer-run-qa-band"
-      ><i class="designer-run-qa-dot" aria-hidden="true" />{{ t('gui.designer.top.run_qa_responding') }}</span>
     </div>
 
     <div class="designer-tool-group" data-test="designer-tool-group">
@@ -245,7 +232,6 @@ import {
   isMenuCommandEnabled,
   type DesignerDensity,
   type DesignerMenuTargets,
-  type DesignerRunBand,
   type DesignerRunPhase,
   type DesignerTopCommand,
 } from './designerTop'
@@ -271,14 +257,12 @@ const props = withDefaults(
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
-    /** The open Flow's run band; the toolbar draws only its Q-answer line (`qaResponding`), no other status area. */
-    runBand?: DesignerRunBand | null
     /** The server refused this person `project.run` here: the run buttons (not ■ Stop) are off. */
     runRefused?: boolean
     /** Why (one sentence from the server's refusal), shown as the run buttons' tooltip. */
     runRefusedReason?: string
   }>(),
-  { disabled: false, canValidate: false, canUndo: true, canRedo: true, selectMode: false, targets: () => ALL_MENU_TARGETS, runBand: null, runRefused: false, runRefusedReason: '' },
+  { disabled: false, canValidate: false, canUndo: true, canRedo: true, selectMode: false, targets: () => ALL_MENU_TARGETS, runRefused: false, runRefusedReason: '' },
 )
 
 const emit = defineEmits<{
@@ -319,12 +303,6 @@ function openFiles() {
   if (props.disabled) return
   emit('command', 'view.files')
 }
-
-// the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
-const qaBandTitle = computed(() => {
-  const labels = props.runBand?.qaLabels ?? []
-  return labels.length ? t('gui.designer.top.run_qa_responders', { cards: labels.join(', ') }) : t('gui.designer.top.run_qa_responding')
-})
 
 // Keep Pause visible but disabled while stopping; hide it once execution returns to idle.
 type RunIcon = 'next' | 'all' | 'pause' | 'stop'
@@ -440,7 +418,7 @@ function onToolbarScroll(): void {
   if (arrangeOpen.value) placeArrange()
 }
 
-// Measured again when the toolbar's width changes (window), when its tools change (run phase, Q-answer line, [터미널],
+// Measured again when the toolbar's width changes (window), when its tools change (run phase, [터미널],
 // language — every re-render) and when All changes (the zoom may leave the width on screen as it was, which a
 // ResizeObserver need not report, while the toolbar's own px change).
 let toolbarObserver: ResizeObserver | null = null
@@ -510,40 +488,6 @@ onBeforeUnmount(() => {
 
 .designer-tool.is-compact {
   min-width: 46px;
-}
-
-/* "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
-.designer-run-qa {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  margin-left: 4px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--fg2-accent, #4ba3ff) 45%, transparent);
-  border-radius: 13px;
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.designer-run-qa-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: designer-run-qa-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes designer-run-qa-pulse {
-  50% { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .designer-run-qa-dot { animation: none; }
 }
 
 .designer-tool svg {
@@ -861,7 +805,6 @@ onBeforeUnmount(() => {
 :where(:root[data-flowgate-theme]) .designer-tool.is-running,
 :where(:root[data-flowgate-theme]) .designer-tool.is-open,
 :where(:root[data-flowgate-theme]) .designer-tool.is-on { color: var(--fg2-text); }
-:where(:root[data-flowgate-theme]) .designer-run-qa { font-size: 11px; }
 :where(:root[data-flowgate-theme]) .designer-tool-archive { font-size: 11px; }
 :where(:root[data-flowgate-theme]) .designer-tool svg.is-run { fill: var(--fg2-status-success-fg); stroke: var(--fg2-status-success-fg); }
 :where(:root[data-flowgate-theme]) .designer-tool-pop { border-radius: 12px; background: var(--fg2-panel); }

@@ -343,9 +343,7 @@ export default {
     run_completed_ack: '이미 완료된 실행이라 명령이 아무 작업도 하지 않았습니다. 새 구성을 확정하면 다시 실행할 수 있습니다.',
     run_requested: '요청 {n}',
     run_waiting_cards: '다음 카드 {n}개 대기',
-    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
-    run_qa_responding: '실행 중 · Q 답변 중',
-    run_qa_responders: 'Q 답변: {cards}',
+    // the bell's progress mark.
     bell_ai_running: '플로우에서 AI 실행 중',
     // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '외 {n}개',
