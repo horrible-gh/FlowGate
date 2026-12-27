@@ -12,8 +12,8 @@ npm packages it bundles. Python packages keep their own license files in
 site-packages; `psycopg2-binary` is LGPL with exceptions and `certifi` is MPL-2.0.
 Check their terms before distributing a built Docker image.
 
-## Earlier v0.1 releases
+## Original v0.1 release commits
 
-The tags `v0.1.0` and `v0.1.1` install Unidecode (GPL-2.0-or-later), and `v0.1.1`
-lacks the Phosphor license text. Use the head of this branch instead of those tags,
-especially when redistributing a built image.
+The original release commits of v0.1.0 (`85c52ba63`) and v0.1.1 (`1c1d861c4`) install
+Unidecode (GPL-2.0-or-later), and the v0.1.1 commit lacks the Phosphor license text.
+Do not redistribute builds made from those commits.
