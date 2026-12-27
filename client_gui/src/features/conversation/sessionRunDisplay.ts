@@ -211,6 +211,7 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
     state.runId = null
     state.cancelling = false
     state.deciding = []
+    state.edgeAllowing = null
     state.settings.timeoutSeconds = null
     state.settings.commandTimeoutSeconds = null
     state.settings.cardFollowupLimit = null

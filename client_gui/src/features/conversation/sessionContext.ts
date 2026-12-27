@@ -49,7 +49,13 @@ export interface SettingsAnswer { mark: number; write?: boolean; savedLimits?: b
  * a press decided (absent: the Flow's, decided then); `afterRun` a stopped run whose end comes first -- the mode is then
  * read again after that end, whatever was decided before.
  */
-export interface OffScreenCall { scope: ConversationScope | null; mode?: SourceAccessMode | null; afterRun?: string | null }
+export interface OffScreenCall {
+  scope: ConversationScope | null
+  mode?: SourceAccessMode | null
+  afterRun?: string | null
+  /** The [Allow this time] permission the call uses. */
+  edgeAllowanceId?: string
+}
 
 export interface SessionCoreMembers {
   shownDraftIntent: string | null
@@ -239,7 +245,9 @@ export interface SessionSendMembers {
 
 export interface SessionAiRunMembers {
   invokeAi: () => Promise<void>
-  startAiRun: (providerId: string, providerOrigin?: ProviderOrigin, forSeq?: number | null, flowRetry?: boolean) => Promise<StartOutcome>
+  allowEdgeOnce: (seq: number) => Promise<void>
+  startAiRun: (providerId: string, providerOrigin?: ProviderOrigin, forSeq?: number | null, flowRetry?: boolean,
+    edgeAllowanceId?: string) => Promise<StartOutcome>
   startAiRunOffScreen: (chatId: string, gen: number, providerId: string, providerOrigin: ProviderOrigin | undefined, forSeq: number | null,
     call: OffScreenCall) => Promise<void>
   adoptActiveRun: (chatId: string, gen: number, attempts?: number) => Promise<void>

@@ -127,6 +127,20 @@
       <p v-if="mutationError" role="alert">{{ mutationError }}</p>
       <TimelineAudio v-if="!turn.deletedAt && turn.audio" :audio="turn.audio" />
       <TimelineImages v-if="!turn.deletedAt && turn.images?.length" :images="turn.images" />
+      <!-- The work the strong edge level blocked in this answer, as text only, and the one press that allows it once.
+           Only the person asked may press; anyone else sees the line and, once allowed, the state. -->
+      <div v-if="edgeAllow" class="tl-edge" data-test="tl-edge-allow">
+        <p class="tl-edge-text" data-test="tl-edge-text">{{ edgeText }}</p>
+        <span v-if="edgeAllow.allowed" class="tl-edge-done" role="status" data-test="tl-edge-done">{{ t('gui.conversation.message.edge.allowed') }}</span>
+        <button
+          v-else-if="!!myParticipantKey && edgeAllow.participantKey === myParticipantKey"
+          type="button"
+          class="tl-edge-btn"
+          data-test="tl-edge-once"
+          :disabled="readOnly || edgeAllowBlocked"
+          @click="emit('edge-allow', turn.seq)"
+        >{{ t('gui.conversation.message.edge.allow_once') }}</button>
+      </div>
       <p v-if="failed" class="tl-note tl-note--failed">
         {{ t('gui.conversation.message.failed') }}
         <!-- A: the failure's short reason (class of the HTTP status, and the status). -->
@@ -157,6 +171,7 @@ import {
   useAttachmentLinkActions,
   type AttachmentChipLabels,
 } from './attachmentLinks'
+import { edgeAllowText } from './edgeAllow'
 import { stripHiddenMarkers } from './hiddenMarkers'
 import { KIND_CHOICE_ACTIONS, isKindChoiceAction, kindChoiceRowHtml, parseKindChoice, stripKindChoice, type KindChoiceAction, type KindChoiceLabels } from './kindChoice'
 import { parseQuickBody } from './quickMessages/quickMarkup'
@@ -184,6 +199,8 @@ const props = defineProps<{
    * AI answer with no person's message after it, nothing running, the row not closed yet (ConversationTimeline decides).
    */
   kindChoice?: boolean
+  /** [Allow this time] cannot be pressed now: the chat's AI runs, a message is on its way or a press is being handled. */
+  edgeAllowBlocked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -192,6 +209,8 @@ const emit = defineEmits<{
   checkpoint: [seq: number | null, kind?: CheckpointKind]
   /** the kind choice row is done (Keep as is, a switch made, or the card already had that kind); it is not drawn again. */
   'kind-choice-close': []
+  /** [Allow this time] of this answer. */
+  'edge-allow': [seq: number]
 }>()
 
 const { t, locale } = useI18n()
@@ -368,6 +387,8 @@ const failureText = computed(() => {
 // FlowGate's own turn (the chat commit result) -- shown as Markdown like an AI message, but
 // labelled FlowGate so it is never taken for the AI's reply.
 const isSystem = computed(() => props.turn.speaker === 'system')
+const edgeAllow = computed(() => (props.turn.speaker === 'ai' && !props.turn.deletedAt ? props.turn.edgeContext?.allow ?? null : null))
+const edgeText = computed(() => (edgeAllow.value ? edgeAllowText(edgeAllow.value, t) : ''))
 const rootEl = ref<HTMLElement | null>(null)
 
 // the run result window's renderer (GFM tables, a copy button per code block), made once per

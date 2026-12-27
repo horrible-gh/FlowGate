@@ -13,6 +13,7 @@
 //   run file diff  GET   /api/v1/chat-activity/{doc_id}/runs/{run_id}/diff?path=
 //   decision       POST  /api/v1/chat-commands/{request_id}/decision  { decision }
 //   turns          GET   /api/v1/documents/{doc_id}/conversation/turns
+//   allow once     POST  /api/v1/documents/{doc_id}/conversation/turns/{seq}/edge-allowance
 //   send           POST  /api/v1/documents/{doc_id}/conversation/turn
 //   read position  POST  /api/v1/documents/{doc_id}/conversation/read
 //   providers      GET   /api/v1/ai-invoke/providers?project=
@@ -54,6 +55,7 @@ export {
   mutateTurn,
   newIdempotencyKey,
   postTurn,
+  registerEdgeAllowance,
   toParticipant,
   toTurn,
   toTurnAttachmentLinks,

@@ -219,6 +219,63 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     await startAiRun(state.selectedProviderId, state.providerOrigin, null)
   }
 
+  /** [Allow this time]: the permission is registered first, then the AI selected at the press is called with it. */
+  async function allowEdgeOnce(seq: number): Promise<void> {
+    const chatId = state.activeChatId
+    const allow = state.turns.find((t) => t.seq === seq)?.edgeContext?.allow
+    if (!chatId || !allow || allow.allowed || !source.registerEdgeAllowance) return
+    if (state.edgeAllowing !== null || running.value || state.sending || state.chatProviderStatus !== 'ready') return
+    const gen = ctx.chatGen
+    const scope = state.scope ? { ...state.scope } : null
+    const providerId = state.selectedProviderId
+    const providerOrigin = state.providerOrigin
+    state.edgeAllowing = seq
+    try {
+      let edgeAllowanceId: string
+      try {
+        edgeAllowanceId = await source.registerEdgeAllowance(chatId, seq)
+      } catch (error) {
+        edgeRefused(chatId, gen, error)
+        return
+      }
+      // A chat left meanwhile: the press goes on off screen, like any other AI call.
+      if (!isCurrentChat(chatId, gen)) {
+        if (!ctx.disposed) void startAiRunOffScreen(chatId, gen, providerId, providerOrigin, null, { scope, edgeAllowanceId })
+        return
+      }
+      const outcome = await startAiRun(providerId, providerOrigin, null, false, edgeAllowanceId)
+      if (!isCurrentChat(chatId, gen)) return
+      if (outcome === 'started') {
+        state.turns = state.turns.map((t) => t.seq === seq && t.edgeContext?.allow
+          ? { ...t, edgeContext: { ...t.edgeContext, allow: { ...t.edgeContext.allow, allowed: true } } } : t)
+      } else if (outcome === 'adopted') void ctx.recover({ revised: true }) // whose run it is, only the server knows
+    } finally {
+      if (isCurrentChat(chatId, gen)) state.edgeAllowing = null
+    }
+  }
+
+  /**
+   * A call with an [Allow this time] permission ends on these refusals: it never takes another run as its own, and never
+   * waits for the Flow — the call made after that wait would go out without the permission.
+   */
+  function endsEdgeCall(error: unknown): boolean {
+    return error instanceof ConversationRequestError && !isStoppedRunBusy(error) && (error.code === 'run_in_progress' ||
+      error.code === 'chat_edge_allowance_in_use' || error.code === 'chat_edge_allowance_used' || isSourceLocked(error))
+  }
+
+  /** A refused [Allow this time]: a permission already taken or used is read again, anything else is said in the chat. */
+  function edgeRefused(chatId: string, gen: number, error: unknown, offScreen = false): void {
+    const code = error instanceof ConversationRequestError ? error.code : null
+    if (code === 'chat_edge_allowance_in_use' || code === 'chat_edge_allowance_used') {
+      if (isCurrentChat(chatId, ctx.chatGen)) void ctx.recover({ revised: true, run: true })
+      return
+    }
+    if (isSourceLocked(error)) recordChatError(chatId, gen, 'source_locked', error, false, offScreen)
+    else recordChatError(chatId, gen, 'invoke_failed', error, true, offScreen)
+    // The run going on is shown when it is this chat's.
+    if (code === 'run_in_progress') void adoptActiveRun(chatId, gen)
+  }
+
   /**
    * starts the chat AI run on `providerId` and on nothing else — it is not read from the
    * selection again here, and an empty / unknown / unlisted id never falls back to the server default or to another
@@ -227,9 +284,12 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
    * 0067 #46: `forSeq` is the sent message this call answers (null: the button, or a follow-up). When another tab's run already
    * owns the chat (409 run_in_progress) that run is followed and the message is marked to be answered after it; a
    * follow-up call itself passes null (its marks are already called for).
+   *
+   * `edgeAllowanceId` is the [Allow this time] permission of the call (allowEdgeOnce); every resend carries it.
    */
   async function startAiRun(providerId: string, providerOrigin?: ProviderOrigin, forSeq: number | null = null,
-    flowRetry = false): Promise<StartOutcome> {
+    flowRetry = false, edgeAllowanceId?: string): Promise<StartOutcome> {
+    const edgeArgs: [edgeAllowanceId?: string] = edgeAllowanceId ? [edgeAllowanceId] : []
     const chatId = state.activeChatId
     if (!chatId || running.value) return 'skipped'
     if (!providerId || !hasProviders.value || !state.providers.some((p) => p.id === providerId)) {
@@ -277,7 +337,8 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     const leave = (): StartOutcome => {
       if (press.stopped) return 'stopped'
       if (!flowRetry && !ctx.disposed) {
-        void startAiRunOffScreen(chatId, gen, providerId, providerOrigin, forSeq, { scope, mode: afterRun ? null : mode, afterRun })
+        void startAiRunOffScreen(chatId, gen, providerId, providerOrigin, forSeq,
+          { scope, mode: afterRun ? null : mode, afterRun, edgeAllowanceId })
       }
       return 'skipped'
     }
@@ -298,7 +359,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       }
       for (;;) {
         try {
-          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode)
+          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode, ...edgeArgs)
           if (press.stopped) {
             // The server said nothing would start; a run named anyway (a restarted server) is stopped too.
             if (runId) void source.cancelRun(runId).catch(() => undefined)
@@ -335,6 +396,15 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
             if (quit() || !await settleStop(chatId, gen, stoppedRun, quit, showMode)) return leave()
             afterRun = null
             continue
+          }
+          if (edgeAllowanceId && endsEdgeCall(error)) {
+            if (press.stopRequested) {
+              endStopped()
+              return 'stopped'
+            }
+            state.runId = null
+            edgeRefused(chatId, gen, error)
+            return 'failed'
           }
           // 409 run_in_progress: adopt the run that already owns the group (L0008 §5) -- unless this press was
           // stopped: it started nothing, and the run that owns the group is not the one the user stopped.
@@ -419,12 +489,13 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     }
     let mode = await decide(call.afterRun ?? null, call.mode ?? null)
     if (!mode) return
+    const edgeArgs: [edgeAllowanceId?: string] = call.edgeAllowanceId ? [call.edgeAllowanceId] : []
     const requestId = newStartRequest()
     const recoveryStarted = Date.now()
     let resends = 0
     for (;;) {
       try {
-        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode)
+        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode, ...edgeArgs)
         if (runId && !ended()) showRunIfOpen(chatId, runId)
         return
       } catch (error) {
@@ -436,6 +507,10 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
           if (!next) return
           mode = next
           continue
+        }
+        if (call.edgeAllowanceId && endsEdgeCall(error)) {
+          edgeRefused(chatId, gen, error, true)
+          return
         }
         if (error instanceof ConversationRequestError && error.code === 'run_in_progress' && error.runId &&
           !ctx.stoppedRuns.has(error.runId)) {
@@ -551,6 +626,6 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   }
 
   return {
-    invokeAi, startAiRun, startAiRunOffScreen, adoptActiveRun,
+    invokeAi, allowEdgeOnce, startAiRun, startAiRunOffScreen, adoptActiveRun,
   }
 }

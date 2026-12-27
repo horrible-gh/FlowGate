@@ -2,7 +2,7 @@ import { deleteRequest, downloadBlobRequest, getRequest, patchRequest, postFormR
 import { randomUuid } from '@shared/utils/uuid'
 import { toTurnAudio } from './voice/api'
 import { API, call, clientCheckFailure, doc, textOrNull } from './apiRequest'
-import type { ConversationParticipant, ConversationTurn, TurnAttachmentLink, TurnImage, TurnsPage } from './types'
+import type { ConversationParticipant, ConversationTurn, EdgeContext, EdgeStep, TurnAttachmentLink, TurnImage, TurnsPage } from './types'
 
 // ── Turns ────────────────────────────────────────────────────────────────────────────
 interface RawTurn {
@@ -23,6 +23,8 @@ interface RawTurn {
   audio?: unknown
   /** the state of the body's fg-attachment links (server `conversation_attachment_links.statuses`). */
   attachment_links?: unknown
+  /** the edge level's notice or blocked work of an AI answer (null for an ordinary turn). */
+  edge_context?: unknown
 }
 
 export interface RawTurnImage {
@@ -82,6 +84,29 @@ export function toTurnAttachmentLinks(raw: unknown): TurnAttachmentLink[] | unde
   })
 }
 
+const EDGE_STEPS: readonly EdgeStep[] = ['requirement', 'investigation', 'design']
+const recordOf = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+
+/** The `edge_context` of a turn; null for an ordinary turn. Blocked work that names nothing cannot be shown. */
+export function toEdgeContext(raw: unknown): EdgeContext | null {
+  const edge = recordOf(raw)
+  if (!edge) return null
+  const allow = recordOf(edge.allow)
+  const text = textOrNull(allow?.text)
+  const action = allow?.action === 'source_change' || allow?.action === 'card_run' ? allow.action : null
+  const steps: unknown[] = Array.isArray(allow?.missing_steps) ? allow.missing_steps : []
+  return {
+    fallback: edge.fallback === true,
+    allow: allow && (text || action) ? {
+      text, action,
+      missingSteps: EDGE_STEPS.filter((step) => steps.includes(step)),
+      participantKey: textOrNull(allow.participant_key),
+      allowed: allow.allowed === true,
+    } : null,
+  }
+}
+
 const flowAttachments = (flowId: string) => `/api/v1/flows/${encodeURIComponent(flowId)}/attachments`
 
 /** one Flow attachment's bytes (the attachment window's own download address, the signed-in user's rights). */
@@ -98,6 +123,7 @@ export function toTurn(raw: RawTurn): ConversationTurn {
   const images = toTurnImages(raw.images)
   const audio = toTurnAudio(raw.audio)
   const attachmentLinks = raw.deleted_at ? undefined : toTurnAttachmentLinks(raw.attachment_links)
+  const edgeContext = toEdgeContext(raw.edge_context)
   return {
     seq: Number(raw.seq) || 0,
     messageVersion: raw.message_version ?? 1,
@@ -113,6 +139,7 @@ export function toTurn(raw: RawTurn): ConversationTurn {
     staleSinceSeq: raw.stale_since_seq ?? null,
     ...(raw.observed_during_card_run === true ? { observedDuringCardRun: true } : {}),
     ...(attachmentLinks ? { attachmentLinks } : {}),
+    ...(edgeContext ? { edgeContext } : {}),
     createdAt: raw.created_at ?? null,
   }
 }
@@ -223,6 +250,15 @@ export async function markRead(chatId: string, lastReadSeq: number): Promise<num
     () => postRequest<{ me?: RawParticipant | null }>(`${doc(chatId)}/conversation/read`, { last_read_seq: lastReadSeq, reason: 'viewed' }),
   )
   return data?.me ? Number(data.me.last_read_seq) || 0 : null
+}
+
+/** Registers [Allow this time] for a blocked answer; the id goes with the AI call that may use it once (startChatRun). */
+export async function registerEdgeAllowance(chatId: string, seq: number): Promise<string> {
+  const data = await call(() => postRequest<{ allowance?: { allowance_id?: unknown } | null }>(
+    `${doc(chatId)}/conversation/turns/${seq}/edge-allowance`, {}))
+  const id = textOrNull(data?.allowance?.allowance_id)
+  if (!id) throw clientCheckFailure()
+  return id
 }
 
 export async function mutateTurn(chatId: string, seq: number, version: number, body: string | null): Promise<ConversationTurn> {

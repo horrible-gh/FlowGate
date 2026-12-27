@@ -65,6 +65,8 @@
           :checkpoint-busy="checkpointBusy"
           :my-participant-key="myParticipantKey"
           :kind-choice="item.key === kindChoiceKey"
+          :edge-allow-blocked="edgeAllowBlocked"
+          @edge-allow="(seq) => emit('edge-allow', seq)"
           @kind-choice-close="closeKindChoice(item.key)"
           @mutate="(seq, body, done, version) => emit('mutate', seq, body, done, version)"
           :class="{ 'is-unsent': isUnsent(item) }"
@@ -163,6 +165,8 @@ const props = defineProps<{
    * (Read only is `readOnly`; whether the card may switch at all is the container's host, asked by the message.)
    */
   kindChoiceBlocked?: boolean
+  /** [Allow this time] under a blocked answer cannot be pressed now. */
+  edgeAllowBlocked?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -171,6 +175,7 @@ const emit = defineEmits<{
   retry: [localId: string]
   decide: [commandId: string, decision: CommandDecision]
   'decide-self-check': [requestId: string, decision: CommandDecision, done: (failure: SendFailure | null) => void]
+  'edge-allow': [seq: number]
   'reply-now': []
   /** [Stop] of the «Answer continues after the card run» line (gives up the wait only). */
   'cancel-wait': []
