@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { testCardScenarioRequest } from '@/features/designer/inspector/features/testSpec/testCardSession'
+import { apiFake } from '@testkit/network/apiFake'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { flowTestCaseServer, type FlowTestCaseFake } from '@testkit/seed/features/designer/testCases/flowTestCaseServer'
 import { testCaseScreen } from '@testkit/seed/features/designer/testCases/testCaseScreen'
@@ -132,6 +133,23 @@ describe('the test case window of a card', () => {
     await screen.click('test-case-put')
     expect(server.writes()).toEqual([{ route: 'POST /nodes/gn_6/test-cases', body: { keys: ['c1', 'c2', 'c3'] } }])
     expect(screen.wrapper.find('[data-test="test-case-window"]').exists()).toBe(false)
+  })
+
+  it('cannot put cases or open a card while a case is being saved', async () => {
+    const screen = await testCaseScreen()
+    await screen.openForCard()
+    await screen.click('test-case-check-all')
+    const held = apiFake.hold()
+    apiFake.on('PATCH /api/v1/flows/:flow/test-cases/:key', held.reply)
+    await screen.wrapper.get(at('c1', 'test-case-edit')).trigger('click')
+    await settle(4)
+    await screen.wrapper.get('[data-test="test-case-edit-title"]').setValue('Sort again')
+    await screen.click('test-case-edit-save')
+    await screen.wrapper.get(at('c1', 'test-case-cards')).trigger('click')
+    expect(['test-case-put', 'test-case-card'].map((name) => disabled(screen, `[data-test="${name}"]`))).toEqual([true, true])
+    held.release(apiFake.ok({ ok: true, case: server.cases[0] }))
+    await settle(6)
+    expect(disabled(screen, '[data-test="test-case-put"]')).toBe(false)
   })
 
   it.each([['the card has ended', { ended: () => true }], ['a case cannot be added to the scenario', { addable: () => false }]])('cannot put a case when %s', async (_why, card) => {

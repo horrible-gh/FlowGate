@@ -50,7 +50,7 @@
       :run-band="runBand"
       :run-refused="runRefusal !== null"
       :run-refused-reason="runRefusalText"
-      :test-cases-open="testCaseHost?.isOpen ?? false"
+      :test-cases-open="testCaseHost?.isOpen ?? false" :test-cases-busy="testCaseHost?.isBusy ?? false"
       @command="onTopCommand"
       @toggle-panel="onTogglePanel"
       @show-tab="onShowWindowTab"

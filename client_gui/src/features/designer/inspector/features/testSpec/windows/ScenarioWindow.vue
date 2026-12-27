@@ -5,7 +5,7 @@
     <template #header>{{ t(k('title')) }}</template>
     <template #actions>
       <span class="window-actions" @mousedown.stop>
-      <Button v-if="testCaseWindowOpener" size="sm" data-test="scenario-test-cases" @click="openTestCases"><svg class="test-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4z M7.2 9l1.4 1.4L11 7.8 M13.5 9h3.5 M7.2 15.5l1.4 1.4L11 14.3 M13.5 15.5h3.5" /></svg>{{ t('gui.designer.shell.tool_test') }}</Button>
+      <Button v-if="testCaseWindowOpener" size="sm" :disabled="testCaseWindowBusy" data-test="scenario-test-cases" @click="openTestCases"><svg class="test-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4z M7.2 9l1.4 1.4L11 7.8 M13.5 9h3.5 M7.2 15.5l1.4 1.4L11 14.3 M13.5 15.5h3.5" /></svg>{{ t('gui.designer.shell.tool_test') }}</Button>
       <Button size="sm" :disabled="!addable" :loading="cases.busy.value === 'ensure'" data-test="scenario-add" @click="openCase(NEW_SCENARIO_CASE)">{{ t(k('add')) }}</Button>
       </span>
     </template>
@@ -32,7 +32,7 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { NEW_SCENARIO_CASE, scenarioCaseTimeout, scenarioExecution, scenarioListRow, useScenarioCases, useScenarioWindow } from './scenarioWindowModel'
 import { durationParts } from '../../../parts/durationModel'
-import { SCENARIO_RESULT_FOCUS, testCaseWindowOpener } from '../testCardSession'
+import { SCENARIO_RESULT_FOCUS, testCaseWindowBusy, testCaseWindowOpener } from '../testCardSession'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`

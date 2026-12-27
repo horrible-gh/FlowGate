@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { testCaseWindowOpener, type TestCasePutCard } from '@/features/designer/inspector/features/testSpec/testCardSession'
+import { testCaseWindowBusy, testCaseWindowOpener, type TestCasePutCard } from '@/features/designer/inspector/features/testSpec/testCardSession'
 import { reloadFlowScenarios } from '@/features/designer/inspector/features/testSpec/windows/scenarioWindowModel'
 import { apiFake } from '@testkit/network/apiFake'
 import { phaseRunReplies } from '@testkit/seed/features/designer/center/run/phaseRunReplies'
@@ -13,7 +13,7 @@ import { flowTestCaseServer } from '@testkit/seed/features/designer/testCases/fl
 import { settle } from '@testkit/time/settle'
 
 installInspectorFeatureMessages()
-afterEach(() => { testCaseWindowOpener.value = null })
+afterEach(() => { testCaseWindowOpener.value = null; testCaseWindowBusy.value = false })
 
 describe('the two test case buttons', () => {
   it('opens the window of the open Flow from the toolbar and closes it again', async () => {
@@ -42,6 +42,11 @@ describe('the two test case buttons', () => {
     const wrapper = await ui.render(['scenario'], null)
     expect(wrapper.findAll('.window-actions button').map((button) => button.text())).toEqual(['테스트', '＋ 케이스 추가'])
     expect(wrapper.find('[data-test="scenario-test-cases"] svg').exists()).toBe(true)
+    testCaseWindowBusy.value = true
+    await settle(1)
+    expect(wrapper.get('[data-test="scenario-test-cases"]').attributes('disabled')).toBeDefined()
+    testCaseWindowBusy.value = false
+    await settle(1)
     await wrapper.get('[data-test="scenario-test-cases"]').trigger('click')
     const { flowId, nodeId, projectId } = ui.target.value
     expect(asked[0]).toMatchObject({ projectId, flowId, nodeKey: nodeId })

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
+import { httpError } from '@testkit/network/httpErrors'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
 import { flowTestCaseServer, type FlowTestCaseFake } from '@testkit/seed/features/designer/testCases/flowTestCaseServer'
 import { testCaseScreen, type TestCaseScreen } from '@testkit/seed/features/designer/testCases/testCaseScreen'
@@ -13,6 +14,9 @@ beforeEach(async () => { server = flowTestCaseServer(); screen = await testCaseS
 
 const edit = async (key: string) => { await screen.wrapper.get(`[data-key="${key}"] [data-test="test-case-edit"]`).trigger('click'); await settle(4) }
 const isOff = (name: string) => screen.wrapper.get(`[data-test="${name}"]`).attributes('disabled') !== undefined
+const isRed = (name: string) => screen.wrapper.get(`[data-test="${name}"]`).classes().includes('ui-btn--danger')
+/** Whether × is off, of the list's window and then of the edit window. */
+const closesOff = () => screen.wrapper.findAll('[data-modeless-action="close"]').map((button) => button.attributes('disabled') !== undefined)
 const isOpen = () => screen.wrapper.find('[data-test="test-case-edit-window"]').exists()
 const write = async (field: string, value: string) => {
   await screen.click(`test-case-edit-${field}`)
@@ -34,13 +38,38 @@ describe('the edit window of a case', () => {
     expect(screen.wrapper.get('[data-key="c1-new"] [data-test="test-case-check"]').attributes('aria-checked')).toBe('true')
   })
 
-  it('keeps what was typed and shows one line when the case was changed meanwhile', async () => {
+  it('turns the save button red when the case was changed meanwhile, and the next save writes only the changed field over it', async () => {
     await edit('c1')
     await screen.wrapper.get('[data-test="test-case-edit-title"]').setValue('Mine')
+    server.cases = server.cases.map((item) => (item.key === 'c1' ? { ...item, title: 'Theirs', expected: 'Theirs', revision: 8 } : item))
     server.refuse(409, 'flow_case_conflict')
     await screen.click('test-case-edit-save')
-    expect(screen.wrapper.get('[data-test="test-case-edit-refusal"]').text()).toContain('flow_case_conflict')
+    expect([isRed('test-case-edit-save'), isRed('test-case-edit-delete')]).toEqual([true, false])
     expect((screen.wrapper.get('[data-test="test-case-edit-title"]').element as HTMLInputElement).value).toBe('Mine')
+    expect(closesOff()).toEqual([false, false])
+    await screen.click('test-case-edit-save')
+    expect(server.writes().map((sent) => sent.body)).toEqual([{ title: 'Mine', expected_revision: 3 }, { title: 'Mine', expected_revision: 8 }])
+    expect(isOpen()).toBe(false)
+    expect(server.cases[0]).toMatchObject({ title: 'Mine', expected: 'Theirs' })
+  })
+
+  it('marks the title too when another case has it, until the title is changed', async () => {
+    await edit('c1')
+    const title = screen.wrapper.get('[data-test="test-case-edit-title"]')
+    await title.setValue('Filter')
+    server.refuse(409, 'flow_case_title_taken')
+    await screen.click('test-case-edit-save')
+    expect([isRed('test-case-edit-save'), title.attributes('aria-invalid')]).toEqual([true, 'true'])
+    await title.setValue('Filter 2')
+    expect(title.attributes('aria-invalid')).toBeUndefined()
+  })
+
+  it('turns only the delete button red when a delete is refused', async () => {
+    await edit('c3')
+    server.refuse(409, 'flow_case_in_use')
+    await screen.click('test-case-edit-delete')
+    expect([isRed('test-case-edit-save'), isRed('test-case-edit-delete')]).toEqual([false, true])
+    expect(isOpen()).toBe(true)
   })
 
   it('deletes a case no card uses, and only that', async () => {
@@ -71,33 +100,36 @@ describe('the edit window of a case', () => {
     expect(screen.titles()).toEqual(['새 케이스'])
   })
 
-  it('reads the list again after a save that ends once the window is closed', async () => {
+  it('cannot be closed or left while a save runs, and closes by itself once it is done', async () => {
     const held = apiFake.hold()
     apiFake.on('PATCH /api/v1/flows/:flow/test-cases/:key', held.reply)
     await edit('c1')
     await screen.wrapper.get('[data-test="test-case-edit-title"]').setValue('Sort again')
     await screen.click('test-case-edit-save')
-    await screen.click('test-case-edit-close')
-    expect(isOpen()).toBe(false)
-    expect(screen.titles()).toEqual(['Sort', 'Filter', 'Export'])
+    expect(closesOff()).toEqual([true, true])
+    expect(['test-case-edit-close', 'test-case-edit', 'test-case-add'].map(isOff)).toEqual([true, true, true])
+    await screen.toggle()
+    expect(isOpen()).toBe(true)
     server.cases = server.cases.map((item) => (item.key === 'c1' ? { ...item, title: 'Sort again' } : item))
     held.release(apiFake.ok({ ok: true, case: server.cases[0] }))
     await settle(6)
+    expect(isOpen()).toBe(false)
     expect(screen.titles()).toEqual(['Sort again', 'Filter', 'Export'])
+    expect(closesOff()).toEqual([false])
+    expect(['test-case-edit', 'test-case-add'].map(isOff)).toEqual([false, false])
   })
 
-  it('reads the list again after a late delete and leaves the window opened meanwhile', async () => {
+  it('cannot be closed while a delete runs, and can be again once it is refused', async () => {
     const held = apiFake.hold()
     apiFake.on('DELETE /api/v1/flows/:flow/test-cases/:key', held.reply)
     await edit('c3')
     await screen.click('test-case-edit-delete')
-    await screen.click('test-case-edit-close')
-    await edit('c1')
-    server.cases = server.cases.filter((item) => item.key !== 'c3')
-    held.release(apiFake.ok({ ok: true }))
+    expect([...closesOff(), isOff('test-case-edit-close')]).toEqual([true, true, true])
+    held.release(httpError(409, { ok: false, error: 'flow_case_in_use' }))
     await settle(6)
-    expect(screen.titles()).toEqual(['Sort', 'Filter'])
-    expect((screen.wrapper.get('[data-test="test-case-edit-title"]').element as HTMLInputElement).value).toBe('Sort')
+    expect([...closesOff(), isOff('test-case-edit-close')]).toEqual([false, false, false])
+    await screen.click('test-case-edit-close')
+    expect(isOpen()).toBe(false)
   })
 
   it('shows no example text in the empty content and command', async () => {

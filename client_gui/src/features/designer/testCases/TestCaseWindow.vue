@@ -1,12 +1,12 @@
 <template>
   <ModelessShell ref="shell" kind-color="#f0a23a" :open="true" :title="[t(k('title')), flowLabel].filter(Boolean).join(' · ')" :minimized="minimized"
     :initial-x="place.x" :initial-y="place.y" :initial-width="place.width" :initial-height="place.height" :min-width="420" :min-height="260"
-    :close-on-escape="false" @update:minimized="emit('update:minimized', $event)" @close="emit('close')">
+    :close-on-escape="false" :close-disabled="saving" @update:minimized="emit('update:minimized', $event)" @close="emit('close')">
     <template #header><span class="heading">{{ t(k('title')) }}<small>{{ flowLabel }}</small></span></template>
     <template #actions>
       <span class="window-actions" @mousedown.stop>
         <Button size="sm" :disabled="!writable" data-test="test-case-group-add" @click="addGroup([])">{{ t(k('add_group')) }}</Button>
-        <Button size="sm" :disabled="!writable" data-test="test-case-add" @click="addCase">{{ t(k('add_case')) }}</Button>
+        <Button size="sm" :disabled="!writable || saving" data-test="test-case-add" @click="addCase">{{ t(k('add_case')) }}</Button>
       </span>
     </template>
     <div ref="root" class="cases" data-test="test-case-window" :data-status="status">
@@ -43,7 +43,7 @@
                       <button type="button" class="icon cards" :class="{ on: isMenu('cards', row.key) }" :disabled="!row.cards.length" :title="t(k('cards'))" :aria-label="`${t(k('cards'))} ${row.cards.length}`" :aria-expanded="isMenu('cards', row.key)"
                         data-test="test-case-cards" @click="openMenu('cards', row.key, $event)"><TestCaseIcon name="cards" />{{ row.cards.length || '' }}</button>
                       <span v-if="isMenu('cards', row.key)" class="menu right numbers" :class="{ up: menu?.up, many: row.cards.length > 20 }" :style="{ '--columns': Math.min(5, row.cards.length) }" data-test="test-case-card-menu">
-                        <button v-for="user in row.cards" :key="user.caseId || user.nodeKey" type="button" :title="user.cardTitle" data-test="test-case-card" @click="emit('open-card', user.nodeKey)">#{{ user.cardNo }}</button>
+                        <button v-for="user in row.cards" :key="user.caseId || user.nodeKey" type="button" :disabled="saving" :title="user.cardTitle" data-test="test-case-card" @click="emit('open-card', user.nodeKey)">#{{ user.cardNo }}</button>
                       </span>
                     </span>
                     <span class="anchor">
@@ -52,7 +52,7 @@
                       <TestCaseGroupMenu v-if="isMenu('group', row.key)" class="menu right" :class="{ up: menu?.up }" :groups="list.groups" :current="row.groupId"
                         @choose="moveCase(row, $event)" @create="addGroup([row], true)" />
                     </span>
-                    <button type="button" class="icon" :title="t(k('edit'))" :aria-label="t(k('edit'))" data-test="test-case-edit" @click="editCase(row)"><TestCaseIcon name="edit" /></button>
+                    <button type="button" class="icon" :disabled="saving" :title="t(k('edit'))" :aria-label="t(k('edit'))" data-test="test-case-edit" @click="editCase(row)"><TestCaseIcon name="edit" /></button>
                   </div></td>
                 </tr>
               </tbody>
@@ -70,7 +70,7 @@
       </template>
     </div>
     <TestCaseEditWindow v-if="editing" :key="editing.id" :flow-id="flowId" :known="editing.known" :row="editedRow" :new-title="t(k('new_case'))"
-      :new-group="editing.groupId" :group-name="editedGroupName" :read-only="readOnly" :written="onWritten" @close="editing = null" />
+      :new-group="editing.groupId" :group-name="editedGroupName" :read-only="readOnly || putting" :written="onWritten" @busy="onBusy" @close="editing = null" />
   </ModelessShell>
 </template>
 <script setup lang="ts">
@@ -95,7 +95,11 @@ import { caseIn, casesOf, freeGroupName, groupView, inCard, opensUp, picksAfterR
 import { useFlowTestCases } from './useFlowTestCases'
 
 const props = defineProps<{ flowId: string; flowLabel: string; card: TestCasePutCard | null; readOnly: boolean; minimized: boolean }>()
-const emit = defineEmits<{ close: []; 'update:minimized': [value: boolean]; 'open-card': [nodeKey: string] }>()
+const emit = defineEmits<{
+  close: []; 'update:minimized': [value: boolean]; 'open-card': [nodeKey: string]
+  /** A case is being saved or deleted: until that ends, this window is not to be closed or replaced. */
+  busy: [value: boolean]
+}>()
 const { t } = useI18n()
 const k = (key: string) => `gui.designer.test_cases.${key}`
 const place = windowPlace(props.card ? 560 : 300, props.card ? 214 : 176, 1000, 630, { width: window.innerWidth, height: window.innerHeight })
@@ -206,12 +210,16 @@ async function movePicks(groupId: string | null) {
   picks.value = []
 }
 
-// ── Put in the card ──
+/** The edit window is saving or deleting its case. What would close or replace that window is off until it is done. */
+const saving = ref(false)
+function onBusy(value: boolean) { saving.value = value; emit('busy', value) }
+
+// ── Put in the card: it closes this window, so it and a save of the edit window never run at the same time. ──
 const putting = ref(false)
 /** The card has ended: the scenario window or any case of the card says so. */
 const ended = computed(() => !!props.card && (props.card.ended()
   || list.value.cases.some((row) => row.cards.some((user) => user.nodeKey === props.card?.nodeKey && user.ended))))
-const puttable = computed(() => writable.value && !!props.card && picked.value.length > 0 && !ended.value && props.card.addable())
+const puttable = computed(() => writable.value && !saving.value && !!props.card && picked.value.length > 0 && !ended.value && props.card.addable())
 async function put() {
   const card = props.card, keys = keysOf(picked.value)
   if (!card || !puttable.value || putting.value) return
@@ -238,7 +246,7 @@ function addCase() {
   menu.value = null
   if (writable.value) editing.value = { id: ++edits, known: null, groupId: viewGroup(view.value) }
 }
-/** The edit window may be closed by now, and another case's opened: only the list is read again. */
+/** The list is read again, and the scenario windows of the Flow when a case changed. */
 async function onWritten(before: RememberedCase | null, after: RememberedCase | null) {
   if (before && after) picks.value = picks.value.map((known) => (known.key === before.key ? after : known))
   await Promise.all([load(), before && after ? reloadFlowScenarios(props.flowId) : null])
@@ -278,7 +286,7 @@ th, td { height: 37px; box-sizing: border-box; padding: 0 8px; border-bottom: 1p
 /* The card numbers: five on a line, the rest scrolls inside the box (its scroll bar has room of its own). */
 .menu.numbers { display: grid; grid-template-columns: repeat(var(--columns), 45px); gap: 5px; width: max-content; padding: 6px; } .menu.numbers.many { overflow-y: scroll; }
 .numbers button { width: 45px; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--fg2-line-strong); border-radius: 5px; background: none; color: inherit; font: inherit; font-weight: 650; text-align: center; cursor: pointer; }
-.numbers button:hover { background: var(--fg2-selected, #1f4264); }
+.numbers button:disabled { opacity: 0.35; cursor: default; } .numbers button:hover:not(:disabled) { background: var(--fg2-selected, #1f4264); }
 .refusal { flex: none; margin: 0; padding: 6px 14px; }
 .bar { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--fg2-line); }
 button:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }

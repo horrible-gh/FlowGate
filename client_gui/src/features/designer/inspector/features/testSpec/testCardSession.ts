@@ -644,6 +644,8 @@ export interface TestCasePutCard {
 }
 /** Opens (or closes again) the Flow's test case window for a card; null while no part of the screen draws that window. */
 export const testCaseWindowOpener = shallowRef<((card: TestCasePutCard) => void) | null>(null)
+/** That window is saving or deleting a case: the buttons that open or close it are off until it is done. */
+export const testCaseWindowBusy = shallowRef(false)
 
 /** Consumers share refs, settings writes and event subscriptions. Inactive cards retain only their memory. */
 export function useTestCardSession(target: () => InspectorTarget | null): ComputedRef<TestCardContext | null> {
