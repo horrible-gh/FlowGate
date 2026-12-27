@@ -579,6 +579,5 @@ export default {
     cards: '카드',
     group: '그룹',
     put: '{card}에 넣기',
-    in_use: '쓰는 카드가 있음',
   },
 }

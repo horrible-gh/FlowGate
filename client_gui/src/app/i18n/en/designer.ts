@@ -571,6 +571,5 @@ export default {
     cards: 'Cards',
     group: 'Group',
     put: 'Add to {card}',
-    in_use: 'Used by a card',
   },
 }

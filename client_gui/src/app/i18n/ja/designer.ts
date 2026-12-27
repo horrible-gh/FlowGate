@@ -571,6 +571,5 @@ export default {
     cards: 'カード',
     group: 'グループ',
     put: '{card}に入れる',
-    in_use: '使っているカードがあります',
   },
 }

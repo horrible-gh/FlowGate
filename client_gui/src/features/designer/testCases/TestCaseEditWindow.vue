@@ -13,15 +13,14 @@
         </div></div>
         <div class="field" role="group" :aria-label="t('gui.designer.test_cases.check_method')"><span>{{ t('gui.designer.test_cases.check_method') }}</span><div class="control">
           <InspectorSegment :model-value="mode" :options="modes" :disabled="readOnly" :aria-label="t('gui.designer.test_cases.check_method')" data-test="test-case-edit-mode" @update:model-value="pickMode" />
-          <InspectorReason v-if="commandMissing" tone="danger" :text="t('gui.inspector.testSpec.reason.command_missing')" data-test="test-case-edit-command-missing" />
         </div></div>
         <div v-if="draft.checkMethod === 'code'" class="field" role="group" :aria-label="t(k('timeout'))"><span>{{ t(k('timeout')) }}</span><div class="control">
           <InspectorDurationInput :model-value="scenarioCaseTimeout(draft.timeoutSec, null)" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="readOnly" :label="t(k('timeout'))" test-id="test-case-edit-timeout" @update:model-value="draft.timeoutSec = $event" />
         </div></div>
       </template>
       <div class="bar">
-        <Button v-if="known" size="sm" class="delete" :variant="refused === 'delete' ? 'danger' : 'secondary'" :disabled="readOnly || !draft || busy || used" :title="used ? t('gui.designer.test_cases.in_use') : undefined" data-test="test-case-edit-delete" @click="remove">{{ t(k('delete')) }}</Button>
-        <Button size="sm" :variant="refused === 'save' ? 'danger' : 'primary'" :disabled="readOnly || !valid || unchanged" :loading="busy" :title="draft && !valid ? t(k('required_fields')) : undefined" data-test="test-case-edit-save" @click="save">{{ t(k('save')) }}</Button>
+        <Button v-if="known" size="sm" class="delete" :variant="refused === 'delete' ? 'danger' : 'secondary'" :disabled="readOnly || !draft || busy || used" data-test="test-case-edit-delete" @click="remove">{{ t(k('delete')) }}</Button>
+        <Button size="sm" :variant="refused === 'save' || commandMissing ? 'danger' : 'primary'" :disabled="readOnly || !valid || unchanged" :loading="busy" data-test="test-case-edit-save" @click="save">{{ t(k('save')) }}</Button>
         <Button size="sm" :disabled="busy" data-test="test-case-edit-close" @click="emit('close')">{{ t(k('close')) }}</Button>
       </div>
       <!-- Each text in a window of its own beside this one, as in the scenario's case window; [저장] here saves it. -->
@@ -47,7 +46,6 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
-import InspectorReason from '@/components/inspector/InspectorReason.vue'
 import { flowTestCaseAdd, flowTestCaseChange, flowTestCaseRead, flowTestCaseRemove, testScenarioErrorOf, type FlowTestCaseDetail, type FlowTestCaseRow } from '@/features/document'
 import InspectorDurationInput from '../inspector/parts/InspectorDurationInput.vue'
 import InspectorSegment from '../inspector/parts/InspectorSegment.vue'
@@ -115,7 +113,7 @@ function pickMode(value: string) {
     now.checker = checkMethod === 'manual' && checker !== 'external' ? checker : 'ai'
   }
 }
-/** A code case is not saved without its command. */
+/** A code case is not saved without its command: the save button turns red until the command or the check is changed. */
 const commandMissing = ref(false)
 watch(() => [draft.value?.runCommand, draft.value?.checkMethod], () => { commandMissing.value = false })
 
@@ -173,7 +171,7 @@ async function save() {
   const now = draft.value
   if (!now || busy.value || props.readOnly || !valid.value || unchanged.value) return
   commandMissing.value = now.checkMethod === 'code' && !now.runCommand.trim()
-  if (commandMissing.value) return
+  if (commandMissing.value) { refused.value = null; return }
   const before = props.known
   await send('save', async () => {
     const { row } = before ? await flowTestCaseChange(props.flowId, before.key, scenarioCaseChanges(now), now.version)
