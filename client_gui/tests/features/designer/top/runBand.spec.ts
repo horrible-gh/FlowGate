@@ -7,7 +7,7 @@ const band = (facts: DesignerRunFacts) => runBandView(facts)!
 
 const mountToolbar = (runBand: ReturnType<typeof runBandView>, extra: Record<string, unknown> = {}) =>
   mountApp(DesignerToolbar, {
-    props: { runPhase: runBand?.phase ?? 'idle', density: 'normal', zoom: 100, runBand, ...extra },
+    props: { runPhase: runBand?.phase ?? 'idle', density: 'normal', zoom: 100, ...extra },
   }).then(({ wrapper }) => wrapper)
 
 describe('the run band tone', () => {
