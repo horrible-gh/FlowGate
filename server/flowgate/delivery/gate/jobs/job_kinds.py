@@ -33,14 +33,18 @@ GATE_CANCEL_REASONS = (GATE_CANCEL_NO_EFFECT, GATE_CANCEL_ABANDONED)
 # group slot after its run completed - its own job, so a lock wait, a crash or a restart resumes it at its recorded
 # step. Its key is a fresh cleanup id per completion (one job per completion, made in the completion's transaction).
 GATE_CLEANUP = "gate_cleanup"
-# ``source_card_create`` makes the card of source changes no card made (a chat's work, a pull of the upstream branch)
-# when it could not be made at once: one job for one card. ``origin_id`` is what changed the source (``chat``: the AI
-# run, ``base_pull``: the work base log entry of a pull by button). One chat run can leave several cards (work, a pull,
-# work again), so ``start_head``, where the branch stood before the card's first commit, is part of the key too: it
-# differs for each card of a run and is the same however often that card is asked for. ``end_head`` is the card's last
-# commit and ``card`` what it is (``chat_work`` / ``base_pull``), both as judged when the run ended; the same key with
-# another of them is refused. No executor is installed yet.
+# ``source_card_create`` makes the card of source changes no card made (a chat's work, a pull of the upstream branch):
+# one job for one card. ``origin_id`` is what changed the source (``chat``: the AI run, ``base_pull``: the work base log
+# entry of a pull by button). One chat run can leave several cards (work, a pull, work again), so ``start_head``, where
+# the branch stood before the card's first commit, is part of the key too: it differs for each card of a run and is the
+# same however often that card is asked for. ``end_head`` is the card's last commit and ``card`` what it is
+# (``chat_work`` / ``base_pull``), both as judged when the run ended; the same key with another of them is refused.
+# A pull's job is stored in the transaction that records the pull. A chat run stores one job first, before anything of
+# its commits is read: ``origin`` and ``card`` are ``chat_range``, ``start_head`` and ``end_head`` are where the branch
+# stood when the run started and ended (null: it could not be told), and its work is to ask for the jobs of the cards.
+# The executor is ``flow.graph.run.source_card.job``: it never ends a job ``failed``.
 SOURCE_CARD_CREATE = "source_card_create"
+SOURCE_CARD_PULL = "base_pull"          # ``origin`` and ``card`` of a pull by button
 
 # Meaning fields per kind — requester and time excluded (L 2.13.1).
 _CANONICAL_FIELDS = {

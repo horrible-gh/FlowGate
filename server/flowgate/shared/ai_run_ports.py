@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Any, Callable, Optional
 
@@ -18,9 +19,10 @@ ON_TEST_CARD = "on_test_card"
 API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 SOURCE_CHANGES = "source_changes"
+BASE_PULLED = "base_pulled"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
-              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES)
+              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED)
 
 # the error code of an ``api_only_refusal`` / ``new_scenario_refusal`` answer: a test card's TS goes through the
 # scenario API only
@@ -137,3 +139,15 @@ def source_changes(scenario: dict) -> dict:
     the cases whose pass stands with the files changed since their runs, by the commit the runs were made on:
     ``{"cases", "source_commit", "paths" (None: not told), "partial"}``."""
     return _call(SOURCE_CHANGES, scenario)
+
+
+def base_pulled(group_id: Optional[str]) -> None:
+    """The upstream branch was pulled into the Flow branch. The job of its card was stored with the pull's record: this
+    only makes the card at once instead of at the next sweep. Called with no Git lock and no AI lease of the pull held.
+    Never raises: the pull is done, whatever becomes of its card."""
+    if not group_id:
+        return
+    try:
+        _call(BASE_PULLED, group_id)
+    except Exception:
+        logging.getLogger(__name__).warning("the card of a pull in %s was not made at once", group_id, exc_info=True)

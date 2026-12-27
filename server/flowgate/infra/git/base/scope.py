@@ -35,11 +35,11 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.delivery.report.repository import tr_commit_ledger as db_tr_ledger
-from flowgate.infra.db.connection import now_iso
+from flowgate.infra.db.connection import get_store, now_iso
 
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.base.scope_probes import (  # noqa: F401 -- re-exported from here
@@ -377,9 +377,12 @@ def guard_update_source(
 def record_update(
     project_id: str, group_id: str, wt_path: Path, *, source_ref: str, source_sha: str,
     floor_before: str, path: str, merge_id: Optional[int] = None,
-    config: Optional[dict] = None,
+    config: Optional[dict] = None, recorded_with: Optional[Callable[[str], object]] = None,
 ) -> dict:
     """Advance the floor to the merged source after a completed update.
+
+    ``recorded_with(result_head)`` writes what has to be stored together with the record: it runs in the record's
+    transaction, and when it fails nothing of the record stays.
 
     Raises ``GitServiceError(group_work_base_record_failed)`` when the new floor
     does not verify, the compare-and-set lost, or the floor and its audit row could
@@ -404,11 +407,14 @@ def record_update(
                      "reason": exc.reason, **exc.details},
         ) from exc
     try:
-        advanced = _gs.db_git.advance_work_base_sync(
-            group_id, project_id, source_sha, floor_before, source_ref=source_ref,
-            result_head=checked["head"], merge_id=merge_id,
-            evidence={"path": path, "floor_before": floor_before},
-        )
+        with get_store().transaction():
+            advanced = _gs.db_git.advance_work_base_sync(
+                group_id, project_id, source_sha, floor_before, source_ref=source_ref,
+                result_head=checked["head"], merge_id=merge_id,
+                evidence={"path": path, "floor_before": floor_before},
+            )
+            if advanced and recorded_with is not None:
+                recorded_with(checked["head"])
     except Exception as exc:
         _log.warning("work base update record failed for %s", group_id, exc_info=True)
         raise GitServiceError(
