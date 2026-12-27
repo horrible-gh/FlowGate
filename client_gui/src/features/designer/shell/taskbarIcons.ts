@@ -22,6 +22,8 @@ export const PIN_ICONS: Record<TaskbarPin, string> = {
 // canvas draws them (square-cornered links), rather than the 2x2 / 3x3 squares other desktops use.
 // [Menu]: one card linked to two cards.
 export const MENU_ICON = 'M3 9.5h6v5H3z M15 4h6v5h-6z M15 15h6v5h-6z M9 12h3 M12 6.5v11 M12 6.5h3 M12 17.5h3'
+/** The three-line mark of the FlowGate style's named [Menu] button. */
+export const MENU_LINES_ICON = 'M4 7h16 M4 12h16 M4 17h16'
 // Designer: two cards with one link between them.
 export const CANVAS_ICON = 'M3 4.5h8v6H3z M13 13.5h8v6h-8z M7 10.5v6h6'
 

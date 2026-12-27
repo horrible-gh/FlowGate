@@ -1,7 +1,8 @@
 <template>
   <div ref="root" class="designer-taskbar" :class="{ 'is-compact': compact, 'tabs-icon-only': tabsIconOnly, 'has-mobile': !!mobileLabel, 'is-waiting': !drawnModelessStyle }" :data-taskbar-style="drawnModelessStyle" data-test="designer-taskbar" :aria-label="t('gui.taskbar.label')">
     <div class="taskbar-group">
-    <button ref="menuTrigger" class="taskbar-item menu-trigger" type="button" :aria-expanded="popup === 'menu'" aria-haspopup="menu" :aria-label="t('gui.taskbar.menu')" :title="iconOnly || compact ? undefined : t('gui.taskbar.menu')" v-on="iconOnly || compact ? tipFor(t('gui.taskbar.menu')) : {}" @click="toggle('menu')"><svg v-if="modelessStyle === 'modern'" class="node-menu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 12h3m0 0V6h3m-3 6v6h3"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="MENU_ICON" /></svg><span class="item-label">{{ t('gui.taskbar.menu') }}</span></button>
+    <button ref="menuTrigger" class="taskbar-item menu-trigger" type="button" :aria-expanded="popup === 'menu'" aria-haspopup="menu" :aria-label="t('gui.taskbar.menu')" :title="iconOnly || compact ? undefined : t('gui.taskbar.menu')" v-on="iconOnly || compact ? tipFor(t('gui.taskbar.menu')) : {}" @click="toggle('menu')"><svg v-if="modelessStyle === 'modern'" class="node-menu-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 12h3m0 0V6h3m-3 6v6h3"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="modelessStyle === 'flowgate' ? MENU_LINES_ICON : MENU_ICON" /></svg><span class="item-label">{{ t('gui.taskbar.menu') }}</span></button>
+    <span v-if="modelessStyle === 'flowgate'" class="taskbar-separator" aria-hidden="true" />
     <!-- Pinned buttons: icon-only in every style, the name shows at once above the button on hover or focus. -->
     <button v-for="pin in pins" :key="pin.key" type="button" class="taskbar-item pin-item" :class="{ 'is-on': pin.on }" data-test="taskbar-pin" :data-pin="pin.key" :aria-label="pin.label" :aria-disabled="pin.disabled ? 'true' : undefined" v-on="tipFor(pin.label)" @click="pressPin(pin)"><svg class="item-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="PIN_ICONS[pin.key]" /></svg><i v-if="pin.on" class="pin-dot" aria-hidden="true" /></button>
     <!-- The workspace tabs, in opening order; every one but the Designer closes with ×. -->
@@ -83,7 +84,7 @@ import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { projectWindowUi } from '@/features/project/windowState'
 import { rightDockTools } from './rightDockTools'
-import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
+import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, MENU_LINES_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import {
   cardManageWindowUi, meWindowsUi, openCardManageWindow, openMeWindow, openPreferencesWindow, preferencesWindowUi,
@@ -470,13 +471,14 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 [data-taskbar-style="flowgate"] .taskbar-item { border: 0; border-radius: 8px; color: var(--fg2-text-2); background: transparent; font-size: 13px; }
 [data-taskbar-style="flowgate"] .taskbar-item:hover { color: var(--fg2-text); background: var(--fg2-hover); }
 [data-taskbar-style="flowgate"] :is(.taskbar-item, .tab-close):focus-visible { outline-offset: -2px; }
-/* [Menu], the pinned buttons and +n: 34px squares in the middle of the bar. */
+/* [Menu], the pinned buttons and +n: 34px high in the middle of the bar. [Menu] is an outlined button with its name, and its
+   outline is brighter than the theme's field line, so it does not read as one more pinned icon. */
 [data-taskbar-style="flowgate"] :is(.menu-trigger, .pin-item, .overflow-trigger) { align-self: center; height: 34px; }
-[data-taskbar-style="flowgate"] .menu-trigger { width: 34px; padding: 0; justify-content: center; }
-[data-taskbar-style="flowgate"] .menu-trigger svg { width: 18px; height: 18px; }
-[data-taskbar-style="flowgate"] .item-label { display: none; }
+[data-taskbar-style="flowgate"] .menu-trigger { padding: 0 13px 0 10px; border: 1px solid #54789c; color: var(--fg2-text); background: var(--fg2-btn); font-weight: 700; }
+[data-taskbar-style="flowgate"] .menu-trigger:hover, [data-taskbar-style="flowgate"] .menu-trigger[aria-expanded="true"] { border-color: var(--fg2-accent, #6eb4ff); background: var(--fg2-selected); }
+[data-taskbar-style="flowgate"] .menu-trigger svg { width: 18px; height: 18px; stroke-width: 2.2; }
 [data-taskbar-style="flowgate"] .taskbar-item.pin-item { width: 34px; border: 0; border-radius: 8px; }
-[data-taskbar-style="flowgate"] .menu-trigger[aria-expanded="true"], [data-taskbar-style="flowgate"] .overflow-trigger[aria-expanded="true"], [data-taskbar-style="flowgate"] .pin-item.is-on { color: var(--fg2-text); background: var(--fg2-selected); }
+[data-taskbar-style="flowgate"] .overflow-trigger[aria-expanded="true"], [data-taskbar-style="flowgate"] .pin-item.is-on { color: var(--fg2-text); background: var(--fg2-selected); }
 [data-taskbar-style="flowgate"] .overflow-trigger { text-align: center; }
 [data-taskbar-style="flowgate"] .taskbar-separator { height: auto; margin: 11px 6px; }
 /* Tabs and minimized windows fill the bar's height. */
