@@ -12,6 +12,9 @@ WORKDIR /build/client
 COPY client/package.json client/package-lock.json* ./
 RUN npm install
 COPY client/ ./
+# The Vite notice plugin reads the repository root, one level above client.
+COPY LICENSE THIRD_PARTY_NOTICES.md /build/
+COPY third_party/ /build/third_party/
 RUN printf 'VITE_API_BASE_URL=/flowgate\n' > .env.production.local && npm run build
 
 # ── Stage 2: Python runtime ─────────────────────────────────────────────────
@@ -35,6 +38,10 @@ RUN apt-get update \
 COPY server/requirements.txt ./server/requirements.txt
 RUN pip install --upgrade pip \
     && pip install -r server/requirements.txt
+
+# Project and third-party notices.
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY third_party/ ./third_party/
 
 # Server source.
 COPY server/ ./server/

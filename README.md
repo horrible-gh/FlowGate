@@ -219,4 +219,5 @@ FlowGate is **built as a working system**, not a throwaway prototype — it runs
 
 ## License
 
-FlowGate v0.2 is available under the [MIT License](LICENSE) - Copyright (c) 2026 horrible-gh.
+FlowGate v0.1 is available under the [MIT License](LICENSE) - Copyright (c) 2026 horrible-gh.
+Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

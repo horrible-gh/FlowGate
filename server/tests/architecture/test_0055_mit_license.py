@@ -1,4 +1,4 @@
-"""Regression checks for the FlowGate v0.2 MIT license decision."""
+"""Regression checks for the FlowGate v0.1 MIT license statement."""
 from pathlib import Path
 
 import pytest
@@ -19,11 +19,11 @@ def test_root_license_keeps_mit_grant_and_copyright(repo_root: Path) -> None:
     assert "FSL-1.1-ALv2" not in license_text
 
 
-def test_readme_describes_v02_as_mit(repo_root: Path) -> None:
+def test_readme_describes_v01_as_mit(repo_root: Path) -> None:
     readme = (repo_root / "README.md").read_text(encoding="utf-8")
     license_section = readme.split("## License\n", 1)[1]
 
-    assert "FlowGate v0.2 is available under the [MIT License](LICENSE)" in license_section
+    assert "FlowGate v0.1 is available under the [MIT License](LICENSE)" in license_section
     assert "Copyright (c) 2026 horrible-gh" in license_section
     assert "FSL" not in license_section
     assert "source-available" not in license_section
