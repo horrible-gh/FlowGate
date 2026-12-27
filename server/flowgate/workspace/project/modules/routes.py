@@ -31,11 +31,13 @@ from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.ai.source.auth_outbound import (
     can_read_project,
+    chat_edge_refusal,
     readable_project_clause,
     reads_as_user,
     verify_bearer,
 )
 from flowgate.interaction.help.url import help_url
+from flowgate.shared import ai_run_ports
 
 router = APIRouter(prefix="/api/v1", tags=["Modules"])
 
@@ -561,6 +563,9 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
             module_identifiers.validate_identifier_format(new_identifier)
         except module_identifiers.ModuleIdentifierError as exc:
             return _fail_code(exc.status, exc.code, exc.message)
+        refused = chat_edge_refusal(auth, needs_write=True)
+        if refused is not None:
+            return refused
 
     now = now_iso()
     module_id = (existing or {}).get("module_id") or f"{project_id}:{module_name}"
@@ -594,6 +599,7 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
                          "title_changed": title_changed, "title": new_title},
             )
         module_id = f"{project_id}:{new_identifier}"
+        ai_run_ports.chat_edge_source_changed(auth)
 
     return JSONResponse(content={
         "ok": True,

@@ -613,7 +613,8 @@ def append_turn(
                 )
                 row["stale_since_seq"] = stale
                 if actor.get("kind") == "worker":
-                    ai_run_ports.chat_edge_answered((actor.get("token") or {}).get("token_id"), assigned)
+                    ai_run_ports.chat_edge_answered(
+                        (actor.get("token") or {}).get("token_id"), assigned, body, based)
             if timing is not None:
                 timing.mark("commit")
             result = {

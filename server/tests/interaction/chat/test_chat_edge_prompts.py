@@ -2,6 +2,7 @@
 else, the same on every path an AI gets a chat prompt from."""
 import pytest
 
+from flowgate.interaction.chat.edge.section import MARKER_GUIDE
 from flowgate.interaction.chat.repository import chat_edge_calls, user_chat_edge_level
 from testkit import seed
 from testkit.seed import chat_edge, flow_workflow, tokens, workspace_conversation
@@ -46,7 +47,10 @@ def builders(client, api_chat_context):
 
 
 def section_of(text):
-    """The numbered lines of the section ``text`` ends with; fails when anything but the section is there."""
+    """The numbered lines of the section ``text`` ends with, which the marker guide of the level high may follow; fails
+    when anything but the section is there."""
+    for guide in MARKER_GUIDE.values():
+        text = text.removesuffix("\n\n" + guide)
     lines = text.split("\n")
     assert lines[:3] == ["", "", "## 엣지 컨텍스트"], text
     assert [line.split(". ", 1)[0] for line in lines[3:]] == [str(n) for n in range(1, len(lines) - 2)], text
@@ -65,6 +69,7 @@ def test_a_level_only_adds_its_lines_after_the_whole_prompt(builders, talk, talk
             added[level] = chat_edge.masked(*build(conversation, admin_user, mode, locale))
         base = added.pop("base")
         assert "엣지 컨텍스트" not in base
+        assert [level for level, text in added.items() if text.endswith("\n\n" + MARKER_GUIDE[locale])] == ["high"], path
         for level, text in added.items():
             assert text.startswith(base), (path, level)
             added[level] = section_of(text[len(base):])

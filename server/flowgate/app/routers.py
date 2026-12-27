@@ -52,6 +52,7 @@ from flowgate.workspace.conversation.turns.routes import router as _conversation
 from flowgate.interaction.chat.runtime.settings_routes import router as _chat_settings_router
 # the v0.2 Conversation contract (server/flowgate).
 from flowgate.interaction.chat.session.routes import router as _conversation_router
+from flowgate.interaction.chat.edge.allowance_routes import router as _edge_allowance_router
 # the v0.2 card (Node) run settings (server/flowgate/flow/card/settings).
 from flowgate.flow.card.settings.routes import router as _card_settings_router
 from flowgate.ai.roles.routes import router as _ai_roles_router
@@ -158,6 +159,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_conversation_worker_router, prefix=f"{CONTEXT}", tags=["Conversation"])
     app.include_router(_chat_settings_router, prefix=f"{CONTEXT}/api/v1", tags=["ChatSettings"])
     app.include_router(_conversation_router, prefix=f"{CONTEXT}/api/v1", tags=["Conversation"])
+    app.include_router(_edge_allowance_router, prefix=f"{CONTEXT}/api/v1", tags=["Conversation"])
     # registered after the v0.2 Conversation router, which serves the same
     # /chat-commands and /chat-activity paths first.
     app.include_router(_chat_command_router, prefix=f"{CONTEXT}/api/v1", tags=["ChatCommands"])

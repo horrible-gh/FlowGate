@@ -14,7 +14,35 @@ LOCALES = ("ko", "en", "ja")
 CONTEXT = {"turns": [{"seq": 1, "speaker": "user", "body": "Fix the layout."}], "head_seq": 1}
 
 
-def issue(conversation: dict, user: dict, mode: str) -> dict:
+def pick(user: dict, level: str) -> None:
+    """The user picks the edge level of their chat calls."""
+    from flowgate.interaction.chat.repository import user_chat_edge_level
+
+    user_chat_edge_level.upsert(user["user_id"], level, "2026-01-01T00:00:00Z")
+
+
+def answer(worker, conversation: dict, call: dict, body: str = "I stopped.", **fields) -> int:
+    """The AI of ``call`` behind the client ``worker`` reads the chat and writes its answer; the number of its turn."""
+    head = worker.get(f"/api/v1/conversation/{conversation['doc_id']}/turns").json()["turns"][-1]["seq"]
+    response = worker.post(f"/api/v1/conversation/{conversation['doc_id']}/turn", json={
+        "body": body, "idempotency_key": call["token_id"], "based_on_seq": head, **fields})
+    assert response.status_code in (200, 201), response.text
+    return response.json()["turn"]["seq"]
+
+
+def press(client, conversation: dict, seq: int):
+    """[Allow this time] on the answer ``seq``; the response."""
+    return client.post(f"/api/v1/documents/{conversation['doc_id']}/conversation/turns/{seq}/edge-allowance", json={})
+
+
+def shown(client, conversation: dict) -> dict:
+    """``{seq: edge_context}`` of the conversation as a signed-in screen reads it."""
+    response = client.get(f"/api/v1/documents/{conversation['doc_id']}/conversation/turns")
+    assert response.status_code == 200, response.text
+    return {turn["seq"]: turn["edge_context"] for turn in response.json()["turns"]}
+
+
+def issue(conversation: dict, user: dict, mode: str, **options) -> dict:
     """The chat token of a call in ``mode``."""
     from flowgate.account.identity.tokens import service
     from testkit.seed import flow_card
@@ -22,7 +50,7 @@ def issue(conversation: dict, user: dict, mode: str) -> dict:
     flow = {"project_id": conversation["project_id"], "group_id": conversation["group_id"]}
     flow_card.chat_mode(user, flow, mode)
     return service.issue(project=flow["project_id"], group_id=flow["group_id"], action_scope="chat",
-                           doc_ref=conversation["doc_id"], issued_to=user["user_id"])
+                           doc_ref=conversation["doc_id"], issued_to=user["user_id"], **options)
 
 
 def _call(conversation: dict, user: dict, mode: str, locale: str, issued: dict | None) -> tuple[str, dict]:
