@@ -40,6 +40,34 @@ _CHAT_HISTORY_TOOL_SCHEMA = {
 }
 
 
+# The two reads of a pasted text file (a message's ``texts``), the same ones the CLI addresses give.
+_TEXT_SEARCH_TOOL_NAME = "search_text_file"
+_TEXT_READ_TOOL_NAME = "read_text_file"
+_TEXT_TOOL_NAMES = (_TEXT_SEARCH_TOOL_NAME, _TEXT_READ_TOOL_NAME)
+_TEXT_SEARCH_TOOL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "text_id": {"type": "string", "minLength": 1},
+        "q": {"type": "string", "minLength": 1, "maxLength": 200},
+        "cursor": {"type": "integer", "minimum": 0},
+    },
+    "required": ["text_id", "q"],
+    "additionalProperties": False,
+}
+_TEXT_READ_TOOL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "text_id": {"type": "string", "minLength": 1},
+        "start_line": {"type": "integer", "minimum": 1},
+        "end_line": {"type": "integer", "minimum": 1},
+        "offset": {"type": "integer", "minimum": 0},
+        "limit": {"type": "integer", "minimum": 1},
+    },
+    "required": ["text_id"],
+    "additionalProperties": False,
+}
+
+
 # The refusal code of a run_command call from a chat run that was not offered the tool (a
 # read-only token): the same code commands._authorize_run / chat_command_service give.
 _CHAT_COMMAND_WITHHELD = "chat_command_capability_required"
@@ -57,6 +85,24 @@ def _chat_tool_definitions() -> list[dict]:
                 "the forward participant cursor."
             ),
             "schema": _CHAT_HISTORY_TOOL_SCHEMA,
+        },
+        {
+            "name": _TEXT_SEARCH_TOOL_NAME,
+            "description": (
+                "Find a string in a long text the user pasted: a file in a message's `texts`, of this or an "
+                "earlier turn. Returns line, offset and surrounding text. If next_cursor is not null, call "
+                "again with it as cursor for the following matches."
+            ),
+            "schema": _TEXT_SEARCH_TOOL_SCHEMA,
+        },
+        {
+            "name": _TEXT_READ_TOOL_NAME,
+            "description": (
+                "Read a file in a message's `texts` by start_line/end_line (1-based, inclusive) or by "
+                "offset/limit in characters (0-based). One result holds only part of a long text; to read on, "
+                "call again with next_offset as offset until next_offset is null."
+            ),
+            "schema": _TEXT_READ_TOOL_SCHEMA,
         },
         {
             "name": "read_help",
@@ -379,9 +425,30 @@ def _conversation_context(run: dict, raw_token: str) -> tuple[int, dict]:
                 "tool": _CHAT_HISTORY_TOOL_NAME,
                 "help_item": "documents/access",
             }
-        return 200, merged
+        return 200, _texts_by_tool(merged)
     except Exception as exc:
         return 0, {"error": str(exc)}
+
+
+def _texts_by_tool(page: dict) -> dict:
+    """An API model has no HTTP: its text files are named by id for the two tools, without an address."""
+    for turn in page.get("turns") or []:
+        for text in turn.get("texts") or []:
+            text.pop("url", None)
+    return page
+
+
+def _conversation_text_call(run: dict, raw_token: str, name: str, tool_input: dict) -> tuple[int, dict]:
+    """Search or read a pasted text file through the same token-bound functions as the worker addresses."""
+    from flowgate.workspace.conversation.turns import routes as conversation_routes
+    asked = dict(tool_input)
+    text_id = asked.pop("text_id")
+    if name == _TEXT_SEARCH_TOOL_NAME:
+        response = conversation_routes._text_search_authenticated(
+            run["doc_ref"], text_id, raw_token, asked["q"], asked.get("cursor"))
+    else:
+        response = conversation_routes._text_read_authenticated(run["doc_ref"], text_id, raw_token, **asked)
+    return response.status_code, json.loads(response.body)
 
 
 def _conversation_history_read(
@@ -399,7 +466,7 @@ def _conversation_history_read(
         )
     except Exception as exc:
         return 0, {"error": str(exc)}
-    return response.status_code, json.loads(response.body)
+    return response.status_code, _texts_by_tool(json.loads(response.body))
 
 
 def _conversation_turn_register(run: dict, raw_token: str, tool_input: dict) -> tuple[int, dict]:

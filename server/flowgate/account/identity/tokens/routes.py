@@ -29,6 +29,7 @@ from flowgate.flow.workflow.decision.service import (
     normalize_continuation_instruction_mode,
     validate_continuation_auto_approve_item_seqs,
 )
+from flowgate.shared import ai_run_ports
 from flowgate.shared.id_validators import (
     validate_project_id,
     validate_group_id,
@@ -500,6 +501,12 @@ def _issue_token(
             continuous_review_mode=bool(is_continuous and body.continuation_review_mode),
         )
 
+    if mention:
+        mention = terminal_prompt.finalize(mention, locale=req_locale)
+        if wire_scope == "chat":
+            # last of all: nothing settles the text again after it
+            mention = ai_run_ports.chat_edge_prompt(mention, result, req_locale)
+
     return TokenIssueResponse(
         ok=True,
         raw_token=result["raw_token"],
@@ -509,7 +516,7 @@ def _issue_token(
         action_scope=resolved_action_scope,
         doc_ref=body.doc_ref,
         group_id=result.get("group_id"),
-        mention=terminal_prompt.finalize(mention, locale=req_locale) if mention else mention,
+        mention=mention,
     )
 
 

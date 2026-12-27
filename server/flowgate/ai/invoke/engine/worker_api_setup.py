@@ -24,6 +24,7 @@ from flowgate.ai.invoke.engine.runtime import (
 )
 from flowgate.ai.invoke.engine.worker_register import _run_register_context
 from flowgate.ai.invoke.engine.worker_attempt import _retry_remaining_sec
+from flowgate.shared import ai_run_ports
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,9 @@ class LoopState:
     # Set by the loop itself before its first turn.
     turn: int = field(init=False)
     model_call_failed: bool = field(init=False)
+    # The pasted text pieces and searches the model already got, and the turns they were given on top of ``max_turns``.
+    text_answers: set = field(default_factory=set)
+    text_turns: int = 0
 
 
 @dataclass
@@ -264,6 +268,10 @@ def prepare_loop(
                 + (" When the work needs a test, build or git command, call `run_command`; its "
                    "result (or the user's refusal) comes back here and you continue from it."
                    if run_command_offered else "")
+                + (" A message's `texts` are long texts the user pasted, kept as files: only `head` is shown "
+                   "here. Find a passage with `search_text_file` and read it with `read_text_file` before "
+                   "answering about one."
+                   if any(turn.get("texts") for turn in chat_context.get("turns") or []) else "")
                 + "\n"
                 + json.dumps(chat_context, ensure_ascii=False)
                 + ("\n\n" + "\n".join(chat_hints) if chat_hints else "")
@@ -273,6 +281,10 @@ def prepare_loop(
         conversation, locale=run.get("continuation_locale") or run.get("locale"),
         fallback_kind=effective_action_scope(run),
     )
+    if is_chat:
+        # last of all, at the end of everything the model is sent: nothing settles the text again after it
+        conversation[-1]["content"] = ai_run_ports.chat_edge_prompt(
+            conversation[-1]["content"], run, terminal_spec.get("locale"))
     # A chat that can neither write source (no `commit` in its block) nor run commands is
     # read-only: its re-request must not invite it to "change" anything.
     read_only_chat = bool(is_chat and not run_command_offered

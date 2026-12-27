@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from flowgate.shared import ai_run_ports
+
 _log = logging.getLogger(__name__)
 
 
@@ -18,7 +20,8 @@ def build_payload(doc: dict, result: dict) -> dict:
     return {
         "doc_id": result["doc_id"],
         "head_seq": result["head_seq"],
-        "turn": result["turn"],
+        # Every open screen reads this; the caller's own result may go to an AI, so its turn is left as it is.
+        "turn": ai_run_ports.chat_edge_turns(result["doc_id"], [result["turn"]])[0],
         "changed": bool(result.get("changed")),
         "participant": result.get("me"),
         "title": doc.get("title"),

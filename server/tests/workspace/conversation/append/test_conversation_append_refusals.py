@@ -13,6 +13,7 @@ def payload(body="hello", key="turn-key-0001", **extra):
 @pytest.mark.parametrize("sent", [
     {"body": "   \n ", "idempotency_key": "turn-key-0001"},
     {"body": "", "idempotency_key": "turn-key-0001"},
+    {"body": "", "idempotency_key": "turn-key-0001", "images": []},
     {"idempotency_key": "turn-key-0001"},
     {"body": "hello"},
     {"body": "hello", "idempotency_key": None},
@@ -73,6 +74,18 @@ def test_image_ids_that_are_not_uploaded_images_are_refused(client, conversation
 
     assert response.status_code == 422
     assert response.json()["detail"] == "message_image_invalid_link"
+
+
+def test_images_without_text_that_are_unknown_or_another_persons_leave_no_turn(client, conversation, member):
+    theirs = chats.upload_image(conversation, member)["image_id"]
+    url = f"/api/v1/documents/{conversation['doc_id']}/conversation/turn"
+
+    for number, ids in enumerate((["not-an-image-id"], ["img_" + "0" * 32], [theirs])):
+        response = client.post(url, json=payload("", key=f"turn-key-100{number}", images=ids))
+        assert response.status_code == 422 and response.json()["detail"] == "message_image_invalid_link"
+
+    after = client.post(url, json=payload("ok", key="turn-key-0002"))
+    assert after.json()["turn"]["seq"] == 1
 
 
 def test_audio_id_that_is_not_an_uploaded_audio_is_refused(client, conversation):

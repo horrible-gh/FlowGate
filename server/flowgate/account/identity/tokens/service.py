@@ -22,6 +22,7 @@ from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.flow.workflow.repository import workflow_events as db_events
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.tokens import chat_mode, scratch as token_scratch
+from flowgate.shared import ai_run_ports
 from flowgate.infra.storage.paths import (
     get_storage_root,
     to_storage_relative,
@@ -379,8 +380,14 @@ def issue(
         "client_device": client_device if action_scope == "chat" else None,
     }
 
+    # The edge level of a chat is fixed with its token; it is read before the transaction opens.
+    edge_level, edge_fallback = (ai_run_ports.chat_edge_level(issued_to) if action_scope == "chat"
+                                 else (ai_run_ports.CHAT_EDGE_BASE, False))
+
     def _create_and_log() -> None:
         db_tokens.create(data)
+        if edge_level != ai_run_ports.CHAT_EDGE_BASE:
+            ai_run_ports.chat_edge_issued(data, edge_level, False)
         db_events.create({
             "event_type": "token_issued",
             "project_id": project,
@@ -442,6 +449,8 @@ def issue(
             _log.warning("token issue scratch rollback failed for %s", token_id)
         raise
 
+    if edge_fallback:
+        ai_run_ports.chat_edge_issued(data, edge_level, True)
     if source_access == "read_write" or command_access:
         _narrow_to_the_saved_mode(issued_to, project, group_id, one_shot_claimed)
     token_scratch.sweep_on_issue(project)

@@ -13,12 +13,25 @@ from flowgate.ai.invoke.engine.worker_api_setup import (
 from flowgate.ai.invoke.engine.worker_tools import (
     chat_command_service, _CHAT_COMMAND_WITHHELD, _CHAT_HISTORY_TOOL_NAME, _api_create_question,
     _api_trace_tool, _conflict_tool_result_well_formed, _conversation_history_read,
-    _registration_error_summary,
+    _registration_error_summary, _conversation_text_call, _TEXT_SEARCH_TOOL_NAME, _TEXT_TOOL_NAMES,
 )
 from flowgate.ai.invoke.engine.runtime import (
     API_TOOL_RESULT_MAX_CHARS, _REGISTER_TOOL_NAME, _absolute_remaining_sec, _svc, logger,
 )
+from flowgate.ai.invoke.engine.runtime_params import API_TEXT_READ_MAX_TURNS
 from flowgate.ai.invoke.engine.worker_register import _run_register_context
+
+
+def _is_new_text_answer(state: LoopState, name: str, tool_input: dict, answer: dict) -> bool:
+    """Whether this answer holds a piece of a pasted text, or a search in one, the model did not have yet."""
+    if name == _TEXT_SEARCH_TOOL_NAME:
+        got = (name, tool_input["text_id"], tool_input["q"], tool_input.get("cursor") or 0)
+    else:
+        got = (name, tool_input["text_id"], answer.get("offset"), answer.get("end_offset"))
+    if got in state.text_answers:
+        return False
+    state.text_answers.add(got)
+    return True
 
 
 def check_calls(run: dict, setup: LoopSetup, this_turn: LoopTurn) -> tuple[dict, list, list]:
@@ -71,6 +84,7 @@ def run_tools(
     # a tool the model asked for in this turn that did not succeed. The
     # model has not seen that failure yet, so a resolve sent alongside it is a guess.
     failed_tools: list[str] = []
+    text_read_on = False
     for call, validation_error, call_context in zip(this_turn.tool_calls, validation_errors, call_contexts):
         if validation_error is not None:
             _status, resp = api_server_tools.error_payload(
@@ -144,6 +158,10 @@ def run_tools(
                 _status, resp = _conversation_history_read(
                     run, state.current_token, call["input"]
                 )
+            elif call["name"] in _TEXT_TOOL_NAMES:
+                _status, resp = _conversation_text_call(run, state.current_token, call["name"], call["input"])
+                if 200 <= _status < 300 and _is_new_text_answer(state, call["name"], call["input"], resp):
+                    text_read_on = True
             elif setup.is_chat and call["name"] == chat_command_service.TOOL_NAME:
                 # (no chat tool port handler registered): blocks this same
                 # loop while the request waits for the user's decision and runs; the
@@ -178,7 +196,7 @@ def run_tools(
         if (
             call["name"] not in api_server_tools.SOURCE_OPS
             and call["name"] not in (
-                "read_help", _CHAT_HISTORY_TOOL_NAME, chat_command_service.TOOL_NAME,
+                "read_help", _CHAT_HISTORY_TOOL_NAME, *_TEXT_TOOL_NAMES, chat_command_service.TOOL_NAME,
                 api_server_tools.ATTACHMENT_REQUEST_NAME,
             )
             and call["name"] not in setup.chat_tool_handlers
@@ -205,6 +223,9 @@ def run_tools(
             state.conflict_read_msgs.append((state.turn, result_msg))
         if not 200 <= _status < 300:
             failed_tools.append(call["name"])
+    if text_read_on and state.text_turns < API_TEXT_READ_MAX_TURNS:
+        state.text_turns += 1
+        state.max_turns += 1
     return completion_call, failed_tools
 
 
