@@ -59,6 +59,8 @@ const stoppedAfterSkip = (skipCause: string, error: string, detail: string | nul
   skippedDetail: { update: skipCause },
 })
 
+const updateStep = (w: Awaited<ReturnType<typeof setup>>) => w.findAll('[data-test=git-execution-steps] .st')[1]!
+
 describe('remote failure reason', () => {
   it('names the cause of an individual update that failed after the retries', async () => {
     const w = await setup(failing('network'))
@@ -116,27 +118,24 @@ describe('remote failure reason', () => {
     expect(result.text()).toContain('완료 · 받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
   })
 
-  it('says the update was passed over on the stop line too, without repeating the same reason', async () => {
+  it('says on the update step that it was passed over, and on the stop line the stop reason alone', async () => {
     const run = stoppedAfterSkip('network', 'git_error', 'network')
     const w = await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
-    const reason = w.find('[data-test=git-stop-reason]').text()
-    expect(reason).toContain('푸시에서 멈춤 · 받아오기 건너뜀 · 원격에 연결하지 못함 · 네트워크 확인')
-    expect(reason.split('원격에 연결하지 못함').length - 1).toBe(1)
+    expect(w.find('[data-test=git-stop-reason]').text()).toBe('원격에 연결하지 못함')
+    expect(updateStep(w).attributes('title')).toContain('받아오기 건너뜀 · 원격에 연결하지 못함')
   })
 
   it('names both reasons when the skip and the stop differ', async () => {
     const run = stoppedAfterSkip('timeout', 'push_rejected', null)
     const w = await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
-    const reason = w.find('[data-test=git-stop-reason]').text()
-    expect(reason).toContain('푸시에서 멈춤 · 받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
-    expect(reason).toContain('푸시 거절됨')
+    expect(w.find('[data-test=git-stop-reason]').text()).toBe('푸시 거절됨')
+    expect(updateStep(w).attributes('title')).toContain('받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
   })
 
   it('keeps the plain stop line when nothing was passed over', async () => {
     const run: GitExecution = { ...stoppedAfterSkip('network', 'git_error', 'network'), skipped: {}, skippedDetail: {} }
     const w = await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
-    const reason = w.find('[data-test=git-stop-reason]').text()
-    expect(reason).toContain('푸시에서 멈춤 · 원격에 연결하지 못함')
-    expect(reason).not.toContain('받아오기 건너뜀')
+    expect(w.find('[data-test=git-stop-reason]').text()).toBe('원격에 연결하지 못함')
+    expect(updateStep(w).attributes('title')).toBeUndefined()
   })
 })
