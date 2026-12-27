@@ -1,7 +1,6 @@
 // Conversation session context: the object the session parts share, and the types only the parts use.
 import type { ComputedRef, DeepReadonly, Reactive, Ref, WatchHandle } from 'vue'
-import type { BackgroundReadOption } from '@shared/api'
-import type { CreateChatOptions } from './api'
+import type { BackgroundReadOption, CreateChatOptions } from './api'
 import type { ConversationSource } from './conversationSource'
 import type { DraftSendSnapshot } from './drafts'
 import type { FollowUpMark, FollowUpView, RunEnd } from './followUps'
