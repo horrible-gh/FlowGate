@@ -160,7 +160,8 @@ def commit_tr_conflict(
                 reflection.record_commit(
                     group_id=group_id, node_key=context.get("node_key") or "", commit_sha=commit,
                     commit_kind="conflict_resolution", root=root, project_id=project_id,
-                    doc_id=context.get("doc_id") or None, attempt_id=context.get("attempt_id"))
+                    doc_id=context.get("doc_id") or None, attempt_id=context.get("attempt_id"),
+                    **(context.get("join_origin") or {}))      # a join card's: the line it merged and its last card
         if not time_machine:
             # Either way the revert is over; the sequencer state is what is left of it.
             _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)

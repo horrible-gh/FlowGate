@@ -26,6 +26,8 @@ asked after the commit. From there it rides the integration of ``result.merge`` 
   The attempt is ``conflict`` and the run waits (idle ``merge_conflict`` once nothing else works); nothing starts from
   the Flow branch HEAD silently. The session's commit closes it and the join goes on (``finish``: the next line, else
   done); an abort fails it (``conflict_aborted``) and the next command asks it again, as for a card's merge.
+- every merge commit is recorded as the join card's reflection with the line it brought in and that line's last card
+  (``_record_merges``; the conflict window records the one it commits). ``merges`` finds them all again in Git.
 - once every line is merged: in one Flow guard the attempt is ``integrated`` with the target's tip as its
   ``result_commit`` -- so the card after the join starts from the merged lines (``workspace._inputs``), never merges
   the lines again in its own worktree -- and the node is done by the node event ``join_merged`` (``frontier``:
@@ -58,6 +60,7 @@ import sqlalchemy as sa
 from flowgate.delivery.gate.merge import review as git
 from flowgate.delivery.gate.merge import commit as git_commit, conflict
 from flowgate.delivery.gate.merge.branches import catalog as branches
+from flowgate.delivery.report.reflection import history, record as reflection, store as reflections
 from flowgate.flow.graph.model.frontier import RunEvent
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.line_model import MERGING_TYPES
@@ -123,10 +126,19 @@ class Target:
     incoming: list = field(default_factory=list)
     reason: Optional[str] = None
     start: Optional[str] = None     # line N >= 2 with no branch yet: the commit its branch is made at (``_line_start``)
+    sources: dict = field(default_factory=dict)     # line number -> the card whose arrow brings it here, its last one
+    line_of: dict = field(default_factory=dict)     # card -> its line number
 
     @property
     def merges(self) -> bool:
         return self.mode == WORKTREE and self.reason is None
+
+    def origin(self, number: int, branch: str) -> dict:
+        """The line a merge brings in and its last card, as its reflection keeps them. A result merged by its commit
+        (``RESULT_LINE``: ``branch`` is its card) is on the line of that card."""
+        if number == RESULT_LINE:
+            return {"line_no": self.line_of.get(branch) or lines.FIRST_LINE, "source_node_key": branch}
+        return {"line_no": number, "source_node_key": self.sources.get(number)}
 
 
 def _run_mode(row: dict, project_id: str) -> str:
@@ -165,10 +177,13 @@ def target(row: dict) -> Target:
     repo = Path(repo)
     found = lines.of_definition(row["group_id"], _record(row["group_id"], row["revision_no"]))
     own = found.line_of.get(row["node_key"]) or lines.FIRST_LINE
-    carried = {found.carried(source, node, edge_id) for edge_id, source, node in found.edges
-               if node == row["node_key"]}
+    sources: dict = {}
+    for edge_id, source, node in found.edges:
+        number = found.carried(source, node, edge_id)
+        if node == row["node_key"] and isinstance(number, int):
+            sources.setdefault(number, source)
     incoming = []
-    for number in sorted(n for n in carried if isinstance(n, int) and n != own):
+    for number in sorted(n for n in sources if n != own):
         branch = lines.branch_of(flow_branch, number)
         if git._ref_exists(repo, "refs/heads/" + branch):
             incoming.append((number, branch))
@@ -176,7 +191,8 @@ def target(row: dict) -> Target:
     start = None
     if own > lines.FIRST_LINE and not git._ref_exists(repo, "refs/heads/" + branch):
         start = _line_start(row, found, own)
-    return Target(WORKTREE, project_id, repo, git.src_root(name, branch), branch, own, incoming, start=start)
+    return Target(WORKTREE, project_id, repo, git.src_root(name, branch), branch, own, incoming, start=start,
+                  sources=sources, line_of=dict(found.line_of))
 
 
 def _line_start(row: dict, found, own: int) -> Optional[str]:
@@ -254,6 +270,70 @@ def remaining(found: Target, row: Optional[dict] = None) -> list[tuple[int, str,
     return out
 
 
+# -- the merge commits it left -----------------------------------------------------------------------------------------
+
+_ORIGIN = ("line_no", "source_node_key")
+
+
+def _asked(row: dict) -> dict[str, dict]:
+    """``{line tip: its line and last card}`` of every merge the attempt began (``_begin``'s run events)."""
+    asked = {}
+    for event in run_store._all(
+            sa.select(_v.payload_json)
+            .where(_v.run_id == row["run_id"], _v.cause == result_merge.CAUSE, _v.reason == INTEGRATING)
+            .order_by(_v.event_seq)):
+        try:
+            payload = json.loads(event["payload_json"] or "{}") or {}
+        except (TypeError, ValueError):
+            continue
+        if payload.get("attempt_id") == row["attempt_id"] and payload.get("join_input"):
+            asked[payload["join_input"]] = payload.get("join_origin") or {}
+    return asked
+
+
+def merges(row: dict, found: Optional[Target] = None) -> list[dict]:
+    """Every merge commit the join card's (or subflow end card's) attempt left on its branch, oldest first:
+    ``{commit_sha, parent_commit, line_tip, line_no, source_node_key}``. The attempt row keeps only the tip after the
+    last one. ``line_tip`` is the merge's second parent, never an id written in a message, so it holds after the branch
+    was moved too. A line that was merged already left none. Raises when the repository cannot be read
+    (``GraphSourceError``, ``reflection.ReflectionError``): no answer is not "no merge"."""
+    found = found or target(row)
+    if found.mode == DOCUMENT_ONLY:
+        return []
+    if found.reason:
+        raise port.GraphSourceError("graph_worktree_unavailable", reason=found.reason)
+    tip = row.get("integrated_commit") or _tip(found.repo, found.branch)
+    if not tip:
+        return []
+    recorded = {r["commit_sha"]: r for r in reflections.card_rows(row["group_id"], row["node_key"])
+                if r["attempt_id"] == row["attempt_id"] and not r["replaced_by_sha"]
+                and r["commit_kind"] in ("merge", "conflict_resolution")}
+    asked = _asked(row)
+    out = []
+    for merge in history.attempt_merges(found.repo, tip, row["attempt_id"], line_tips=asked, commits=recorded):
+        told = [recorded.get(merge["commit_sha"]) or {}, asked.get(merge["line_tip"]) or {}, merge]
+        if merge["source_node_key"]:                # a result merged by its commit: the message names its card
+            told.append(found.origin(RESULT_LINE, merge["source_node_key"]))
+        elif merge["line_no"]:
+            told.append(found.origin(merge["line_no"], ""))
+        out.append({**merge, **{key: next((t[key] for t in told if t.get(key) is not None), None) for key in _ORIGIN}})
+    return out
+
+
+def _record_merges(row: dict, found: Target, resolved: Optional[str] = None) -> None:
+    """The reflections of the merges made so far; one recorded already stays as it is. ``resolved``: the line tip whose
+    conflict was just settled -- its commit, when the conflict window did not make it, is that resolution. Never raises:
+    a join is not stopped by its record."""
+    try:
+        for merge in merges(row, found):
+            reflection.record_merge_commit(
+                group_id=row["group_id"], node_key=row["node_key"], attempt_id=row["attempt_id"],
+                merge_sha=merge["commit_sha"], result_sha=merge["line_tip"], resolved=merge["line_tip"] == resolved,
+                **{key: merge[key] for key in _ORIGIN})
+    except Exception:  # noqa: BLE001 -- the reads list a merge without a record as unrecorded
+        log.warning("Graph join merges not recorded attempt=%s", row["attempt_id"], exc_info=True)
+
+
 # -- the opening (inside its Flow guard) -------------------------------------------------------------------------------
 
 def open_join(ctx, row: dict) -> None:
@@ -275,7 +355,7 @@ def open_join(ctx, row: dict) -> None:
 
 # -- the merge (the Flow's drain, outside every guard) -----------------------------------------------------------------
 
-def _begin(attempt_id: str, flow_id: str, tip: str, expect) -> bool:
+def _begin(attempt_id: str, flow_id: str, tip: str, expect, origin: dict) -> bool:
     """In the Flow guard: the attempt goes (or stays) ``integrating`` with the line's tip as its ``result_commit`` (what
     its session names and its close is judged by). The first line only while the run may start a merge
     (``_runnable``); a later one while the run is still opening (a Stop's ``stopping`` lets the merged lines stand)."""
@@ -296,7 +376,7 @@ def _begin(attempt_id: str, flow_id: str, tip: str, expect) -> bool:
                 .values(integration_status="integrating", integration_reason=None, result_commit=tip),
                 sa.select(_a.attempt_id).where(*found)) != 1:
             return False
-        result_merge._note(current, INTEGRATING, None, join_input=tip)
+        result_merge._note(current, INTEGRATING, None, join_input=tip, join_origin=origin)
         return True
     return result_merge.with_flow_guard(flow_id, body)
 
@@ -359,7 +439,7 @@ def _merge_line(row: dict, found: Target, number: int, branch: str, tip: str) ->
             doc_code="", target_sha=tip, original_sha=None, subject=subject, body=body,
             extra_context={"attempt_id": row["attempt_id"], "node_key": row["node_key"], "run_id": row["run_id"],
                            "result_commit": tip, "auto_resolve_requested": False, "join_card": True,
-                           "join_line": number, "join_branch": branch,
+                           "join_line": number, "join_branch": branch, "join_origin": found.origin(number, branch),
                            **({"line_branch": found.branch} if found.line_no > lines.FIRST_LINE else {})})
         if session is None:
             proc = git._abort_merge(root)
@@ -392,7 +472,7 @@ def integrate(attempt_id: str) -> str:
         result_merge.with_flow_guard(row["group_id"], lambda: lines.reserve(row))
     expect = (PENDING,)
     for number, branch, tip in remaining(found, row):
-        if not _begin(attempt_id, row["group_id"], tip, expect):
+        if not _begin(attempt_id, row["group_id"], tip, expect, found.origin(number, branch)):
             if expect == (INTEGRATING,) and result_merge._set(attempt_id, PENDING, PAUSED_REASON, (INTEGRATING,)):
                 return PENDING
             return SKIPPED
@@ -405,6 +485,7 @@ def integrate(attempt_id: str) -> str:
                 log.exception("Graph join merge failed attempt=%s line=%s", attempt_id, number)
                 status, value = FAILED, type(exc).__name__
             if status == INTEGRATED:
+                _record_merges(row, found)
                 continue
             if status == CONFLICT:
                 result_merge._set(attempt_id, CONFLICT, result_merge.SESSION_REASON + str(value), (INTEGRATING,))
@@ -439,6 +520,7 @@ def finish(attempt_id: str, _integrated: Optional[str], expect) -> str:
     found = target(row)
     head, merged = None, []
     if found.merges:
+        _record_merges(row, found, row.get("result_commit") if result_merge._status(row) == CONFLICT else None)
         if remaining(found, row):
             return PENDING if result_merge._set(attempt_id, PENDING, NEXT_LINE, expect) else SKIPPED
         lost = missing(row, found)
