@@ -161,8 +161,8 @@ describe('a run waiting on a conflict session', () => {
   it('names an aborted conflict session as the stop reason', async () => {
     const { wrapper: w } = await setup(run({ status: 'stopped', error: 'merge_aborted' }), false)
     const reason = w.find('[data-test=git-stop-reason]')
-    expect(reason.text()).toContain('받아오기에서 멈춤')
-    expect(reason.text()).toContain('충돌 세션 중단됨')
+    expect(reason.text()).toBe('충돌 세션 중단됨')
+    expect(w.find('[data-test=git-execution-steps] .st.bad').text()).toBe('받아오기')
     expect(reason.text()).not.toContain('알 수 없는 이유')
   })
 

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { DesignerGitPanel } from '@/features/git'
 import { newExecution, type GitExecution, type GitPushReject } from '@/features/git/gitExecution'
 import { mountApp } from '@testkit/mount/mountApp'
-import { serveGitPanelRoutes } from '@testkit/seed/features/git/gitPanelScreen'
+import { click, q, serveGitPanelRoutes, text } from '@testkit/seed/features/git/gitPanelScreen'
 import { GIT_GROUP_ID, GIT_PROJECT_ID, createGitSourceFake } from '@testkit/seed/features/git/gitSourceFake'
 import { createWorktreeSourceFake } from '@testkit/seed/features/git/worktreeSourceFake'
 import { manualMergeView, mergeResultRow, mergeResults, worktreeStatus } from '@testkit/seed/features/git/worktreeData'
 import { settle } from '@testkit/time/settle'
 
-// A push that GitHub refused for a missing token permission names that permission and keeps the same buttons.
+// A push that GitHub refused for a missing token permission names that permission; its window has the refusal's lines and what to turn on.
 
 const LINE = '! [remote rejected] v0.2 -> v0.2 (refusing to allow a Personal Access Token to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)'
 
@@ -44,23 +44,30 @@ async function setup(kind: GitPushReject['kind'], locale: 'ko' | 'en' = 'ko') {
 describe('workflow permission push reject', () => {
   it('names the missing Workflows permission and keeps the same buttons', async () => {
     const w = await setup('workflow')
-    expect(w.find('[data-test=git-stop-reason]').text()).toContain('푸시 거절됨 · 토큰에 Workflows 권한 없음')
-    expect(w.find('[data-test=git-reject-same]').text()).toBe('GitHub 토큰에서 Workflows 권한을 켠 뒤 [다시 푸시]')
+    expect(w.find('[data-test=git-stop-reason]').text()).toBe('푸시 거절됨 · 토큰에 Workflows 권한 없음')
+    expect(q('git-reject-same')).toBeNull()
     expect(w.find('[data-test=git-reject-rollback]').exists()).toBe(true)
     expect(w.find('[data-test=git-retry]').text()).toBe('다시 푸시')
     expect(w.find('[data-test=git-fix-settings]').exists()).toBe(false)
-    expect(w.find('[data-test=git-reject-lines]').text()).toContain('without `workflow` scope')
+    await click('git-reject-open')
+    expect(text('git-error-title')).toBe('푸시 거절됨 · 토큰에 Workflows 권한 없음')
+    expect(text('git-reject-same')).toBe('GitHub 토큰에서 Workflows 권한을 켠 뒤 [다시 푸시]')
+    expect(text('git-reject-lines')).toContain('without `workflow` scope')
+    expect(q('git-reject-link')).toBeNull()
   })
 
   it('says the same in English', async () => {
     const w = await setup('workflow', 'en')
     expect(w.find('[data-test=git-stop-reason]').text()).toContain('Push rejected · token lacks the Workflows permission')
-    expect(w.find('[data-test=git-reject-same]').text()).toBe('Turn on the Workflows permission of the GitHub token, then [Push again]')
+    await click('git-reject-open')
+    expect(text('git-reject-same')).toBe('Turn on the Workflows permission of the GitHub token, then [Push again]')
   })
 
-  it('leaves the other kind as before', async () => {
+  it('shows the other kind with its lines alone', async () => {
     const w = await setup('other')
     expect(w.find('[data-test=git-stop-reason]').text()).toContain('푸시 거절됨 · 원격이 거절함')
-    expect(w.find('[data-test=git-reject-same]').text()).toBe('다시 시도해도 같은 이유로 거절됩니다')
+    await click('git-reject-open')
+    expect(text('git-reject-lines')).toContain('remote rejected')
+    expect(q('git-reject-same')).toBeNull()
   })
 })

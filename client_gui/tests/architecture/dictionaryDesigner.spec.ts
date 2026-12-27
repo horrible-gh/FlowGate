@@ -10,7 +10,7 @@ import { realRoots } from '@testkit/rules/sourceFiles'
 const { srcRoot } = realRoots
 
 // The blocks of the designer part, one per designer area.
-const DESIGNER_BLOCKS = ['center', 'file_explorer', 'file_menu', 'inspector', 'nodeTitle', 'palette', 'project_explorer', 'shell', 'top']
+const DESIGNER_BLOCKS = ['center', 'file_explorer', 'file_menu', 'inspector', 'nodeTitle', 'palette', 'project_explorer', 'shell', 'test_cases', 'top']
 
 // The lines of each known bug. A line that is not listed here is a new violation and stays in the rest of its judgment. The center text is matched by pattern.
 const BLOCK_BUG = ['archive', 'lines'].map((name) => `designer: unexpected: ${name}`)

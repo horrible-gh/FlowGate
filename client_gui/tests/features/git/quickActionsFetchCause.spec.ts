@@ -36,8 +36,8 @@ describe('fetch failure cause of a stopped run', () => {
   it('names a timeout and offers no settings fix', async () => {
     const w = await setup(stopped('timeout'))
     const reason = w.find('[data-test=git-stop-reason]')
-    expect(reason.text()).toContain('푸시에서 멈춤')
-    expect(reason.text()).toContain('원격 응답 없음(시간 초과)')
+    expect(reason.text()).toBe('원격 응답 없음')
+    expect(reason.attributes('title')).toContain('원격 응답 없음(시간 초과) · 자동 재시도 후에도 실패')
     expect(reason.attributes('title')).toContain('git_error · timeout')
     expect(w.find('[data-test=git-fix-settings]').exists()).toBe(false)
     expect(w.find('[data-test=git-retry]').exists()).toBe(true)

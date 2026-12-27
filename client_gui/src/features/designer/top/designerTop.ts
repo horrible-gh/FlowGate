@@ -63,6 +63,8 @@ export type DesignerTopCommand =
   | 'view.terminal'
   /** the toolbar's / taskbar's [파일] (anyone, while a Flow is open) — opens the File tool (rightDockTools `openFile`). */
   | 'view.files'
+  // The open Flow's test case window: opened, or closed again.
+  | 'view.test-cases'
   | 'view.fit'
   | 'view.zoom-in'
   | 'view.zoom-out'

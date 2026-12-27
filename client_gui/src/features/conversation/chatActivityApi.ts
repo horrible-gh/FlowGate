@@ -25,6 +25,8 @@ import type {
   WorkChangeFile,
 } from './types'
 
+export type { BackgroundReadOption }
+
 // ── Command requests / run changes ─────────────────────────────────
 interface RawAnchor {
   anchor_seq?: number | null
