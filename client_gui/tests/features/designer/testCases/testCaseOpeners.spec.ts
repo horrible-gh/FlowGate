@@ -59,4 +59,25 @@ describe('the two test case buttons', () => {
     expect(reads()).toBe(before + 1)
     ui.dispose()
   })
+
+  it('keeps the scenario window open while a test case is being saved, and lets it close afterwards', async () => {
+    testCardWindowServer()
+    testScenarioServer()
+    const ui = windowsUi()
+    const wrapper = await ui.render(['scenario'], null)
+    const closeButton = () => wrapper.get('[data-modeless-action="close"]')
+    testCaseWindowBusy.value = true
+    await settle(1)
+    expect(closeButton().attributes('disabled')).toBeDefined()
+    await closeButton().trigger('click')
+    await settle(1)
+    expect(wrapper.find('[data-test="scenario-window"]').exists()).toBe(true)
+    testCaseWindowBusy.value = false
+    await settle(1)
+    expect(closeButton().attributes('disabled')).toBeUndefined()
+    await closeButton().trigger('click')
+    await settle(1)
+    expect(wrapper.find('[data-test="scenario-window"]').exists()).toBe(false)
+    ui.dispose()
+  })
 })

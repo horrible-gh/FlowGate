@@ -5,7 +5,7 @@
 <script setup lang="ts">
 // The Flow's test case window: one window, opened by the toolbar's [테스트] for the open Flow and by a scenario window's
 // [테스트] for its card. The same button closes it again. Each opening starts from the whole list with nothing checked.
-// While the window saves or deletes a case neither button does anything; a closed Flow tab or scenario window still closes it.
+// While it saves or deletes a case, neither button nor a scenario window's × works; a closed Flow tab still closes it.
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { requestTestCardScenario, testCaseWindowBusy, testCaseWindowOpener, type TestCasePutCard } from '../inspector/features/testSpec/testCardSession'
 import TestCaseWindow from './TestCaseWindow.vue'
