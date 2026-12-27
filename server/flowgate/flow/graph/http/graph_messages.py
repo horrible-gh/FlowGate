@@ -256,6 +256,54 @@ TIME_MACHINE_REASONS = {
         "이 Flow의 작업 폴더가 없어 되돌리지 않았습니다. 그룹 브랜치는 그대로입니다.",
         "This Flow has no worktree, so nothing was reverted. The group branch is unchanged.",
         "この Flow の作業フォルダーがないため、戻しませんでした。グループブランチはそのままです。"),
+    # before a rewind that moves branches starts (a join, a card of another line)
+    "already_published": (
+        "이미 병합되었거나 푸시된 합류가 있어 되돌릴 수 없습니다.",
+        "A join to undo is merged or pushed already, so it cannot be rewound.",
+        "すでにマージまたはプッシュされた合流があるため、巻き戻せません。"),
+    "chat_ai_active": (
+        "이 Flow에서 채팅 AI가 작업 중입니다.", "A chat AI is working in this Flow.",
+        "この Flow でチャット AI が作業中です。"),
+    "worktree_dirty": (
+        "되돌릴 브랜치의 작업 폴더에 커밋하지 않은 변경이 있습니다.",
+        "A worktree of a branch to rewind has uncommitted changes.",
+        "巻き戻すブランチの作業フォルダーにコミットしていない変更があります。"),
+    "gate_decision_reserved": (
+        "확인 카드의 결정이 아직 처리 중입니다.", "A gate decision is still being carried out.",
+        "確認カードの決定がまだ処理中です。"),
+    "checks_in_progress": (
+        "대기 또는 실행 중인 Self-check, 테스트, 명령이 있습니다.",
+        "Self-checks, tests or commands are waiting or running.",
+        "待機中または実行中の Self-check、テスト、コマンドがあります。"),
+    "git_jobs_in_progress": (
+        "아직 끝나지 않은 Git 작업이 있습니다.", "Git jobs of this Flow are unfinished.",
+        "まだ終わっていない Git ジョブがあります。"),
+    "approval_in_progress": (
+        "문서 승인이 진행 중이거나 복구가 필요합니다.", "A document approval is in progress or needs recovery.",
+        "文書の承認が進行中か、復旧が必要です。"),
+    "attempt_workspace_open": (
+        "되돌릴 구간에서 시작한 다른 카드의 작업 폴더가 열려 있습니다.",
+        "Another card is open in a workspace that starts from the commits to rewind.",
+        "巻き戻す区間から始まった別のカードの作業フォルダーが開いています。"),
+    "work_slot_released": (
+        "확인 카드의 정리로 작업 폴더가 반납되어 되돌릴 수 없습니다.",
+        "The worktree was released by a gate's cleanup, so nothing can be rewound.",
+        "確認カードの整理で作業フォルダーが返却されたため、巻き戻せません。"),
+    "workspace_job_failed": (
+        "되돌릴 구간에서 시작하는 작업 폴더의 준비가 실패한 상태입니다.",
+        "Preparing a worktree that starts from the commits to rewind has failed.",
+        "巻き戻す区間から始まる作業フォルダーの準備が失敗しています。"),
+    "work_base_unsettled": (
+        "이 Flow의 작업 기준이 확정되지 않았습니다.", "The work base of this Flow is not settled.",
+        "この Flow の作業基準が確定していません。"),
+    "commits_unverified": (
+        "되돌릴 커밋을 브랜치에서 확인할 수 없어 되돌리지 않았습니다.",
+        "The commits to undo could not be verified on their branch, so nothing was changed.",
+        "戻すコミットをブランチで確認できないため、戻しませんでした。"),
+    "line_tip_missing": (
+        "지워진 라인 브랜치의 마지막 커밋을 찾을 수 없어 되돌리지 않았습니다.",
+        "The last commit of a deleted line branch could not be found, so nothing was changed.",
+        "削除されたラインブランチの最後のコミットが見つからないため、戻しませんでした。"),
 }
 
 

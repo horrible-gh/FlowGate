@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, SUBFLOW_END_NODE_TYPE
 from flowgate.flow.graph.validation.run_scope import run_scope
 
 
@@ -40,6 +40,7 @@ class Snapshot:
     gate_decisions: list[dict] = field(default_factory=list)
     gate_jobs: list[dict] = field(default_factory=list)
     subflow_starts: dict = field(default_factory=dict)  # subflow card -> start card, of the run's adopted revision
+    direct_commits: list[dict] = field(default_factory=list)  # made straight on a branch: {node_key, attempt_id, commit_sha}
 
 
 def input_ids(attempt: dict) -> list[str]:
@@ -52,8 +53,11 @@ def input_ids(attempt: dict) -> list[str]:
     return sorted(set(value))
 
 
-def calculate(snapshot: Snapshot, node_key: str) -> dict:
+def calculate(snapshot: Snapshot, node_key: str, *, joins: bool = False) -> dict:
     """Stable JSON-compatible contract; reasons use codes, localization is outside.
+
+    joins: the caller takes back a join's merges and a card's direct commits itself, so
+    they need no ledger row. Otherwise a range with one of them stays refused.
 
     impact.commits describes ownership, NOT an ordered revert plan. Only integration
     commits belong on the group branch; result commits must not be reverted again.
@@ -151,6 +155,8 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
               and r.get("node_key") == by_id[r["attempt_id"]]["node_key"]
               and r.get("group_id") == snapshot.flow_id]
     attributed = {r["attempt_id"] for r in ledger if r.get("state") in ("live", "no_commit")}
+    direct_nodes = {c["node_key"] for c in snapshot.direct_commits}
+
     def needs_attribution(attempt):
         if attempt.get("input_source") == "document_only":
             return False
@@ -159,6 +165,12 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
         # The end card of a subflow makes no result: it records the head of its line after the merges and never has a
         # ledger row. Each result it merged is attributed to the card that made it.
         if node is not None and node.node_type == SUBFLOW_END_NODE_TYPE:
+            return False
+        if joins and node is not None and node.node_type == JOIN_NODE_TYPE:
+            return False
+        # Its work is the commits it made straight on the branch, each with its reflection.
+        if joins and attempt["node_key"] in direct_nodes and not attempt.get("integrated_commit") \
+                and attempt.get("result_commit") in (None, "", attempt.get("input_commit")):
             return False
         # Once a result exists, missing ownership must still fail closed.
         if attempt.get("result_commit") or attempt.get("integrated_commit"):
@@ -228,6 +240,7 @@ def calculate(snapshot: Snapshot, node_key: str) -> dict:
                             key=lambda d: (d["doc_id"], d["attempt_id"])),
         "ledger_rows": sorted(ledger, key=lambda r: r["id"]),
         "commits": commits,
+        "direct_commits": [dict(c) for c in snapshot.direct_commits if c["node_key"] in affected],
         "gate_decisions": [d for d in snapshot.gate_decisions if d["node_key"] in affected],
     }
     return {"flow_id": snapshot.flow_id, "run_id": run.get("run_id"), "node_key": asked,

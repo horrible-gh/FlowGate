@@ -15,6 +15,8 @@ line when it is made (``plan``), and once the input is final the line branch is 
 
 - reused when it holds the input already (a later card of the line, a card prepared again),
 - moved forward when the input holds it (a new run whose branching card went on from the line's last end),
+- moved to the input when it holds no work any more (every card of the line was rewound: its commits and the ones that
+  undo them leave the files it was branched with),
 - refused otherwise (``line_branch_diverged``): the branch holds work the input does not have, an unmerged line of
   an earlier run. Nothing is overwritten; a person merges the line (the branch merge) or removes the branch.
 
@@ -269,6 +271,12 @@ def _require_pin(flow_id: str, number: int, head: Optional[str], branch: str) ->
                                     line_branch=branch, line_no=number, line_head=head, pinned_head=pinned)
 
 
+def _spent(repo: Path, tip: str, input_commit: str) -> bool:
+    """The branch at ``tip`` has the files of the commit it left ``input_commit``'s history at: no work is on it."""
+    base = _git(["merge-base", tip, input_commit], repo, "line_branch_diverged").stdout.strip()
+    return git._run_git(["diff", "--quiet", base, tip], cwd=repo).returncode == 0
+
+
 def ensure(row: dict, project_id: str, repo: Path, line: Optional[dict], input_commit: str) -> bool:
     """Under the attempt's Git locks, once its input is final: the branch and worktree of the marker's ``line``
     (N >= 2) at ``input_commit`` -- made, reused, moved forward or refused (``line_branch_diverged``) as the module
@@ -282,13 +290,14 @@ def ensure(row: dict, project_id: str, repo: Path, line: Optional[dict], input_c
     root = line_root(project_id, branch)
     ref = "refs/heads/" + branch
     tip = git._rev_parse(repo, ref + "^{commit}") if git._ref_exists(repo, ref) else None
-    created = forward = False
+    created = forward = spent = False
     if tip is None:
         _git(["update-ref", "-m", "flowgate: line branch", ref, input_commit, ""], repo, "line_branch_create_failed",
              line_branch=branch)
         created = True
     elif tip != input_commit and git._is_ancestor(repo, input_commit, tip) is not True:
-        if git._is_ancestor(repo, tip, input_commit) is not True:
+        spent = git._is_ancestor(repo, tip, input_commit) is not True
+        if spent and not _spent(repo, tip, input_commit):
             raise port.GraphSourceError("graph_worktree_unavailable", reason="line_branch_diverged",
                                         line_branch=branch, line_tip=tip, input_commit=input_commit)
         forward = True
@@ -301,7 +310,8 @@ def ensure(row: dict, project_id: str, repo: Path, line: Optional[dict], input_c
         if git._dirty(root, include_untracked=False):
             raise port.GraphSourceError("graph_worktree_unavailable", reason="line_worktree_dirty",
                                         line_branch=branch)
-        _git(["merge", "--ff-only", input_commit], root, "line_branch_forward_failed", line_branch=branch)
+        _git(["reset", "--keep", input_commit] if spent else ["merge", "--ff-only", input_commit], root,
+             "line_branch_forward_failed", line_branch=branch)
     if created:
         log.info("line branch %s made at %s for attempt %s", branch, input_commit, row["attempt_id"])
     return created

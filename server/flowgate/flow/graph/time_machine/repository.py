@@ -17,6 +17,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.delivery.gate.repository import git_integration
+from flowgate.delivery.report.reflection import store as reflections
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import Graph, GraphEdge
 from flowgate.flow.graph.projection.graph_projector import to_graph_node
@@ -62,6 +63,23 @@ def _documents(flow_id: str, current_ids: set[str]) -> list[dict]:
                 out.append({"doc_id": doc_id, "attempt_id": owner["attempt_id"],
                             "node_key": owner["node_key"], "stage": owner.get("stage")})
     return out
+
+
+def _direct_commits(flow_id: str) -> list[dict]:
+    """The commits a card made straight on a branch, still in the source, newest first: its reflections of ``work``
+    that are neither the result of an attempt nor in the ledger (those come with a merge or a document's approval)."""
+    if not reflections.available():
+        return []
+    rows = [r for r in reflections.group_rows(flow_id) if r["commit_kind"] == "work" and r["node_key"]
+            and not r["replaced_by_sha"] and not r["removed_at"]]
+    if not rows:
+        return []
+    known = {r["sha"] for r in run_store._all(
+        sa.select(_a.result_commit.label("sha")).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id).where(_r.group_id == flow_id))}
+    known |= {r["sha"] for r in run_store._all(sa.select(_l.commit_sha.label("sha")).where(_l.group_id == flow_id))}
+    return [{key: r[key] for key in ("node_key", "attempt_id", "commit_sha")} for r in rows
+            if r["commit_sha"] not in known]
 
 
 def incomplete_operations(flow_id: str) -> list[dict]:
@@ -157,6 +175,7 @@ def read_snapshot(flow_id: str) -> Snapshot:
         sa.select(_l.id, _l.group_id, _l.doc_id, _l.attempt_id, _l.node_key, _l.state, _l.commit_sha, _l.skip_reason)
         .where(_l.group_id == flow_id, _l.attempt_id.is_not(None)).order_by(_l.id))
     snapshot.documents = _documents(flow_id, current_ids)
+    snapshot.direct_commits = _direct_commits(flow_id)
     from flowgate.delivery.gate.decisions import rounds
     graph = snapshot.revisions.get(run["revision_no"])
     gates = {n.key for n in graph.nodes if n.node_type == "gate"} if graph else set()

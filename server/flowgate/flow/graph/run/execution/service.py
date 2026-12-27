@@ -722,6 +722,11 @@ def _settle():
     return settle
 
 
+def _published():
+    from flowgate.flow.graph.time_machine import published
+    return published
+
+
 def execution_wire(run_id, flow_id, attempt_id=None):
     """The execution counts of a run read (``scheduling.wire``); the run read itself (no attempt) also tells
     the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
@@ -819,6 +824,8 @@ _ACTIONS = {
     "held_nodes": lambda flow_id: _discard().not_openable(flow_id),
     # The Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
     "discarded_nodes": lambda flow_id: _discard().discarded(flow_id),
+    # The cards a rewind from which is refused: their join is merged into the target branch or pushed (the run read).
+    "published_nodes": lambda run_id, flow_id: _published().nodes(run_id, flow_id),
     # gates waiting for a round split after an abandoned recovery, never opened either (not a Hold).
     "opening_held": lambda flow_id: _settle().opening_held(flow_id),
     # (T-2): a run read's idle reason, a stored ``waiting_approval`` read as waiting_confirm /
