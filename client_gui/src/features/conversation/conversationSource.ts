@@ -45,6 +45,8 @@ export interface ConversationSource {
   fetchTurns(chatId: string, query: api.TurnsQuery): Promise<TurnsPage>
   postTurn(chatId: string, input: api.PostTurnInput): Promise<{ turn: ConversationTurn | null; headSeq: number }>
   markRead(chatId: string, lastReadSeq: number): Promise<number | null>
+  /** Registers [Allow this time] for a blocked answer and answers the permission's id. Optional: without it the button does nothing. */
+  registerEdgeAllowance?(chatId: string, seq: number): Promise<string>
 
   /** True when this source can list activities and take command decisions. */
   readonly supportsActivities: boolean
@@ -63,9 +65,12 @@ export interface ConversationSource {
   listProviders(projectId: string): Promise<ProviderList>
   /** `clientRequestId` names the press; a resend with the same id gets the run already admitted. */
   /** `providerOrigin` — how the AI was chosen; kept on the run (client_provider_origin). */
-  /** `sourceAccessMode` — the mode the screen shows for this call (client_source_access_mode). */
+  /**
+   * `sourceAccessMode` — the mode the screen shows for this call (client_source_access_mode).
+   * `edgeAllowanceId` — the [Allow this time] permission the call uses (edge_allowance_id).
+   */
   startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
-    sourceAccessMode?: SourceAccessMode): Promise<string | null>
+    sourceAccessMode?: SourceAccessMode, edgeAllowanceId?: string): Promise<string | null>
   fetchRun(runId: string): Promise<AiRunState>
   fetchRunDetails?(runIds: string[]): Promise<Map<string, AiRunState | api.ConversationRequestError>>
   listRuns(scope: ConversationScope, limit: number, cursor?: string, chatId?: string): Promise<AiRunList>
@@ -106,6 +111,7 @@ export function createHttpConversationSource(): ConversationSource {
     fetchTurns: api.fetchTurns,
     postTurn: api.postTurn,
     markRead: api.markRead,
+    registerEdgeAllowance: api.registerEdgeAllowance,
     supportsActivities: true,
     listActivities: api.fetchActivities,
     listRunCommands: api.fetchRunCommands,

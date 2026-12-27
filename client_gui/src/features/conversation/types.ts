@@ -64,7 +64,31 @@ export interface ConversationTurn {
    * stored yet).
    */
   attachmentLinks?: TurnAttachmentLink[]
+  /** What the edge level of the call that wrote this AI answer means for the screen; null / absent for an ordinary turn. */
+  edgeContext?: EdgeContext | null
   createdAt: string | null
+}
+
+/** A step the server found missing when the strong edge level blocked an answer's work. */
+export type EdgeStep = 'requirement' | 'investigation' | 'design'
+
+/** The work the strong edge level blocked in one answer, which a person may allow once. */
+export interface EdgeAllow {
+  /** The AI's own words (shown as text only); null when it left none — the row then names `action`. */
+  text: string | null
+  /** What the server refused; null when the AI stopped by itself. */
+  action: 'source_change' | 'card_run' | null
+  missingSteps: EdgeStep[]
+  /** Who may press the button. */
+  participantKey: string | null
+  /** The permission is taken by a call or used. */
+  allowed: boolean
+}
+
+export interface EdgeContext {
+  /** The edge level could not be read, so this answer was given at the base level. */
+  fallback: boolean
+  allow: EdgeAllow | null
 }
 
 /**
@@ -584,6 +608,9 @@ export type ContextMode = 'recent' | 'all' | 'checkpoint' | 'checkpoint_recent'
 export type SourceAccessMode = 'read_only' | 'execute' | 'edit' | 'edit_once'
 /** How the AI's chat commands are approved (one value per user, not per chat): user approval (default) / always / refuse all. */
 export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
+/** How firmly a chat AI holds out against an unreasonable request (one value per user), weakest first. */
+export type EdgeLevel = 'base' | 'low' | 'mid' | 'high'
+export const EDGE_LEVELS: readonly EdgeLevel[] = ['base', 'low', 'mid', 'high']
 
 /** GET/PATCH /me/chat-settings. */
 export interface ChatSettings {
@@ -605,6 +632,10 @@ export interface ChatSettings {
   commandPolicy: CommandPolicy
   /** Mine: a chat AI's request to judge test cases itself is approved at once. */
   caseSelfCheckAutoApprove: boolean
+  /** Mine: the edge level (absent = base). */
+  edgeContextLevel?: EdgeLevel
+  /** The server's name of the edge level setting, the same in every language; null / absent = the server gave none. */
+  edgeContextName?: string | null
   /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
   providerId?: string | null
 }
@@ -640,6 +671,7 @@ export interface ChatSettingsPatch {
   source_access_mode?: SourceAccessMode
   command_policy?: CommandPolicy
   case_self_check_auto_approve?: boolean
+  edge_context_level?: EdgeLevel
   /** The Flow's AI; needs the Flow scope. */
   provider_id?: string | null
 }
