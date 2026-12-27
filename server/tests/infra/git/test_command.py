@@ -3,6 +3,7 @@ import subprocess
 import pytest
 
 from flowgate.infra.git import command
+from flowgate.infra.git.credentials import GitServiceError
 
 
 def failed(stderr, code=128):
@@ -94,6 +95,24 @@ def test_failure_details_name_the_stage_and_the_cause():
 
 def test_git_is_found_on_this_host():
     assert command.git_available() is True
+
+
+@pytest.mark.parametrize("name", ["missing", "file.txt"])
+def test_working_folder_that_is_not_there_is_not_a_missing_git(tmp_path, name):
+    (tmp_path / "file.txt").write_text("text\n", encoding="utf-8")
+
+    with pytest.raises(GitServiceError) as refused:
+        command._run_git(["status"], cwd=tmp_path / name)
+
+    assert (refused.value.status, refused.value.code) == (500, "git_workdir_missing")
+
+
+@pytest.mark.parametrize("in_folder", [True, False])
+def test_missing_git_program_is_git_unavailable(tmp_path, no_git_program, in_folder):
+    with pytest.raises(GitServiceError) as refused:
+        command._run_git(["status"], cwd=tmp_path if in_folder else None)
+
+    assert (refused.value.status, refused.value.code) == (500, "git_unavailable")
 
 
 def test_budget_with_time_left_is_not_expired():

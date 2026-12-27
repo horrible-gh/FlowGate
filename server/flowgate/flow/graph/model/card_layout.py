@@ -5,7 +5,8 @@
 - a branch (the predecessor has several successors): the new siblings spread across the predecessor's line, centred on
   it; beside a sibling already drawn, a new one takes the nearest free line (its predecessor's own line first).
 - a join (several predecessors): the step after the farthest branch, on the branches' middle line.
-- a card the request gives ``x`` / ``y`` keeps them exactly (never rounded).
+- a card the request gives ``x`` / ``y`` keeps them exactly (never rounded) when that place is free; taken by another
+  card, it goes to the nearest free place (``free_requested``). The cards already drawn stay.
 - a computed place that overlaps a new card placed before it (two branches growing side by side) takes the nearest free
   line across, so the new cards never overlap one another.
 - overlap: a new card that would overlap a drawn card does not move alone: the whole new line (every new card without a
@@ -144,6 +145,35 @@ def positions(edges: Sequence[tuple[str, str]], drawn: Mapping[str, Point], new:
             out[k] = _add(out[k], across)
     # a requested position is kept exactly; a computed one is rounded to whole Canvas units
     return {k: (fixed[k] if k in fixed else (float(round(x)), float(round(y)))) for k, (x, y) in out.items()}
+
+
+def free_requested(requested: Mapping[str, Point],
+                   obstacles: Mapping[str, Point]) -> tuple[dict[str, Point], dict[str, list[str]]]:
+    """``({node_key: (x, y)}, {node_key: [node_key]})``: where the cards ``requested`` (request order, each x >= 0 and
+    y >= 0) are drawn beside the cards ``obstacles``, and for each one that could not keep its place the cards that
+    overlap it there.
+
+    A free place is kept as it is. Else the nearest free one of the grid ``STEP_X`` x ``STEP_Y`` around it inside the
+    boundary; equally near: below first, then to the right. A card decided earlier is in the way of the later ones."""
+    placed = dict(obstacles)
+    out: dict[str, Point] = {}
+    taken_by: dict[str, list[str]] = {}
+    for key, asked in requested.items():
+        blockers = [k for k, p in placed.items() if _overlaps(asked, [p])]
+        if blockers:
+            taken_by[key] = blockers
+        placed[key] = out[key] = _nearest_free(asked, list(placed.values())) if blockers else asked
+    return out, taken_by
+
+
+def _nearest_free(at: Point, taken: list[Point]) -> Point:
+    """The free grid place nearest to ``at``. A card blocks at most two rows, so one straight below is always free; none
+    farther than that one is looked at."""
+    below = next(n for n in count(1) if not _overlaps(_add(at, (0, STEP_Y), n), taken))
+    spots = [(at[0] + STEP_X * i, at[1] + STEP_Y * j)
+             for i in range(-below, below + 1) for j in range(-below, below + 1)]
+    return min((p for p in spots if _inside(p) == p and not _overlaps(p, taken)),
+               key=lambda p: ((p[0] - at[0]) ** 2 + (p[1] - at[1]) ** 2, -p[1], -p[0]))
 
 
 def make_room(at: Mapping[str, Point], new: Iterable[str], direction: Optional[str]) -> dict[str, Point]:
