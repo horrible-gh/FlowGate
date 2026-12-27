@@ -1,7 +1,8 @@
 // Conversation session browser storage: start stops kept until the server answered them and the outbox of unconfirmed sends.
+import { storedTexts } from './messageTexts'
 import type { SubmissionPhase } from './submissionTrace'
 import type { SendFailure } from './timeline'
-import type { SendAction } from './types'
+import type { SendAction, TurnText } from './types'
 
 // B: a stop pressed while the AI call was starting is kept in this tab's sessionStorage until the
 // server answered it, so an F5 in between still delivers it (the server keeps the stop under the press's request id).
@@ -70,6 +71,8 @@ export interface StoredSend {
   sendAction?: SendAction
   /** ids of the message images the message carries (sent again with the same key after F5). */
   images?: string[]
+  /** the text files the message carries (sent again by id; the rest is what the bubble's chips show). */
+  texts?: TurnText[]
   /** Id of the voice recording the message carries (sent again with the same key after F5). */
   audio?: string
 }
@@ -81,7 +84,7 @@ export function outboxStorageKey(userId: string, projectId: string): string {
 function validStoredSend(value: unknown): value is StoredSend {
   const e = value as Partial<StoredSend> | null
   return !!e && typeof e.localId === 'string' && typeof e.idempotencyKey === 'string' && !!e.idempotencyKey &&
-    typeof e.body === 'string' && !!e.body.trim() && typeof e.basedOnSeq === 'number' && typeof e.createdAt === 'string' &&
+    typeof e.body === 'string' && (!!e.body.trim() || (Array.isArray(e.images) && e.images.some((id) => typeof id === 'string')) || storedTexts(e.texts).length > 0) && typeof e.basedOnSeq === 'number' && typeof e.createdAt === 'string' &&
     typeof e.projectId === 'string' && typeof e.groupId === 'string' && (e.chatId === null || typeof e.chatId === 'string') &&
     (e.intentId === null || typeof e.intentId === 'string') && (e.chatId !== null || !!e.intentId) &&
     ['creating', 'loading', 'sending', 'failed'].includes(e.phase as string) && typeof e.providerId === 'string'

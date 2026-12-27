@@ -58,6 +58,8 @@ export default {
       system: `${PRODUCT_NAME}`,
       sending: '送信中',
       failed: '送信できませんでした。',
+      not_sent: '送信失敗',
+      resend_in: '{n}秒後に再送信',
       // A: the failed bubble's short reason.
       failure: {
         rejected: 'サーバーがメッセージを拒否しました',
@@ -327,6 +329,7 @@ export default {
       notice: {
         limit: '1メッセージにつき5枚まで添付できます',
         not_image: '画像ファイルのみ添付できます',
+        ai_unsupported: 'この AI は画像を受け取れないため、画像だけでは送信できません',
         unsupported: 'PNG・JPEG・GIF・WebP の画像のみ添付できます',
         too_large: '画像が 5MB を超えています',
         unreadable: '画像を読み取れません',
@@ -335,6 +338,19 @@ export default {
         disposed: '破棄されたフローにはアップロードできません',
         failed: '画像をアップロードできませんでした',
       },
+    },
+    // long pasted texts, kept as files: the chip in the composer and on the message.
+    text: {
+      expand: '本文に展開',
+      retry: '再試行',
+      making: 'ファイルを作成中',
+      failed: 'ファイルを作成できませんでした',
+      too_large: 'ファイルサイズの上限を超えています',
+      body_limit: 'メッセージ本文の上限（65,536バイト）を超えるため展開できません',
+      size: '{chars}文字 · {lines}行',
+      open: '貼り付けたテキストを表示: {head}',
+      remove: '貼り付けたテキストを外す',
+      viewer: '貼り付けたテキストの全文',
     },
     settings: {
       title: '会話設定',

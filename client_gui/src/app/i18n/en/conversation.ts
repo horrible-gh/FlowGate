@@ -58,6 +58,8 @@ export default {
       system: `${PRODUCT_NAME}`,
       sending: 'Sending',
       failed: 'Could not send.',
+      not_sent: 'Not sent',
+      resend_in: 'Resending in {n}s',
       // A: the failed bubble's short reason.
       failure: {
         rejected: 'The server refused the message',
@@ -327,6 +329,7 @@ export default {
       notice: {
         limit: 'Up to 5 images per message',
         not_image: 'Only image files can be attached',
+        ai_unsupported: 'This AI cannot take images, so images alone cannot be sent',
         unsupported: 'Only PNG, JPEG, GIF and WebP images can be attached',
         too_large: 'The image is over 5 MB',
         unreadable: 'The image cannot be read',
@@ -335,6 +338,19 @@ export default {
         disposed: 'Cannot upload to a disposed flow',
         failed: 'Could not upload the image',
       },
+    },
+    // long pasted texts, kept as files: the chip in the composer and on the message.
+    text: {
+      expand: 'Expand into message',
+      retry: 'Try again',
+      making: 'Making a file',
+      failed: 'Could not make a file',
+      too_large: 'Over the file size limit',
+      body_limit: 'Cannot expand: over the message limit (65,536 bytes)',
+      size: '{chars} characters · {lines} lines',
+      open: 'View pasted text: {head}',
+      remove: 'Remove pasted text',
+      viewer: 'Full pasted text',
     },
     settings: {
       title: 'Chat settings',

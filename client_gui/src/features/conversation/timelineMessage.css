@@ -555,6 +555,18 @@
   color: var(--fg2-status-danger-fg);
 }
 
+/* The text files and the thumbnails of one message wrap together. */
+.tl-atts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.tl-atts > .tl-imgs {
+  display: contents;
+}
+
 .tl-failure {
   margin-left: 4px;
 }

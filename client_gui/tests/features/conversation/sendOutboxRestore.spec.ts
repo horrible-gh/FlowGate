@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OUTBOX_TTL_MS, outboxStorageKey, SEND_RETRY_MAX, type StoredSend } from '@/features/conversation/conversationSession'
+import { draftUserId } from '@/features/conversation/drafts'
 import { conversationRequestError, createConversationSourceFake } from '@testkit/seed/features/conversation/conversationSourceFake'
 import { SEND_CHAT, SEND_SCOPE, setupSend, signInAs, sourceWithChat, storedSends } from '@testkit/seed/features/conversation/sendFlowSetup'
 import { deferred } from '@testkit/time/deferred'
@@ -37,6 +38,25 @@ describe('unconfirmed sends survive a reload', () => {
     await settle()
     expect(second.session.state.pending).toEqual([])
     expect(second.session.state.turns.map((t) => t.body)).toContain('끊긴 메시지')
+    expect(storedSends()).toEqual([])
+    second.session.dispose()
+  })
+
+  it('a message of images alone still on its way comes back and is sent again with its images', async () => {
+    const image = `img_${'1'.repeat(32)}`
+    const fake = sourceWithChat()
+    const first = await setupSend(fake)
+    fake.once('postTurn', () => new Promise(() => {}))
+    void first.start.send('', { owner: { userId: draftUserId(), ...SEND_SCOPE, intentId: first.start.draftIntentId.value!, chatId: SEND_CHAT },
+      body: '', revision: 0, images: [image] })
+    await settle()
+    const [item] = first.session.state.pending
+    first.session.dispose()
+
+    const second = await setupSend(fake)
+    await settle()
+    expect(second.posts()).toHaveLength(2)
+    expect(second.posts()[1][1]).toMatchObject({ idempotencyKey: item.idempotencyKey, body: '', images: [image] })
     expect(storedSends()).toEqual([])
     second.session.dispose()
   })
@@ -122,6 +142,31 @@ describe('unconfirmed sends survive a reload', () => {
     expect(second.session.state.activeChatId).toBe(chatId)
     expect(second.session.state.turns.map((t) => t.body)).toEqual(['로딩 중 새로고침'])
     expect(second.session.state.pending).toEqual([])
+    expect(storedSends()).toEqual([])
+    second.session.dispose()
+  })
+
+  it.each([500, 422])('a failed first message left when another one made the chat comes back failed in that chat (create answered %i)', async (status) => {
+    const [one, two] = ['1', '2'].map((n) => `img_${n.repeat(32)}`)
+    const fake = createConversationSourceFake()
+    const first = await setupSend(fake)
+    const owner = { userId: draftUserId(), ...SEND_SCOPE, intentId: first.start.draftIntentId.value!, chatId: null }
+    for (const image of [one, two]) {
+      first.refuse('createChat', status, 'down')
+      expect(await first.start.send('', { owner, body: '', revision: 0, images: [image] })).toBe(false)
+    }
+    const [sent, left] = first.session.state.pending
+    expect(await first.start.retry(sent.localId)).toBe(true)
+    const chatId = first.session.state.activeChatId!
+    expect(storedSends()).toMatchObject([{ localId: left.localId, chatId, phase: 'failed', images: [two] }])
+    first.session.dispose()
+
+    const second = await setupSend(fake)
+    expect(second.session.state.activeChatId).toBe(chatId)
+    expect(second.posts()).toHaveLength(1)
+    expect(second.session.state.pending).toMatchObject([{ localId: left.localId, failed: true, images: [two] }])
+    expect(await second.start.retry(left.localId)).toBe(true)
+    expect(second.posts()[1]).toMatchObject([chatId, { idempotencyKey: left.idempotencyKey, body: '', images: [two] }])
     expect(storedSends()).toEqual([])
     second.session.dispose()
   })

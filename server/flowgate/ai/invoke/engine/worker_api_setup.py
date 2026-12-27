@@ -65,6 +65,9 @@ class LoopState:
     # Set by the loop itself before its first turn.
     turn: int = field(init=False)
     model_call_failed: bool = field(init=False)
+    # The pasted text pieces and searches the model already got, and the turns they were given on top of ``max_turns``.
+    text_answers: set = field(default_factory=set)
+    text_turns: int = 0
 
 
 @dataclass
@@ -264,6 +267,10 @@ def prepare_loop(
                 + (" When the work needs a test, build or git command, call `run_command`; its "
                    "result (or the user's refusal) comes back here and you continue from it."
                    if run_command_offered else "")
+                + (" A message's `texts` are long texts the user pasted, kept as files: only `head` is shown "
+                   "here. Find a passage with `search_text_file` and read it with `read_text_file` before "
+                   "answering about one."
+                   if any(turn.get("texts") for turn in chat_context.get("turns") or []) else "")
                 + "\n"
                 + json.dumps(chat_context, ensure_ascii=False)
                 + ("\n\n" + "\n".join(chat_hints) if chat_hints else "")
