@@ -214,15 +214,14 @@ def _run_base(row, group_root, project_id=None):
 
 
 def _after_join(row, inputs, group_root, head=None):
-    """the Flow branch HEAD (``head``, else read in ``group_root``) for a card on line 1 whose every
-    predecessor is a join card or a subflow's end card (a card after a done join), so what reached the Flow branch since
-    the join is in its input; None otherwise or when the HEAD lacks an input. An explicit retry's basis takes it too
-    (``recovery.basis.candidate``). A subflow's start card is seen through (``subflow.before``).
+    """the Flow branch HEAD (``head``, else read in ``group_root``) for every card on line 1 that is not a join card or
+    a subflow's end card, whatever its predecessors are, its first attempt and every later one alike (a rerun, a retry):
+    what reached the Flow branch after its predecessor ended (a chat's fix, the base branch taken in) is in its input. A
+    join card or a subflow's end card takes it only when its every predecessor is one too.
 
-    A test card on line 1 takes it whatever its predecessors are, its first attempt and every later one alike (a rerun
-    after its review rejected the report, a retry): it tests the Flow's code as it is now -- what reached the Flow branch
-    after its predecessor ended (a chat's fix included) -- never its predecessor's older result again. It commits
-    nothing (integration ``none``), so taking the HEAD adds no merge of its own."""
+    None otherwise -- no predecessor, a line of its own (N >= 2) -- or when the HEAD lacks an input: the card starts
+    from its predecessors' results. An explicit retry's basis takes it too (``recovery.basis.candidate``). A subflow's
+    start card is seen through (``subflow.before``)."""
     record = definition_store.run_revision(row["group_id"], int(row["revision_no"])) or {}
     types = {n["node_key"]: n.get("node_type") for n in record.get("nodes") or []}
     incoming: dict = {}
@@ -232,7 +231,7 @@ def _after_join(row, inputs, group_root, head=None):
     preds = subflow.before(row["node_key"], types, incoming)
     if not preds or lines.planned(row)[0] > lines.FIRST_LINE:
         return None
-    if any(types[p] not in MERGING_TYPES for p in preds) and not _test_node(record, row["node_key"]):
+    if types.get(row["node_key"]) in MERGING_TYPES and any(types[p] not in MERGING_TYPES for p in preds):
         return None
     head = head or git._rev_parse(group_root, "HEAD^{commit}")
     if not head or any(git._is_ancestor(group_root, sha, head) is not True for _key, _attempt_id, sha in inputs):
