@@ -7,11 +7,14 @@ bring nothing in. For them the branch goes back to where it stood before the mer
 laid on it again (``git merge-tree`` + ``git commit-tree``: no working tree is touched, and a conflict someone resolved
 by hand stays resolved).
 
-The values here are the contract only; nothing moves a branch yet.
+The values here are the contract; ``move_targets`` reads what a rewind takes back, ``move_checks`` refuses, ``replay`` and
+``branch_moves`` do the Git phases and ``moved_ids`` writes the new commits into the records.
 """
 from __future__ import annotations
 
 from typing import Optional, TypedDict
+
+MOVE_KIND = "branch_move"           # ``kind`` of the plan of such an operation
 
 # -- what is taken back ------------------------------------------------------------------------------------------------
 
@@ -56,6 +59,7 @@ class Move(TypedDict, total=False):
     branch: str
     line_no: int
     old_tip: Optional[str]          # None: the branch was deleted and is made again
+    start_tip: str                  # what is laid again: the old tip, or where a deleted branch ended
     new_tip: Optional[str]          # known from ``replayed`` on
     backup_ref: Optional[str]       # None with no old tip
 

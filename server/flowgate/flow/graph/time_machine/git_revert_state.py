@@ -31,6 +31,7 @@ TRAILER_COMPENSATES = "FlowGate-Compensates"
 TRAILER_RESOLVES = "FlowGate-Resolves"
 TRAILER_RESOLVED_PATH = "FlowGate-Resolved-Path"
 STEP_REVERT, STEP_COMPENSATE, STEP_CONFLICT = "revert", "compensate", "conflict"
+STEP_MOVE = "move"              # a conflict of the commits laid on a moved branch again (``branch_moves``)
 MARKER_NAME = "flowgate-time-machine-{}.json"
 # the key of a parked conflict session's context naming its operation (conflict.py, operation.py)
 CONTEXT_KEY = "graph_time_machine"
@@ -305,6 +306,7 @@ def _subject(wt, sha: str) -> str:
 def _line(target: dict, revert: Optional[str], outcome: str) -> dict:
     return {"attempt_id": target["attempt_id"], "node_key": target["node_key"], "commit_sha": target["commit_sha"],
             "revert_commit": revert, "outcome": outcome,
+            **({"kind": target["kind"]} if target.get("kind") == "direct_commit" else {}),
             **({'ledger_row_id': target['ledger_row_id']} if target.get('ledger_row_id') else {})}
 
 
@@ -317,6 +319,8 @@ def resolution_committed(wt_path, operation_id: str, commit_sha: str) -> bool:
     first-parent line and HEAD is past the step's parked HEAD — so its session may be closed and the operation go on."""
     wt = Path(wt_path)
     step = _marker(wt, operation_id)
+    if step and step.get("kind") == STEP_MOVE:
+        return bool(step.get("resolved"))
     if step and step.get("kind") == STEP_CONFLICT and step.get("head") == _head(wt):
         return False
     return any(t.get(TRAILER_RESOLVES) == commit_sha for _sha, t in _journal(wt, operation_id))

@@ -1,8 +1,9 @@
-"""``POST /runs/{run_id}/nodes/{node_key}/time-machine`` on a real repository, as it behaves today: which ranges are
-taken back, which are refused as a whole (nothing changes), and what the files hold afterwards."""
+"""``POST /runs/{run_id}/nodes/{node_key}/time-machine`` on a real repository: which ranges are taken back and what the
+files hold afterwards. Joins and lines are in ``test_rewind_line_join.py``."""
 import pytest
 
 from flowgate.delivery.gate.repository import git_integration
+from flowgate.infra.git.worktree.branch_names import line_branch_name
 from testkit import git
 from testkit.seed import delivery_gate, flow_graph_work
 
@@ -33,24 +34,12 @@ def told(response) -> dict:
     return response.json()["time_machine"]
 
 
-def refusal(response) -> dict:
-    """The only reason of a refused rewind."""
-    assert response.status_code == 409, response.json()
-    assert response.json()["error"]["code"] == "graph_time_machine_blocked"
-    (reason,) = response.json()["error"]["params"]["reasons"]
-    return reason
-
-
 def texts(folder) -> dict[str, str]:
     """What the tests wrote: ``{name: content}`` of the text files HEAD holds, the worktree clean. The repository's own
     file is left out."""
     assert git.run(["status", "--porcelain"], folder) == ""
     names = [name for name in git.run(["ls-tree", "--name-only", "HEAD"], folder).split() if name.endswith(".txt")]
     return {name: (folder / name).read_text(encoding="utf-8") for name in names if name != "shared.txt"}
-
-
-def refs(folder) -> str:
-    return git.run(["for-each-ref", "--format=%(refname) %(objectname)"], folder)
 
 
 def chat_commit(folder, name: str, text: str) -> str:
@@ -61,19 +50,16 @@ def chat_commit(folder, name: str, text: str) -> str:
     return git.run(["rev-parse", "HEAD"], folder)
 
 
-def test_a_range_with_a_join_of_the_main_canvas_is_refused_as_a_whole(client, begin, folder):
+def test_a_range_with_a_join_of_the_main_canvas_is_taken_back(client, begin, folder):
     work = begin(JOINED)
     work.finish("a", {"a.txt": "a\n"})
     work.finish("b", {"b.txt": "b\n"})
     assert work.states()["j"] == "done" and texts(folder) == {"a.txt": "a\n", "b.txt": "b\n"}
-    before = refs(folder), work.states()
 
-    for asked in ("j", "a", "b"):               # the join itself, a card of the first line, one of the second
-        reason = refusal(rewind(client, work, asked))
-        assert reason["code"] == "commit_attribution_missing"
-        assert reason["attempt_ids"] == [work.attempt("j")["attempt_id"]]
-    assert (refs(folder), work.states()) == before
-    assert texts(folder) == {"a.txt": "a\n", "b.txt": "b\n"}
+    told(rewind(client, work, "b"))             # a card of the second line, then one of the first
+    assert {"b", "j"} <= work.told("pending") and work.states()["a"] == "done" and texts(folder) == {"a.txt": "a\n"}
+    told(rewind(client, work, "a"))
+    assert {"a", "b", "j"} <= work.told("pending") and texts(folder) == {}
 
 
 def test_a_card_after_a_join_is_rewound_and_the_joined_results_stay(client, begin, folder):
@@ -88,30 +74,29 @@ def test_a_card_after_a_join_is_rewound_and_the_joined_results_stay(client, begi
     assert texts(folder) == {"a.txt": "a\n", "b.txt": "b\n"}
 
 
-def test_a_card_of_the_second_line_is_refused_before_its_line_is_joined(client, begin, folder):
+def test_a_card_of_the_second_line_is_undone_on_its_line_before_the_join(client, begin, folder):
     work = begin(JOINED)
     work.finish("b", {"b.txt": "b\n"})
-    before = refs(folder), work.states()
+    head = git.run(["rev-parse", "HEAD"], folder)
 
-    reason = refusal(rewind(client, work, "b"))
+    (revert,) = told(rewind(client, work, "b"))["reverts"]
 
-    # the Flow branch does not hold the commit at all, so the Git session is not opened
-    assert (reason["code"], reason["sub"]) == ("no_worktree", "commits_absent")
-    assert (refs(folder), work.states()) == before
+    # the Flow branch does not hold the commit at all: only the line's own branch goes on
+    line = line_branch_name(git.run(["branch", "--show-current"], folder), 2)
+    assert git.run(["rev-parse", line], folder) == revert["revert_commit"]
+    assert "b.txt" not in git.run(["ls-tree", "--name-only", line], folder).split()
+    assert git.run(["rev-parse", "HEAD"], folder) == head and "b" in work.told("pending")
 
 
-def test_a_card_of_the_second_line_is_refused_after_the_end_of_its_subflow_merged_it(client, begin, folder):
+def test_a_card_of_the_second_line_is_taken_back_after_the_end_of_its_subflow_merged_it(client, begin, folder):
     work = begin(["r s c"], ["start x end", "start y end"])
     for alias in ("x", "y"):
         work.finish(alias, {f"{alias}.txt": f"{alias}\n"})
-    before = refs(folder), work.states()
 
-    for asked in ("y", "s"):                    # the card itself, the subflow it is in
-        reason = refusal(rewind(client, work, asked))
-        assert (reason["code"], reason["reason"]) == ("git_revert_blocked", "integration_commit_off_branch")
-        assert reason["commit_sha"] == work.attempt("y")["integrated_commit"]
-    assert (refs(folder), work.states()) == before
-    assert texts(folder) == {"x.txt": "x\n", "y.txt": "y\n"}
+    told(rewind(client, work, "y"))
+
+    assert {"y", "end"} <= work.told("pending") and work.states()["x"] == "done"
+    assert texts(folder) == {"x.txt": "x\n"}
 
 
 def test_a_rewound_card_works_again_from_the_source_without_its_first_result(client, begin, folder):

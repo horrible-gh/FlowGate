@@ -22,7 +22,10 @@ One operation, in this order (Git first, the DB after it; no Flow guard or DB tr
 Git and the DB are not one transaction: a DB step that fails after Git (or a compensation or restore that could not
 prove the starting state, a failed Git read, a Git step whose outcome is unknown) is recorded ``partial_failed`` (409
 ``graph_time_machine_partial_failed``) and the Flow stays refused; ``blocked`` (which frees the Flow) is recorded only
-with ``git_revert``'s proof that nothing of the operation is left. At the server start (``recover``, before the Graph
+with ``git_revert``'s proof that nothing of the operation is left. A range with a join or with a card of another line than
+the Flow branch is a branch move (``branch_move``, ``plan["kind"]``): it is checked further before it starts, in the Git
+session its Git step (``branch_moves``) goes on in, and (c) also writes the new commits into the records (``moved_ids``).
+At the server start (``recover``, before the Graph
 execution recovery replays anything) every unfinished operation goes on from its journal: an interrupted Git step's
 uncommitted state is put back by its marker, the Git step is resumed (the reverts it already made are found by their
 trailer, checked against the ``git_applied`` entry, and not made again; with every one on the branch only the DB step
@@ -48,9 +51,12 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.graph_service import require_writable
 from flowgate.flow.graph.store import run_store
 
+from flowgate.delivery.report.reflection import rewound, store as reflections
 from flowgate.flow.graph.run.execution import fencing, workspace
 
-from flowgate.flow.graph.time_machine import git_revert, journal, rewind, service
+from flowgate.flow.graph.time_machine import (
+    branch_move, branch_moves, git_revert, journal, move_checks, move_targets, moved_ids, published, rewind, service,
+)
 from flowgate.flow.graph.time_machine.repository import incomplete_operations
 
 log = logging.getLogger(__name__)
@@ -141,14 +147,20 @@ def _record_safely(*args, **kwargs) -> bool:
 
 
 def _finish(flow_id: str, run_id: str, operation_id: str, plan: dict, actor: Optional[str], *,
-            resume: bool = False, recorded: Optional[list[dict]] = None) -> dict:
+            resume: bool = False, recorded: Optional[list[dict]] = None, session: Optional[dict] = None) -> dict:
     """(b) and (c) of one recorded operation. Returns its outcome (``operation_status`` and what it did).
-    ``recorded``: on a resume, the reverts of the journal's ``git_applied`` entry (checked against the branch)."""
+    ``recorded``: on a resume, the reverts of the journal's ``git_applied`` entry (checked against the branch).
+    ``session``: the open Git session a branch move was checked in; the Git step closes it."""
     outcome = {"operation_id": operation_id, "flow_id": flow_id, "run_id": run_id, "node_key": plan["node_key"]}
-    git = git_revert.apply(flow_id, operation_id, plan["commits"], resume=resume, recorded=recorded or [],
-                           context={"run_id": run_id},
-                           **({"integration_head_inputs": plan["integration_head_inputs"]}
-                              if plan.get("integration_head_inputs") else {}))
+    moves = plan.get("kind") == branch_move.MOVE_KIND
+    if moves:
+        git = branch_moves.apply(flow_id, run_id, operation_id, plan, resume=resume, session=session, record=(
+            lambda status, **extra: _record(flow_id, run_id, operation_id, status, actor, **extra)))
+    else:
+        git = git_revert.apply(flow_id, operation_id, plan["commits"], resume=resume, recorded=recorded or [],
+                               context={"run_id": run_id},
+                               **({"integration_head_inputs": plan["integration_head_inputs"]}
+                                  if plan.get("integration_head_inputs") else {}))
     if git["status"] == git_revert.CONFLICT:
         # parked in the conflict window: nothing journaled, the operation stays unfinished (the Flow refused) until
         # the session closes (``continue_after_conflict``)
@@ -177,10 +189,11 @@ def _finish(flow_id: str, run_id: str, operation_id: str, plan: dict, actor: Opt
         _record_safely(flow_id, run_id, operation_id, journal.PARTIAL_FAILED, actor, phase="git", git=git)
         return {**outcome, "operation_status": journal.PARTIAL_FAILED, "phase": "git", "git": git}
     reverts = git["reverts"]
-    if plan["commits"]:
+    if plan["commits"] or moves:
         _record_safely(flow_id, run_id, operation_id, journal.GIT_APPLIED, actor, reverts=reverts,
                        pre_head=git.get("pre_head"))
     held: dict = {}
+    placed = {"map": git["map"], "placed": git["placed"]} if moves else {}
 
     def body() -> None:
         run = run_store.run_by_id(run_id)
@@ -192,12 +205,21 @@ def _finish(flow_id: str, run_id: str, operation_id: str, plan: dict, actor: Opt
             held['result'] = document_rejection.finish(ctx, plan, reverts)
         else:
             held["result"] = rewind.rewind(ctx, plan, reverts)
+        if moves:
+            told = moved_ids.record(ctx, plan, git["map"], git["placed"], held["prepared"],
+                                    held["result"]["invalidated_attempt_ids"])
+            held["result"]["canceled_ledger_row_ids"] += told["canceled"]
+            held["moved_attempt_ids"] = told["attempts"]
+        if reverts and reflections.available():
+            rewound.mark_removed(flow_id, [r["commit_sha"] for r in reverts], operation_id)
         journal.emit(ctx, operation_id, journal.COMPLETED, node_key=plan["node_key"], reverts=reverts,
-                     result=held["result"])
+                     result=held["result"], **placed)
         if plan.get('kind') == 'document_rejection':
             document_rejection.finish_receipt(plan, held['result'])
 
     try:
+        if moves:
+            held["prepared"] = moved_ids.prepare(flow_id, git["map"], git["moves"])
         with fencing.exclusive(flow_id):
             with_flow_guard(flow_id, body)
     except Exception as exc:  # noqa: BLE001 — rolled back: Git applied, the DB not
@@ -209,7 +231,7 @@ def _finish(flow_id: str, run_id: str, operation_id: str, plan: dict, actor: Opt
                        reverts=reverts)
         return {**outcome, "operation_status": journal.PARTIAL_FAILED, "phase": "db", "error": error,
                 "reverts": reverts}
-    for attempt_id in held["result"]["invalidated_attempt_ids"]:
+    for attempt_id in [*held["result"]["invalidated_attempt_ids"], *held.get("moved_attempt_ids", ())]:
         try:
             workspace.cleanup(attempt_id)      # outside every guard; a tree left behind goes at the next start
         except Exception:  # noqa: BLE001
@@ -221,12 +243,33 @@ def _finish(flow_id: str, run_id: str, operation_id: str, plan: dict, actor: Opt
     return {**outcome, "operation_status": journal.COMPLETED, "reverts": reverts, **held["result"]}
 
 
+def moved_commit(flow_id: str, commit_sha: str) -> str:
+    """The commit that stands now for one recorded before the Flow's branches were moved (a slot let go before it)."""
+    return moved_ids.current(flow_id, commit_sha)
+
+
+def _collect(flow_id: str, assessment: dict, locale: str) -> Optional[dict]:
+    try:
+        return move_targets.collect(flow_id, assessment["impact"])
+    except move_targets.Refused as refused:
+        reasons = refused.reasons
+        if published.terminal(flow_id):                      # a merged Flow has no worktree left to read
+            reasons = [{"code": branch_move.ALREADY_PUBLISHED}]
+        raise _blocked(assessment, reasons, locale) from refused
+
+
+def _read_by(impact: dict) -> tuple:
+    """What the Git reads before the start were made of."""
+    return ([[a[key] for key in ("attempt_id", "input_commit", "result_commit", "integrated_commit")]
+             for a in impact["attempts"]], [c["commit_sha"] for c in impact["direct_commits"]])
+
+
 def execute(group: dict, run_id: str, node_key: str, user_id: str, locale: str = "ko") -> dict:
     flow_id = group["group_id"]
     require_writable(flow_id)
     operation_id = journal.new_operation_id()
 
-    def begin() -> tuple[dict, dict]:
+    def judge() -> tuple[dict, dict]:
         require_writable(flow_id)
         run = run_store.run_by_id(run_id)
         if run is None or run["group_id"] != flow_id:
@@ -238,15 +281,42 @@ def execute(group: dict, run_id: str, node_key: str, user_id: str, locale: str =
         assessment = service.require_safe(flow_id, node_key, locale)
         if assessment["run_id"] != run_id:
             raise _blocked(assessment, [{"code": "run_missing", "run_id": run_id}], locale)
+        return run, assessment
+
+    def begin(first: dict, found: Optional[dict], reasons: list[dict]) -> tuple[dict, dict]:
+        run, assessment = judge()
+        if _read_by(assessment["impact"]) != _read_by(first["impact"]):
+            raise _blocked(assessment, [{"code": branch_move.COMMITS_UNVERIFIED}], locale)
+        moves = bool(found and found.get("moves"))
+        if moves:
+            reasons = reasons + move_checks.in_records(flow_id, assessment["impact"], found)
+            if reasons:
+                raise _blocked(assessment, reasons, locale)
         plan = _plan(flow_id, assessment, locale)
         plan["operation_id"] = operation_id
+        if found:
+            plan["commits"] = move_targets.reverted(found["targets"], found.get("drop") or ())
+        if moves:
+            plan.update(kind=branch_move.MOVE_KIND, **{key: found[key] for key in ("targets", "drop", "moves")})
         ctx = run_apply.load_context(run, group.get("project_id"), user_id)
         journal.emit(ctx, operation_id, journal.STARTED, node_key=node_key, plan=plan)
         return assessment, plan
 
     install()
-    assessment, plan = with_flow_guard(flow_id, begin)
-    outcome = _finish(flow_id, run_id, operation_id, plan, user_id)
+    _run, assessment = with_flow_guard(flow_id, judge)
+    # Git is read outside the guard; the guard that starts the operation judges again and refuses what changed.
+    found, session, reasons = _collect(flow_id, assessment, locale), None, []
+    if found and found.get("moves"):
+        session, reasons = move_checks.open_session(flow_id, found)
+        if session is None:
+            raise _blocked(assessment, reasons, locale)
+    try:
+        assessment, plan = with_flow_guard(flow_id, lambda: begin(assessment, found, reasons))
+    except BaseException:
+        if session is not None:
+            move_checks.close_session(session)
+        raise
+    outcome = _finish(flow_id, run_id, operation_id, plan, user_id, session=session)
     status = outcome["operation_status"]
     if status == journal.BLOCKED:
         git = outcome["git"]

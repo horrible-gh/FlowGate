@@ -62,8 +62,8 @@ from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
 # Moved out of this module; re-exported so ``git_revert.<name>`` keeps working for callers.
 from flowgate.flow.graph.time_machine.git_revert_state import (
     BLOCKED, CONFLICT, CONTEXT_KEY, DEFERRED, EMPTY, FAILED, MARKER_NAME, OK, REFLECTION_REASONS, REVERTED,
-    STEP_COMPENSATE, STEP_CONFLICT, STEP_REVERT, TRAILER_COMPENSATES, TRAILER_OPERATION, TRAILER_RESOLVED_PATH,
-    TRAILER_RESOLVES, TRAILER_REVERTS, _GITLINK, _SYMLINK, GitReadError, _Refused, _abs, _admit, _arg,
+    STEP_COMPENSATE, STEP_CONFLICT, STEP_MOVE, STEP_REVERT, TRAILER_COMPENSATES, TRAILER_OPERATION,
+    TRAILER_RESOLVED_PATH, TRAILER_RESOLVES, TRAILER_REVERTS, _GITLINK, _SYMLINK, GitReadError, _Refused, _abs, _admit, _arg,
     _compensation_body, _failed, _git_path, _head, _journal, _keep, _kept, _kept_path, _line, _lines, _load, _mark,
     _marker, _marker_path, _open_session, _parents, _read, _record, _reflection, _resolution_body, _revert_body,
     _safe, _settled, _store, _stored, _subject, _trailers, _unkeep, _unmark, _wt_state, _zero, resolution_committed,
@@ -185,11 +185,9 @@ def _filemode(wt) -> bool:
     return (proc.stdout or b"").strip() != b"false"
 
 
-def _write_commit(wt, operation_id: str, head: str, entries, subject: str, body: str, author_env,
-                  allow_empty: bool = False) -> Optional[str]:
-    """A commit on ``head`` whose tree is HEAD's with only ``entries`` (``(raw, (mode, oid) | None)``) changed, built
-    in a private index file, then HEAD moved to it (compare-and-swap). The worktree's index — a person's staged
-    changes of other paths — is never committed. None when the tree is HEAD's (and not ``allow_empty``)."""
+def _tree_with(wt, operation_id: str, head: str, entries) -> str:
+    """The tree of ``head`` with only ``entries`` (``(raw, (mode, oid) | None)``) changed, built in a private index
+    file: the worktree's index — a person's staged changes of other paths — is never in it."""
     index = _git_path(wt, MARKER_NAME.format(operation_id) + ".index")
     extra = {"GIT_INDEX_FILE": str(index)}
     try:
@@ -198,9 +196,16 @@ def _write_commit(wt, operation_id: str, head: str, entries, subject: str, body:
                         for raw, e in entries)
         if data:
             _raw(wt, ["update-index", "-z", "--index-info"], data, extra=extra)
-        tree = _raw(wt, ["write-tree"], extra=extra).decode("ascii").strip()
+        return _raw(wt, ["write-tree"], extra=extra).decode("ascii").strip()
     finally:
         document_write_ports.write_gate("paths", [index], lambda: index.unlink(missing_ok=True))
+
+
+def _write_commit(wt, operation_id: str, head: str, entries, subject: str, body: str, author_env,
+                  allow_empty: bool = False) -> Optional[str]:
+    """A commit on ``head`` whose tree is ``_tree_with`` its ``entries``, then HEAD moved to it (compare-and-swap).
+    None when the tree is HEAD's (and not ``allow_empty``)."""
+    tree = _tree_with(wt, operation_id, head, entries)
     if not allow_empty and tree == _read(wt, ["rev-parse", head + "^{tree}"]).strip():
         return None
     proc = git._run_git([*git._GIT_IDENT, "commit-tree", tree, "-p", head, "-m", subject, "-m", body], cwd=wt,
@@ -352,7 +357,8 @@ def _park(session: dict, flow_id: str, operation_id: str, target: dict, items: l
             body=_resolution_body(flow_id, operation_id, target, [p["path"] for p in pre]),
             extra_context={CONTEXT_KEY: {"operation_id": operation_id, "flow_id": flow_id,
                                          "run_id": context.get("run_id"), "node_key": target["node_key"],
-                                         "attempt_id": target.get("attempt_id"), "commit_sha": sha}})
+                                         "attempt_id": target.get("attempt_id"), "commit_sha": sha},
+                           **({"line_branch": session["line_branch"]} if session.get("line_branch") else {})})
     except Exception:  # noqa: BLE001 — not parked: put back below
         log.warning("Graph Time Machine could not park its conflict operation=%s commit=%s", operation_id, sha,
                     exc_info=True)
@@ -511,8 +517,9 @@ def _apply(session: dict, flow_id: str, operation_id: str, targets: list[dict], 
             refused = refused or ("integration_commit_off_branch", sha)
             continue
         parents = _parents(wt, sha)
-        verified = (len(parents) == 1 and parents[0] == target.get('parent_commit')) if target.get('kind') == 'tr2' else (
-            len(parents) >= 2 and target.get('result_commit') in parents[1:])
+        verified = (len(parents) == 1 and parents[0] == target.get('parent_commit')) \
+            if target.get('kind') in ('tr2', 'direct_commit') else (
+                len(parents) >= 2 and target.get('result_commit') in parents[1:])
         if not verified:
             refused = refused or ("integration_commit_unverified", sha)
         else:
@@ -608,7 +615,8 @@ def abort_conflict(wt_path, operation_id: str) -> bool:
     reads it as given up and compensates. True once nothing unmerged or in flight is left."""
     wt = Path(wt_path)
     step = _marker(wt, operation_id)
-    if step and step.get("kind") == STEP_CONFLICT and _head(wt) == step.get("head"):
+    if step and step.get("kind") in (STEP_CONFLICT, STEP_MOVE) and not step.get("resolved") \
+            and _head(wt) == step.get("head"):
         _restore_pre(wt, step.get("pre") or [])
     else:
         _run_raw(wt, ["update-ref", "-d", "REVERT_HEAD"])
@@ -624,7 +632,9 @@ def commit_resolution(wt_path, operation_id: str, subject: str, body: str, autho
     wt = Path(wt_path)
     step = _marker(wt, operation_id)
     head = _head(wt)
-    if not step or step.get("kind") != STEP_CONFLICT or step.get("head") != head:
+    if step and step.get("kind") == STEP_MOVE and step.get("resolved"):
+        return step["resolved"]                              # made before a stop; the operation takes it from the step
+    if not step or step.get("kind") not in (STEP_CONFLICT, STEP_MOVE) or step.get("head") != head:
         raise GitReadError("no parked Graph Time Machine conflict at HEAD")
     entries = []
     for item in step.get("pre") or ():
@@ -633,9 +643,28 @@ def commit_resolution(wt_path, operation_id: str, subject: str, body: str, autho
         if any(e[2] != "0" for e in index):
             raise GitReadError("a parked path is still unmerged")
         entries.append((raw, (index[0][0], index[0][1]) if index else None))
+    if step["kind"] == STEP_MOVE:                            # the original commit laid again, not a commit of its own
+        from flowgate.flow.graph.time_machine import branch_moves
+        return branch_moves.commit_resolution(wt, operation_id, step, _tree_with(wt, operation_id, head, entries))
     commit = _write_commit(wt, operation_id, head, entries, subject, body, author_env, allow_empty=True)
     _run_raw(wt, ["update-ref", "-d", "REVERT_HEAD"])
     return commit
+
+
+def apply_in(session: dict, flow_id: str, operation_id: str, targets: list[dict], *, resume: bool = False,
+             recorded: Optional[list[dict]] = None, integration_head_inputs: Optional[list[dict]] = None,
+             context: Optional[dict] = None) -> dict:
+    """``apply`` in a Git session its caller opened and closes; ``session["wt_path"]`` is the worktree of the branch
+    the targets are on (a line's own with ``line_branch``)."""
+    try:
+        return _apply(session, flow_id, operation_id, targets, list(recorded or ()), resume,
+                      list(integration_head_inputs or ()), context)
+    except GitReadError as exc:
+        log.error("Graph Time Machine Git read failed flow=%s operation=%s: %s", flow_id, operation_id, exc)
+        return _failed("git_read_failed", [], cause=str(exc)[:500])
+    except Exception as exc:  # noqa: BLE001 — the branch state is unknown: a partial failure, resumed at the start
+        log.exception("Graph Time Machine Git step failed flow=%s operation=%s", flow_id, operation_id)
+        return _failed("git_error", [], cause=f"{type(exc).__name__}: {exc}"[:500])
 
 
 def apply(flow_id: str, operation_id: str, targets: list[dict], *, resume: bool = False,
@@ -656,13 +685,7 @@ def apply(flow_id: str, operation_id: str, targets: list[dict], *, resume: bool 
                 "sub": opened.get("block_sub"), "compensated": False, "reverts": []}
     session = opened["session"]
     try:
-        return _apply(session, flow_id, operation_id, targets, list(recorded or ()), resume,
-                      list(integration_head_inputs or ()), context)
-    except GitReadError as exc:
-        log.error("Graph Time Machine Git read failed flow=%s operation=%s: %s", flow_id, operation_id, exc)
-        return _failed("git_read_failed", [], cause=str(exc)[:500])
-    except Exception as exc:  # noqa: BLE001 — the branch state is unknown: a partial failure, resumed at the start
-        log.exception("Graph Time Machine Git step failed flow=%s operation=%s", flow_id, operation_id)
-        return _failed("git_error", [], cause=f"{type(exc).__name__}: {exc}"[:500])
+        return apply_in(session, flow_id, operation_id, targets, resume=resume, recorded=recorded,
+                        integration_head_inputs=integration_head_inputs, context=context)
     finally:
         git.close_cancel_session(session)
