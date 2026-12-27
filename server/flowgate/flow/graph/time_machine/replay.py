@@ -183,11 +183,13 @@ def _merged_again(repo, sha: str, old: list[str], new: list[str]) -> tuple[str, 
     return _tree_with(repo, sha, tree, kept) if kept else tree, now
 
 
-def recommit(repo, original: str, tree: str, parents: list[str]) -> str:
+def recommit(repo, original: str, tree: str, parents: list[str], message: Optional[str] = None) -> str:
     """The commit ``original`` again with ``tree`` and ``parents``. Everything else in it is given, none left to the
-    server's environment: the original's message, author and both times; the committer is the application's."""
-    name, email, authored, committed, message = _read(
+    server's environment: the original's message (unless ``message`` is given), author and both times; the committer is
+    the application's."""
+    name, email, authored, committed, written = _read(
         repo, ["log", "-1", "--date=raw", "--format=" + _META, original]).split("\0", 4)
+    message = message or written
     proc = git._run_git(
         [*git._GIT_IDENT, "-c", "i18n.commitEncoding=UTF-8", "commit-tree", tree,
          *(arg for parent in parents for arg in ("-p", parent)), "-m", message.rstrip("\n")], cwd=repo,

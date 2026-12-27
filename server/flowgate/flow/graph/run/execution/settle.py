@@ -88,7 +88,9 @@ import logging
 from typing import Optional
 
 from flowgate.flow.graph.model.frontier import waited_for
-from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES
+from flowgate.flow.graph.model.graph_model import (
+    JOIN_NODE_TYPE, SOURCE_CARD_PALETTE_IDS, SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES,
+)
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.run.execution import scheduling
 
@@ -122,8 +124,10 @@ def _node_type(ctx, key: str) -> Optional[str]:
 def _join_card(ctx, key: str) -> bool:
     """A join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
     an integration (working while pending / integrating, ``merge_conflict`` once it conflicts or fails), never a failed
-    dispatch, an intervention or a confirm wait. So does a subflow's end card, and its start card does no work at all."""
-    return _node_type(ctx, key) in (JOIN_NODE_TYPE, *SUBFLOW_FRAME_TYPES)
+    dispatch, an intervention or a confirm wait. So does a subflow's end card, and its start card does no work at all.
+    A source card run again (``run.source_card.rerun``) is an integration in the same way."""
+    return _node_type(ctx, key) in (JOIN_NODE_TYPE, *SUBFLOW_FRAME_TYPES) \
+        or (ctx.node_rows.get(key) or {}).get("palette_item_id") in SOURCE_CARD_PALETTE_IDS
 
 
 def _subflow_command_ended(ctx, state) -> bool:

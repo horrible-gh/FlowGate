@@ -59,8 +59,6 @@ def test_a_pull_by_button_is_taken_back_and_can_be_made_again(begin, rewind, pul
     assert rewinds.head(pulls.folder) == before and rewinds.texts(pulls.folder) == A and pulls.recorded() is None
     assert pulls.merged() == {**BASE, **A, **ONE}                   # the work of others stays in the upstream branch
     rewinds.again(work)
-    with pulls.card(work, "t"):
-        pulls.button()
     assert rewinds.texts(pulls.folder) == {**A, **ONE} and pulls.recorded() == one
 
 
@@ -101,8 +99,6 @@ def test_the_middle_one_of_several_pulls_is_taken_back(begin, rewind, pulls):
     assert rewinds.head(pulls.folder) == first and rewinds.texts(pulls.folder) == {**A, **ONE}
     assert pulls.recorded() == one
     rewinds.again(work)
-    with pulls.card(work, "t2"):
-        pulls.button()
     assert pulls.recorded() == two
     three = pulls.upstream("three.txt", "three\n")
     pulls.button()                                                  # a pull from before pulls had cards
@@ -147,8 +143,6 @@ def test_a_line_that_left_after_the_pull_goes_back_too_and_joins_again(begin, re
     holding = git.run(["branch", "--contains", one, "--format=%(refname:short)"], pulls.folder).split()
     assert [name for name in holding if name.startswith("fg/")] == []
     rewinds.again(work)
-    with pulls.card(work, "t"):
-        pulls.button()
     work.finish("a", A)
     work.finish("b", B)
     assert work.states()["j"] == "done" and rewinds.texts(pulls.folder) == {**ONE, **A, **B}
@@ -182,8 +176,7 @@ def test_the_chat_work_after_a_pull_is_undone_alone_or_goes_with_the_pull(begin,
     assert rewinds.texts(pulls.folder) == {**A, **ONE}
 
     rewinds.again(work)
-    with pulls.card(work, "t2", chat=True):
-        rewinds.chat_commit(pulls.folder, TWO)
+    assert rewinds.texts(pulls.folder) == {**A, **ONE, **TWO, **THREE}
     rewind(work, "t1")
     assert rewinds.texts(pulls.folder) == A and {"t1", "t2"} <= work.told("pending")
 

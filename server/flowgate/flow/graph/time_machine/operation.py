@@ -55,7 +55,8 @@ from flowgate.delivery.report.reflection import rewound, store as reflections
 from flowgate.flow.graph.run.execution import fencing, workspace
 
 from flowgate.flow.graph.time_machine import (
-    branch_move, branch_moves, git_revert, journal, move_checks, move_targets, moved_ids, published, rewind, service,
+    branch_move, branch_moves, git_revert, journal, move_checks, move_targets, moved_ids, published, pulls, rewind,
+    service,
 )
 from flowgate.flow.graph.time_machine.repository import incomplete_operations
 
@@ -112,6 +113,10 @@ def _plan(flow_id: str, assessment: dict, locale: str) -> dict:
         .join(tables.graph_runs, _r.run_id == _a.run_id)
         .where(_r.group_id == flow_id, _a.integrated_commit.in_(shas)).order_by(_a.attempt_id))
         if r["attempt_id"] not in attempts and r["integrated_commit"] != r["input_commit"]] if shas else []
+    # A Flow restarted from its first card takes the pull that is in the source over: it is one pull of one card.
+    owners = {c["commit_sha"]: c["node_key"] for c in commits}
+    shared = [r for r in shared if owners[r["integrated_commit"]] != r["node_key"]
+              or not pulls.is_card(workspace.attempt(r["attempt_id"]))]
     if shared:
         raise _blocked(assessment, [{"code": "integration_commit_shared", "attempts": shared}], locale)
     return {"node_key": assessment["node_key"], "node_keys": impact["node_keys"], "attempt_ids": sorted(attempts),
