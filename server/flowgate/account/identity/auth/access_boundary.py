@@ -38,6 +38,9 @@ TARGETS = {
 ROUTE_ANSWERS_MISSING_PROJECT = {"GET /api/v1/projects/{project_id}/ai-overview"}
 # The only routes a signed-in user still on an issued password may use, matched by exact method and path.
 PASSWORD_CHANGE_ROUTES = frozenset({"POST /auth/password/change", "GET /auth/me", "POST /auth/logout"})
+# Routes of a Flow whose body ``group_id`` is a test case group of that Flow, not a Flow: the handler looks it up in it.
+CASE_GROUP_BODY_ROUTES = frozenset({"POST /api/v1/flows/{flow_id}/test-cases",
+                                    "POST /api/v1/flows/{flow_id}/test-case-groups/assign"})
 # Reads the settings screen repeats every second while a tool is installed or signed in (up to 15 minutes).
 # The default limit counts per address and URL: they used it up within two minutes, and the cancel with it.
 FOLLOW_ROUTES = frozenset({"GET /api/v1/system/tools/installs/{install_id}",
@@ -249,7 +252,8 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     except (ValueError, UnicodeDecodeError):
                         body = None
                     if isinstance(body, dict):
-                        values += list(body.items())
+                        values += [(name, value) for name, value in body.items()
+                                   if name != "group_id" or key not in CASE_GROUP_BODY_ROUTES]
                 # Creation payloads name a new resource, not an existing target.
                 if key in {"POST /api/v1/projects", "POST /api/v1/groups", "POST /api/v1/documents",
                            "POST /api/v1/conversations", "POST /api/v1/inbox"}:

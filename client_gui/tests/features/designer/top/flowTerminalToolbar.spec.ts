@@ -28,9 +28,9 @@ describe('toolbar terminal button', () => {
     flowTerminalUi.status = NOT_ADMIN
     await settle()
     expect(buttonOf(w).exists()).toBe(false)
-    // Non-admins see the attachments and files buttons, with no terminal or placeholder between them.
+    // Non-admins see the attachments, files and test case buttons, with no terminal or placeholder between them.
     const group = w.get('[data-test="flow-attachments-open"]').element.parentElement!
-    expect([...group.children].map(el => el.getAttribute('data-test'))).toEqual(['flow-attachments-open', 'flow-files-open'])
+    expect([...group.children].map(el => el.getAttribute('data-test'))).toEqual(['flow-attachments-open', 'flow-files-open', 'flow-test-cases-open'])
   })
 
   it('sits right after the attachments button in the same group, with the same shape', async () => {

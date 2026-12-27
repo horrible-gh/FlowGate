@@ -1,10 +1,11 @@
 <template>
   <ModelessShell kind-color="#f0a23a" v-if="card && state" ref="shell" :open="state.open" :minimized="state.minimized" :title="t(k('title'))"
     :initial-x="geometry('x', 90)" :initial-y="geometry('y', 80)" :initial-width="geometry('width', 1040)" :initial-height="geometry('height', 640)"
-    :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
+    :close-on-escape="false" :close-disabled="testCaseWindowBusy" @update:minimized="state.minimized = $event" @close="close">
     <template #header>{{ t(k('title')) }}</template>
     <template #actions>
       <span class="window-actions" @mousedown.stop>
+      <Button v-if="testCaseWindowOpener" size="sm" :disabled="testCaseWindowBusy" data-test="scenario-test-cases" @click="openTestCases"><svg class="test-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5h16v17H4z M7.2 9l1.4 1.4L11 7.8 M13.5 9h3.5 M7.2 15.5l1.4 1.4L11 14.3 M13.5 15.5h3.5" /></svg>{{ t('gui.designer.shell.tool_test') }}</Button>
       <Button size="sm" :disabled="!addable" :loading="cases.busy.value === 'ensure'" data-test="scenario-add" @click="openCase(NEW_SCENARIO_CASE)">{{ t(k('add')) }}</Button>
       </span>
     </template>
@@ -31,7 +32,7 @@ import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { NEW_SCENARIO_CASE, scenarioCaseTimeout, scenarioExecution, scenarioListRow, useScenarioCases, useScenarioWindow } from './scenarioWindowModel'
 import { durationParts } from '../../../parts/durationModel'
-import { SCENARIO_RESULT_FOCUS } from '../testCardSession'
+import { SCENARIO_RESULT_FOCUS, testCaseWindowBusy, testCaseWindowOpener } from '../testCardSession'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`
@@ -66,6 +67,12 @@ const timeoutLabels = computed<Record<string, string>>(() => Object.fromEntries(
 const caseIdOf = (label: string) => items.value.find(item => item.caseLabel === label)?.caseId ?? label
 /** [＋ 케이스 추가] also on a card without a scenario: the first case makes it (the case window's [저장]). */
 const addable = computed(() => !cases.readOnly.value && !cases.busy.value && (cases.status.value === 'ready' || cases.status.value === 'none'))
+/** [테스트]: the Flow's test case window, to put its cases in this card. */
+function openTestCases() {
+  const { projectId, flowId, nodeId, cardRef } = props.target
+  testCaseWindowOpener.value?.({ projectId, flowId, nodeKey: nodeId, label: cardRef?.local ?? '', open: () => !!state.value?.open,
+    addable: () => addable.value, ended: () => props.target.nodeRun?.status === 'done' })
+}
 function openCase(caseId: string, evidence = false) { card.value?.openWindow('case', caseId, { evidence }) }
 // a refusal (a failed create of the first case's scenario too) is one line under the list with its code.
 const failureText = computed(() => {
@@ -76,5 +83,6 @@ const failureText = computed(() => {
 <style scoped>
 .scenario { color: var(--fg2-text); font-size: var(--fg2-control-font-size); position: relative; display: flex; flex-direction: column; gap: 10px; }
 .window-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 65vw; }
+.test-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 h3 { display: flex; gap: 14px; align-items: center; margin: 0; font-size: 13px; }
 </style>

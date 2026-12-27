@@ -30,7 +30,7 @@
           >
             <span aria-hidden="true">{{ isMinimized ? '□' : '−' }}</span>
           </IconButton>
-          <IconButton :label="closeName" variant="ghost" size="sm" data-modeless-action="close" @mousedown.stop @click="emit('close')">
+          <IconButton :label="closeName" variant="ghost" size="sm" :disabled="closeDisabled" data-modeless-action="close" @mousedown.stop @click="emit('close')">
             <span aria-hidden="true">{{ '×' }}</span>
           </IconButton>
         </span>
@@ -80,6 +80,8 @@ const props = withDefaults(
     draggable?: boolean
     resizable?: boolean
     closeOnEscape?: boolean
+    // The window cannot be closed for now (its caller is writing): neither × nor Escape asks for it.
+    closeDisabled?: boolean
     // Takes the whole screen as on a phone, also where the screen counts as a desktop (the PC view of a phone, a
     // narrow window).
     fillScreen?: boolean
@@ -297,7 +299,7 @@ function onResizeEnd(): void {
 // not on `document`, so ESC only closes the panel while focus is inside it and never
 // while the user is typing somewhere else on the still-interactive base screen.
 function onEscape(): void {
-  if (!props.closeOnEscape) return
+  if (!props.closeOnEscape || props.closeDisabled) return
   emit('close')
 }
 
