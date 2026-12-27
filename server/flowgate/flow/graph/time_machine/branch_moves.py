@@ -1,7 +1,7 @@
 """The Git step of a rewind that moves branches: back up, lay again, move, undo, or put everything back.
 
-``apply`` runs the phases of ``branch_move`` on the ``started`` plan (``targets``, ``commits``, ``drop``, ``moves``)
-under the group's G and answers as ``git_revert.apply`` does, with ``map`` (each commit laid again: old -> new) and
+``apply`` runs the phases of ``branch_move`` on the ``started`` plan (``targets``, ``commits``, ``drop``, ``moves``,
+``upstream``) under the group's G and answers as ``git_revert.apply`` does, with ``map`` (each commit laid again: old -> new) and
 ``placed`` (each commit taken out: what stands in its place) when it is done. It is repeated after a server stop: the
 journal tells how far it came, and each phase leaves alone what it already did.
 
@@ -25,7 +25,7 @@ from typing import Callable, Optional
 from flowgate.delivery.gate.merge import review as git
 from flowgate.delivery.report.reflection import store as reflections
 from flowgate.flow.graph.run.execution import lines
-from flowgate.flow.graph.time_machine import branch_move as contract, git_revert, journal, replay
+from flowgate.flow.graph.time_machine import branch_move as contract, git_revert, journal, pulls, replay
 from flowgate.flow.graph.time_machine.git_revert import (
     BLOCKED, CONFLICT, CONTEXT_KEY, DEFERRED, OK, STEP_MOVE, GitReadError, _Refused, _changes, _delete, _failed,
     _hash_worktree, _head, _index_entries, _journal, _lines, _mark, _marker, _pre_of, _put, _raw, _restore_pre,
@@ -205,7 +205,8 @@ class _Work:
 
     def span(self) -> replay.Span:
         if self.commits is None:
-            self.commits = replay.span(self.repo, [move["start_tip"] for move in self.moves], self.dropped)
+            self.commits = replay.span(self.repo, [move["start_tip"] for move in self.moves], self.dropped,
+                                       pulls.bases(self.plan["targets"]), self.plan.get("upstream") or ())
         return self.commits
 
     def lay_again(self) -> Optional[dict]:
@@ -234,7 +235,8 @@ class _Work:
     def revert(self) -> dict:
         applied = journal.last(self.entries, journal.GIT_APPLIED) or {}
         recorded = [r for r in applied.get("reverts") or () if isinstance(r, dict)]
-        inputs = [{**item, "input_commit": self.map.get(item.get("input_commit"), item.get("input_commit"))}
+        names = {**self.placed, **self.map}
+        inputs = [{**item, "input_commit": names.get(item.get("input_commit"), item.get("input_commit"))}
                   for item in self.plan.get("integration_head_inputs") or ()]
         reverts: list[dict] = []
         left = [(move, [c for c in self.plan["commits"] if c["branch"] == move["branch"]]) for move in self.moves]

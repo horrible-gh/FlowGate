@@ -16,7 +16,7 @@ from flowgate.delivery.gate.merge import review as git
 from flowgate.delivery.gate.merge.commit import cancel_dirty_paths
 from flowgate.flow.graph.run.execution import lines
 from flowgate.flow.graph.store import run_store
-from flowgate.flow.graph.time_machine import branch_move as contract, move_targets, published
+from flowgate.flow.graph.time_machine import branch_move as contract, move_targets, published, pulls
 from flowgate.flow.graph.time_machine.git_revert_state import GitReadError, _admit, _reflection
 from flowgate.infra.db import operation_job, tables
 
@@ -66,8 +66,9 @@ def close_session(session: dict) -> None:
 def _in_git(session: dict, flow_id: str, found: dict) -> list[dict]:
     repo, project_id = Path(session["wt_path"]), session["project_id"]
     reasons = []
-    joined = {merge["commit_sha"] for t in found["targets"] for merge in t.get("merges") or ()}
-    out = published.published(project_id, flow_id, repo, lines.flow_branch(flow_id), joined)
+    forwarded = set(pulls.bases(found["targets"]))
+    out = published.published(project_id, flow_id, repo, lines.flow_branch(flow_id),
+                              move_targets.taken_out(found["targets"]) - forwarded, forwarded)
     if out:
         reasons.append({"code": contract.ALREADY_PUBLISHED, "commit_shas": sorted(out)})
     for move in found["moves"]:

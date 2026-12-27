@@ -7,12 +7,14 @@ bring nothing in. For them the branch goes back to where it stood before the mer
 laid on it again (``git merge-tree`` + ``git commit-tree``: no working tree is touched, and a conflict someone resolved
 by hand stays resolved).
 
-The values here are the contract; ``move_targets`` reads what a rewind takes back, ``move_checks`` refuses, ``replay`` and
-``branch_moves`` do the Git phases and ``moved_ids`` writes the new commits into the records.
+The values here are the contract; ``move_targets`` (``pulls``: of a pull) reads what a rewind takes back, ``move_checks``
+refuses, ``replay`` and ``branch_moves`` do the Git phases and ``moved_ids`` writes the new commits into the records.
 """
 from __future__ import annotations
 
 from typing import Optional, TypedDict
+
+from flowgate.delivery.report.repository.tr_commit_ledger import FORWARD_PULL_REASON
 
 MOVE_KIND = "branch_move"           # ``kind`` of the plan of such an operation
 
@@ -27,7 +29,7 @@ REVERTED_KINDS = (CARD_MERGE, DIRECT_COMMIT)
 MOVED_KINDS = (JOIN, BASE_PULL)
 # ``integration_reason`` of a pull's attempt that made no merge commit. Its commit is the upstream's own, so it is an
 # ancestor of the upstream branch from the start: that alone does not tell that the Flow was merged.
-FAST_FORWARD_REASON = "fast_forward"
+FAST_FORWARD_REASON = FORWARD_PULL_REASON
 
 
 class LineMerge(TypedDict):
@@ -52,6 +54,11 @@ class Target(TypedDict, total=False):
     source_commit: str              # BASE_PULL: the upstream commit pulled in
     merges: list[LineMerge]         # JOIN only, oldest first; a line that was merged already has none
     fast_forward: bool              # BASE_PULL: no merge commit was made, ``commit_sha`` is ``source_commit``
+
+
+# Beside its ``targets`` and ``moves`` the plan of a branch move holds ``drop`` (the commits taken out) and ``upstream``
+# (commits whose history is the upstream branch's): a pull that stays keeps its upstream commit as it is, also when that
+# commit holds the one a pull taken out only moved the branch forward to.
 
 
 class Move(TypedDict, total=False):

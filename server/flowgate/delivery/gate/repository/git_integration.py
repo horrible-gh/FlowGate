@@ -337,6 +337,30 @@ def advance_work_base_sync(
     return True
 
 
+def rewind_work_base_sync(
+    group_id: str, project_id: str, sync_sha: Optional[str], expected_floor: str, *,
+    result_head: str, actor: Optional[str] = None, evidence: Optional[dict] = None,
+) -> bool:
+    """Take the floor back after the update that set it was taken out of the branch, with its ``rewind`` audit row.
+
+    ``sync_sha`` None: no update is left, the floor is ``work_base_sha`` again. Joins the caller's transaction, which
+    has to roll back on False (nothing written: the floor is not ``expected_floor`` any more) as on an error.
+    """
+    now = now_iso()
+    moved = get_store()._execute_affected(
+        sa.update(tables.group_git_state)
+        .where(_state.group_id == group_id, _state.work_base_sync_sha == expected_floor)
+        .values(work_base_sync_sha=sync_sha, work_base_recorded_at=now, updated_at=now)
+    )
+    if moved != 1:
+        return False
+    append_work_base_log(
+        group_id, project_id, "rewind", source_sha=sync_sha or (get_state(group_id) or {}).get("work_base_sha"),
+        result_head=result_head, actor=actor, evidence=evidence,
+    )
+    return True
+
+
 def _restore_work_base_sync(group_id: str, written_sha: str, previous: dict) -> None:
     try:
         # A missing value matches no row; ``== None`` would match a stored NULL.

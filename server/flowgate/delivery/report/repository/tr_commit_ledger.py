@@ -26,6 +26,11 @@ from flowgate.infra.db.connection import get_store, now_iso
 _l = tables.tr_commit_ledger.c
 _d = tables.documents.c
 _ggs = tables.group_git_state.c
+_a = tables.graph_node_attempts.c
+
+# ``integration_reason`` of an attempt that only moved the Flow branch forward to the upstream's commit. Its row names
+# that commit, which the upstream made and not the group.
+FORWARD_PULL_REASON = "fast_forward"
 
 STATE_VALUES = ("no_commit", "live", "canceled")
 # closed this set;  mirrors it in a CHECK. Nothing may add a
@@ -404,11 +409,15 @@ def group_commit_evidence(group_id: str) -> list[dict[str, Any]]:
     (rule 6): unlike:func:`commit_rows_by_group`
     this keeps terminal-reopened rows and needs no document join — a recorded group
     commit is evidence of group work whatever happened to its document afterwards.
+    Not the rows of a pull that made no commit (``FORWARD_PULL_REASON``): their commit
+    is the work base's own, and as group work it would refuse every later update.
     Ordered by ``id`` (ledger order = commit order).
     """
+    forwarded = sa.exists(sa.select(_a.attempt_id).where(
+        _a.attempt_id == _l.attempt_id, _a.integration_reason == FORWARD_PULL_REASON))
     return get_store()._fetch_all(
         sa.select(_l.id, _l.commit_sha, _l.cancel_commit, _l.created_at)
-        .where(_l.group_id == group_id, _l.state.in_(['live', 'canceled']), _l.commit_sha.is_not(None))
+        .where(_l.group_id == group_id, _l.state.in_(['live', 'canceled']), _l.commit_sha.is_not(None), ~forwarded)
         .order_by(_l.id)
     )
 
