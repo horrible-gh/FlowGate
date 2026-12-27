@@ -9,7 +9,7 @@ import type { RunBodyState, TurnReadResult } from './runAssessment'
 import type { ChatRefresh, ConversationSessionOptions, ConversationState, CreateChatContext, CreateChatResult, FirstSendHold, SendTarget, StartStopState } from './sessionContract'
 import type { StoredSendPhase } from './sessionOutbox'
 import type { SubmissionPhase, SubmissionTrace } from './submissionTrace'
-import type { PendingTurn, TimelineItem } from './timeline'
+import type { PendingTurn, SendFailure, TimelineItem } from './timeline'
 import type { AiRunState, ChatAutoTitle, ChatSettings, ChatSettingsPatch, ChatSourceAccess, ChatSummary, CheckpointKind, CommandDecision, ConversationActivity, ConversationScope, ProviderOrigin, RunDisplay, SourceAccessMode, StatusActivity, StatusTone, TurnsPage } from './types'
 
 /** The Flow run statuses an edit / edit-once / execute chat waits through (server LOCKED: running, paused, stopping). */
@@ -229,11 +229,23 @@ export interface SessionChatCreateMembers {
   isCurrentChat: (chatId: string, gen: number) => boolean
 }
 
+export interface SessionResendMembers {
+  /** The send failed: when it is sent again by itself (ms since the epoch), or undefined when it is not. */
+  planResend: (localId: string, failure: SendFailure, stopped: boolean) => number | undefined
+  /** The message was stored, or the user sends it again: its count starts over. */
+  dropResend: (localId: string) => void
+  clearResends: () => void
+  resendInterrupted: (online?: boolean) => Promise<void>
+  /** The open chat's messages waiting for their resend stay failed with their retry. */
+  stopResends: () => void
+}
+
 export interface SessionSendMembers {
   send: (text: string, target?: SendTarget, trace?: SubmissionTrace, snapshot?: DraftSendSnapshot) => Promise<boolean>
   finishSend: (chatId: string, gen: number, owner: string, item: PendingTurn, trace: SubmissionTrace, refresh?: boolean) => Promise<boolean>
   retry: (localId: string, fromComposer?: boolean) => Promise<boolean>
-  resendInterrupted: () => Promise<void>
+  /** One automatic resend of a failed message of the open chat. */
+  sendAgain: (localId: string) => Promise<boolean>
   reportRead: (seq: number) => Promise<void>
 }
 
@@ -270,6 +282,7 @@ export interface SessionContext extends SessionCoreMembers,
   SessionChatListMembers,
   SessionReadsMembers,
   SessionChatCreateMembers,
+  SessionResendMembers,
   SessionSendMembers,
   SessionAiRunMembers,
   SessionActionsMembers {}

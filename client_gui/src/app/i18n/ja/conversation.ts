@@ -58,6 +58,8 @@ export default {
       system: `${PRODUCT_NAME}`,
       sending: '送信中',
       failed: '送信できませんでした。',
+      not_sent: '送信失敗',
+      resend_in: '{n}秒後に再送信',
       // A: the failed bubble's short reason.
       failure: {
         rejected: 'サーバーがメッセージを拒否しました',

@@ -31,6 +31,8 @@ export const TURN_PAGE_SIZE = 50
 export const PREPEND_PAGE_SIZE = 10
 export const CATCHUP_MAX_ROUNDS = 20
 export const SEND_RETRY_MAX = 2
+/** Waits before a message whose send got no answer or a 5xx is sent again by itself; after the last one it stays failed. */
+export const SEND_RESEND_DELAYS_MS: readonly number[] = Object.freeze([5000, 10000, 20000, 30000])
 export const RUN_POLL_MS = 2500
 /**
  * how often a call that waits for the Flow (a card's run) looks at the Flow's run again. The
@@ -269,9 +271,11 @@ export interface ConversationSession {
   /**
    * 0060: sends again, one by one, the open chat's messages whose last try got no answer or a 5xx (a dropped
    * connection, a server or DB restart) — under their own idempotency key, so one the server did store is not stored
-   * twice. Refused messages (4xx) stay with their reason and retry. Called when the connection is back.
+   * twice. Refused messages (4xx) stay with their reason and retry. Called when the connection is back: a message that
+   * failed only a moment ago keeps waiting for its time (SEND_RESEND_DELAYS_MS) unless the browser itself came back
+   * `online`, and one past the limit or stopped by the user is left to its retry.
    */
-  resendInterrupted(): Promise<void>
+  resendInterrupted(online?: boolean): Promise<void>
   selectChat(chatId: string, trace?: SubmissionTrace): Promise<void>
   renameActiveChat(title: string): Promise<boolean>
   createChat(title: string, options?: CreateChatOptions): Promise<boolean>

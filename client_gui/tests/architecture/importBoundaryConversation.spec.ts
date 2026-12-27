@@ -68,7 +68,7 @@ const PART_FILES = [
   // The parts the conversation session is built from.
   'sessionActions.ts', 'sessionAiRun.ts', 'sessionChatCreate.ts', 'sessionChatList.ts', 'sessionContext.ts', 'sessionContract.ts',
   'sessionCore.ts', 'sessionFollowUps.ts', 'sessionHelpers.ts', 'sessionOutbox.ts', 'sessionProviders.ts', 'sessionReads.ts',
-  'sessionRunDisplay.ts', 'sessionSend.ts',
+  'sessionResend.ts', 'sessionRunDisplay.ts', 'sessionSend.ts',
   // The styles moved out of the large Vue files.
   'conversationComposer.css', 'timelineActivity.css', 'timelineMessage.css',
   // The flow-wide chat activity marks, the waiting follow-up messages, a run's last message and the run restore checks.

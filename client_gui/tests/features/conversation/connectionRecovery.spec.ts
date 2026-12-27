@@ -20,7 +20,8 @@ describe('the browser coming online recovers the open chat', () => {
     expect(await session.send('held during outage')).toBe(false)
     await settle()
     const failed = session.state.pending[0]
-    expect(wrapper.get('[data-test="tl-failure"]').text()).toContain('database unavailable')
+    expect(wrapper.get('[data-test="tl-not-sent"]').text()).toBe('5초 뒤 재전송')
+    expect(wrapper.get('[data-test="tl-not-sent"]').attributes('title')).toContain('database unavailable')
     data.turns[RECOVERY_CHAT_A].push(conversationTurn(3, 'ai', 'arrived during outage'))
 
     post.error = null

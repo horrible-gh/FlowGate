@@ -64,6 +64,8 @@ export interface PendingTurn {
   sendAction?: SendAction
   /** A: why the last attempt failed (set with `failed`, cleared when a retry starts). */
   failure?: SendFailure | null
+  /** When a failed message is sent again by itself (ms since the epoch). Absent = only its retry sends it. */
+  resendAt?: number | undefined
   /**
    * the first message of a new chat, shown from the press of send on (before its chat exists):
    * the create intent its chat is made with, kept so a try after a failure or an F5 asks for the same chat.
@@ -83,6 +85,8 @@ export interface PendingTurn {
 export type TimelineItem =
   | {
       kind: 'message'; key: string; turn: ConversationTurn; pending: boolean; failed: boolean; localId: string | null; failure?: SendFailure | null
+      /** When the failed message is sent again by itself (see PendingTurn). */
+      resendAt?: number
       /** sent while the AI answered; the AI answers it once the current answer ends (waiting). */
       waiting?: boolean
     }
@@ -310,6 +314,7 @@ function pendingItem(p: PendingTurn, imageUrl?: (imageId: string) => string): Ti
     failed: p.failed,
     localId: p.localId,
     failure: p.failed ? p.failure ?? null : null,
+    ...(p.failed && p.resendAt !== undefined ? { resendAt: p.resendAt } : {}),
   }
 }
 

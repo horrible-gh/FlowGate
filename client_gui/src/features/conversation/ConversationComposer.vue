@@ -128,8 +128,7 @@
       </button>
     </div>
 
-    <!-- a failed send says why on its own bubble (with "다시 시도") and in the timeline's error
-         line; the composer no longer repeats it. -->
+    <!-- a failed send says so on its own bubble (with its retry); the composer no longer repeats it. -->
     <!-- while the chat's AI is still being read, send waits without any line under the input
          (the passing "checking" line was removed); if it could not be read, say why and offer a
          retry: nothing is sent on an AI the user did not see chosen. -->

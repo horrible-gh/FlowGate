@@ -118,6 +118,12 @@ def _authenticate(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional
     return token, None
 
 
+def _may_read_project(token: dict, project_id: Optional[str]) -> bool:
+    """Whether the user who called the chat may read the project now."""
+    from flowgate.ai.source.auth_outbound import can_read_project
+    return can_read_project(token, project_id)
+
+
 def _authenticate_read(doc_id: str, raw_token: str) -> tuple[Optional[dict], Optional[dict], Optional[JSONResponse]]:
     """Reads: a chat token reads its own conversation, or any other conversation whose
     project the user who called the chat may read. Returns the token and the document.
@@ -140,8 +146,7 @@ def _authenticate_read(doc_id: str, raw_token: str) -> tuple[Optional[dict], Opt
     doc = db_documents.get_by_id(doc_id)
     if doc is None:
         return None, None, _fail(404, f"Document not found: {doc_id}")
-    from flowgate.ai.source.auth_outbound import can_read_project
-    if not can_read_project(token, doc.get("project_id")):
+    if not _may_read_project(token, doc.get("project_id")):
         return None, None, _fail(403, "You do not have permission to read this project")
     return token, doc, None
 
@@ -290,13 +295,12 @@ def _text_authenticated(doc_id: str, text_id: str, raw_token: str, read) -> JSON
     conversation is refused even when the caller may read that project. The CLI addresses
     below and the API tools both come through here.
     """
-    from flowgate.ai.source.auth_outbound import can_read_project
     from flowgate.workspace.conversation.media import text as texts
     token, failure = _authenticate(doc_id, raw_token)
     if failure is not None:
         return failure
     doc = db_documents.get_by_id(doc_id)
-    if not can_read_project(token, doc.get("project_id")):
+    if not _may_read_project(token, doc.get("project_id")):
         return _fail(403, "You do not have permission to read this project")
     try:
         return JSONResponse(status_code=200, content=read(texts.linked_row(doc, text_id)))

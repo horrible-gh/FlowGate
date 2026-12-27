@@ -22,7 +22,8 @@ export function createSessionRunDisplay(ctx: SessionContext): SessionRunDisplayM
   const acceptedSeqs = new Map<string, number>()
   const startStop = computed<StartStopState>(() => {
     if (state.runId !== null) return state.cancelling ? 'requested' : 'available'
-    if (!state.sending) return 'none'
+    // A message waiting to be sent again by itself can be stopped too.
+    if (!state.sending) return state.pending.some((p) => p.resendAt !== undefined) ? 'available' : 'none'
     const calls = state.pending.filter((p) => !p.failed && (p.sendAction ?? state.settings.sendAction) === 'invoke_ai')
     if (!calls.length) return 'none'
     return calls.every((p) => stoppedSends.has(p.localId)) ? 'requested' : 'available'

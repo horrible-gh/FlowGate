@@ -133,9 +133,13 @@
       </div>
       <TimelineImages v-else-if="!turn.deletedAt && turn.images?.length" :images="turn.images" />
       <p v-if="failed" class="tl-note tl-note--failed">
-        {{ t('gui.conversation.message.failed') }}
-        <!-- A: the failure's short reason (class of the HTTP status, and the status). -->
-        <span v-if="failureText" class="tl-failure" data-test="tl-failure" :data-reason="failure?.reason">{{ failureText }}</span>
+        <!-- No answer or a 5xx: when it is sent again, or that it was not sent (the reason is the tooltip). -->
+        <span v-if="interrupted" data-test="tl-not-sent" :title="failureText || undefined">{{ notSentText }}</span>
+        <template v-else>
+          {{ t('gui.conversation.message.failed') }}
+          <!-- A: the failure's short reason (class of the HTTP status, and the status). -->
+          <span v-if="failureText" class="tl-failure" data-test="tl-failure" :data-reason="failure?.reason">{{ failureText }}</span>
+        </template>
         <button v-if="!readOnly" type="button" class="tl-retry" data-test="tl-retry" @click="emit('retry')">{{ t('gui.conversation.retry') }}</button>
       </p>
     </div>
@@ -146,6 +150,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { designerHidden } from '@/core/overlay/panes'
+import { connectionLost } from '@shared/connectionStatus'
 import Button from '../../components/ui/Button.vue'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { createMarkdownRenderer } from '../../core/markdown/markdownRenderer'
@@ -167,6 +172,7 @@ import {
 import { stripHiddenMarkers } from './hiddenMarkers'
 import { KIND_CHOICE_ACTIONS, isKindChoiceAction, kindChoiceRowHtml, parseKindChoice, stripKindChoice, type KindChoiceAction, type KindChoiceLabels } from './kindChoice'
 import { parseQuickBody } from './quickMessages/quickMarkup'
+import { isInterruptedSendFailure } from './sessionOutbox'
 import { formatTimelineTime } from './timeline'
 import type { SendFailure } from './timeline'
 import { KIND_CHOICE_CONTEXT, type CheckpointKind, type ConversationTurn, type KindChoiceContext, type KindChoiceGate, type KindChoiceKind, type KindChoiceOutcome } from './types'
@@ -177,6 +183,8 @@ const props = defineProps<{
   failed: boolean
   /** A: why the send failed (a failed message only). */
   failure?: SendFailure | null
+  /** When the failed message is sent again by itself (ms since the epoch). */
+  resendAt?: number
   /** sent while the AI answered; the AI answers it once the current answer ends. */
   waiting?: boolean
   readOnly?: boolean
@@ -373,6 +381,28 @@ const failureText = computed(() => {
   const reason = t(`gui.conversation.message.failure.${failure.reason}`)
   const summary = failure.status == null ? reason : `${reason} (HTTP ${failure.status})`
   return failure.detail ? `${summary}: ${failure.detail}` : summary
+})
+/** The send was cut off, not refused (a failed message restored after F5 has no reason any more). */
+const interrupted = computed(() => props.failed && (!props.failure || isInterruptedSendFailure(props.failure)))
+const now = ref(Date.now())
+let countdown: ReturnType<typeof setInterval> | null = null
+function stopCountdown(): void {
+  if (countdown !== null) clearInterval(countdown)
+  countdown = null
+}
+watch(() => props.resendAt, (at) => {
+  stopCountdown()
+  if (at === undefined) return
+  now.value = Date.now()
+  countdown = setInterval(() => { now.value = Date.now() }, 1000)
+}, { immediate: true })
+onBeforeUnmount(stopCountdown)
+const notSentText = computed(() => {
+  if (props.resendAt === undefined) return t('gui.conversation.message.not_sent')
+  const left = Math.ceil((props.resendAt - now.value) / 1000)
+  // Its time has come but the server is still unreachable: it goes once the connection is back.
+  if (left <= 0 && connectionLost.value) return t('gui.conversation.header.reconnecting')
+  return t('gui.conversation.message.resend_in', { n: Math.max(1, left) })
 })
 // FlowGate's own turn (the chat commit result) -- shown as Markdown like an AI message, but
 // labelled FlowGate so it is never taken for the AI's reply.

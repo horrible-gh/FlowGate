@@ -13,8 +13,8 @@ import { mergeTurns, type PendingTurn, type SendFailure, sendFailureOf } from '.
 import type { ConversationScope, SendAction } from './types'
 
 export function createSessionSend(ctx: SessionContext): SessionSendMembers {
-  const { acceptedSeqs, catchUp, enterFlowWait, flushDeferredRefresh, followUp, forgetFailedSend, isCurrentChat,
-    notifyIfCurrent, options, outbox, ownerKey, pendingDrafts, persistSend, progress, publishOutbox, publishProgress,
+  const { acceptedSeqs, catchUp, dropResend, enterFlowWait, flushDeferredRefresh, followUp, forgetFailedSend, isCurrentChat,
+    notifyIfCurrent, options, outbox, ownerKey, pendingDrafts, persistSend, planResend, progress, publishOutbox, publishProgress,
     queueFollowUp, recordChatError, reloadChats, retryReceipts, running, scopedOwnerKey, sendOwners,
     settleStoredSend, source, state, stoppedSends, storeSendPhase, traces, visibleOwner } = ctx
   // a message sent without an action (its Flow's settings had not answered) -> the pins it was sent with: their
@@ -84,7 +84,9 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
           }
         }
         if ((status != null && status >= 400 && status < 500) || attempt === SEND_RETRY_MAX || ended()) {
-          recordChatError(chatId, gen, 'send_failed', error, true, !ended())
+          // A refusal is also a line of the chat's history. A send that got no answer or a 5xx has only its bubble, kept
+          // over F5: it is tried again, and a line per try would pile up.
+          if (!isInterruptedSendFailure(failure)) recordChatError(chatId, gen, 'send_failed', error, true, !ended())
           return failure
         }
       }
@@ -242,7 +244,8 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       if (snapshot) pendingDrafts.set(failed.localId, { ...snapshot, owner: { ...snapshot.owner } })
       if (target && !failed.sendAction) unsettledPins.set(failed.localId, target)
       if (!offScreen) return retry(failed.localId, true)
-      publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === failed.localId ? { ...p, failed: false, failure: null } : p))
+      dropResend(failed.localId)
+      publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === failed.localId ? { ...p, failed: false, failure: null, resendAt: undefined } : p))
       publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
       if (ownerScope) persistSend(failed, ownerScope, chatId, null, 'sending')
       return finishSend(chatId, ctx.chatGen, owner, failed, traces.get(failed.localId) ?? trace)
@@ -277,10 +280,10 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
   async function finishSend(chatId: string, gen: number, owner: string, item: PendingTurn, trace: SubmissionTrace, refresh = false): Promise<boolean> {
     const result = await postPending(chatId, gen, owner, item, trace, refresh)
     if (result !== true) {
-      // A stop belonged to this press; a later retry is a new decision to call the AI.
-      stoppedSends.delete(item.localId)
+      // A stop belonged to this press; a later retry is a new decision to call the AI. Stopped, it is not sent again by itself.
+      const resendAt = planResend(item.localId, result, stoppedSends.delete(item.localId))
       unsettledPins.delete(item.localId)
-      publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === item.localId ? { ...p, failed: true, failure: result } : p))
+      publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === item.localId ? { ...p, failed: true, failure: result, resendAt } : p))
       publishProgress(owner, { phase: 'failed', stage: 'send', attempt: progress.get(owner)?.attempt ?? 1 })
       // refused for good → no longer kept (the bubble stays with its retry); any other failure
       // (no answer, 5xx, retries used up) stays kept as failed: F5 shows it again with the same key.
@@ -289,6 +292,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       if (visibleOwner(owner)) flushDeferredRefresh()
       return false
     }
+    dropResend(item.localId)
     const flow = sendOwners.get(item.localId)
     const scope = flow ? { projectId: flow.projectId, groupId: flow.groupId } : null
     const action = item.sendAction ?? knownSendAction(state.settings, scope)
@@ -301,13 +305,23 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     return true
   }
 
-  async function retry(localId: string, fromComposer = false): Promise<boolean> {
+  function retry(localId: string, fromComposer = false): Promise<boolean> {
+    return trySend(localId, fromComposer, true)
+  }
+
+  function sendAgain(localId: string): Promise<boolean> {
+    return trySend(localId, false, false)
+  }
+
+  /** `byUser`: a press of retry or send, which starts the count of automatic resends over. */
+  async function trySend(localId: string, fromComposer: boolean, byUser: boolean): Promise<boolean> {
     const chatId = state.activeChatId
     const item = state.pending.find((p) => p.localId === localId)
     if (!chatId || !item || state.sending || state.turnsStatus !== 'ready') return false
     const owner = ownerKey(chatId)
     if (progress.get(owner)?.phase === 'sending') return false
-    publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === localId ? { ...p, failed: false, failure: null } : p))
+    if (byUser) dropResend(localId)
+    publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === localId ? { ...p, failed: false, failure: null, resendAt: undefined } : p))
     publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
     if (state.scope) persistSend(item, state.scope, chatId, null, 'sending')
     const gen = ctx.chatGen
@@ -319,24 +333,6 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     return ok
   }
 
-  let resending = false
-
-  async function resendInterrupted(): Promise<void> {
-    if (ctx.disposed || resending) return
-    const chatId = state.activeChatId
-    if (!chatId || state.turnsStatus !== 'ready') return
-    resending = true
-    try {
-      const due = state.pending.filter((p) => p.failed && isInterruptedSendFailure(p.failure)).map((p) => p.localId)
-      for (const localId of due) {
-        if (ctx.disposed || state.activeChatId !== chatId) return
-        // Stops at the first that fails again: the connection is not back after all, the next signal tries again.
-        if (!(await retry(localId))) return
-      }
-    } finally {
-      resending = false
-    }
-  }
 
   async function reportRead(seq: number): Promise<void> {
     const chatId = state.activeChatId
@@ -356,6 +352,6 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
   }
 
   return {
-    send, finishSend, retry, resendInterrupted, reportRead,
+    send, finishSend, retry, sendAgain, reportRead,
   }
 }
