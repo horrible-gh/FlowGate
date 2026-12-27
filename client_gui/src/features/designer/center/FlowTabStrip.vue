@@ -446,7 +446,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   min-width: 0;
   height: 36px;
   border-bottom: 1px solid var(--fg2-line);
-  background: var(--fg2-panel);
+  background: var(--fg2-bar, var(--fg2-panel));
 }
 
 .flow-tab-strip {
@@ -495,13 +495,13 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   height: 6px;
   border-radius: 50%;
   background: var(--fg2-blue);
-  box-shadow: 0 0 0 1.5px var(--fg2-panel);
+  box-shadow: 0 0 0 1.5px var(--fg2-bar, var(--fg2-panel));
   pointer-events: none;
 }
 
 .flow-tab-list-button[aria-expanded='true'] {
   color: var(--fg2-text);
-  background: rgba(75, 163, 255, 0.12);
+  background: var(--fg2-selected, rgba(75, 163, 255, 0.12));
 }
 
 /* The list is teleported into the ui/Dropdown menu (its 8px corners and strong surface). */
@@ -595,7 +595,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   position: absolute;
   inset: 0;
   box-sizing: border-box;
-  border: 1.6px solid rgba(139, 181, 239, 0.25);
+  border: 1.6px solid color-mix(in srgb, var(--fg2-accent, #8bb5ef) 25%, transparent);
   border-top-color: var(--fg2-blue, #8bb5ef);
   border-radius: 50%;
   animation: flow-tab-spin 0.8s linear infinite;
@@ -611,7 +611,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   bottom: -1px;
   width: 6px;
   height: 6px;
-  border: 1.5px solid var(--fg2-panel, #0d1a28);
+  border: 1.5px solid var(--fg2-bar, var(--fg2-panel, #0d1a28));
   border-radius: 50%;
   background: currentColor;
 }
@@ -700,7 +700,7 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   padding: 0 6px;
   border: 1px solid rgba(154, 181, 210, 0.16);
   border-radius: 5px;
-  background: rgba(154, 181, 210, 0.07);
+  background: var(--fg2-btn, rgba(154, 181, 210, 0.07));
   color: #c6d5e6;
   font: 600 11px/1 system-ui, 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
@@ -714,8 +714,8 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
 }
 
 .flow-tab.is-compact:hover .flow-tab-no {
-  border-color: rgba(75, 163, 255, 0.45);
-  background: rgba(75, 163, 255, 0.18);
+  border-color: color-mix(in srgb, var(--fg2-accent, #4ba3ff) 45%, transparent);
+  background: color-mix(in srgb, var(--fg2-accent, #4ba3ff) 18%, transparent);
   color: var(--fg2-text);
 }
 
@@ -802,4 +802,9 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   white-space: nowrap;
   border: 0;
 }
+
+/* FlowGate theme (theme.css): a mark's ring takes the background it lies on. */
+:where(:root[data-flowgate-theme]) .flow-tab-conflict.is-resolving::after { border-color: color-mix(in srgb, var(--fg2-status-warning-fg) 28%, transparent); border-top-color: var(--fg2-status-warning-fg); }
+:where(:root[data-flowgate-theme]) .flow-tab.is-active .flow-tab-git:not(.is-running)::after { border-color: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .flow-tab.is-compact .flow-tab-no { border-color: var(--fg2-line-strong); border-radius: 8px; color: var(--fg2-text-2); }
 </style>

@@ -235,7 +235,7 @@ function submit() {
   padding: 0;
   border: 1px solid var(--fg2-line-strong);
   border-radius: 7px;
-  background: #0a192a;
+  background: var(--fg2-field, #0a192a);
   color: #8fa9c3;
   cursor: pointer;
 }
@@ -247,7 +247,7 @@ function submit() {
 }
 
 .palette-icon-choice:hover {
-  background: #112941;
+  background: var(--fg2-hover, #112941);
   color: #dce9f5;
 }
 
@@ -257,9 +257,9 @@ function submit() {
 }
 
 .palette-icon-choice.is-selected {
-  border-color: #3d8cff;
-  background: #15345a;
-  color: #9dccff;
+  border-color: var(--fg2-accent, #3d8cff);
+  background: var(--fg2-selected, #15345a);
+  color: var(--fg2-accent, #9dccff);
   box-shadow: 0 0 0 1px #3d8cff55 inset;
 }
 
@@ -270,4 +270,11 @@ function submit() {
   padding: 12px 16px 14px;
   border-top: 1px solid var(--fg2-line);
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .palette-add-head { background: none; }
+:where(:root[data-flowgate-theme]) .palette-add-label { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .palette-icon-choice { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .palette-icon-choice:hover { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .palette-icon-choice.is-selected { color: var(--fg2-accent, #6eb4ff); box-shadow: none; }
 </style>

@@ -284,6 +284,9 @@ export default {
       revised: 'Revised',
       pending: 'Ready',
       closed: 'Closed',
+      // a test card with broken cases left: stopped for a person / gone on to the next card.
+      not_approved_broken: 'Not approved · Broken {n}',
+      unreviewed_approved_broken: 'Approved without review · Broken {n}',
     },
     // how an approved card came to be approved, after its state in the hover title (cardStateTitle).
     card_approval_reasons: {

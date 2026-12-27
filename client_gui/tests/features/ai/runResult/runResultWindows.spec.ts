@@ -94,6 +94,20 @@ describe('the first window', () => {
     expect(document.querySelector('[data-test="run-result"]')!.textContent).not.toContain('needs_intervention')
   })
 
+  it('names a discarded card in each language', async () => {
+    const discarded = raw({ counts: { done: 0, failed: 0, waiting: 0 },
+      nodes: [{ node_key: 'gn_1', title: 'Card 1', outcome: 'discarded', reason: null, detail: null }] })
+    await mountApp(RunResultWindow, { props: { result: toFlowCommandResult(discarded), open: true } })
+    const step = () => document.querySelector('[data-test="run-result-steps"] li')!.textContent!.trim()
+    const seen: string[] = []
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      i18n.global.locale.value = locale
+      await settle()
+      seen.push(step())
+    }
+    expect(seen).toEqual(['Card 1 · 폐기', 'Card 1 · Discarded', 'Card 1 · 破棄'])
+  })
+
   it('a failed command tells its one-line reason', async () => {
     const failed = raw({
       state: 'failed', counts: { done: 0, failed: 1, waiting: 1 }, next_state: 'waiting_approval',

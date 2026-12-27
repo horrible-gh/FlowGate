@@ -42,10 +42,10 @@
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: var(--fg2-control-surface);
   color: var(--fg2-text);
-  font: 10.5px ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: var(--fg2-theme-fs-xs, 10.5px) ui-monospace, SFMono-Regular, Consolas, monospace;
   text-align: left;
   cursor: pointer;
 }
@@ -91,7 +91,7 @@
   height: 30px;
   padding: 0 11px;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 7px;
+  border-radius: var(--fg2-theme-r, 7px);
   background: var(--fg2-control-surface);
   color: var(--fg2-blue);
   font: inherit;
@@ -266,7 +266,7 @@
   gap: 7px;
   padding: 5px 7px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   font-size: 11px;
   cursor: pointer;
 }
@@ -279,7 +279,7 @@
 .gx-pick-item small {
   margin-left: auto;
   color: var(--fg2-muted);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
 }
 
 .gx-reapprove {
@@ -287,7 +287,7 @@
   flex-direction: column;
   gap: 6px;
   padding-top: 8px;
-  border-top: 1px dashed var(--fg2-line);
+  border-top: 1px var(--fg2-theme-solid, dashed) var(--fg2-line);
 }
 
 .gx-reapprove-moved {
@@ -313,7 +313,7 @@
   height: 26px;
   padding: 0 8px;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: transparent;
   color: var(--fg2-control-fg);
   font-size: 11px;
@@ -335,7 +335,7 @@
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--fg2-status-success-border);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   color: var(--fg2-status-success-fg);
   font-size: 11px;
 }
@@ -370,7 +370,7 @@
   gap: 6px;
   padding: 8px;
   border: 1px solid var(--fg2-status-danger-border);
-  border-radius: 7px;
+  border-radius: var(--fg2-theme-r, 7px);
 }
 
 .gx-chunk[data-choice]:not([data-choice='']) {
@@ -403,7 +403,7 @@
 .gx-chunk-side {
   min-width: 0;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: var(--fg2-bg);
 }
 
@@ -418,7 +418,7 @@
 .gx-chunk-label {
   padding: 4px 8px 0;
   color: var(--fg2-muted);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
 }
 

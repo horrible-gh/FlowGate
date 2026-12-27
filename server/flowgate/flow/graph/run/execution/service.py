@@ -6,6 +6,9 @@ import json
 import logging
 import threading
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.ai.invoke.repository import ai_invoke_runs
@@ -33,6 +36,16 @@ from flowgate.flow.graph.run.execution.service_writes import (
 )
 
 log = logging.getLogger(__name__)
+
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+_h = tables.ai_remote_recovery_holds.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
 
 
 def register():
@@ -64,13 +77,14 @@ def _remote_work_alive(run, exec_id):
     exec_ids = [exec_id]
     try:
         row = ledger.get(exec_id) or {}
-        attempt = run_store._one("SELECT run_id, node_key FROM graph_node_attempts WHERE attempt_id = ?",
-                                 [row.get("attempt_id")]) if row.get("attempt_id") else None
+        attempt = run_store._one(
+            sa.select(_a.run_id, _a.node_key).where(_a.attempt_id == row["attempt_id"])
+        ) if row.get("attempt_id") else None
         if attempt:
             exec_ids += [r["exec_id"] for r in run_store._all(
-                "SELECT e.exec_id FROM graph_attempt_runs e JOIN graph_node_attempts a "
-                "ON a.attempt_id = e.attempt_id WHERE a.run_id = ? AND a.node_key = ?",
-                [attempt["run_id"], attempt["node_key"]])]
+                sa.select(_e.exec_id).select_from(tables.graph_attempt_runs)
+                .join(tables.graph_node_attempts, _a.attempt_id == _e.attempt_id)
+                .where(_a.run_id == attempt["run_id"], _a.node_key == attempt["node_key"]))]
     except Exception:
         log.warning("Graph launch could not list the node's executions for %s", exec_id, exc_info=True)
     return remote_supervisor.executions_unsettled(dict.fromkeys(exec_ids))
@@ -251,8 +265,8 @@ def transition(run, loop):
                                        assignment=(ref["stage"], ref["seq"]) if ref else None)
             if hop_origin is not None:
                 run["invocation_origin"] = hop_origin
-            run_store._affected("UPDATE graph_attempt_runs SET ai_run_id = ? WHERE exec_id = ?",
-                                [run["run_id"], successor])
+            run_store._affected(sa.update(tables.graph_attempt_runs).where(_equals(_e.exec_id, successor))
+                                .values(ai_run_id=run["run_id"]))
             return successor
         successor = fencing.guarded(run["group_id"], body)
         # Publish the successor only after both ledger writes have committed.
@@ -407,7 +421,10 @@ def start_failed(exec_id, error=None):
     if isinstance(error, graph_execution_hooks.ExecutionLeaseLost):   # a fence refusal too
         ledger.cancel_ineligible(exec_id)
         return True
-    detail = getattr(error, "detail", None)
+    try:
+        detail = error.detail
+    except AttributeError:
+        detail = None
     if isinstance(detail, dict) and detail.get("code") == "graph_worktree_unavailable" \
             and detail.get("reason") == "git_busy":
         _retry_busy(exec_id, detail.get("provision_error"))
@@ -445,9 +462,9 @@ def replay(row):
         raise ValueError("unknown execution request type")
 
 
-_RECOVER_ROWS_SQL = ("SELECT e.*, r.group_id FROM graph_attempt_runs e JOIN graph_runs r "
-                     "ON r.run_id = e.run_id WHERE e.status IN ('requested', 'running') "
-                     "AND r.status <> 'stopping'")
+_RECOVER_ROWS = (sa.select(tables.graph_attempt_runs, _r.group_id).select_from(tables.graph_attempt_runs)
+                 .join(tables.graph_runs, _r.run_id == _e.run_id)
+                 .where(_e.status.in_(["requested", "running"]), _r.status != "stopping"))
 
 
 def _request_has_owner(row, group_id):
@@ -460,11 +477,14 @@ def _request_has_owner(row, group_id):
     # owns the request although neither the registry nor the ledger shows it yet.
     if scheduling.starting(row["exec_id"]) or busy_retry_pending(row["exec_id"]):
         return True
+    other = sa.null() if row["exec_id"] is None else _e.exec_id != row["exec_id"]
     if run_store._one(
-            "SELECT e.exec_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-            "WHERE r.group_id = ? AND e.exec_id <> ? AND "
-            "(e.status = 'running' OR (e.status = 'requested' AND e.ai_run_id IS NOT NULL)) LIMIT 1",
-            [group_id, row["exec_id"]]):
+            sa.select(_e.exec_id).select_from(tables.graph_attempt_runs)
+            .join(tables.graph_runs, _r.run_id == _e.run_id)
+            .where(_r.group_id == group_id, other,
+                   sa.or_(_e.status == "running",
+                          sa.and_(_e.status == "requested", _e.ai_run_id.is_not(None))))
+            .limit(1)):
         return True
     if group_ai_leases.get_active(group_id):
         return True
@@ -476,12 +496,12 @@ def _request_has_owner(row, group_id):
     try:
         held = remote_supervisor.held_run_ids()
         if get_store().table_exists(remote_supervisor.HOLD_TABLE) and run_store._one(
-                "SELECT run_id FROM " + remote_supervisor.HOLD_TABLE +
-                " WHERE group_id = ? AND resumed_at IS NULL LIMIT 1", [group_id]):
+                sa.select(_h.run_id).where(_equals(_h.group_id, group_id), _h.resumed_at.is_(None)).limit(1)):
             return True
         ids = run_store._all(
-            "SELECT DISTINCT e.ai_run_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-            "WHERE r.group_id = ? AND e.ai_run_id IS NOT NULL", [group_id])
+            sa.select(_e.ai_run_id).distinct().select_from(tables.graph_attempt_runs)
+            .join(tables.graph_runs, _r.run_id == _e.run_id)
+            .where(_r.group_id == group_id, _e.ai_run_id.is_not(None)))
         return any(item["ai_run_id"] in held or remote_supervisor.remote_alive(item["ai_run_id"])
                    for item in ids)
     except Exception:
@@ -500,12 +520,12 @@ def _close_unowned_requests(*, started_before=None, exec_id=None,
         return
     count = 0
     try:
+        chosen = [_e.exec_id == exec_id] if exec_id else []
         rows = run_store._all(
-            "SELECT e.*, r.group_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-            "WHERE e.status = 'requested' AND e.ai_run_id IS NULL AND e.lease_token IS NULL "
-            "AND r.status IN (" + ",".join("?" for _ in run_statuses) + ")" +
-            (" AND e.exec_id = ?" if exec_id else ""),
-            [*run_statuses, *([exec_id] if exec_id else [])])
+            sa.select(tables.graph_attempt_runs, _r.group_id).select_from(tables.graph_attempt_runs)
+            .join(tables.graph_runs, _r.run_id == _e.run_id)
+            .where(_e.status == "requested", _e.ai_run_id.is_(None), _e.lease_token.is_(None),
+                   _r.status.in_(list(run_statuses)), *chosen))
         for snapshot in rows:
             try:
                 def body():
@@ -549,7 +569,7 @@ def recover():
         return
     result_merge.recover()  # an integrating merge is finished or pending again, before a Stop goes on
     stop.recover()          # a stopping run goes on with its stop, never with a replay or a lease loss
-    rows = run_store._all(_RECOVER_ROWS_SQL + " ORDER BY e.created_at, e.exec_id", [])
+    rows = run_store._all(_RECOVER_ROWS.order_by(_e.created_at, _e.exec_id))
     for snapshot in rows:
         _recover_snapshot(snapshot, ai_invoke_service, run_apply)
 
@@ -570,7 +590,7 @@ def recover_execution(exec_id):
     from flowgate.flow.graph.engine.run import apply as run_apply
     if not get_store().table_exists("graph_attempt_runs"):
         return
-    for snapshot in run_store._all(_RECOVER_ROWS_SQL + " AND e.exec_id = ?", [exec_id]):
+    for snapshot in run_store._all(_RECOVER_ROWS.where(_equals(_e.exec_id, exec_id))):
         _recover_snapshot(snapshot, ai_invoke_service, run_apply)
     _close_unowned_requests(exec_id=exec_id)
     workspace.cleanup_finished()
@@ -602,8 +622,9 @@ def _recover_snapshot(snapshot, ai_invoke_service, run_apply):
                     # Leave its id intact so neither replay nor the unowned scan steals it.
                     if remote_supervisor.remote_alive(row["ai_run_id"]):
                         return
-                run_store._affected("UPDATE graph_attempt_runs SET ai_run_id = NULL WHERE exec_id = ? "
-                                    "AND status = 'requested'", [row["exec_id"]])
+                run_store._affected(
+                    sa.update(tables.graph_attempt_runs)
+                    .where(_equals(_e.exec_id, row["exec_id"]), _e.status == "requested").values(ai_run_id=None))
                 jobs.append(lambda: replay(row))
             else:
                 ledger.cancel(row["exec_id"], None, "requested")
@@ -626,7 +647,8 @@ def _recover_snapshot(snapshot, ai_invoke_service, run_apply):
         if all_judged and not row.get("cancel_requested_at"):
             judged.append(row["exec_id"])           # the attempt stays: its review has nothing left to do
             return
-        attempt = run_store._one("SELECT * FROM graph_node_attempts WHERE attempt_id = ?", [row["attempt_id"]])
+        attempt = run_store._one(
+            sa.select(tables.graph_node_attempts).where(_equals(_a.attempt_id, row["attempt_id"])))
         if not stop.invalidate_attempt(row["attempt_id"], "lease_expired"):
             return
         invalidated.append(row["attempt_id"])
@@ -738,20 +760,19 @@ def _lost_after_judging(snapshot):
         return False
 
 
-def _start_node_commands(job):
-    from flowgate.card_commands import engine as command_cards
-    return command_cards.start_from_run(job)
-
-
-def _command_card_wire(flow_id, node_key):
-    from flowgate.card_commands import engine as command_cards
-    return command_cards.wire(flow_id, node_key)
+def _command_cards():
+    from flowgate.card_commands import engine
+    return engine
 
 
 _ACTIONS = {
     # The join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
-    "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
+    "start_node_commands": lambda job: _command_cards().start_from_run(job),
+    "command_card_wire": lambda flow_id, node_key: _command_cards().wire(flow_id, node_key),
+    # a discarded card's commands: asked to end inside the discard's transaction, their workers told after it
+    "ask_cancel_card_commands": lambda flow_id, node_key: _command_cards().ask_cancel_card(flow_id, node_key),
+    "cancel_card_commands": lambda asked: _command_cards().cancel_asked(asked),
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)

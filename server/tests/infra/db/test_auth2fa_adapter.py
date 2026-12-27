@@ -246,7 +246,7 @@ def test_start_of_0_2_0_passes_on_a_table_with_the_key_only_and_saving_fails(dat
     for _ in range(2):
         start_second_release(database)
 
-    assert list(database.fetch_all(f"SELECT user_id, {', '.join(SECOND_RELEASE_COLUMNS)} FROM totp_auth")) == []
+    assert database.fetch_all(f"SELECT user_id, {', '.join(SECOND_RELEASE_COLUMNS)} FROM totp_auth") == []
     with pytest.raises(Exception, match="secret"):
         Auth2faAdapter(database).execute("totp_auth/insert", **{
             **RECORD, "user_id": "other", "recovery_codes": "[]", "last_used_step": None, "version": "1"})

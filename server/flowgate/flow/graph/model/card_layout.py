@@ -5,7 +5,8 @@
 - a branch (the predecessor has several successors): the new siblings spread across the predecessor's line, centred on
   it; beside a sibling already drawn, a new one takes the nearest free line (its predecessor's own line first).
 - a join (several predecessors): the step after the farthest branch, on the branches' middle line.
-- a card the request gives ``x`` / ``y`` keeps them exactly (never rounded).
+- a card the request gives ``x`` / ``y`` keeps them exactly (never rounded) when that place is free; taken by another
+  card, it goes to the nearest free place (``free_requested``). The cards already drawn stay.
 - a computed place that overlaps a new card placed before it (two branches growing side by side) takes the nearest free
   line across, so the new cards never overlap one another.
 - overlap: a new card that would overlap a drawn card does not move alone: the whole new line (every new card without a
@@ -24,16 +25,17 @@ line wrap (Z / rieul) are ``card_tidy``'s. ``positions`` takes a learned gap (``
 """
 from __future__ import annotations
 
+from itertools import count
 from typing import Iterable, Mapping, Optional, Sequence
 
-from flowgate.flow.graph.model.auto_layout import layout
+from flowgate.flow.graph.model.auto_layout import COLLISION_BOX_H, COLLISION_BOX_W, layout
 
 HORIZONTAL, VERTICAL, AUTO = "horizontal", "vertical", "auto"
 DIRECTIONS = (HORIZONTAL, VERTICAL)
 PREFERENCES = (HORIZONTAL, VERTICAL, AUTO)
 STEP_X = 260               # horizontal: the next card this far to the right
 STEP_Y = 160               # vertical: the next card this far below
-BOX_W, BOX_H = 200, 100    # two cards nearer than this on both axes overlap (``auto_layout``'s collision box)
+BOX_W, BOX_H = COLLISION_BOX_W, COLLISION_BOX_H     # two cards nearer than this on both axes overlap
 MAX_LINE_SHIFTS = 50
 MAX_FREE_LINES = 20
 START = (0.0, 0.0)         # Where a chat's start card is drawn
@@ -143,6 +145,57 @@ def positions(edges: Sequence[tuple[str, str]], drawn: Mapping[str, Point], new:
             out[k] = _add(out[k], across)
     # a requested position is kept exactly; a computed one is rounded to whole Canvas units
     return {k: (fixed[k] if k in fixed else (float(round(x)), float(round(y)))) for k, (x, y) in out.items()}
+
+
+def free_requested(requested: Mapping[str, Point],
+                   obstacles: Mapping[str, Point]) -> tuple[dict[str, Point], dict[str, list[str]]]:
+    """``({node_key: (x, y)}, {node_key: [node_key]})``: where the cards ``requested`` (request order, each x >= 0 and
+    y >= 0) are drawn beside the cards ``obstacles``, and for each one that could not keep its place the cards that
+    overlap it there.
+
+    A free place is kept as it is. Else the nearest free one of the grid ``STEP_X`` x ``STEP_Y`` around it inside the
+    boundary; equally near: below first, then to the right. A card decided earlier is in the way of the later ones."""
+    placed = dict(obstacles)
+    out: dict[str, Point] = {}
+    taken_by: dict[str, list[str]] = {}
+    for key, asked in requested.items():
+        blockers = [k for k, p in placed.items() if _overlaps(asked, [p])]
+        if blockers:
+            taken_by[key] = blockers
+        placed[key] = out[key] = _nearest_free(asked, list(placed.values())) if blockers else asked
+    return out, taken_by
+
+
+def _nearest_free(at: Point, taken: list[Point]) -> Point:
+    """The free grid place nearest to ``at``. A card blocks at most two rows, so one straight below is always free; none
+    farther than that one is looked at."""
+    below = next(n for n in count(1) if not _overlaps(_add(at, (0, STEP_Y), n), taken))
+    spots = [(at[0] + STEP_X * i, at[1] + STEP_Y * j)
+             for i in range(-below, below + 1) for j in range(-below, below + 1)]
+    return min((p for p in spots if _inside(p) == p and not _overlaps(p, taken)),
+               key=lambda p: ((p[0] - at[0]) ** 2 + (p[1] - at[1]) ** 2, -p[1], -p[0]))
+
+
+def make_room(at: Mapping[str, Point], new: Iterable[str], direction: Optional[str]) -> dict[str, Point]:
+    """``{node_key: (x, y)}`` of the cards ``new`` when one of them overlaps another card of their canvas (``at``: where
+    its cards are drawn), else empty. They go across ``direction`` together, line by line, until none overlaps, so they
+    keep their arrangement; none ends outside the boundary."""
+    group = {k: at[k] for k in new if k in at}
+    others = [p for k, p in at.items() if k not in group]
+    if not any(_overlaps(p, others) for p in group.values()):
+        return {}
+    across = (STEP_X, 0) if direction == VERTICAL else (0, STEP_Y)
+    inward = tuple(max(0.0, START[axis] - min(p[axis] for p in group.values())) for axis in (0, 1))
+    for lines in count(1):
+        moved = {k: _add(_add(p, inward), across, lines) for k, p in group.items()}
+        if not any(_overlaps(p, others) for p in moved.values()):
+            return moved
+
+
+def overlapped(at: Mapping[str, Point], new: Iterable[str]) -> list[str]:
+    """The other cards of a canvas that one of the cards ``new`` overlaps (``at``: where its cards are drawn)."""
+    group = {k: at[k] for k in new if k in at}
+    return [k for k, p in at.items() if k not in group and _overlaps(p, group.values())]
 
 
 def _free_line(at: Point, taken: list[Point], across: Point) -> Point:

@@ -4,7 +4,9 @@
       v-if="open"
       ref="overlayRef"
       class="ui-modal-overlay"
-      :style="{ zIndex: overlayZIndex }"
+      :class="{ 'is-phone-full': phoneScreen }"
+      :style="[{ zIndex: overlayZIndex }, phoneArea, overTab ? { bottom: `${modelessTaskbarHeight}px` } : undefined, paneShown ? undefined : HIDDEN_PANE_STYLE]"
+      :inert="!paneShown || undefined"
       @mousedown="onOverlayMouseDown"
       @mouseup="onOverlayMouseUp"
     >
@@ -47,7 +49,11 @@ import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { lockBodyScroll, unlockBodyScroll } from '../../core/overlay/scrollLock'
 import { isTopmostModal, nextModalInstanceId, popOpenModal, pushOpenModal } from '../../core/overlay/modalStack'
+import { useDevice } from '../../core/device/device'
+import { useVisibleArea } from '../../core/device/visibleArea'
 import { popupZoom, zoomStyle } from '../../core/display/fontScale'
+import { modelessTaskbarHeight } from '../../core/overlay/modelessRegistry'
+import { currentPane, DESIGNER_PANE, HIDDEN_PANE_STYLE, isPaneShown, isWorkspaceBar, usePane } from '../../core/overlay/panes'
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
 export type ModalCloseReason = 'escape' | 'backdrop'
@@ -60,6 +66,10 @@ const props = withDefaults(
     surfaceClass?: string
     closeOnEscape?: boolean
     closeOnBackdrop?: boolean
+    /** In a workspace tab beside the Designer, cover that tab only: the taskbar stays in use. No effect elsewhere. */
+    tabOnly?: boolean
+    /** On a phone, take the whole screen above the on-screen keyboard: the middle scrolls and the footer stays in view. No effect elsewhere. */
+    phoneFull?: boolean
     /** `alertdialog` for AlertDialog; every other caller keeps `dialog`. */
     role?: 'dialog' | 'alertdialog'
     ariaLabel?: string
@@ -71,6 +81,8 @@ const props = withDefaults(
     surfaceClass: undefined,
     closeOnEscape: true,
     closeOnBackdrop: false,
+    tabOnly: false,
+    phoneFull: false,
     role: 'dialog',
     ariaLabel: undefined,
     ariaLabelledby: undefined,
@@ -87,6 +99,17 @@ const descriptionId = `${instanceId}-description`
 const overlayRef = ref<HTMLElement | null>(null)
 const surfaceRef = ref<HTMLElement | null>(null)
 const overlayZIndex = ref(0)
+// The workspace tab the dialog belongs to (as ModelessShell). Over another tab it is neither drawn nor blocking: it leaves
+// the modal stack, the scroll lock and the document's keys, and takes them back when its tab is shown.
+const ownPane = usePane()
+const pane = ref<string | null>(ownPane ?? currentPane.value)
+const paneShown = computed(() => isPaneShown(pane.value))
+const phoneScreen = computed(() => props.phoneFull && useDevice().isPhone.value)
+const phoneArea = computed(() => {
+  const area = phoneScreen.value ? useVisibleArea().value : null
+  return area ? { top: `${area.top}px`, bottom: 'auto', height: `${area.height}px` } : undefined
+})
+const overTab = computed(() => props.tabOnly && !phoneScreen.value && ownPane !== null && ownPane !== DESIGNER_PANE)
 // A real second counter tick, not `overlayZIndex + 1`: the latter only reserves a value
 // one-above without ever telling the shared counter it was used, so the very next
 // unrelated allocation (e.g. a ContextMenu opened from inside this modal)
@@ -95,6 +118,8 @@ const surfaceZIndex = ref(0)
 // Opened from the Designer, the dialog follows its overall font size zoom (1 elsewhere). It stays centred
 // by the overlay (which is not zoomed); its height cap is divided by the zoom so it still fits the browser window.
 const surfaceStyle = computed(() => {
+  if (phoneScreen.value) return { zIndex: surfaceZIndex.value }
+  if (overTab.value) return { zIndex: surfaceZIndex.value, maxHeight: `calc(100vh - ${48 + modelessTaskbarHeight.value}px)` }
   const zoom = popupZoom()
   const zoomed = zoomStyle(zoom)
   return 'zoom' in zoomed
@@ -188,6 +213,7 @@ function onDocumentFocusIn(event: FocusEvent): void {
   const target = event.target
   if (target instanceof Node && root.contains(target)) return
   if (target instanceof Node && isOwnedChildOverlay(target)) return
+  if (overTab.value && isWorkspaceBar(target)) return
   const fallback = focusableElementsIn(root)[0] ?? root
   try {
     fallback.focus()
@@ -247,25 +273,47 @@ function detachListeners(): void {
   listenersAttached = false
 }
 
+let blocking = false
+
+function block(): void {
+  if (blocking) return
+  blocking = true
+  pushOpenModal(instanceId)
+  lockBodyScroll()
+  attachListeners()
+}
+
+function unblock(): void {
+  if (!blocking) return
+  blocking = false
+  detachListeners()
+  popOpenModal(instanceId)
+  unlockBodyScroll()
+}
+
+watch(paneShown, (shown) => {
+  if (!props.open) return
+  if (!shown) { unblock(); return }
+  block()
+  void nextTick(applyInitialFocus)
+})
+
 watch(
   () => props.open,
   (isOpen, wasOpen) => {
     if (isOpen && !wasOpen) {
       triggerElement = captureFocusedElement()
+      pane.value = ownPane ?? currentPane.value
       overlayZIndex.value = allocateOverlayZIndex()
       surfaceZIndex.value = allocateOverlayZIndex()
-      pushOpenModal(instanceId)
-      lockBodyScroll()
-      attachListeners()
+      if (paneShown.value) block()
       void nextTick(() => {
         refreshAriaTargets()
-        applyInitialFocus()
+        if (paneShown.value) applyInitialFocus()
       })
     } else if (!isOpen && wasOpen) {
-      detachListeners()
-      popOpenModal(instanceId)
-      unlockBodyScroll()
-      returnFocusTo(triggerElement)
+      unblock()
+      if (paneShown.value) returnFocusTo(triggerElement)
       triggerElement = null
     }
   },
@@ -273,10 +321,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  if (!props.open) return
-  detachListeners()
-  popOpenModal(instanceId)
-  unlockBodyScroll()
+  unblock()
 })
 </script>
 
@@ -323,5 +368,39 @@ onBeforeUnmount(() => {
 .ui-modal-body {
   padding: 4px 24px;
   overflow: auto;
+}
+
+/* On a phone: edge to edge, and only the middle scrolls. */
+.ui-modal-overlay.is-phone-full {
+  padding: 0;
+}
+
+.ui-modal-overlay.is-phone-full .ui-modal-surface {
+  box-sizing: border-box;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: var(--fg2-safe-top) var(--fg2-safe-right) var(--fg2-safe-bottom) var(--fg2-safe-left);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+
+.ui-modal-overlay.is-phone-full .ui-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 16px;
+}
+
+/* 16px text: iOS zooms the page into a smaller field. */
+.is-phone-full .ui-modal-body :deep(select),
+.is-phone-full .ui-modal-body :deep(textarea),
+.is-phone-full .ui-modal-body :deep(input:not([type='checkbox']):not([type='radio'])) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.is-phone-full .ui-modal-surface :deep(button) {
+  min-height: 36px;
 }
 </style>

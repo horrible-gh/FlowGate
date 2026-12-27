@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from flowgate.account.identity.repository import tokens as stored_tokens
 from flowgate.account.identity.tokens import service as token_service
 from testkit import seed
 
@@ -58,6 +59,20 @@ def test_without_a_document_the_token_is_for_a_new_one(client, flow):
 
     assert response.status_code == 200
     assert response.json()["action_scope"] == "new" and response.json()["doc_ref"] is None
+
+
+def test_a_token_without_a_document_is_not_found_by_a_missing_document(flow, document, admin_user):
+    unnamed = {**document, "doc_id": None}
+    seed.tokens.issue_worker_token(unnamed, admin_user, action_scope="new")
+    stored_tokens.consume(seed.tokens.issue_worker_token(unnamed, admin_user, action_scope="test_run")["token_id"])
+    active = seed.tokens.issue_worker_token(document, admin_user, action_scope="new")["token_id"]
+    used = seed.tokens.issue_worker_token(document, admin_user, action_scope="test_run")["token_id"]
+    stored_tokens.consume(used)
+
+    assert stored_tokens.get_unconsumed_by_doc_ref(None) is None
+    assert stored_tokens.get_latest_consumed_by_scope_doc_ref("test_run", None) is None
+    assert stored_tokens.get_unconsumed_by_doc_ref(document["doc_id"])["token_id"] == active
+    assert stored_tokens.get_latest_consumed_by_scope_doc_ref("test_run", document["doc_id"])["token_id"] == used
 
 
 def test_a_group_name_that_is_not_a_valid_identifier_is_refused(client, flow):

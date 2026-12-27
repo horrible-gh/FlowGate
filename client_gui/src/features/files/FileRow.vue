@@ -121,7 +121,7 @@ function openDiff() {
   color: var(--fg2-muted);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--fg2-theme-r, 4px);
   cursor: pointer;
 }
 

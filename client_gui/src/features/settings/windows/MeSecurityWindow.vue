@@ -8,7 +8,7 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-// "My settings / Security and sessions" as a Designer window, opened from the taskbar menu card. Only
+// "My settings / Security and sessions" as a Designer window, shown while `meWindowsUi` says so (no menu item opens it now). Only
 // the frame is here; the password change and the session list are the settings page's own view in its
 // embedded mode, so both places send the same requests.
 import { ref } from 'vue'

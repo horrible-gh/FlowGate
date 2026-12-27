@@ -9,7 +9,10 @@ import json
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.ai.invoke.repository import group_ai_leases as db_leases
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -25,6 +28,11 @@ __all__ = ["flow_ai_busy", "retry_result_stage", "retry_instruction_stage", "wak
            "latest_execution", "record_action_required"]
 
 _log = logging.getLogger(__name__)
+_x = tables.graph_attempt_runs.c
+_r = tables.graph_runs.c
+_ev = tables.graph_run_events.c
+_item = tables.question_items.c
+_answer = tables.answers.c
 
 def open_questions_of_ai_run(flow_id: str, ai_run_id: Optional[str]) -> list[dict]:
     """The questions ``ai_run_id`` asked in the Flow still unanswered, oldest first (``anchor_doc_id``: the document
@@ -87,10 +95,11 @@ def answered_requirements(asker_ai_run_id: str) -> frozenset:
     """the ``requires`` of the options the latest answer of each AI question ``asker_ai_run_id`` asked
     selected (``q_service``: an option ``{"id", "label", "requires"}``), e.g. ``{"new_attempt"}``; empty when none.
     Raises on a failed read."""
+    asked = sa.null() if asker_ai_run_id is None else _item.asker_ai_run_id == asker_ai_run_id    # never IS NULL
     rows = get_store()._fetch_all(
-        "SELECT i.id AS item_id, i.options, a.selected_options FROM question_items i "
-        "JOIN answers a ON a.question_item_id = i.id WHERE i.asker_ai_run_id = ? AND i.asker_kind = 'ai' "
-        "ORDER BY i.id, a.id", [asker_ai_run_id]) or []
+        sa.select(_item.id.label("item_id"), _item.options, _answer.selected_options)
+        .select_from(tables.question_items).join(tables.answers, _answer.question_item_id == _item.id)
+        .where(asked, _item.asker_kind == "ai").order_by(_item.id, _answer.id)) or []
     latest: dict = {}
     for row in rows:                                        # the latest answer of each item decides
         latest[row["item_id"]] = row
@@ -109,8 +118,9 @@ def latest_execution(run_id: str, node_key: str) -> Optional[dict]:
     attempt_id = run_store.active_attempt_id(run_id, node_key)
     if not attempt_id or not get_store().table_exists("graph_attempt_runs"):
         return None
-    row = get_store()._fetch_one("SELECT exec_id, kind, status, ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? "
-                                 "ORDER BY created_at DESC, exec_id DESC LIMIT 1", [attempt_id])
+    row = get_store()._fetch_one(
+        sa.select(_x.exec_id, _x.kind, _x.status, _x.ai_run_id).where(_x.attempt_id == attempt_id)
+        .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
     return {**dict(row), "attempt_id": attempt_id} if row else None
 
 
@@ -122,8 +132,9 @@ def record_action_required(flow_id: str, node_key: str, attempt_id: Optional[str
         run_row = run_store.active_run(flow_id)
         if run_row is None:
             return False
-        for row in run_store._all("SELECT payload_json FROM graph_run_events WHERE run_id = ? AND cause = ?",
-                                  [run_row["run_id"], ACTION_REQUIRED_CAUSE]):
+        for row in run_store._all(
+                sa.select(_ev.payload_json)
+                .where(_ev.run_id == run_row["run_id"], _ev.cause == ACTION_REQUIRED_CAUSE)):
             try:
                 data = json.loads(row.get("payload_json") or "null")
             except (TypeError, ValueError):
@@ -208,8 +219,8 @@ def flow_ai_busy(flow_id: str) -> bool:
     if not get_store().table_exists("graph_attempt_runs"):
         return False
     return get_store()._fetch_one(
-        "SELECT 1 AS present FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE r.group_id = ? AND e.status IN ('requested', 'running') LIMIT 1", [flow_id]) is not None
+        sa.select(_x.run_id).select_from(tables.graph_attempt_runs).join(tables.graph_runs, _r.run_id == _x.run_id)
+        .where(_r.group_id == flow_id, _x.status.in_(("requested", "running"))).limit(1)) is not None
 
 
 def retry_result_stage(flow_id: str, run_id: str, node_key: str, issued_to: str,
@@ -257,11 +268,13 @@ def result_continuation_due(run_id: str, node_key: str, asker_ai_run_id: Optiona
     attempt_id = run_store.active_attempt_id(run_id, node_key)
     if not attempt_id:
         return False
-    if get_store()._fetch_one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                              "AND status IN ('requested', 'running') LIMIT 1", [attempt_id]):
+    if get_store()._fetch_one(
+            sa.select(_x.attempt_id)
+            .where(_x.attempt_id == attempt_id, _x.status.in_(("requested", "running"))).limit(1)):
         return False
-    latest = get_store()._fetch_one("SELECT kind, ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? "
-                                    "ORDER BY created_at DESC, exec_id DESC LIMIT 1", [attempt_id])
+    latest = get_store()._fetch_one(
+        sa.select(_x.kind, _x.ai_run_id).where(_x.attempt_id == attempt_id)
+        .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
     if latest is None:
         return True
     return latest["kind"] == "write" and latest.get("ai_run_id") in (None, "", asker_ai_run_id)

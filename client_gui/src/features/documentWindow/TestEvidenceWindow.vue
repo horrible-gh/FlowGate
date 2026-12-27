@@ -99,7 +99,7 @@ function drop(event: DragEvent) { void props.evidence.upload(Array.from(event.da
 </script>
 <style scoped>
 .evidence-window { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
-.list { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--fg2-line); border-radius: 6px; }
+.list { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--fg2-line); border-radius: var(--fg2-theme-r, 6px); }
 .files { margin: 0; padding: 0; list-style: none; }
 .previous > summary { padding: 4px 9px; color: var(--fg2-muted); font-size: 12px; cursor: pointer; }
 .file { padding: 4px 9px; border-bottom: 1px solid var(--fg2-line); font-size: 12px; }
@@ -107,16 +107,16 @@ function drop(event: DragEvent) { void props.evidence.upload(Array.from(event.da
 .name { display: flex; flex: 1; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .name i { overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .attempt { color: var(--fg2-muted); font-size: 11px; white-space: nowrap; }
-.delete { padding: 0 4px; border: 0; background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; } .delete:hover:not(:disabled) { color: #ff9eae; } .delete:disabled { cursor: default; opacity: 0.5; }
+.delete { padding: 0 4px; border: 0; background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; } .delete:hover:not(:disabled) { color: var(--fg2-theme-danger, #ff9eae); } .delete:disabled { cursor: default; opacity: 0.5; }
 img { display: block; max-width: 200px; max-height: 120px; object-fit: contain; }
 /* a thumbnail opens the large view — 🔍 on it and the pointing-hand cursor. */
 .thumb { position: relative; display: block; margin-top: 4px; padding: 0; border: 0; background: none; cursor: pointer; }
 .thumb:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
-.zoom { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; line-height: 16px; }
+.zoom { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: var(--fg2-theme-r, 4px); background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 11px; line-height: 16px; }
 pre { max-height: 120px; margin: 4px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg2-muted); font-size: 11px; }
-.failure { margin: 0; color: var(--fg2-status-danger-fg); font-size: 11.5px; }
+.failure { margin: 0; color: var(--fg2-status-danger-fg); font-size: var(--fg2-theme-fs-sub, 11.5px); }
 .bar { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--fg2-line); }
-.add { margin-right: auto; color: #7fb0ff; font-size: 12px; cursor: pointer; } .add input { display: none; } .add--off { opacity: 0.5; cursor: default; }
+.add { margin-right: auto; color: var(--fg2-accent, #7fb0ff); font-size: 12px; cursor: pointer; } .add input { display: none; } .add--off { opacity: 0.5; cursor: default; }
 .heading { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; } .heading-kind { flex: 0 0 auto; }
 .heading-case { overflow: hidden; color: var(--fg2-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 </style>

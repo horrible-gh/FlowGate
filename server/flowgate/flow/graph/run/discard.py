@@ -8,17 +8,24 @@ person's "Undo discard" clears it again.
 - Never opened: the Flow's discarded node keys join the Hold's in ``graph_execution_hooks`` ``held_nodes``
   (``not_openable``), so every opening, dispatch, restart and review start that skips a held card skips a discarded
   one too. The card's own ``hold`` flag on the wire stays the Hold's (``held``) — a discarded card is not shown held.
-- Never waited for: the resolver reads them as ``RunState.discarded`` (``discarded_nodes``). A discarded predecessor
-  counts as finished for its successors (``frontier.run_candidates`` / ``in_edge_states``) and a discarded run target
-  counts as finished for the completion policy, so neither the cards below it nor the Flow wait for it. Its rows are
-  left out of the idle reason (a discarded card in review / rejected / waiting for a person blocks nothing).
+- Never waited for: the resolver reads them as ``RunState.discarded`` (``discarded_nodes``). The cards below a discarded
+  card do not wait for it but for the cards before it: it counts as finished for its successors once every card before
+  it that is not discarded is done (``frontier.waited_for``, read by ``run_candidates`` / ``in_edge_states``; at once
+  when nothing is before it), and the approval of the last of them opens what is below it (``frontier.next_cards``). A
+  discarded run target counts as finished for the completion policy whatever is before it, so the Flow does not wait for
+  it. Its rows are left out of the idle reason (a discarded card in review / rejected / waiting for a person blocks
+  nothing).
 - Never holds back the archive or the end cleanup: its attempt stays active (only done / gate_rejected end one), but
   ``cleanup.activity_blocker`` leaves a discarded card's active attempt out of ``work_unfinished``. A cancelled discard
   counts it again.
 - Allowed while the card runs or waits for review: ``discard`` asks every live AI execution of the card's active
   attempt to end (``requested`` -> ``cancelled``, ``running`` -> ``cancel_requested_at``, then the existing process kill
   outside the guard) and settles the run again in the same guard (``settle.settle_run``): a running run opens what the
-  card was blocking, an idle run judges its reason again (``completed`` when it was the last one).
+  card was blocking, an idle run judges its reason again (``completed`` when it was the last one). The work of the
+  opened cards starts after the commit (``jobs``); nothing starts when the discard is rolled back.
+- A command card's commands that a run started end the same way: asked to end in the discard's transaction (a waiting
+  one never starts, ``ask_cancel_card_commands``), their processes after it. The command run ends ``interrupted``. The
+  commands a person started on the card go on.
 - F146, Undo discard puts the card back: a discard ended the card's AI work but left its node run open / in review, so
   a cancelled discard used to leave a card that looked started with nobody working on it — closing its anchors and its
   own definition (``editing``) and refusing the run. Now the cancel puts that card back to pending (``release``: its
@@ -42,11 +49,15 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
 from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES
+from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.graph.run import hold
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.store import definition_store, subflow_store
+from flowgate.infra.db import tables
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +69,9 @@ FRAME_CARD, SUBFLOW_DISCARDED, SUBFLOW_MERGING = "subflow_card_not_discardable",
 CAUSE_DISCARDED, CAUSE_CANCELLED = "discarded", "discard_cancelled"
 CANVAS_REASON = "discard"
 _STOPPING = "stopping"
+
+_a = tables.graph_node_attempts.c
+_e = tables.graph_attempt_runs.c
 
 
 def discarded(flow_id: str) -> frozenset:
@@ -156,20 +170,20 @@ def _cancel_executions(run_id: str, node_key: str) -> list[str]:
     from flowgate.flow.graph.run.execution import store as ledger
     from flowgate.flow.graph.store import run_store
     attempts = [r["attempt_id"] for r in run_store._all(
-        "SELECT attempt_id FROM graph_node_attempts WHERE run_id = ? AND node_key = ? AND status = 'active'",
-        [run_id, node_key])]
+        sa.select(_a.attempt_id).where(_a.run_id == run_id, _a.node_key == node_key, _a.status == "active"))]
     kill: list[str] = []
     stamp = ledger.now()
     for attempt_id in attempts:
         kill += [r["ai_run_id"] for r in run_store._all(
-            "SELECT ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? AND status IN ('requested', 'running') "
-            "AND ai_run_id IS NOT NULL", [attempt_id])]
-        run_store._affected("UPDATE graph_attempt_runs SET status = 'cancelled', ended_at = ? "
-                            "WHERE attempt_id = ? AND status = 'requested'", [stamp, attempt_id])
-        run_store._affected("UPDATE graph_attempt_runs SET cancel_requested_at = ?, "
-                            "lease_touch_seq = lease_touch_seq + 1 "
-                            "WHERE attempt_id = ? AND status = 'running' AND cancel_requested_at IS NULL",
-                            [stamp, attempt_id])
+            sa.select(_e.ai_run_id)
+            .where(_e.attempt_id == attempt_id, _e.status.in_(["requested", "running"]), _e.ai_run_id.is_not(None)))]
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs).where(_e.attempt_id == attempt_id, _e.status == "requested")
+            .values(status="cancelled", ended_at=stamp))
+        run_store._affected(
+            sa.update(tables.graph_attempt_runs)
+            .where(_e.attempt_id == attempt_id, _e.status == "running", _e.cancel_requested_at.is_(None))
+            .values(cancel_requested_at=stamp, lease_touch_seq=_e.lease_touch_seq + 1))
     return kill
 
 
@@ -182,8 +196,23 @@ def kill(ai_run_ids) -> None:
         try:
             ai_invoke_service.cancel_run(ai_run_id)
         except Exception as exc:  # noqa: BLE001 — an AI run this process no longer has (404) is no failure
-            if getattr(exc, "status_code", None) != 404:
+            try:
+                gone = exc.status_code == 404
+            except AttributeError:
+                gone = False
+            if not gone:
                 log.warning("card discard could not cancel AI run %s", ai_run_id, exc_info=True)
+
+
+def cancel_commands(asked) -> None:
+    """Outside every guard: the workers of the card's commands that ``change`` asked to end are told now (best effort:
+    a worker that is not told reads the request itself)."""
+    if not asked:
+        return
+    try:
+        graph_execution_hooks.call("cancel_card_commands", asked)
+    except Exception:  # noqa: BLE001 - the discard stands and the commands are asked to end
+        log.warning("card discard could not cancel its commands", exc_info=True)
 
 
 def _put_back(ctx, run: dict, node_keys: frozenset, released: Optional[list]) -> None:
@@ -205,10 +234,13 @@ def _put_back(ctx, run: dict, node_keys: frozenset, released: Optional[list]) ->
 
 
 def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, reason: Optional[str],
-           actor: Optional[str], released: Optional[list] = None) -> tuple[bool, list[str]]:
+           actor: Optional[str], released: Optional[list] = None,
+           commands: Optional[list] = None, jobs: Optional[list] = None) -> tuple[bool, list[str]]:
     """Inside the Flow guard: discard (``on``) / cancel the discard of one card. Answers ``(changed, ai runs to kill
     after the guard)``. The caller checked the card exists. ``released`` (a list): filled with the attempts a cancel
-    invalidated (``_put_back``), whose worktrees the caller removes after the guard."""
+    invalidated (``_put_back``), whose worktrees the caller removes after the guard. ``commands`` (a list): filled with
+    the command requests a discard asked to end, for ``cancel_commands`` after the guard. ``jobs`` (a list): filled with
+    the starts the settled run asks for, for ``run_service.run_jobs`` after the guard."""
     run = require_changeable(flow_id, node_key, on)
     before = repository.values(flow_id, node_key).get(FIELD) is True
     were = discarded(flow_id)
@@ -229,6 +261,11 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
     turned = {node_key} | (were ^ discarded(flow_id))
     engine.publish_canvas_changed(project_id=project_id, flow_id=flow_id, reason=CANVAS_REASON, actor_user_id=actor,
                                   origin_client_id=None, node_keys=(node_key, *sorted(turned - {node_key})))
+    if on:
+        for key in sorted(turned):
+            asked = graph_execution_hooks.call("ask_cancel_card_commands", flow_id, key) or ()
+            if commands is not None:
+                commands.extend(asked)
     if not run:
         return True, to_kill
     if on:
@@ -244,12 +281,16 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
     if not on:
         _put_back(ctx, run, frozenset(turned), released)
     from flowgate.flow.graph.run.execution import settle
+    started: list = []
     try:
-        settle.settle_run(engine.load_context(engine.run_by_id(run["run_id"]) or run, project_id, actor))
+        settle.settle_run(engine.load_context(engine.run_by_id(run["run_id"]) or run, project_id, actor, started))
     except engine.GraphApiError:
         raise
     except Exception:  # noqa: BLE001 — the discard stands; the next settlement opens what it unblocked
         log.warning("card discard could not settle run %s", run["run_id"], exc_info=True)
+    else:
+        if jobs is not None:
+            jobs.extend(started)
     return True, to_kill
 
 
@@ -286,8 +327,11 @@ def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[s
             raise flow_access.GraphApiError(404, "node_not_found", {"flow_id": flow_id, "node_key": node_key},
                                             message="The card does not exist in this flow.")
         released: list = []
-        changed, to_kill = change(flow_id, group.get("project_id"), node_key, on, text, user_id, released)
-        out["kill"], out["released"] = to_kill, released
+        commands: list = []
+        jobs: list = []
+        changed, to_kill = change(flow_id, group.get("project_id"), node_key, on, text, user_id, released, commands,
+                                  jobs)
+        out["kill"], out["released"], out["commands"], out["jobs"] = to_kill, released, commands, jobs
         return {"flow_id": flow_id, "node_key": node_key, "changed": changed, **state_of(flow_id, node_key)}
 
     if on:
@@ -299,4 +343,7 @@ def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[s
             answer = flow_access.with_flow_guard(flow_id, body)
         release.cleanup(out.get("released"))
     kill(out.get("kill"))
+    cancel_commands(out.get("commands"))
+    from flowgate.flow.graph.engine.run import service as run_service
+    run_service.run_jobs(out.get("jobs") or [])
     return answer

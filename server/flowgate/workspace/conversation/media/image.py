@@ -10,8 +10,11 @@ import uuid
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.project.repository import groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.attachments.requests import service as attachments
 from flowgate.workspace.document.attachments.locator import within_storage_jail
@@ -23,6 +26,9 @@ MAX_IMAGE_DIMENSION = 1568
 MAX_IMAGES_PER_MESSAGE = 5
 MAX_WINDOW_IMAGES = 10
 TEMP_RETENTION_HOURS = 24
+
+_i = tables.message_images.c
+_l = tables.message_image_links.c
 
 
 class MessageImageError(attachments.RequestError):
@@ -165,12 +171,11 @@ def upload(flow_id, part, user):
                file_path=storage_paths.to_storage_relative(path, group["project_id"]),
                state="temp", created_at=now_iso(), linked_at=None)
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        no_follow = os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow, 0o600)
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)
-        columns = list(row)
-        get_store()._execute("INSERT INTO message_images (" + ", ".join(columns)
-                             + ") VALUES (" + ", ".join("?" for _ in columns) + ")", list(row.values()))
+        get_store()._execute(sa.insert(tables.message_images).values(row))
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -179,7 +184,8 @@ def upload(flow_id, part, user):
 
 def content(flow_id, image_id, user):
     context(flow_id, user)
-    row = get_store()._fetch_one("SELECT * FROM message_images WHERE flow_id = ? AND image_id = ?", [flow_id, image_id])
+    row = get_store()._fetch_one(
+        sa.select(tables.message_images).where(_i.flow_id == flow_id, _i.image_id == image_id))
     if not row:
         raise MessageImageError(404, "message_image_not_found")
     if row["state"] == "temp" and row["uploaded_by"] != attachments._user_id(user):
@@ -194,11 +200,13 @@ def remove(flow_id, image_id, user):
     context(flow_id, user, write=True)
     store = get_store()
     with store.transaction():
-        row = store._fetch_one("SELECT * FROM message_images WHERE flow_id = ? AND image_id = ?", [flow_id, image_id])
+        row = store._fetch_one(
+            sa.select(tables.message_images).where(_i.flow_id == flow_id, _i.image_id == image_id))
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
             raise MessageImageError(403, "message_image_forbidden")
         path = file_path(row)
-        if store._execute_affected("DELETE FROM message_images WHERE image_id = ? AND state = 'temp'", [image_id]) != 1:
+        if store._execute_affected(
+                sa.delete(tables.message_images).where(_i.image_id == image_id, _i.state == 'temp')) != 1:
             raise MessageImageError(403, "message_image_forbidden")
         path.unlink(missing_ok=True)
     return {"ok": True}
@@ -218,30 +226,36 @@ def link(doc, seq, user_id, images):
     store = get_store()
     for position, image_id in enumerate(validate_ids(images)):
         changed = store._execute_affected(
-            "UPDATE message_images SET state = 'linked', linked_at = ? "
-            "WHERE image_id = ? AND flow_id = ? AND project_id = ? AND uploaded_by = ? AND state = 'temp'",
-            [now_iso(), image_id, doc["group_id"], doc["project_id"], user_id])
+            sa.update(tables.message_images)
+            .where(_i.image_id == image_id, _i.flow_id == doc["group_id"], _i.project_id == doc["project_id"],
+                   _i.uploaded_by == user_id, _i.state == 'temp')
+            .values(state='linked', linked_at=now_iso()))
         if changed != 1:
             raise MessageImageError(422, "message_image_invalid_link")
-        store._execute("INSERT INTO message_image_links (flow_id, conversation_id, seq, image_id, position) "
-                       "VALUES (?, ?, ?, ?, ?)", [doc["group_id"], doc["doc_id"], seq, image_id, position])
+        store._execute(sa.insert(tables.message_image_links).values(
+            flow_id=doc["group_id"], conversation_id=doc["doc_id"], seq=seq, image_id=image_id, position=position))
 
 
 def for_turn(conversation_id, seq):
     if not conversation_id:
         return []
     return [metadata(row) for row in get_store()._fetch_all(
-        "SELECT i.* FROM message_image_links l JOIN message_images i ON i.image_id = l.image_id "
-        "WHERE l.conversation_id = ? AND l.seq = ? ORDER BY l.position", [conversation_id, seq])]
+        sa.select(tables.message_images).select_from(tables.message_image_links)
+        .join(tables.message_images, _i.image_id == _l.image_id)
+        .where(_l.conversation_id == conversation_id, _l.seq == seq).order_by(_l.position))]
 
 
 def for_range(conversation_id, first_seq, last_seq):
     """Fetch a page's images once, including pages consisting only of text."""
     grouped = {}
+    # ``>= None`` is an error in SQLAlchemy; in SQL it matches no row.
+    from_first = sa.null() if first_seq is None else _l.seq >= first_seq
+    to_last = sa.null() if last_seq is None else _l.seq <= last_seq
     rows = get_store()._fetch_all(
-        "SELECT i.*, l.seq FROM message_image_links l JOIN message_images i ON i.image_id = l.image_id "
-        "WHERE l.conversation_id = ? AND l.seq >= ? AND l.seq <= ? ORDER BY l.seq, l.position",
-        [conversation_id, first_seq, last_seq])
+        sa.select(tables.message_images, _l.seq).select_from(tables.message_image_links)
+        .join(tables.message_images, _i.image_id == _l.image_id)
+        .where(_l.conversation_id == conversation_id, from_first, to_last)
+        .order_by(_l.seq, _l.position))
     for row in rows:
         grouped.setdefault(int(row["seq"]), []).append(metadata(row))
     return grouped
@@ -249,12 +263,15 @@ def for_range(conversation_id, first_seq, last_seq):
 
 def images_for_window(conversation_id, after_seq, limit=MAX_WINDOW_IMAGES, through_seq=None):
     limit = max(0, min(int(limit), MAX_WINDOW_IMAGES))
+    # ``> None`` is an error in SQLAlchemy; in SQL it matches no row.
+    window = [sa.null() if after_seq is None else _l.seq > after_seq]
+    if through_seq is not None:
+        window.append(_l.seq <= through_seq)
     rows = get_store()._fetch_all(
-        "SELECT i.*, l.seq, l.position FROM message_image_links l JOIN message_images i ON i.image_id = l.image_id "
-        "WHERE l.conversation_id = ? AND l.seq > ? "
-        + ("AND l.seq <= ? " if through_seq is not None else "")
-        + "ORDER BY l.seq DESC, l.position DESC LIMIT ?",
-        [conversation_id, after_seq, *([through_seq] if through_seq is not None else []), limit])
+        sa.select(tables.message_images, _l.seq, _l.position).select_from(tables.message_image_links)
+        .join(tables.message_images, _i.image_id == _l.image_id)
+        .where(_l.conversation_id == conversation_id, *window)
+        .order_by(_l.seq.desc(), _l.position.desc()).limit(limit))
     return [{**{key: row[key] for key in ("seq", "position", "image_id", "media_type")},
              "abs_path": str(file_path(row).resolve())} for row in reversed(rows)]
 
@@ -262,7 +279,8 @@ def images_for_window(conversation_id, after_seq, limit=MAX_WINDOW_IMAGES, throu
 def sweep_expired(now=None):
     cutoff = ((now or datetime.fromisoformat(now_iso())) - timedelta(hours=TEMP_RETENTION_HOURS)).isoformat(timespec="seconds")
     store = get_store()
-    rows = store._fetch_all("SELECT * FROM message_images WHERE state = 'temp' AND created_at <= ?", [cutoff])
+    rows = store._fetch_all(
+        sa.select(tables.message_images).where(_i.state == 'temp', _i.created_at <= cutoff))
     removed = failed = 0
     logger = logging.getLogger(__name__)
     for row in rows:
@@ -270,8 +288,8 @@ def sweep_expired(now=None):
             path = file_path(row)
             with store.transaction():
                 changed = store._execute_affected(
-                    "DELETE FROM message_images WHERE image_id = ? AND state = 'temp' AND created_at <= ?",
-                    [row["image_id"], cutoff])
+                    sa.delete(tables.message_images)
+                    .where(_i.image_id == row["image_id"], _i.state == 'temp', _i.created_at <= cutoff))
             # A failed commit must leave the file available with its restored row.
             # A successful CAS prevents any later link from claiming this image.
             if changed == 1:

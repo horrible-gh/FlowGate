@@ -4,16 +4,18 @@
       v-if="open"
       v-show="!(isMinimized && modelessTaskbarHeight > 0)"
       ref="panelRef"
-      :data-taskbar-style="modelessTaskbarHeight > 0 ? modelessStyle : undefined"
+      :data-taskbar-style="drawnModelessStyle"
       class="ui-modeless-panel"
       :class="{ 'is-minimized': isMinimized, 'is-fullscreen': fullscreen }"
-      :style="panelStyle"
+      :style="[panelStyle, paneShown ? undefined : HIDDEN_PANE_STYLE]"
+      :inert="!paneShown || undefined"
       tabindex="-1"
       @mousedown="bringToFront"
       @keydown.esc="onEscape"
     >
       <div class="ui-modeless-titlebar" :style="titleZoomStyle" @mousedown="onTitlebarMouseDown">
-        <span class="ui-modeless-title">
+        <svg v-if="drawnModelessStyle === 'flowgate'" class="ui-modeless-kind" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS[modelessKindOf({ kind, color: kindColor })]" /></svg>
+        <span class="ui-modeless-title" :title="headerTitle || undefined">
           <slot name="header">{{ title }}</slot>
         </span>
         <span class="ui-modeless-titlebar-actions">
@@ -53,11 +55,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import i18n from '@shared/i18n'
 import IconButton from './IconButton.vue'
-import { modelessStyle, modelessTaskbarHeight, registerModeless, unregisterModeless, type ModelessKind } from '../../core/overlay/modelessRegistry'
+import { drawnModelessStyle, KIND_ICONS, modelessKindOf, modelessTaskbarHeight, registerModeless, unregisterModeless, type ModelessKind } from '../../core/overlay/modelessRegistry'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { useDevice } from '../../core/device'
 import { areaZoom, uiZoom, zoomStyle, type FontScaleRegion } from '../../core/display/fontScale'
+import { currentPane, DESIGNER_PANE, HIDDEN_PANE_STYLE, isPaneShown, usePane } from '../../core/overlay/panes'
 
 const props = withDefaults(
   defineProps<{
@@ -133,8 +136,15 @@ const minimizeName = computed(() => props.minimizeLabel ?? controlName('gui.comm
 const restoreName = computed(() => props.restoreLabel ?? controlName('gui.common.restore', 'Restore'))
 const closeName = computed(() => props.closeLabel ?? controlName('gui.common.close', 'Close'))
 
-const titleZoomStyle = computed(() => zoomStyle(uiZoom.value))
-const bodyZoomStyle = computed(() => zoomStyle(uiZoom.value * (props.fontArea ? areaZoom(props.fontArea) : 1)))
+// The workspace tab the window belongs to: the one it is mounted in, else (a window the App mounts) the one it was
+// opened or last asked for in. Over any other tab it is not drawn, and is the same again on return. Only the
+// Designer's windows follow the Designer's font size.
+const ownPane = usePane()
+const pane = ref<string | null>(ownPane ?? currentPane.value)
+const paneShown = computed(() => isPaneShown(pane.value))
+const zoom = computed(() => (pane.value === null || pane.value === DESIGNER_PANE ? uiZoom.value : 1))
+const titleZoomStyle = computed(() => zoomStyle(zoom.value))
+const bodyZoomStyle = computed(() => zoomStyle(zoom.value * (props.fontArea ? areaZoom(props.fontArea) : 1)))
 
 const panelRef = ref<HTMLElement | null>(null)
 const registryId = Symbol('modeless')
@@ -176,7 +186,7 @@ function setMinimized(value: boolean): void {
 watchEffect(() => {
   if (!props.open) { unregisterModeless(registryId); return }
   registerModeless({ id: registryId, title: props.title || headerTitle.value || 'Window',
-    color: props.kindColor, kind: props.kind, badge: props.badge, minimized: isMinimized.value, restore: () => {
+    color: props.kindColor, kind: props.kind, badge: props.badge, minimized: isMinimized.value, hidden: !paneShown.value, restore: () => {
       setMinimized(false)
       bringToFront()
       void nextTick(() => panelRef.value?.focus({ preventScroll: true }))
@@ -212,6 +222,7 @@ const panelStyle = computed(() => fullscreen.value ? { '--modeless-kind-color': 
 }))
 
 function bringToFront(): void {
+  pane.value = ownPane ?? currentPane.value
   zIndex.value = allocateOverlayZIndex()
 }
 
@@ -304,7 +315,7 @@ watch(
     if (isOpen && !wasOpen) {
       if (wasOpen === false) setMinimized(false)
       triggerElement = captureFocusedElement()
-      zIndex.value = allocateOverlayZIndex()
+      bringToFront()
       // `initialX`/`initialY` are the caller's values, unchecked against the current
       // viewport — clamp immediately on open, not just once a drag/resize happens,
       // otherwise a panel opened with an off-screen initial position is invisible from
@@ -383,13 +394,33 @@ defineExpose({ bringToFront, geometry, setGeometry })
   flex: none;
 }
 
-[data-taskbar-style="flowgate"] .ui-modeless-titlebar {
-  box-shadow: inset 0 3px 0 var(--modeless-kind-color);
-  background: color-mix(in srgb, var(--modeless-kind-color) 8%, var(--fg2-panel));
-}
-
 /* Window looks per taskbar style. Every look is drawn here in CSS with the app's own colours: no OS
    images, icons, fonts or exact OS colour values, and − / × keep the same place and order in every style. */
+
+/* FlowGate: the kind of window is the colour of the icon before its title. */
+.ui-modeless-panel[data-taskbar-style="flowgate"] {
+  background: var(--fg2-side);
+}
+
+[data-taskbar-style="flowgate"] .ui-modeless-titlebar {
+  background: var(--fg2-panel);
+}
+
+[data-taskbar-style="flowgate"] .ui-modeless-title {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.ui-modeless-kind {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--modeless-kind-color);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 /* Modern: flat title bar, rounder window, no kind stripe. */
 .ui-modeless-panel[data-taskbar-style="modern"] {

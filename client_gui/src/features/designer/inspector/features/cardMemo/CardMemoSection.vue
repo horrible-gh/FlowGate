@@ -222,6 +222,6 @@ async function confirmRemove(): Promise<void> {
 }
 
 .inspector-card-memo-delete:hover:not(:disabled) {
-  color: #ff9eae;
+  color: var(--fg2-theme-danger, #ff9eae);
 }
 </style>

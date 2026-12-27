@@ -140,7 +140,7 @@
         <!-- The execution: four buttons, and who recorded it. Broken and skipped are recorded with their one-line reason, on its own line under it. -->
         <div class="field" role="group" :aria-label="t(k('execution'))"><span>{{ t(k('execution')) }}</span><div class="control">
           <!-- The pressed button shows its request in flight on itself (a spinner in its place); broken and skipped, on their record button. -->
-          <InspectorSegment :model-value="sc.breaking ? 'broken' : sc.skipping ? 'skipped' : sc.shownExecution" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' || sc.recordingExecution === 'broken' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" :title="sc.resultReason || undefined" data-test="case-execution" @update:model-value="sc.pickExecution" />
+          <InspectorSegment :class="{ 'execution--retested': sc.retestedShown }" :model-value="sc.breaking ? 'broken' : sc.skipping ? 'skipped' : sc.shownExecution" :again="sc.brokenAgain" :options="sc.executionOptions" :disabled="!sc.resultEnabled" :loading="sc.recordingExecution === 'skipped' || sc.recordingExecution === 'broken' ? null : sc.recordingExecution" :aria-label="t(k('execution'))" :title="sc.resultReason || undefined" data-test="case-execution" @update:model-value="sc.pickExecution" />
           <span v-if="!sc.adding && sc.resultLine" class="reason-slot" data-test="case-result-line"><span class="hint slot-text result-line" :title="sc.resultLine">
             <span v-if="sc.runningWords" data-test="case-result-running">{{ sc.runningWords }}</span>
             <span v-if="sc.resultBy" data-test="case-result-by">{{ sc.resultBy }}</span></span></span>
@@ -227,7 +227,7 @@ import { testSpecLiveRun, type TestSpecRunFacts } from '../testSpecModel'
 import { loadUserNames, personName } from './userNames'
 import { besideSpot, caseChanged, caseDraft, evidenceToOpen, executionEntry, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, syncNewCaseTimeout, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 import {
-  isScenarioCaseId, nextScenarioCaseLabel, scenarioBrokenReason, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioReviewResult, scenarioRunChanged, scenarioShownRun,
+  isScenarioCaseId, nextScenarioCaseLabel, scenarioBrokenReason, scenarioCaseChanges, scenarioCaseDraft, scenarioCaseTimeout, scenarioExecution, scenarioRecordedExecution, scenarioReviewResult, scenarioRunChanged, scenarioShownRun,
   useScenarioCases, useScenarioEvidence, NEW_SCENARIO_CASE, type ScenarioCaseDraft,
 } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -669,8 +669,14 @@ function scenarioCaseWindow() {
 
   // ── 실시: not run / done / broken / skipped ─────────────────────────────────────────────────────────────
   const execution = computed(() => scenarioExecution(item.value))
-  /** 실시 of the case as the scenario says it: 완료 → 실시, 깨짐 → 불량, 건너뜀 → 안함, 미실행 → 미실시; a running one selects none. */
+  /** The run as it is recorded: who recorded it and what a verdict may be, also while the case shows as 불량 for its fail. */
+  const recorded = computed(() => scenarioRecordedExecution(item.value))
+  /** 실시 of the case as the list shows it: 완료 → 실시, 깨짐 · 불합격 → 불량, 건너뜀 → 안함, 미실행 → 미실시; a running one selects none. */
   const shownExecution = computed<TestCaseExecution | ''>(() => execution.value === 'running' ? '' : execution.value)
+  /** A case that shows as 불량 for its fail can still be recorded as broken, with its reason. */
+  const brokenAgain = computed(() => (execution.value === 'broken' && recorded.value !== 'broken' ? 'broken' : null))
+  /** 실시 of a case carried out again after a fail is in the list's color. */
+  const retestedShown = computed(() => !breaking.value && !skipping.value && execution.value === 'done' && !!item.value?.current?.retested)
   /** A code case's execution is its run's, which only the server ends: a person records it only as broken, while it is not running. */
   const codeCase = computed(() => item.value?.checkMethod === 'code')
   /** 미실시 cannot be recorded: it is what a case shows before its run, and what cancelling a run in flight returns it to. */
@@ -686,17 +692,17 @@ function scenarioCaseWindow() {
   /** Who recorded the 실시: "사람 · Name · Timestamp"; a server run (▶) is its starter's name and time only, never "AI". */
   const resultBy = computed(() => {
     const run = shownRun.value
-    if (!run || !['done', 'broken', 'skipped'].includes(execution.value)) return ''
+    if (!run || !['done', 'broken', 'skipped'].includes(recorded.value)) return ''
     const kind = run.actorKind === 'human' ? t(k('by_human')) : run.actorKind === 'ai' ? t(k('by_ai')) : null
     return [kind, personName(run.actorName ?? '') || run.actorName, run.finishedAt ? documentHistoryWhen(run.finishedAt) : null].filter(Boolean).join(' · ')
   })
   const runningWords = computed(() => (execution.value === 'running' ? t('gui.document_window.test.scenario.result_running') : ''))
   const skipping = ref(false), skipReason = ref(''), resultFailure = ref('')
-  /** A recorded 안함's reason, whole: the 사유 line under 실시 shows it (not the 실시 line). */
-  const skipShown = computed(() => !skipping.value && execution.value === 'skipped' && shownRun.value?.skipReason ? shownRun.value.skipReason : '')
+  /** A recorded 안함's reason, whole: the 사유 line under 실시 shows it (not the 실시 line), also while the case shows as 불량 for its fail. */
+  const skipShown = computed(() => !skipping.value && recorded.value === 'skipped' && shownRun.value?.skipReason ? shownRun.value.skipReason : '')
   const breaking = ref(false), brokenReason = ref('')
   /** The reason of a case recorded as broken, whole, as skipShown; none but a person's or an AI's (scenarioBrokenReason). */
-  const brokenShown = computed(() => (!breaking.value && item.value && execution.value === 'broken' ? scenarioBrokenReason(item.value, shownRun.value) : null) ?? '')
+  const brokenShown = computed(() => (!breaking.value && item.value && recorded.value === 'broken' ? scenarioBrokenReason(item.value, shownRun.value) : null) ?? '')
   /** Closes the reason line being written, if any, and drops what was written. */
   function dropReasons() { skipping.value = false; skipReason.value = ''; breaking.value = false; brokenReason.value = '' }
   const resultLine = computed(() => [runningWords.value, resultBy.value].filter(Boolean).join(' · '))
@@ -738,7 +744,7 @@ function scenarioCaseWindow() {
   const reviewEnabled = computed(() => !adding.value && !!item.value && !locked.value && writable.value && reviewing.value === null && execution.value !== 'running')
   /** 미실시 is what a case not judged yet shows; it is never pressed. 합격 is for a case carried out (실시 or 안함). */
   const reviewOptions = computed(() => (['not_run', 'pass', 'fail'] as const).map(value => ({ value, label: t(k(`review_${value}`)),
-    disabled: value === 'not_run' || (value === 'pass' && execution.value !== 'done' && execution.value !== 'skipped') })))
+    disabled: value === 'not_run' || (value === 'pass' && recorded.value !== 'done' && recorded.value !== 'skipped') })))
   /** The current verdict's line: who judged and when ("reviewer · time"). */
   const reviewLine = computed(() => {
     const review = item.value?.current?.review
@@ -873,7 +879,7 @@ function scenarioCaseWindow() {
   }
   /** Adopts the case as it is now: a new draft is made from it (the old one is dropped). */
   function resetDraft() { const id = state.value?.caseId; if (card.value && id) { delete card.value.drafts[`t2:case:${id}`]; confirming.value = false } }
-  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, breaking, brokenReason, brokenShown, recordBroken, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
+  return { draft, caseLabel, lockNote, cases, TABS, tab, locked, editFields, openTexts, fieldTest, toggleText, textLabel, shownMode, checkOptions, pickMode, runEnabled, runningCase, runTitle, runCase, adding, commandCode, commandText, runFailure, shownTimeout, setTimeoutSec, skipping, shownExecution, brokenAgain, retestedShown, executionOptions, resultEnabled, recordingExecution, pickExecution, resultLine, runningWords, resultBy, skipShown, skipReason, recordSkip, breaking, brokenReason, brokenShown, recordBroken, resultReason, resultFailure, evidenceSource, evidence, openKinds, toggleKind, shownReview, reviewOptions, reviewEnabled, reviewing, pickReview, reviewLine, item, reviewFailure, remarkTally, openRemarks, remarkLabel, conflict, resetDraft, saveReason, saveFailure, confirming, writable, remove, valid, unchanged, checking, saveTitle, save, placed, setText, textPlaceholder }
 }
 /** The scenario case's bindings; the evidence and the shared scenario are kept raw (their refs are read as refs). */
 const sc = reactive(scenarioCaseWindow())
@@ -882,7 +888,7 @@ const sc = reactive(scenarioCaseWindow())
 /* The card memo window's form: the fields, then the bar at the bottom. */
 .case { display: flex; flex-direction: column; gap: 12px; min-height: 100%; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
 label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; } label > span, .field > span { color: var(--fg2-muted); padding-top: 7px; }
-.control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: 11.5px; }
+.control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); }
 .skip { display: flex; align-items: center; gap: 6px; width: 100%; }
 /* 안함's input on the 사유 line: the height, border and type size of [기록] [취소] and the 실시 buttons beside it, not the window's width. */
 .skip > .skip-input { flex: 0 1 240px; width: auto; height: var(--fg2-control-h-sm); padding: 0 10px; border-radius: var(--fg2-control-radius-sm); font-size: 12px; }
@@ -896,14 +902,15 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 .steady { position: relative; }
 .steady :deep(.ui-btn-spinner) { position: absolute; top: 50%; left: 50%; margin: -7px 0 0 -7px; }
 .steady.is-loading :deep(.ui-btn-content) { visibility: hidden; }
+.execution--retested :deep(.inspector-segment-option.is-on) { color: var(--fg2-purple, #9b72ff); }
 .mode-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* v8 edit buttons: ✎ name ▭ — they open a window; lit (blue) while it is open. */
 .openers { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
-.opener { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border: 1px solid #35507a; border-radius: 6px; background: #15253c; color: #cfe1ff; font: inherit; white-space: nowrap; cursor: pointer; }
-.opener:hover, .opener--open { border-color: var(--fg2-accent, #3b82f6); background: #1b3152; }
-.pen { color: #7fb0ff; font-size: 12px; }
-.window-mark { display: inline-block; width: 13px; height: 11px; border: 1.5px solid #7fb0ff; border-top-width: 3px; border-radius: 2px; box-sizing: border-box; opacity: 0.85; }
-.opener--open .window-mark { background: rgba(127, 176, 255, 0.33); }
+.opener { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; border: 1px solid var(--fg2-theme-line-strong, #35507a); border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-btn, #15253c); color: var(--fg2-theme-text-2, #cfe1ff); font: inherit; white-space: nowrap; cursor: pointer; }
+.opener:hover, .opener--open { border-color: var(--fg2-accent, #3b82f6); background: var(--fg2-selected, #1b3152); }
+.pen { color: var(--fg2-accent, #7fb0ff); font-size: 12px; }
+.window-mark { display: inline-block; width: 13px; height: 11px; border: 1.5px solid var(--fg2-accent, #7fb0ff); border-top-width: 3px; border-radius: 2px; box-sizing: border-box; opacity: 0.85; }
+.opener--open .window-mark { background: var(--fg2-theme-info-line, rgba(127, 176, 255, 0.33)); }
 /* the [작업] [검수] tabs: a line of two, the open one underlined. */
 .case-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--fg2-line); }
 .case-tab { padding: 6px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--fg2-muted); font: inherit; cursor: pointer; }
@@ -921,13 +928,16 @@ label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 
 .text-bar { display: flex; flex: none; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--fg2-line); }
 .heading { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; } .heading-kind { flex: 0 0 auto; }
 .heading-case { overflow: hidden; color: var(--fg2-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.lock { flex: none; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; color: var(--fg2-muted); font-size: 11.5px; white-space: nowrap; cursor: help; }
-.confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; border: 1px solid #71313d; border-radius: 8px; background: #2a1820; color: #ffc2cc; font-size: 12px; }
+.lock { flex: none; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; color: var(--fg2-muted); font-size: var(--fg2-theme-fs-sub, 11.5px); white-space: nowrap; cursor: help; }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 10px; border: 1px solid var(--fg2-theme-danger-line, #71313d); border-radius: 8px; background: var(--fg2-theme-danger-bg, #2a1820); color: var(--fg2-theme-danger, #ffc2cc); font-size: 12px; }
 .confirm > span { flex: 1; }
 .case-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--fg2-line); }
 /* [삭제]: a soft red button — the strong red stays with the confirm step (the card memo window's). */
-.case-bar .case-delete { border-color: rgba(255, 110, 130, 0.45); background: rgba(225, 75, 96, 0.14); color: #ff9eae; }
-.case-bar .case-delete:hover:not(:disabled) { border-color: rgba(255, 130, 150, 0.7); background: rgba(225, 75, 96, 0.24); color: #ffd0d7; }
+.case-bar .case-delete { border-color: var(--fg2-theme-danger-line, rgba(255, 110, 130, 0.45)); background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.14)); color: var(--fg2-theme-danger, #ff9eae); }
+.case-bar .case-delete:hover:not(:disabled) { border-color: var(--fg2-theme-danger-line, rgba(255, 130, 150, 0.7)); background: var(--fg2-theme-danger-bg, rgba(225, 75, 96, 0.24)); color: var(--fg2-theme-danger, #ffd0d7); }
 .errors { color: var(--fg2-status-danger-fg); } .placeholder { color: var(--fg2-muted); }
 @media (max-width: 520px) { label, .field { grid-template-columns: 1fr; gap: 4px; } }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .case-tab--on { background: var(--fg2-selected); }
 </style>

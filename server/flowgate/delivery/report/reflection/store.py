@@ -23,6 +23,9 @@ import os
 from pathlib import Path
 from typing import BinaryIO, Iterable, Iterator, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.infra.storage import paths as storage_paths
 
@@ -34,6 +37,12 @@ FILES_TABLE = "commit_reflection_files"
 CHUNK_BYTES = 1024 * 1024
 _SHA256_LEN = 64
 _JOURNAL_DIR = "_unrecorded"
+_O_NOFOLLOW = os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0
+
+_cr = tables.commit_reflections.c
+_f = tables.commit_reflection_files.c
+_a = tables.graph_node_attempts.c
+_gr = tables.graph_runs.c
 
 
 def available() -> bool:
@@ -65,7 +74,7 @@ def put_blob_stream(project_id: str, stream: BinaryIO, size: int) -> tuple[str, 
     temp_dir = _reflections_root(project_id) / _safe(project_id) / "objects" / "tmp"
     temp_dir.mkdir(parents=True, exist_ok=True)
     temp = temp_dir / f".{os.getpid()}.{os.urandom(6).hex()}.tmp"
-    descriptor = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    descriptor = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW, 0o600)
     digest, head, remaining = hashlib.sha256(), b"", int(size)
     try:
         with os.fdopen(descriptor, "wb") as out:
@@ -162,8 +171,7 @@ def journal_unrecorded(*, project_id: Optional[str], group_id: str, node_key: st
             if target.is_file():
                 return target
             target.parent.mkdir(parents=True, exist_ok=True)
-            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-                                 0o444)
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_NOFOLLOW, 0o444)
             with os.fdopen(descriptor, "w", encoding="utf-8") as out:
                 json.dump(entry, out, ensure_ascii=False)
                 out.flush()
@@ -198,8 +206,8 @@ def journal_entries(project_id: Optional[str], group_id: str, node_key: str) -> 
 
 def get(group_id: str, node_key: str, commit_sha: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        f"SELECT * FROM {TABLE} WHERE group_id = ? AND node_key = ? AND commit_sha = ?",
-        [group_id, node_key or "", commit_sha])
+        sa.select(tables.commit_reflections)
+        .where(_cr.group_id == group_id, _cr.node_key == (node_key or ""), _cr.commit_sha == commit_sha))
 
 
 def insert(*, project_id: str, group_id: str, node_key: str, commit_sha: str, parent_sha: Optional[str],
@@ -214,50 +222,48 @@ def insert(*, project_id: str, group_id: str, node_key: str, commit_sha: str, pa
         existing = get(group_id, node_key, commit_sha)
         if existing:
             return existing
-        store._execute(
-            f"INSERT INTO {TABLE} (project_id, group_id, node_key, commit_sha, parent_sha, commit_kind, status, "
-            "error_code, subject, doc_id, attempt_id, file_count, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [project_id, group_id, node_key or "", commit_sha, parent_sha, commit_kind, status, error_code,
-             (subject or "")[:500] or None, doc_id, attempt_id, len(files), now_iso()])
+        store._execute(sa.insert(tables.commit_reflections).values(
+            project_id=project_id, group_id=group_id, node_key=node_key or "", commit_sha=commit_sha,
+            parent_sha=parent_sha, commit_kind=commit_kind, status=status, error_code=error_code,
+            subject=(subject or "")[:500] or None, doc_id=doc_id, attempt_id=attempt_id, file_count=len(files),
+            created_at=now_iso()))
         row = get(group_id, node_key, commit_sha)
         if row is None:
             raise RuntimeError("commit reflection row not readable after insert")
         for item in files:
             if item["change_type"] not in CHANGE_TYPES:
                 raise ValueError("invalid change type")
-            store._execute(
-                f"INSERT INTO {FILES_TABLE} (reflection_id, path, path_b64, change_type, before_sha256, "
-                "before_size, after_sha256, after_size, is_binary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [row["id"], item["path"], item["path_b64"], item["change_type"], item.get("before_sha256"),
-                 item.get("before_size"), item.get("after_sha256"), item.get("after_size"),
-                 1 if item.get("is_binary") else 0])
+            store._execute(sa.insert(tables.commit_reflection_files).values(
+                reflection_id=row["id"], path=item["path"], path_b64=item["path_b64"],
+                change_type=item["change_type"], before_sha256=item.get("before_sha256"),
+                before_size=item.get("before_size"), after_sha256=item.get("after_sha256"),
+                after_size=item.get("after_size"), is_binary=1 if item.get("is_binary") else 0))
     return row
 
 
 def card_rows(group_id: str, node_key: str) -> list[dict]:
     """The card's reflections, newest commit first."""
     return get_store()._fetch_all(
-        f"SELECT * FROM {TABLE} WHERE group_id = ? AND node_key = ? ORDER BY id DESC",
-        [group_id, node_key or ""])
+        sa.select(tables.commit_reflections)
+        .where(_cr.group_id == group_id, _cr.node_key == (node_key or "")).order_by(_cr.id.desc()))
 
 
 def files_of(reflection_ids: list[int]) -> list[dict]:
     if not reflection_ids:
         return []
-    marks = ", ".join("?" for _ in reflection_ids)
     return get_store()._fetch_all(
-        f"SELECT * FROM {FILES_TABLE} WHERE reflection_id IN ({marks}) ORDER BY reflection_id DESC, path_b64 ASC",
-        list(reflection_ids))
+        sa.select(tables.commit_reflection_files).where(_f.reflection_id.in_(list(reflection_ids)))
+        .order_by(_f.reflection_id.desc(), _f.path_b64))
 
 
 def card_file(group_id: str, node_key: str, file_id: int) -> Optional[dict]:
     """One file row joined with its reflection, only when it belongs to this card."""
     return get_store()._fetch_one(
-        f"SELECT f.*, r.project_id, r.group_id, r.node_key, r.commit_sha, r.commit_kind, r.status "
-        f"FROM {FILES_TABLE} f JOIN {TABLE} r ON r.id = f.reflection_id "
-        "WHERE f.id = ? AND r.group_id = ? AND r.node_key = ?",
-        [int(file_id), group_id, node_key or ""])
+        sa.select(tables.commit_reflection_files, _cr.project_id, _cr.group_id, _cr.node_key, _cr.commit_sha,
+                  _cr.commit_kind, _cr.status)
+        .select_from(tables.commit_reflection_files)
+        .join(tables.commit_reflections, _cr.id == _f.reflection_id)
+        .where(_f.id == int(file_id), _cr.group_id == group_id, _cr.node_key == (node_key or "")))
 
 
 def card_attempt_commits(group_id: str, node_key: str) -> list[dict]:
@@ -265,7 +271,7 @@ def card_attempt_commits(group_id: str, node_key: str) -> list[dict]:
     ``result_commit`` (the card's work commit unless it equals ``input_commit``) and ``integrated_commit``
     (its merge or conflict resolution in the group branch)."""
     return get_store()._fetch_all(
-        "SELECT a.attempt_id, a.input_commit, a.result_commit, a.integrated_commit, a.created_at, a.ended_at "
-        "FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE r.group_id = ? AND a.node_key = ? ORDER BY a.created_at ASC",
-        [group_id, node_key or ""])
+        sa.select(_a.attempt_id, _a.input_commit, _a.result_commit, _a.integrated_commit, _a.created_at, _a.ended_at)
+        .select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _gr.run_id == _a.run_id)
+        .where(_gr.group_id == group_id, _a.node_key == (node_key or "")).order_by(_a.created_at))

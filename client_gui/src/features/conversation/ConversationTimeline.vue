@@ -88,6 +88,12 @@
           @decide="(commandId, decision) => emit('decide', commandId, decision)"
           @open-list="emit('open-commands', item.activity)"
         />
+        <TimelineCaseSelfCheck
+          v-else-if="item.kind === 'case_self_check'"
+          :activity="item.activity"
+          :read-only="readOnly"
+          @decide="(requestId, decision, done) => emit('decide-self-check', requestId, decision, done)"
+        />
         <TimelineActivity
           v-else
           :activity="item.activity"
@@ -118,13 +124,14 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TimelineActivity from './TimelineActivity.vue'
+import TimelineCaseSelfCheck from './TimelineCaseSelfCheck.vue'
 import TimelineCommands from './TimelineCommands.vue'
 import TimelineFileRequests from './TimelineFileRequests.vue'
 import TimelineMessage from './TimelineMessage.vue'
 import { commandGroupView, type CommandGroup } from './commandGroup'
 import type { FileRequestGroup } from './fileRequestGroup'
 import { kindChoiceCandidate, kindChoiceSuperseded } from './kindChoice'
-import type { TimelineItem } from './timeline'
+import type { SendFailure, TimelineItem } from './timeline'
 import type { CheckpointKind, CommandDecision, FileRequestActivity, WorkChangeActivity } from './types'
 import { FILE_REQUESTS, useFileRequests } from './useFileRequests'
 
@@ -163,6 +170,7 @@ const emit = defineEmits<{
   reload: []
   retry: [localId: string]
   decide: [commandId: string, decision: CommandDecision]
+  'decide-self-check': [requestId: string, decision: CommandDecision, done: (failure: SendFailure | null) => void]
   'reply-now': []
   /** [Stop] of the «Answer continues after the card run» line (gives up the wait only). */
   'cancel-wait': []
@@ -383,6 +391,7 @@ function activitySignature(): string {
       }
       if (item.kind === 'change') return `${item.key}|${item.activity.files.length}`
       if (item.kind === 'attachments' || item.kind === 'evidence_deletes') return `${item.key}|${fileRequests.groupOf(item.activity)?.signature ?? ''}`
+      if (item.kind === 'case_self_check') return `${item.key}|${item.activity.status}`
       return ''
     })
     .join('\n')
@@ -491,7 +500,7 @@ defineExpose({ scrollToBottom })
   background: var(--fg2-control-surface-flat);
   color: var(--fg2-muted);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   cursor: pointer;
 }
 
@@ -505,7 +514,7 @@ defineExpose({ scrollToBottom })
   align-items: center;
   gap: 8px;
   color: var(--fg2-status-info-fg);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
 }
 
 .conv-checkpoint {
@@ -536,6 +545,6 @@ defineExpose({ scrollToBottom })
 .conv-boundary::after {
   content: '';
   flex: 1;
-  border-top: 1px dashed var(--fg2-status-info-border);
+  border-top: 1px var(--fg2-theme-solid, dashed) var(--fg2-status-info-border);
 }
 </style>

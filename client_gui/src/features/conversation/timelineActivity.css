@@ -2,7 +2,7 @@
   margin: 0 4px;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius);
-  background: var(--fg2-control-surface-flat);
+  background: var(--fg2-theme-panel, var(--fg2-control-surface-flat));
   overflow: hidden;
   /* a direct child of the column-flex .conv-log must never be
      shrunk below its content height (overflow:hidden would clip it to ~2px). */
@@ -31,7 +31,7 @@
 
 .tl-act-state {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   font-weight: 600;
   opacity: 0.85;
 }
@@ -58,7 +58,7 @@
   background: var(--fg2-status-info-bg);
   color: var(--fg2-status-info-fg);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   cursor: pointer;
 }
 
@@ -82,7 +82,7 @@
 .tl-stat {
   flex: 0 0 auto;
   padding: 2px 5px;
-  border-radius: 4px;
+  border-radius: var(--fg2-theme-r, 4px);
   background: var(--fg2-status-success-bg);
   color: var(--fg2-status-success-fg);
 }
@@ -141,7 +141,7 @@
 
 .tl-change-more {
   margin-top: 3px;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   color: var(--fg2-status-success-fg);
 }
 
@@ -187,7 +187,7 @@ button.tl-change-fold:focus-visible {
   background: transparent;
   color: var(--fg2-text);
   font: inherit;
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   text-align: left;
   cursor: pointer;
 }
@@ -236,7 +236,7 @@ button.tl-change-fold:focus-visible {
   padding: 3px 9px;
   border: 1px solid var(--fg2-line);
   border-radius: var(--fg2-control-radius-pill);
-  font-size: 10.5px;
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   color: var(--fg2-muted);
 }
 

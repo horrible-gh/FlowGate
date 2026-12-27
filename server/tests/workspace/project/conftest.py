@@ -8,6 +8,7 @@ from testkit.fakes.workspace_project import (  # noqa: F401  (registers the fixt
     failing_ai_overview_section,
     failing_group_event,
     numbering_job_watch,
+    two_processes,
 )
 
 

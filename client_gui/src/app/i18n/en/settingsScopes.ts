@@ -199,6 +199,7 @@ export default {
   projects: {
     refresh: 'Reload',
     picker: 'Project',
+    open_in_designer: 'Open in Designer',
     choose: 'Choose a project',
     include_inactive: 'Include inactive ({n})',
     filter_hint: 'Only active projects are listed by default. This filter is a display rule of this screen, not a server permission filter.',

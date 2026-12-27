@@ -1,6 +1,6 @@
 <template>
-  <div class="subnav-inner">
-    <RouterLink v-if="back" :to="back.to" class="subnav-back">
+  <div v-if="!phone || shown.length" class="subnav-inner" :class="{ 'is-phone': phone }">
+    <RouterLink v-if="back && !phone" :to="back.to" class="subnav-back">
       <SettingsIcon name="back" size="sm" />{{ back.label }}
     </RouterLink>
     <div v-if="title" class="subnav-head">
@@ -11,7 +11,7 @@
     </div>
     <slot name="head" />
     <div class="subnav-list">
-      <template v-for="item in items" :key="item.key">
+      <template v-for="item in shown" :key="item.key">
         <div v-if="item.group" class="subnav-group">{{ item.group }}</div>
         <component
           :is="item.to && !item.disabled ? RouterLinkComp : 'button'"
@@ -46,6 +46,7 @@ import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import SettingsIcon from '../SettingsIcon.vue'
 import type { SettingsIconName } from '../icons'
+import { usePhoneFrame } from './phoneFrame'
 
 export interface SubnavItem {
   key: string
@@ -59,7 +60,7 @@ export interface SubnavItem {
   badge?: number
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title?: string
     items: SubnavItem[]
@@ -74,6 +75,9 @@ withDefaults(
 const emit = defineEmits<{ select: [key: string] }>()
 const { t } = useI18n()
 const RouterLinkComp = RouterLink
+// The phone opens the pages from its own list and has its own way back: only the tabs inside a page are left here.
+const phone = usePhoneFrame() !== null
+const shown = computed(() => (phone ? props.items.filter((item) => !item.to && !item.group && !item.disabled) : props.items))
 const notReady = computed(() => t('gui.settings.not_ready'))
 </script>
 
@@ -84,13 +88,13 @@ const notReady = computed(() => t('gui.settings.not_ready'))
   gap: 6px;
   padding: 8px 10px;
   font-size: 12px;
-  color: #83a5c8;
+  color: var(--fg2-theme-muted, #83a5c8);
   border-radius: 8px;
 }
 
 .subnav-back:hover {
-  color: #cbe0f6;
-  background: #132b44;
+  color: var(--fg2-theme-text, #cbe0f6);
+  background: var(--fg2-hover, #132b44);
 }
 
 .subnav-head {
@@ -110,8 +114,8 @@ const notReady = computed(() => t('gui.settings.not_ready'))
 
 .subnav-group {
   padding: 10px 10px 4px;
-  color: #647e99;
-  font-size: 10.5px;
+  color: var(--fg2-theme-muted, #647e99);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 800;
   letter-spacing: 0.5px;
 }
@@ -125,7 +129,7 @@ const notReady = computed(() => t('gui.settings.not_ready'))
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
-  color: #9db0c4;
+  color: var(--fg2-theme-text-2, #9db0c4);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -139,14 +143,14 @@ const notReady = computed(() => t('gui.settings.not_ready'))
 }
 
 .subitem:hover:not(.disabled) {
-  background: #132b44;
-  color: #e7f2ff;
+  background: var(--fg2-hover, #132b44);
+  color: var(--fg2-theme-text, #e7f2ff);
 }
 
 .subitem.on {
-  background: #173a61;
-  border-color: #265e9d;
-  color: #eef7ff;
+  background: var(--fg2-selected, #173a61);
+  border-color: var(--fg2-accent, #265e9d);
+  color: var(--fg2-theme-text, #eef7ff);
 }
 
 .subitem-badge {
@@ -154,8 +158,8 @@ const notReady = computed(() => t('gui.settings.not_ready'))
   min-width: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: #3a2c10;
-  color: #f2be55;
+  background: var(--fg2-theme-warn-bg, #3a2c10);
+  color: var(--fg2-theme-warn, #f2be55);
   font-size: 11px;
   font-weight: 800;
   line-height: 18px;
@@ -165,6 +169,22 @@ const notReady = computed(() => t('gui.settings.not_ready'))
 .subitem.disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.subnav-inner.is-phone {
+  margin-bottom: 12px;
+}
+
+.subnav-inner.is-phone .subnav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.subnav-inner.is-phone .subitem {
+  width: auto;
+  min-height: 36px;
+  border-color: var(--fg2-theme-line-strong, #22405f);
 }
 
 @media (max-width: 780px) {
@@ -180,7 +200,7 @@ const notReady = computed(() => t('gui.settings.not_ready'))
 
   .subitem {
     width: auto;
-    border-color: #22405f;
+    border-color: var(--fg2-theme-line-strong, #22405f);
   }
 }
 </style>

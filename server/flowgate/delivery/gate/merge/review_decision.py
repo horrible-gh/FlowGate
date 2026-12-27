@@ -4,6 +4,9 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.delivery.gate.merge.review import (
     GIT_LOCAL_TIMEOUT_SEC, GitServiceError, MAX_CHAT_TURNS, PUSH_RECONCILE_RETRY_INTERVAL_SEC,
     RECONCILE_KIND_LOCAL_STATE_MISMATCH, REVIEW_PENDING_STATES, REVIEW_STATE_APPLYING, REVIEW_STATE_COMPLETED,
@@ -32,6 +35,8 @@ from flowgate.delivery.gate.merge.review_session_git import (
 from flowgate.delivery.gate.merge.review_validate import (
     _validate_review_changed_paths,
 )
+
+_file = tables.git_merge_session_file.c
 
 
 def approve_merge_review(
@@ -363,9 +368,9 @@ def reject_merge_review(
         # Reset every file's resolved flag — the redo merge put fresh markers back.
         for row in db_git.session_files(merge_id):
             get_store()._execute(
-                "UPDATE git_merge_session_file SET resolved = 0, resolved_at = NULL "
-                "WHERE merge_id = ? AND path = ?",
-                [merge_id, row["path"]],
+                sa.update(tables.git_merge_session_file)
+                .where(_file.merge_id == merge_id, _file.path == row["path"])
+                .values(resolved=0, resolved_at=None)
             )
         context["auto_authority"] = False
         context["review_state"] = None

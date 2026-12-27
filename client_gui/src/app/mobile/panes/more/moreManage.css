@@ -1,0 +1,569 @@
+/* More › Projects and More › AI management: the PC's own panels laid out for a phone (and for the tablet's More sheet,
+   which is as narrow). Layout only: the colours stay the panels' own. The PC never loads this file. */
+
+.more-manage {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.more-manage-body {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: var(--fg2-text);
+  font-size: var(--fg2-fs-body);
+}
+
+.more-manage-foot {
+  flex: none;
+  padding: 10px 12px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.more-manage-foot .ui-btn {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* Touch: fields 44px high with 16px text (no iOS zoom), buttons 36px with a 44px area. */
+.more-manage .more-manage-body :is(select, textarea, input:not([type='checkbox']):not([type='radio'])) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.more-manage .more-manage-body :is(.ui-btn, .ui-icon-btn, .fgs-btn, .fgs-iconbtn, .action-btn, .policy-nav-item, .qp-mode-btn, .role-chip, .role-add, .stale-toggle) {
+  position: relative;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.more-manage .more-manage-body :is(.ui-btn, .ui-icon-btn, .fgs-btn, .fgs-iconbtn, .action-btn, .role-chip, .role-add, .ui-toggle)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+.more-manage .more-manage-body .ui-toggle {
+  position: relative;
+  min-height: 36px;
+}
+
+/* A list in place of a wide table: one row is one button, its other values open in a window. */
+.mline-list {
+  display: grid;
+  gap: 8px;
+}
+
+.mline {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius);
+  background: var(--fg2-control-surface);
+  color: var(--fg2-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mline.dim {
+  opacity: 0.55;
+}
+
+.mline:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 2px;
+}
+
+.mline-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.mline-main > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mline-main small {
+  color: var(--fg2-text-3);
+  font-size: var(--fg2-fs-sub);
+}
+
+.mline-chev {
+  flex: none;
+  color: var(--fg2-text-3);
+  font-size: 20px;
+}
+
+/* ── One project: the settings views without their card and page heading (the header and the buttons name them). ── */
+.more-manage.is-project .fgs-panel {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.more-manage.is-project .fgs-phead {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.more-manage.is-project .fgs-phead > :not(.fgs-push) {
+  display: none;
+}
+
+.more-manage.is-project .fgs-push {
+  flex: 1;
+  margin: 0 0 12px;
+  justify-content: flex-end;
+}
+
+.more-manage.is-project .fgs-panel-body {
+  padding: 0;
+}
+
+.more-manage.is-project .fgs-line {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+}
+
+.more-manage.is-project .fgs-line .k {
+  min-width: 0;
+}
+
+.more-manage.is-project .fgs-line .v,
+.more-manage.is-project .fgs-row-ctrl {
+  overflow-wrap: anywhere;
+}
+
+/* ── AI list ── */
+.more-manage.is-ai .ai-providers-panel {
+  height: auto;
+}
+
+.more-manage.is-ai :is(.ai-providers-panel, .ai-groups-panel) .page-title {
+  display: none;
+}
+
+.more-manage.is-ai .detail-head {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.more-manage.is-ai .detail-panel {
+  margin-bottom: 0;
+  overflow: visible;
+}
+
+.more-manage.is-ai .detail-panel .detail-toolbar {
+  height: auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.more-manage.is-ai :is(.detail-panel, .group-index) .detail-search {
+  height: 44px;
+  min-width: 0;
+  flex: 1 1 100%;
+  box-sizing: border-box;
+}
+
+.more-manage.is-ai .detail-toolbar .segmented {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.more-manage.is-ai .detail-toolbar .segmented button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 6px;
+}
+
+.more-manage.is-ai .detail-toolbar .segmented button::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.more-manage.is-ai .detail-panel .provider-cards {
+  overflow: visible;
+}
+
+/* My default, pin, avatar, name and switch; the other buttons in a second line. */
+.more-manage.is-ai .provider-cards .provider-card.is-compact {
+  grid-template-columns: 17px 22px 36px minmax(0, 1fr) auto;
+  gap: 10px 12px;
+}
+
+.more-manage.is-ai .provider-card.is-compact .row-actions {
+  grid-column: 1 / -1;
+}
+
+.more-manage.is-ai .provider-card.is-compact .row-actions:empty {
+  display: none;
+}
+
+.more-manage.is-ai .provider-card.is-compact .radio::before {
+  content: '';
+  position: absolute;
+  inset: -14px -6px -14px -13px;
+}
+
+.more-manage.is-ai .provider-card.is-compact .pin {
+  position: relative;
+}
+
+.more-manage.is-ai .provider-card.is-compact .pin::after {
+  content: '';
+  position: absolute;
+  inset: -11px -5px;
+}
+
+.more-manage.is-ai .provider-card.is-compact .name-title-row {
+  flex-wrap: wrap;
+}
+
+.more-manage.is-ai .provider-card.is-compact .name-title-row b {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+
+.more-manage.is-ai .provider-card.is-compact .name-title-row .ui-badge {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
+/* The round icons name themselves on hover only; the bubble would reach past the narrow screen. */
+.more-manage.is-ai .provider-card.is-compact .mode-icon::after {
+  display: none;
+}
+
+/* ── Evaluation: a row is the AI, its score and its state; the detail has the rest. ── */
+.more-manage.is-ai .detail-toolbar .toolbar-filter {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.more-manage.is-ai .evaluation-table .group-head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 10px 14px 10px 36px;
+}
+
+.more-manage.is-ai .group-head .group-chev {
+  position: absolute;
+  top: 9px;
+  left: 14px;
+}
+
+.more-manage.is-ai .group-head .group-title {
+  flex: 1 1 100%;
+}
+
+.more-manage.is-ai .group-head .group-meta:empty {
+  display: none;
+}
+
+.more-manage.is-ai .group-head .row-actions {
+  flex: 1 1 100%;
+  justify-content: flex-start;
+  margin-top: 6px;
+}
+
+.more-manage.is-ai .group-head .row-actions:empty {
+  display: none;
+}
+
+.more-manage.is-ai .group-head .group-error {
+  flex: 1 1 100%;
+}
+
+.more-manage.is-ai .group-body .eval-row {
+  grid-template-columns: 30px minmax(0, 1fr) auto auto 8px;
+  min-height: 52px;
+  padding: 8px 14px;
+}
+
+.more-manage.is-ai .group-body .eval-row::after {
+  content: '›';
+  color: var(--fg2-text-3);
+  font-size: 20px;
+}
+
+.more-manage.is-ai .group-body .eval-row--head,
+.more-manage.is-ai .group-body .eval-row > .num:not(.score) {
+  display: none;
+}
+
+.more-manage.is-ai .group-body .stale-toggle {
+  margin-left: 14px;
+}
+
+/* ── Groups: the list, or one group over the whole screen (the header has its name). ── */
+.more-manage.is-ai .groups-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.more-manage.is-ai .group-index {
+  min-width: 0;
+  align-self: stretch;
+}
+
+.more-manage.is-ai .group-index .detail-search {
+  flex: none;
+}
+
+.more-manage.is-ai .group-index .group-index-item {
+  min-height: 48px;
+}
+
+.more-manage.is-ai .index-item-title {
+  min-width: 0;
+}
+
+.more-manage.is-ai .index-item-title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more-manage.is-ai .role-entry p {
+  flex: 1 1 100%;
+}
+
+.more-manage.is-ai .group-detail {
+  padding: 14px 12px;
+}
+
+.more-manage.is-ai .group-detail .group-detail-head {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.more-manage.is-ai .role-group-detail .group-detail-head {
+  padding: 12px;
+}
+
+.more-manage.is-ai .role-group-detail .role-profile-settings {
+  margin: 12px;
+}
+
+.more-manage.is-ai .group-detail .head-info h2 {
+  display: none;
+}
+
+.more-manage.is-ai .group-detail .head-info .owner-line {
+  margin-top: 0;
+}
+
+.more-manage.is-ai .group-detail .member-row {
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+
+.more-manage.is-ai .member-row .name-line {
+  flex-wrap: wrap;
+}
+
+.more-manage.is-ai .member-row .fit {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}
+
+.more-manage.is-ai .member-row .fit:empty {
+  display: none;
+}
+
+.more-manage.is-ai .member-row .role-tags {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+.more-manage.is-ai .role-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.more-manage.is-ai .role-matrix-toolbar {
+  flex-wrap: wrap;
+  padding: 9px 12px;
+}
+
+.more-manage.is-ai .role-matrix-toolbar .add-kind-select {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+.more-manage.is-ai .role-matrix .mline-list {
+  padding: 12px;
+}
+
+/* ── Policy: fills the height left; on a very low screen the body scrolls instead of squeezing the editor. ── */
+.more-manage.is-ai .ai-policy {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  min-height: 340px;
+}
+
+.more-manage.is-ai .ai-policy .qp-check-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.more-manage.is-ai .ai-policy .qp-head,
+.more-manage.is-ai .ai-policy .qp-check {
+  min-width: 0;
+}
+
+.more-manage.is-ai .ai-policy .qp-check-ai {
+  max-width: 100%;
+}
+
+/* ── Windows opened from these screens, on a phone: the whole visible screen, the buttons always in sight.
+      `data-more-windows` is set only while such a screen shows (useMoreWindows). Confirmations stay small. ── */
+html[data-more-windows][data-device^='phone'] .ui-modal-overlay {
+  top: var(--more-window-top, 0);
+  bottom: auto;
+  height: var(--more-window-height, 100dvh);
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface.ui-confirm-surface {
+  width: calc(100% - 32px);
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface:not(.ui-confirm-surface) {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none !important;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  border: 0;
+  border-radius: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface:not(.ui-confirm-surface) > * {
+  flex: none;
+}
+
+/* Only the content scrolls; the title and the buttons stay. */
+html[data-more-windows][data-device^='phone'] .ui-modal-surface:not(.ui-confirm-surface) > .ui-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 16px;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.detail-body, .start-body, .dialog-form, .info-modal-content) {
+  max-height: none;
+  padding-right: 0;
+  padding-left: 0;
+  overflow: visible;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.target-list, .impact-list) {
+  max-height: none;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(select, textarea, input:not([type='checkbox']):not([type='radio'])) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.dialog-actions, .fgs-modal-actions, .role-detail-actions) {
+  flex-wrap: wrap;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.dialog-actions, .fgs-modal-actions, .role-detail-actions) button {
+  min-height: 44px;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.choice, .owner-option, .criteria-chip) {
+  min-height: 36px;
+  box-sizing: border-box;
+}
+
+/* Fields side by side on the PC go one under another. */
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.form-row, .model-row, .target-list) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.form-label, .label-row) {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface .parties {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface .parties .total {
+  grid-column: 1 / -1;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface .score-line {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface :is(.score-desc, .score-rationale) {
+  margin-left: 0;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface .segmented {
+  flex-wrap: wrap;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-modal-surface summary {
+  flex-wrap: wrap;
+}
+
+/* A menu is a sheet at the bottom: its place beside a button would reach past the narrow screen. */
+html[data-more-windows][data-device^='phone'] .ui-dropdown-menu {
+  top: auto !important;
+  right: 0;
+  bottom: 0;
+  left: 0 !important;
+  max-height: 60vh;
+  padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  border-radius: 14px 14px 0 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  transform: none !important;
+}
+
+html[data-more-windows][data-device^='phone'] .ui-dropdown-menu :is(.menu-item, .menu-check) {
+  min-height: 44px;
+}

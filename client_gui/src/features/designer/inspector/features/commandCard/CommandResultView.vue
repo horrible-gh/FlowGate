@@ -186,7 +186,7 @@ const secondsText = (seconds: number | null) => (seconds === null ? '—' : t(k(
 .command-result-box pre {
   margin: 0;
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

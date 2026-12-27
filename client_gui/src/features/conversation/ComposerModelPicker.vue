@@ -254,7 +254,7 @@ function pick(providerId: string): void {
   background: var(--fg2-control-surface);
   color: var(--fg2-text);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   font-weight: 700;
   cursor: pointer;
 }
@@ -318,9 +318,9 @@ function pick(providerId: string): void {
   width: 100%;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-control-surface);
+  background: var(--fg2-field, var(--fg2-control-surface));
   color: var(--fg2-text);
   font: inherit;
   font-size: 12px;
@@ -334,7 +334,7 @@ function pick(providerId: string): void {
 .cmp-model-head {
   padding: 6px 8px 3px;
   color: var(--fg2-muted-2);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -371,12 +371,12 @@ function pick(providerId: string): void {
 
 .cmp-model-opt:hover,
 .cmp-model-opt.is-active {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-hover, var(--fg2-status-info-bg));
 }
 
 /* The selected provider is told apart from a hovered one: its own border, weight and check. */
 .cmp-model-opt.is-on {
-  background: var(--fg2-status-info-bg);
+  background: var(--fg2-selected, var(--fg2-status-info-bg));
   box-shadow: inset 0 0 0 1px var(--fg2-status-info-border);
   font-weight: 700;
 }
@@ -394,7 +394,7 @@ function pick(providerId: string): void {
   border: 1px solid var(--fg2-status-info-border);
   border-radius: 999px;
   color: var(--fg2-status-info-fg);
-  font-size: 10px;
+  font-size: var(--fg2-theme-fs-xs, 10px);
   font-weight: 700;
   line-height: 16px;
 }

@@ -2,6 +2,9 @@
 ``project.group.manage`` changes). The work base can change only while the Flow has no Git work."""
 import pytest
 
+from flowgate.infra.git.base import group_work
+from testkit.fakes import infra_db
+from testkit.fakes.flow_workflow_work_base import work_base_clock_stands_still  # noqa: F401  (fixture)
 from testkit.seed import flow_workflow
 
 
@@ -84,6 +87,18 @@ def test_change_from_a_work_base_that_moved_is_group_work_base_changed(client, g
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["code"] == "group_work_base_changed"
     assert client.get(work_base_path(git_flow)).json()["work_base_ref"] == "main"
+
+
+def test_saving_the_stored_base_twice_in_one_moment_is_no_change_conflict_under_mysql_rules(
+        store, git_flow, work_base_clock_stands_still):
+    with infra_db.mysql_rules(store) as sent:
+        saved = [group_work.change_group_work_base_ref(git_flow["group_id"], "main", expected="main") for _ in range(2)]
+
+    assert [answer["work_base_ref"] for answer in saved] == ["main", "main"]
+    assert saved[0]["updated_at"] == saved[1]["updated_at"]
+    # Only the second save changed nothing, so only it was followed by the locking read of the group.
+    after_save = [sent[at + 1] for at, text in enumerate(sent) if text.replace("`", "").startswith("UPDATE groups ")]
+    assert [text.endswith("FOR UPDATE") for text in after_save] == [False, True]
 
 
 def test_change_of_a_flow_whose_group_branch_exists_is_group_work_base_locked(client, git_flow, checkout):

@@ -83,17 +83,17 @@ watch(() => props.checking, (checking) => {
 
 .tg p {
   margin: 0;
-  color: #d0dfee;
+  color: var(--fg2-theme-text, #d0dfee);
   overflow-wrap: anywhere;
 }
 
 .tg pre {
   margin: 12px 0 0;
   padding: 10px 12px;
-  border: 1px solid #263d57;
+  border: 1px solid var(--fg2-theme-line-strong, #263d57);
   border-radius: 8px;
-  background: #08131f;
-  color: #ebf3fe;
+  background: var(--fg2-field, #08131f);
+  color: var(--fg2-theme-text, #ebf3fe);
   font: 12px/1.5 ui-monospace, Consolas, 'Liberation Mono', monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -113,7 +113,7 @@ watch(() => props.checking, (checking) => {
 }
 
 .tg .fgs-btn:focus-visible {
-  outline: 2px solid #54a2ff;
+  outline: 2px solid var(--fg2-accent, #54a2ff);
   outline-offset: 2px;
 }
 </style>

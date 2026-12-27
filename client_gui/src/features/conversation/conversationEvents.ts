@@ -39,6 +39,7 @@ export type SubscribeChatEvents = (projectId: string, subscription: ChatEventSub
  * - chat_command_updated / chat_run_changes: a command request changed state / a run's changed files were stored.
  * - attachment_request_updated: an AI attachment upload request of the chat was made or decided (flowgate.chat.0017).
  * - evidence_delete_request_updated: a chat AI request to delete a test evidence file was made or decided.
+ * - case_self_check_updated: a chat AI request to judge test cases itself was made, decided or ended, or a verdict was recorded.
  */
 export const CHAT_EVENT_REFRESH: Readonly<Record<string, ChatRefresh>> = Object.freeze({
   conversation_turn_appended: { turns: true },
@@ -48,10 +49,11 @@ export const CHAT_EVENT_REFRESH: Readonly<Record<string, ChatRefresh>> = Object.
   chat_run_changes: { activities: true },
   attachment_request_updated: { activities: true },
   evidence_delete_request_updated: { activities: true },
+  case_self_check_updated: { activities: true },
 })
 
 /**
- * My source mode of a Flow changed on the server: saved in another window, taken by an edit-once call, given back. It is
+ * My source mode of a Flow changed on the server: saved in another window, an edit-once call taken or over. It is
  * about the Flow, not one chat, so a draft hears it too. The mode shown is read again (session.refreshSourceMode).
  */
 export const SOURCE_MODE_EVENT = 'chat_source_mode_changed'

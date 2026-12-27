@@ -15,7 +15,7 @@ const PART_FILES = [
   'GitCommitBar.vue', 'GitWorktreePanel.vue', 'GitQuickActions.vue', 'gitExecution.ts',
   // The git modeless window and its status tab.
   'GitWorktreeStatus.vue', 'GitWorktreeWindow.vue', 'GitConflictCard.vue', 'GitConflictWindow.vue', 'GitConnectWindow.vue',
-  'GitStationWindow.vue', 'GitStationGraph.vue', 'GitStationDetail.vue', 'GitStationBranches.vue', 'GitStationActions.vue', 'GitStationPhone.vue', 'stationBranches.ts', 'stationGraph.ts', 'stationWire.ts', 'GitStatusErrorCard.vue', 'GitUnlinkedCard.vue', 'GitDirtyCard.vue', 'GitExceptionList.vue',
+  'GitStation.vue', 'GitStationWindow.vue', 'GitStationGraph.vue', 'GitStationDetail.vue', 'GitStationBranches.vue', 'GitStationActions.vue', 'GitStationPhone.vue', 'stationBranches.ts', 'stationGraph.ts', 'stationWire.ts', 'GitStatusErrorCard.vue', 'GitUnlinkedCard.vue', 'GitDirtyCard.vue', 'GitExceptionList.vue',
   'GitFileRow.vue', 'GitHeader.vue', 'GitHoldCard.vue', 'GitIcon.vue', 'GitPushErrorWindow.vue', 'GitPushFailureCard.vue',
   'GitReviewCard.vue',
   // The re-approval block and the direct resolver's chunk split.
@@ -45,6 +45,8 @@ const ALLOWED_IMPORTS = [
   /^@\/features\/conversation$/,
   // Who the person is (administrator or not), for the forced cleanup only they may see.
   /^@\/core\/auth\/currentUser$/,
+  // Whether the Designer is the shown tab of the workspace (its document listeners).
+  /^@\/core\/overlay\/panes$/,
   /^@shared\/api$/,
   /^@shared\/gitErrors$/,
   // The server's capabilities (read-only turns on a refused git write).

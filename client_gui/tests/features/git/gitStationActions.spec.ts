@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import GitStation from '@/features/git/GitStation.vue'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { apiFake } from '@testkit/network/apiFake'
 import { act, branch, BRANCHES, config, menu, MERGE, movedOn, openStation, ops, popup, press, reads, sent, submit, toast, type StationScreen as Wrapper } from '@testkit/seed/features/git/stationScreen'
@@ -11,7 +12,8 @@ beforeEach(() => resetCapabilities())
 describe('Git station actions', () => {
   it('creates a branch from the base whatever is picked, and reads everything again', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/branches', apiFake.ok({}))
-    const w = await openStation()
+    let changes = 0
+    const w = await openStation({ changed: () => { changes += 1 } })
     await press(w, '[data-branch="feat/topic"] .branch-pick')
     await press(w, '[data-test=station-new]')
     expect(popup(w).find('label').text()).toBe('이름')
@@ -23,7 +25,7 @@ describe('Git station actions', () => {
     expect(sent('POST', '/branches')).toEqual([{ name: 'next', source_branch: 'main' }])
     expect(popup(w).exists()).toBe(false)
     expect(reads()).toBe(before + 1)
-    expect(w.emitted('changed')).toHaveLength(1)
+    expect(changes).toBe(1)
     expect(toast()).toBe('next 만듦')
   })
 
@@ -243,13 +245,31 @@ describe('Git station actions', () => {
     expect(clipboard.writes).toEqual(['m1', 'm2'])
   })
 
+  it.each([
+    [409, 'git_checkout_missing', '저장소를 아직 가져오지 않았습니다.'],
+    [409, 'invalid_state', '처리하지 못했습니다. 다시 시도해 주세요.'],
+    [500, 'git_unavailable', '처리하지 못했습니다. 다시 시도해 주세요.'],
+    [403, 'forbidden', '권한이 없습니다.'],
+  ])('says why the branches and the history cannot be read: %i %s', async (status, code, text) => {
+    const w = await openStation()
+    const refused = apiFake.ok({ ok: false, error: { code } }, status)
+    // Permissions of a second project are asked for with the whole list.
+    apiFake.on('GET /api/v1/projects', apiFake.ok({ projects: [] }))
+    apiFake.on('GET /api/v1/projects/other/git/branches', refused)
+    apiFake.on('GET /api/v1/projects/other/git/history', refused)
+    await w.setProps({ projectId: 'other' })
+    await settle(5)
+    expect(w.findAll('[role=alert]').map((alert) => alert.text())).toEqual([text, text])
+  })
+
   it('closes only the small window on Escape', async () => {
     const w = await openStation({ real: true })
-    await press(w, '[data-test=station-new]')
-    await w.find('[data-test=branch-name]').trigger('keydown', { key: 'Escape' })
-    expect(popup(w).exists()).toBe(false)
+    const station = w.getComponent(GitStation)
+    await station.get('[data-test=station-new]').trigger('click')
+    await station.get('[data-test=branch-name]').trigger('keydown', { key: 'Escape' })
+    expect(station.find('[data-test=station-popup]').exists()).toBe(false)
     expect(w.emitted('close')).toBeUndefined()
-    await w.find('[data-test=station-new]').trigger('keydown', { key: 'Escape' })
+    await station.get('[data-test=station-new]').trigger('keydown', { key: 'Escape' })
     expect(w.emitted('close')).toHaveLength(1)
   })
 })

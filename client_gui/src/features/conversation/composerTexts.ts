@@ -7,7 +7,7 @@
 // IndexedDB until the server has the file, so a reload loses neither a failed nor a too large one.
 import { computed, ref } from 'vue'
 import { ConversationRequestError, deleteMessageText, fetchMessageText, messageTextUrl, uploadMessageText } from './api'
-import { draftKey, loadDraftTexts, saveDraftTexts, type DraftOwner } from './drafts'
+import { draftKey, dropDraftTexts, loadDraftTexts, saveDraftTexts, type DraftOwner } from './drafts'
 import { dropDraftText, keepDraftText, readDraftText } from './draftTextStore'
 import { measureText, textBytes } from './messageTexts'
 import type { TurnText } from './types'
@@ -72,8 +72,12 @@ export function createComposerTexts(visibleOwner: () => DraftOwner | null) {
     return source
   }
 
-  function setList(key: string, list: ComposerText[]): void {
+  function show(key: string, list: ComposerText[]): void {
     lists.value = { ...lists.value, [key]: list }
+  }
+
+  function setList(key: string, list: ComposerText[]): void {
+    show(key, list)
     persist(key)
   }
 
@@ -128,12 +132,12 @@ export function createComposerTexts(visibleOwner: () => DraftOwner | null) {
     }
   }
 
-  /** Reads the owner's texts from its draft the first time that owner is shown. */
+  /** Reads the owner's texts from its draft when that owner is shown and this window holds none of its texts. */
   function restore(owner: DraftOwner | null): void {
     if (!owner || disposed) return
     const key = draftKey(owner)
     owners.set(key, owner)
-    if (lists.value[key]) return
+    if (listOf(key).length) return
     const stored = loadDraftTexts(owner)
     if (!stored.length) return
     const entries = stored.map(({ big, keptAs, text: source, ...text }): ComposerText => {
@@ -196,25 +200,34 @@ export function createComposerTexts(visibleOwner: () => DraftOwner | null) {
     return fetchMessageText(url)
   }
 
-  /** A first message's draft becomes the chat it created: the same chips, shown under the chat's key. */
+  /** A first message's draft becomes the chat it created: its chips move there and leave the new-chat draft. */
   function transfer(from: DraftOwner, to: DraftOwner): void {
     const fromKey = draftKey(from)
     const toKey = draftKey(to)
     owners.set(toKey, to)
     if (fromKey === toKey || !lists.value[fromKey] || lists.value[toKey]) return
-    setList(toKey, [...listOf(fromKey)])
+    const moved = listOf(fromKey)
+    setList(toKey, [...moved])
+    show(fromKey, [])
+    dropDraftTexts(from, moved.map((text) => text.textId || text.localId))
+    // One still on its way (a voice message made the chat) is asked for again under the chat's key.
+    for (const text of moved) if (text.status === 'making') void (text.textId ? check(toKey, to.groupId, text) : upload(toKey, to.groupId, text.localId))
   }
 
   /**
    * A stored message carries these files: they are linked to it and no other message may take them, so they leave the
-   * composer, whichever draft they are in (not deleted). Whether any did.
+   * composer (not deleted), whichever draft of this window they are in, or only the drafts given. Another window's chips
+   * stay in the stored drafts. Whether any left the composer.
    */
-  function sent(ids: readonly string[]): boolean {
+  function sent(ids: readonly string[], from: Iterable<DraftOwner> = owners.values()): boolean {
+    if (!ids.length) return false
     let left = false
-    for (const [key, list] of Object.entries(lists.value)) {
-      if (!list.some((text) => ids.includes(text.textId))) continue
+    for (const owner of from) {
+      const key = draftKey(owner)
+      dropDraftTexts(owner, ids)
+      if (!listOf(key).some((text) => ids.includes(text.textId))) continue
       left = true
-      setList(key, list.filter((text) => !ids.includes(text.textId)))
+      show(key, listOf(key).filter((text) => !ids.includes(text.textId)))
     }
     return left
   }

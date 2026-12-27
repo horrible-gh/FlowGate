@@ -94,7 +94,7 @@ const mark = computed(() => {
 .subflow-number {
   flex: none;
   font-family: var(--fg2-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-xs, 11.5px);
   font-weight: 400;
   color: var(--fg2-muted-2);
 }

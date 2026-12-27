@@ -103,12 +103,13 @@ def review_loop(storage_root, admin_user, run_id: str) -> dict:
     project = seed.projects.create_project(admin_user)
     flow = seed.flows.create_flow(project)
     doc = seed.documents.create_document(flow, admin_user, type_code="TS", status="open")
+    reviewer, reworker = seed.providers.register_provider(), seed.providers.register_provider()
     stamp = now_iso()
     loops.insert({
         "run_id": run_id, "group_id": flow["group_id"], "doc_ref": doc["doc_id"],
-        "review_count": 1, "reviewer_provider_id": "prov-reviewer", "review_criteria": "document_type_default",
-        "rework_provider_id": "prov-reworker", "rework_timeout_sec": 1800, "failure_restart_max_attempts": 0,
-        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": 0,
+        "review_count": 1, "reviewer_provider_id": reviewer["id"], "review_criteria": "document_type_default",
+        "rework_provider_id": reworker["id"], "rework_timeout_sec": 1800, "failure_restart_max_attempts": 0,
+        "total_timeout_sec": 3600, "review_baseline_id": 0, "baseline_revision_no": 0, "starts_with_rework": False,
         "started_at": stamp, "deadline_at": stamp, "current_stage": "review"})
     return {"run_id": run_id, "group_id": flow["group_id"], "outcome": "complete",
             "document_review_loop": {"current_stage": "review"}}

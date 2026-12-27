@@ -5,7 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type ModelessShell from '@/components/ui/ModelessShell.vue'
 import { useDevice } from '@/core/device'
-import { uiZoom } from '@/core/display/fontScale'
+import { popupZoom } from '@/core/display/fontScale'
 import { modelessTaskbarHeight } from '@/core/overlay/modelessRegistry'
 import type { ToolName } from './systemToolsApi'
 
@@ -82,7 +82,7 @@ export function useToolWindowPlace(width: number) {
     if (now.x !== spot.given.x || now.y !== spot.given.y) Object.assign(spot, { x: now.x, y: now.y })
     if (now.width !== spot.given.width || now.height !== spot.given.height) spot.resized = true
     const { paddingTop, paddingBottom } = window.getComputedStyle(body)
-    const padding = ((parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0)) * uiZoom.value
+    const padding = ((parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0)) * popupZoom()
     const frame = panel.getBoundingClientRect().height - body.getBoundingClientRect().height
     const room = window.innerHeight - modelessTaskbarHeight.value
     const height = spot.resized ? now.height : Math.min(room - 2 * EDGE, Math.ceil(frame + padding + content.getBoundingClientRect().height))
@@ -91,7 +91,7 @@ export function useToolWindowPlace(width: number) {
   }
 
   const refit = () => { void nextTick(fitAll) }
-  watch([modelessTaskbarHeight, uiZoom], refit)
+  watch([modelessTaskbarHeight, popupZoom], refit)
 
   function onScreenResize(): void {
     screenWidth.value = window.innerWidth

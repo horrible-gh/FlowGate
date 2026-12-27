@@ -31,6 +31,10 @@ const APP_IMPORTS = [
   './components/ConnectionBanner.vue',
   './components/Sidebar.vue',
   './components/Topbar.vue',
+  // The tab screens beside the Designer and their taskbar.
+  './workspace/WorkspaceFrame.vue',
+  './workspace/workspace',
+  '@/core/overlay/panes',
   '@/features/documentWindow',
   '@/features/licenses',
   '@/features/project',

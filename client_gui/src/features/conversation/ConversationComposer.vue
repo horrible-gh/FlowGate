@@ -218,8 +218,9 @@ import ComposerVoiceBar from './ComposerVoiceBar.vue'
 import ComposerVoiceNotice from './ComposerVoiceNotice.vue'
 import { createComposerImages, isImageFile } from './composerImages'
 import { createComposerTexts } from './composerTexts'
-import { draftKey, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { draftKey, draftStamp, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
 import { bodyBytes, inputText, isLongText, MAX_BODY_BYTES, storedBody, textIds } from './messageTexts'
+import { typedTextOf } from './quickMessages/quickMarkup'
 import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, ConversationTurn, SourceAccessMode } from './types'
@@ -319,10 +320,21 @@ attach.restore(visibleOwner)
 // and so do the long pasted texts.
 const files = createComposerTexts(() => ownerRef.value)
 files.restore(visibleOwner)
-const draft = ref(loadDraft(visibleOwner))
+// The stamp of the stored draft this window last read or wrote, per draft key: any other stamp is another window's draft.
+const stamps = new Map<string, string | null>()
+function readDraft(owner: DraftOwner | null): string {
+  if (owner) stamps.set(draftKey(owner), draftStamp(owner))
+  return loadDraft(owner)
+}
+function writeDraft(owner: DraftOwner, text: string): void {
+  stamps.set(draftKey(owner), saveDraft(owner, text))
+}
+const stampOf = (owner: DraftOwner) => stamps.get(draftKey(owner)) ?? null
+const draft = ref(readDraft(visibleOwner))
 const revisions = new Map<string, number>()
-// `draftBody` = what the input held at the press (the snapshot body also carries the quick messages sent with it).
-const pending = new Set<{ snapshot: DraftSendSnapshot; owners: DraftOwner[]; draftBody?: string }>()
+// `draftBody` = what the input held at the press (the snapshot body also carries the quick messages sent with it);
+// `stamps` = the stamp of the stored draft that goes with the send, per draft key.
+const pending = new Set<{ snapshot: DraftSendSnapshot; owners: DraftOwner[]; draftBody?: string; stamps?: Map<string, string | null> }>()
 const sameScope = (a: DraftOwner, b: DraftOwner) => a.userId === b.userId && a.projectId === b.projectId && a.groupId === b.groupId && a.intentId === b.intentId
 
 watch(
@@ -335,12 +347,15 @@ watch(
       visibleOwner && draftKey(visibleOwner) === draftKey(snapshot.owner))
     if (transfer && owner && visibleOwner && !loadDraft(owner)) {
       revisions.set(draftKey(owner), revisions.get(draftKey(visibleOwner)) ?? 0)
-      saveDraft(owner, draft.value)
+      writeDraft(owner, draft.value)
+      // The input moves to the chat: it does not stay in the new-chat draft too. Another window's text there does.
+      if (draftStamp(visibleOwner) === stampOf(visibleOwner)) writeDraft(visibleOwner, '')
       attach.transfer(visibleOwner, owner)
       files.transfer(visibleOwner, owner)
       transfer.owners.push(owner)
+      transfer.stamps?.set(draftKey(owner), stampOf(owner))
     } else {
-      draft.value = loadDraft(owner)
+      draft.value = readDraft(owner)
     }
     visibleOwner = owner
     ownerRef.value = owner
@@ -401,7 +416,7 @@ function onInput(): void {
   if (owner) {
     const key = draftKey(owner)
     revisions.set(key, (revisions.get(key) ?? 0) + 1)
-    saveDraft(owner, draft.value)
+    writeDraft(owner, draft.value)
   }
   autoGrow()
 }
@@ -583,9 +598,10 @@ async function submit(): Promise<void> {
   const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: quickSent.length ? outgoing : draftBody,
     revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}),
     ...(textFiles.length ? { texts: textFiles } : {}) }
-  const send = { snapshot, owners: [snapshot.owner], draftBody }
-  // Persist before the first await, even if this owner is hidden by the time it fails.
-  saveDraft(owner, draftBody)
+  // Persist before the first await, even if this owner is hidden by the time it fails. A draft another window
+  // stored since stays: it is that window's unsent text.
+  if (!loadDraft(owner) || draftStamp(owner) === stampOf(owner)) writeDraft(owner, draftBody)
+  const send = { snapshot, owners: [snapshot.owner], draftBody, stamps: new Map([[draftKey(owner), stampOf(owner)]]) }
   pending.add(send)
   let ok = false
   try {
@@ -601,8 +617,9 @@ async function submit(): Promise<void> {
   files.sent(textIds(textFiles))
   for (const target of send.owners) {
     const key = draftKey(target)
-    if ((revisions.get(key) ?? 0) !== snapshot.revision || loadDraft(target) !== draftBody) continue
-    saveDraft(target, '')
+    if ((revisions.get(key) ?? 0) !== snapshot.revision) continue
+    // Every window of the chat writes this one stored draft: another window's stays in it, the same words included.
+    if (loadDraft(target) === draftBody && draftStamp(target) === (send.stamps.get(key) ?? null)) writeDraft(target, '')
     if (!visibleOwner || draftKey(visibleOwner) !== key || draft.value !== draftBody) continue
     draft.value = ''
     await nextTick()
@@ -616,7 +633,8 @@ async function submit(): Promise<void> {
 // A message stored without this input's send (its failed bubble tried again, resent by itself, or stored although its
 // answer was lost) takes its images and files out of the input, and its text too while the input still holds just that.
 watch(() => [props.turns, attach.images.value, files.texts.value] as const, () => {
-  const key = visibleOwner && draftKey(visibleOwner)
+  const shown = visibleOwner
+  const key = shown && draftKey(shown)
   if ([...pending].some((send) => send.owners.some((owner) => draftKey(owner) === key))) return
   for (const turn of props.turns ?? []) {
     const taken = [attach.sent((turn.images ?? []).map((image) => image.imageId)), files.sent(textIds(turn.texts))]
@@ -624,7 +642,8 @@ watch(() => [props.turns, attach.images.value, files.texts.value] as const, () =
     if (!taken.includes(true) || storedBody(active.length ? buildOutgoingText(draft.value.trim(), active) : draft.value) !== turn.body) continue
     draft.value = ''
     quick.consume(active)
-    onInput()
+    // A draft another window stored since stays: it is that window's unsent text.
+    if (shown && draftStamp(shown) === stampOf(shown)) onInput()
     void nextTick(autoGrow)
   }
 })
@@ -635,7 +654,26 @@ const compact = computed(() => device.kind.value === 'phone-landscape')
 const toolsOpen = ref(false)
 watch(compact, () => { toolsOpen.value = false })
 
-defineExpose({ focus: () => inputEl.value?.focus() })
+/** A first message has its chat: it leaves the new-chat draft this window holds, also when that is on screen. */
+function draftSent({ owner, body, images, texts }: DraftSendSnapshot): void {
+  // Of that draft only: the chat made shows them until its message is stored.
+  attach.sent(images ?? [], [owner])
+  files.sent(textIds(texts), [owner])
+  if (!visibleOwner || draftKey(visibleOwner) !== draftKey(owner) || loadDraft(owner) || draft.value.trim() !== typedTextOf(body)) return
+  draft.value = ''
+  void nextTick(autoGrow)
+}
+
+/** [+] on the blank new chat already on screen: shows what another window stored in it since. */
+function reread(): void {
+  if (!visibleOwner || draft.value) return
+  draft.value = readDraft(visibleOwner)
+  attach.restore(visibleOwner)
+  files.restore(visibleOwner)
+  void nextTick(autoGrow)
+}
+
+defineExpose({ focus: () => inputEl.value?.focus(), draftStampOf: stampOf, draftSent, reread })
 </script>
 
 <style scoped src="./conversationComposer.css"></style>

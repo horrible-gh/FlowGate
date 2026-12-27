@@ -47,6 +47,8 @@ from flowgate.ai.roles.resolve import applicable_roles, read_card_role_inputs, r
 from flowgate.flow.card.document_edit.chat import authz as chat_authz
 from flowgate.flow.card.document_edit.chat import errors as chat_errors
 from flowgate.flow.card.document_edit.chat import gate as chat_gate
+from flowgate.flow.card.documents import lines as card_lines
+from flowgate.flow.card.documents import slots as card_slots
 from flowgate.flow.card.settings import context as settings_context
 from flowgate.flow.card.settings import fields, repository, settings
 from flowgate.flow.card.settings.runtime import flow_access, run_reads
@@ -66,7 +68,8 @@ NEXT_AFTER_READ = ("To change a role or a run setting send PATCH (set_card_roles
                    "this settings_version (and context). Pick provider_id only from `options` and a setting value only "
                    "from its `choices` or documented seconds range.")
 NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only that read showing the new selection "
-                     "confirms the change. Tell the user what changed.")
+                     "confirms the change. Tell the user what changed and what each line of `facts` says. "
+                     + placement_roles.PLAIN_WORDS)
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
                 "run (-1 until done); time_limit_sec: 1800..14400 seconds (a new card: the user's own default, else 14400); "
                 "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (same, else 300). "
@@ -103,15 +106,50 @@ def require_owned(flow_id: str, node_key: Any, chat_doc_id: Optional[str]) -> di
     return row
 
 
+def _instruction_written(flow_id: str, node_key: str) -> bool:
+    """Whether the card's instruction line holds a written body: its instruction AI is then never called."""
+    node = repository.card_node(flow_id, node_key) or {}
+    line = card_lines.line_document(flow_id, node_key, card_slots.INSTRUCTION, node.get("node_type"), node.get("doc_type"))
+    return line is not None and card_lines.has_body(line.get("document"))
+
+
+def _role_state(role: str, state: dict, written: bool = False) -> dict:
+    """A role's state as the chat is told it. A review with no AI is ``no_review``, as the run takes it: ``person``
+    made a chat tell the user that a person reviews. The instruction AI of a card whose instruction is ``written`` is
+    not used, as the card's AI tab shows it, and its stored choice is left out: a chat named that AI to the user."""
+    told = {key: state.get(key) for key in STATE_KEYS}
+    if role == "review" and told["outcome"] == "person":
+        told["outcome"] = "no_review"
+    if role == "instruction" and written:
+        told.update(state="not_used", outcome="already_written", provider_id=None, display_name=None, cause=None,
+                    selected=None)
+    return told
+
+
+def _facts(roles: dict, run_values: dict) -> list[str]:
+    """What the user should know: the instruction AI of a written instruction is not used, and counted reviews with no
+    AI to do them do not run."""
+    facts = []
+    if (roles.get("instruction") or {}).get("outcome") == "already_written":
+        facts.append("This card's instruction is written, so no instruction AI is used. Name no AI for it.")
+    count = (run_values.get("review_count") or {}).get("value")
+    if count and (roles.get("review") or {}).get("outcome") == "no_review":
+        facts.append("No review AI is chosen for this card, so no review runs, by an AI or by a person, whatever the "
+                     "review count is. Reviews run once a review AI is chosen.")
+    return facts
+
+
 def _answer(caller: authz.Caller, node_key: str, record: dict) -> dict:
     """The card settings read narrowed to the AI roles (the v1 GET's own values, nothing else of the card)."""
     flow_id = caller.group["group_id"]
     read = settings.read(caller.group, node_key, viewer=caller.scope.user_id)
     kind = read.get("card_kind")
     block = read.get("ai_roles") if isinstance(read.get("ai_roles"), dict) else None
+    written = _instruction_written(flow_id, node_key)
     roles = {}
     for role, state in ((block or {}).get("roles") or {}).items():
-        roles[role] = {key: state.get(key) for key in STATE_KEYS}
+        roles[role] = _role_state(role, state, written)
+    run_values = run_settings.view(read)
     return {
         "flow_id": flow_id, "node_key": node_key, "card_kind": kind,
         "applicable_roles": list(applicable_roles(kind)),
@@ -126,8 +164,9 @@ def _answer(caller: authz.Caller, node_key: str, record: dict) -> dict:
         "options": list((block or {}).get("options") or []),
         "placed": {"chat_doc_id": record.get("chat_doc_id"), "placed_at": record.get("placed_at")},
         "applicable_settings": run_settings.applicable(kind),
-        "settings": run_settings.view(read),
+        "settings": run_values,
         "settings_note": SETTING_NOTE,
+        "facts": _facts(roles, run_values),
     }
 
 

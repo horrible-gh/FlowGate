@@ -1,7 +1,14 @@
 """Permission CRUD."""
 from __future__ import annotations
 from typing import Optional, Any
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_p = tables.permissions.c
+_rp = tables.role_permissions.c
 
 
 def _invalidate_permission_cache() -> None:
@@ -20,42 +27,31 @@ def _invalidate_permission_cache() -> None:
 
 
 def get_by_id(permission_id: str) -> Optional[dict]:
-    return get_store()._fetch_one(
-        "SELECT * FROM permissions WHERE permission_id = ?", [permission_id]
-    )
+    return get_store()._fetch_one(sa.select(tables.permissions).where(_p.permission_id == permission_id))
 
 
 def list_permissions() -> list[dict]:
-    return get_store()._fetch_all("SELECT * FROM permissions ORDER BY permission_id")
+    return get_store()._fetch_all(sa.select(tables.permissions).order_by(_p.permission_id))
 
 
 def list_by_role(role_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT p.* FROM permissions p "
-        "JOIN role_permissions rp ON p.permission_id = rp.permission_id "
-        "WHERE rp.role_id = ? ORDER BY p.permission_id",
-        [role_id],
-    )
+        sa.select(tables.permissions)
+        .join(tables.role_permissions, _p.permission_id == _rp.permission_id)
+        .where(_rp.role_id == role_id).order_by(_p.permission_id))
 
 
 def create(data: dict[str, Any]) -> dict:
     store = get_store()
     now = now_iso()
-    store._execute(
-        "INSERT INTO permissions (permission_id, permission_name, description, created_at) "
-        "VALUES (?, ?, ?, ?)",
-        [
-            data["permission_id"], data["permission_name"],
-            data.get("description"), data.get("created_at", now),
-        ],
-    )
+    store._execute(sa.insert(tables.permissions).values(
+        permission_id=data["permission_id"], permission_name=data["permission_name"],
+        description=data.get("description"), created_at=data.get("created_at", now)))
     return get_by_id(data["permission_id"])  # type: ignore[return-value]
 
 
 def delete(permission_id: str) -> None:
-    get_store()._execute(
-        "DELETE FROM permissions WHERE permission_id = ?", [permission_id]
-    )
+    get_store()._execute(sa.delete(tables.permissions).where(_p.permission_id == permission_id))
     _invalidate_permission_cache()
 
 
@@ -70,7 +66,6 @@ def assign_to_role(role_id: str, permission_id: str) -> None:
 
 def revoke_from_role(role_id: str, permission_id: str) -> None:
     get_store()._execute(
-        "DELETE FROM role_permissions WHERE role_id = ? AND permission_id = ?",
-        [role_id, permission_id],
-    )
+        sa.delete(tables.role_permissions)
+        .where(_rp.role_id == role_id, _rp.permission_id == permission_id))
     _invalidate_permission_cache()

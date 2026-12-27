@@ -42,6 +42,8 @@ export const GIT_ICON_PATHS = {
   grow: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',
   shrink: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7',
   detail: 'M4 5h16v14H4z M14 5v14',
+  // A screen over a bar with a tab on it: the station goes on in a tab.
+  tab: 'M4 4h16v16H4z M4 15h16 M11 15v5',
   // The station's branch groups and actions.
   star: 'M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z',
   cloud: 'M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6 1A3.6 3.6 0 0 1 17 18z',

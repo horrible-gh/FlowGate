@@ -94,7 +94,7 @@ const { t } = useI18n()
 }
 
 .row-menu:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--fg2-field-line, rgba(255, 255, 255, 0.08));
   color: var(--fg2-text);
 }
 

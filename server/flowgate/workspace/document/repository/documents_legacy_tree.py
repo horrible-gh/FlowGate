@@ -5,8 +5,13 @@ Split out of ``documents``, which re-exports every name here on first use.
 from __future__ import annotations
 import re
 from typing import Optional
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.repository.documents_legacy import (
+    _equals,
     _normalize_document_row,
     _read_target_id_from_memo_file,
     get_document_by_id,
@@ -14,10 +19,13 @@ from flowgate.workspace.document.repository.documents_legacy import (
     get_pending_nr_tr_documents,
 )
 
+_d = tables.documents.c
+_g = tables.groups.c
+
 
 def get_latest_t_number_in_group(group_id: str) -> int:
     rows = get_store()._fetch_all(
-        "SELECT doc_id FROM documents WHERE group_id = ? AND type_code = 'T'", [group_id]
+        sa.select(_d.doc_id).where(_equals(_d.group_id, group_id), _d.type_code == "T")
     )
     max_n = 0
     for row in rows:
@@ -32,7 +40,7 @@ def get_latest_t_number_in_group(group_id: str) -> int:
 
 def get_docs_for_tree_by_group(group_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM documents WHERE group_id = ? ORDER BY doc_id DESC", [group_id]
+        sa.select(tables.documents).where(_equals(_d.group_id, group_id)).order_by(_d.doc_id.desc())
     )
 
 
@@ -41,29 +49,27 @@ def get_docs_for_tree_by_group(group_id: str) -> list[dict]:
 # has ~30 columns including the meta JSON blob and commit_message; SELECT * pulled
 # all of them for every document in the project on each tree load.
 TREE_DOC_COLUMNS = (
-    "doc_id, project_id, group_id, module, type_code, title,"
-    " file_path, direction, doc_review_status,"
-    " origin_provider_name, origin_ai_run_id,"
-    " status, superseded_by"   # the final-approval mark counts live roots only
+    _d.doc_id, _d.project_id, _d.group_id, _d.module, _d.type_code, _d.title,
+    _d.file_path, _d.direction, _d.doc_review_status,
+    _d.origin_provider_name, _d.origin_ai_run_id,
+    _d.status, _d.superseded_by,   # the final-approval mark counts live roots only
 )
 
 
 def get_docs_for_tree_by_project(project_id: str) -> list[dict]:
     """Return every tree document of a project in a single unordered query."""
     return get_store()._fetch_all(
-        f"SELECT {TREE_DOC_COLUMNS} FROM documents WHERE project_id = ?",
-        [project_id],
+        sa.select(*TREE_DOC_COLUMNS).where(_d.project_id == project_id)
     )
 
 
 def get_terminal_group_ids(project_id: str, store=None) -> set[str]:
     """Return terminal groups using the workflow-root/DC source of truth."""
     rows = (store or get_store())._fetch_all(
-        "SELECT DISTINCT group_id FROM documents"
-        " WHERE project_id = ? AND group_id IS NOT NULL AND ("
-        " (type_code IN ('R', 'B') AND doc_review_status = 'wf_done')"
-        " OR type_code = 'DC')",
-        [project_id],
+        sa.select(_d.group_id).distinct()
+        .where(_d.project_id == project_id, _d.group_id.is_not(None),
+               sa.or_(sa.and_(_d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done"),
+                      _d.type_code == "DC"))
     )
     return {row["group_id"] for row in rows if row.get("group_id")}
 
@@ -71,7 +77,7 @@ def get_terminal_group_ids(project_id: str, store=None) -> set[str]:
 def get_docs_for_hidden_tree(project_id: str, visible_group_ids: set[str]) -> list[dict]:
     """Fetch visible grouped documents plus legacy orphan documents.
 
-    Queries are chunked below SQLite's bind limit and remain qmark/dialect portable.
+    Queries are chunked below SQLite's bind limit and remain dialect portable.
     Crucially, terminal-group rows never cross the DB/Python boundary.
     """
     store = get_store()
@@ -79,18 +85,14 @@ def get_docs_for_hidden_tree(project_id: str, visible_group_ids: set[str]) -> li
     ordered_ids = sorted(visible_group_ids)
     for offset in range(0, len(ordered_ids), 500):
         chunk = ordered_ids[offset:offset + 500]
-        placeholders = ",".join("?" for _ in chunk)
         rows.extend(store._fetch_all(
-            f"SELECT {TREE_DOC_COLUMNS} FROM documents"
-            f" WHERE project_id = ? AND group_id IN ({placeholders})",
-            [project_id, *chunk],
+            sa.select(*TREE_DOC_COLUMNS).where(_d.project_id == project_id, _d.group_id.in_(chunk))
         ))
+    live_group = sa.select(_g.group_id).where(
+        _g.group_id == _d.group_id, _g.project_id == _d.project_id, _g.deleted_at.is_(None))
     rows.extend(store._fetch_all(
-        f"SELECT {TREE_DOC_COLUMNS} FROM documents d"
-        " WHERE d.project_id = ? AND (d.group_id IS NULL OR NOT EXISTS ("
-        " SELECT 1 FROM groups g WHERE g.group_id = d.group_id"
-        " AND g.project_id = d.project_id AND g.deleted_at IS NULL))",
-        [project_id],
+        sa.select(*TREE_DOC_COLUMNS)
+        .where(_d.project_id == project_id, sa.or_(_d.group_id.is_(None), sa.not_(sa.exists(live_group))))
     ))
     return rows
 
@@ -98,8 +100,7 @@ def get_docs_for_hidden_tree(project_id: str, visible_group_ids: set[str]) -> li
 def get_tree_summary_rows(project_id: str) -> list[dict]:
     """Return only columns needed to reproduce the legacy overview aggregate."""
     return get_store()._fetch_all(
-        "SELECT doc_id, group_id, module, type_code FROM documents WHERE project_id = ?",
-        [project_id],
+        sa.select(_d.doc_id, _d.group_id, _d.module, _d.type_code).where(_d.project_id == project_id)
     )
 
 
@@ -157,12 +158,9 @@ def get_followup_type_map(types: tuple) -> dict[str, set]:
     result: dict[str, set] = {}
     if not types:
         return result
-    placeholders = ",".join(["?"] * len(types))
     rows = get_store()._fetch_all(
-        f"SELECT DISTINCT target_id, type_code FROM documents"
-        f" WHERE type_code IN ({placeholders})"
-        f"   AND target_id IS NOT NULL AND target_id != ''",
-        list(types),
+        sa.select(_d.target_id, _d.type_code).distinct()
+        .where(_d.type_code.in_(list(types)), _d.target_id.is_not(None), _d.target_id != "")
     )
     for row in rows:
         result.setdefault(row["target_id"], set()).add(row["type_code"])
@@ -184,11 +182,7 @@ def get_documents_by_ids(doc_ids: list) -> dict[str, dict]:
     chunk_size = 900
     for i in range(0, len(ids), chunk_size):
         chunk = ids[i:i + chunk_size]
-        placeholders = ",".join(["?"] * len(chunk))
-        rows = store._fetch_all(
-            f"SELECT * FROM documents WHERE doc_id IN ({placeholders})",
-            chunk,
-        )
+        rows = store._fetch_all(sa.select(tables.documents).where(_d.doc_id.in_(chunk)))
         for row in rows:
             doc = _normalize_document_row(row)
             if doc:
@@ -207,9 +201,8 @@ def group_root_wf_done(group_id: str) -> bool:
     if not group_id:
         return False
     row = get_store()._fetch_one(
-        "SELECT 1 AS hit FROM documents "
-        "WHERE group_id = ? AND type_code IN ('R','B') AND doc_review_status = 'wf_done'",
-        [group_id],
+        sa.select(_d.doc_id)
+        .where(_d.group_id == group_id, _d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")
     )
     return row is not None
 
@@ -219,12 +212,9 @@ def groups_root_wf_done(group_ids: list) -> set:
     instead of one probe per group, for callers that judge a whole screen of groups."""
     if not group_ids:
         return set()
-    placeholders = ", ".join("?" for _ in group_ids)
     rows = get_store()._fetch_all(
-        "SELECT DISTINCT group_id FROM documents "
-        f"WHERE group_id IN ({placeholders}) "
-        "AND type_code IN ('R','B') AND doc_review_status = 'wf_done'",
-        list(group_ids),
+        sa.select(_d.group_id).distinct()
+        .where(_d.group_id.in_(list(group_ids)), _d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")
     )
     return {r["group_id"] for r in rows}
 
@@ -240,7 +230,7 @@ def has_open_result_for_target(target_id: str) -> tuple:
 def get_next_number(project: str, module: str, doc_type: str) -> int:
     prefix = f"{project}-{module}-{doc_type}"
     rows = get_store()._fetch_all(
-        "SELECT doc_id FROM documents WHERE doc_id LIKE ?", [f"{prefix}%"]
+        sa.select(_d.doc_id).where(_d.doc_id.like(f"{prefix}%"))
     )
     if not rows:
         return 1

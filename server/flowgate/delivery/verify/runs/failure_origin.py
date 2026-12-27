@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from flowgate.account.identity.repository.users import known_user_id
 from flowgate.delivery.verify.runs.run_state import (
     MAX_CODE_REWORK_CYCLES, db_docs, db_test_runs, engine_recipe_service, logger,
 )
@@ -57,7 +58,7 @@ def _handle_terminal_case_failure(doc: dict, run: dict, items: list[dict]) -> di
             try:
                 from flowgate.delivery.report.review import failure_origin_review as failure_origin_review_service
                 failure_origin_review_service.dispatch_failure_origin_review(
-                    doc=doc, run=run, issued_to=run.get("runner_id") or doc.get("owner_id") or "system",
+                    doc=doc, run=run, issued_to=known_user_id(run.get("runner_id"), doc.get("owner_id")),
                     api_base_url="/flowgate/api/v1",
                 )
             except Exception:
@@ -112,14 +113,15 @@ def _auto_reopen_failed_scenario(
         from flowgate.flow.workflow.decision import rework as workflow_rework_service
         from flowgate.workspace.document.core.mutation_policy import system_principal
 
+        actor_user_id = known_user_id(run.get("runner_id"), doc.get("owner_id"))
         auto_reopen = workflow_rework_service.auto_reopen_failed_ts(
             ts_doc_id=doc["doc_id"],
             target_seq=doc.get("seq"),
-            actor_user_id=run.get("runner_id") or doc.get("owner_id"),
+            actor_user_id=actor_user_id,
             reason=reason,
             run_id=run["run_id"],
             mutation_context=system_principal(
-                user_id=run.get("runner_id") or "system",
+                user_id=actor_user_id,
                 group_id=doc.get("group_id"),
                 run_id=run["run_id"],
             ),
@@ -173,7 +175,7 @@ def _resume_failure_origin_after_restart() -> None:
         try:
             failure_origin_review_service.dispatch_failure_origin_review(
                 doc=doc, run=run,
-                issued_to=run.get("runner_id") or doc.get("owner_id") or "system",
+                issued_to=known_user_id(run.get("runner_id"), doc.get("owner_id")),
                 api_base_url="/flowgate/api/v1",
             )
         except Exception:

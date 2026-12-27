@@ -96,7 +96,7 @@ async function download(file: EvidenceFile) {
 </script>
 <style scoped>
 .evidence-files { display: grid; gap: 10px; }
-section { border: 1px dashed #506277; border-radius: 5px; padding: 8px; }
+section { border: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-line-strong, #506277); border-radius: var(--fg2-theme-r, 5px); padding: 8px; }
 .add { display: block; cursor: pointer; margin: 6px 0; }
 .add input { max-width: 100%; }
 .file { margin: 6px 0; }

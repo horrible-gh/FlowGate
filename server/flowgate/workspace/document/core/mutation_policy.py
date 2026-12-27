@@ -323,6 +323,10 @@ _CONVERSATION_CREATE_PATH = re.compile(r"^(?:/flowgate)?/api/v1/conversations/?$
 _CONVERSATION_AUTO_TITLE_PATH = re.compile(r"^(?:/flowgate)?/api/v1/conversations/[^/]+/auto-title/?$")
 _CHAT_COMMAND_DECISION_PATH = re.compile(r"^(?:/flowgate)?/api/v1/chat-commands/[^/]+/decision/?$")
 _CHAT_COMMAND_WORKER_PATH = re.compile(r"^(?:/flowgate)?/api/v1/chat-commands(?:/[^/]+)?/?$")
+# A chat AI's self-check of test cases, decided and waited for like a chat command: the person answers the run that
+# holds the lease, and the run's own token passes the lease check as its owner.
+_CASE_SELF_CHECK_DECISION_PATH = re.compile(r"^(?:/flowgate)?/api/v1/case-self-checks/[^/]+/decision/?$")
+_CASE_SELF_CHECK_WORKER_PATH = re.compile(r"^(?:/flowgate)?/api/v1/case-self-checks/?$")
 # AI attachment upload requests. A person's decision is how the
 # user answers a request while (or after) the AI that made it works in the same group, so the
 # AI-run lease must never refuse it -- the handler checks project.document.update, the archived /
@@ -343,6 +347,9 @@ _EVIDENCE_DELETE_REQUEST_WORKER_PATH = re.compile(r"^(?:/flowgate)?/api/v1/evide
 # (a send, an AI call, a command decision) -- often refused while the chat's own AI run holds
 # the lease. It writes only a per-user event row, so the lease must not refuse it.
 _CHAT_ERROR_RECORD_PATH = re.compile(r"^(?:/flowgate)?/api/v1/chat-activity/[^/]+/errors/?$")
+# The user's own chat settings (mode, AI, limits). Pressing read is how a user takes the edit right from the very chat
+# run that holds the lease, so the lease must not refuse the save. It writes only that user's rows.
+_CHAT_SETTINGS_PATH = re.compile(r"^(?:/flowgate)?/api/v1/me/chat-settings/?$")
 
 
 _FLOW_ATTACHMENT_PATH = re.compile(r"^(?:/flowgate)?/api/v1/flows/[^/]+/attachments(?:/[^/]+)?/?$")
@@ -370,10 +377,13 @@ def is_group_lease_exempt_path(path: str, method: str = "POST") -> bool:
         return True
     if _FLOW_ATTACHMENT_ZIP_PATH.search(path) and verb == "POST":
         return True
+    if _CHAT_SETTINGS_PATH.search(path) and verb == "PATCH":
+        return True
     if verb != "POST":
         return False
     return bool(_CONVERSATION_CREATE_PATH.search(path) or _CONVERSATION_AUTO_TITLE_PATH.search(path)
                 or _CHAT_COMMAND_DECISION_PATH.search(path)
+                or _CASE_SELF_CHECK_DECISION_PATH.search(path)
                 or _ATTACHMENT_REQUEST_DECISION_PATH.search(path)
                 or _ATTACHMENT_REQUEST_BULK_DECISION_PATH.search(path)
                 or _ATTACHMENT_REQUEST_WORKER_PATH.search(path)
@@ -398,6 +408,10 @@ def classify_mutation_route(path: str, methods: set[str]) -> tuple[MutationResou
         return "personal", "chat_command_decision"
     if _CHAT_COMMAND_WORKER_PATH.search(path):
         return "system", "chat_command_worker"
+    if _CASE_SELF_CHECK_DECISION_PATH.search(path):
+        return "personal", "case_self_check_decision"
+    if _CASE_SELF_CHECK_WORKER_PATH.search(path):
+        return "system", "case_self_check_worker"
     if _CHAT_ERROR_RECORD_PATH.search(path):
         return "personal", "chat_error_record"
     if _ATTACHMENT_REQUEST_DECISION_PATH.search(path):

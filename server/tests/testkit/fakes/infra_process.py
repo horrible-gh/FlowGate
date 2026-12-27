@@ -7,6 +7,7 @@
 - ``ram_ceilings``: the host reports that RAM ceilings apply, so the queue counts RAM against its budget.
 - ``queue_controller``: this test's controller thread, stopped afterwards.
 - ``held_spawn_failure``: hold a request at the process boundary, then fail it before a process exists.
+- ``command_start``: a step of the test at a point of a command's start (after its spawn stamp, or while its row is locked).
 - ``oom_kill``: the kernel ends every command for its RAM ceiling (the slot reports the breach).
 - ``unprovable_tree``: the host cannot prove a run's process tree empty until ``lift()``.
 - ``lapsed_leases``: a claimed request's lease has already lapsed (its server stopped renewing it).
@@ -129,6 +130,38 @@ def held_spawn_failure(monkeypatch):
     monkeypatch.setattr(executor, "spawn", fail_first)
     yield reached, release
     release.set()
+
+
+class CommandStart:
+    """Steps the test puts into the start of a claimed command, each called with its run id on the worker's thread:
+    ``after_stamp`` once the spawn stamp (the first look for a cancel) is stored, before any process exists;
+    ``while_locked`` once the row is locked for the start and before the command runs."""
+
+    def __init__(self, monkeypatch):
+        from flowgate.infra.process import command_runs
+
+        self.after_stamp = self.while_locked = lambda _run_id: None
+        stamp, hold = command_runs.mark_spawn_started, command_runs.hold_claim
+
+        def stamped(run_id, *args):
+            allowed = stamp(run_id, *args)
+            if allowed:
+                self.after_stamp(run_id)
+            return allowed
+
+        def locked(run_id, *args):
+            allowed = hold(run_id, *args)
+            if allowed:
+                self.while_locked(run_id)
+            return allowed
+
+        monkeypatch.setattr(command_runs, "mark_spawn_started", stamped)
+        monkeypatch.setattr(command_runs, "hold_claim", locked)
+
+
+@pytest.fixture
+def command_start(monkeypatch):
+    return CommandStart(monkeypatch)
 
 
 @pytest.fixture

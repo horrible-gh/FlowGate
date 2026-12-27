@@ -1,6 +1,7 @@
 """Workspaces: listing, create, detail, rename, disable, restore and delete."""
 import pytest
 
+from flowgate.account.identity.repository import workspaces as workspace_rows
 from testkit import seed
 
 STATUS_TRANSITIONS = [
@@ -87,6 +88,19 @@ def test_listing_counts_follow_members_and_projects_and_hide_workspaces_from_out
     assert after["owner"]["user_id"] == admin_user["user_id"] and after["ai_policy_mode"] == "off"
     assert default_row(api_client(user))["my_role"] == "member"
     assert default_row(api_client(seed.users.create_user())) is None
+
+
+def test_projects_without_a_workspace_are_listed_only_when_asked_for(admin_user, workspace_id):
+    placed, unassigned = (seed.projects.create_project(admin_user)["project_id"] for _ in range(2))
+    workspace_rows.set_project_workspace(unassigned, None)
+
+    def listed(workspace, **options):
+        return {row["project_id"] for row in workspace_rows.list_projects(workspace, **options)}
+
+    assert listed(None) == set()
+    assert listed(None, include_unassigned=True) == {unassigned}
+    assert listed(workspace_id) == {placed}
+    assert listed(workspace_id, include_unassigned=True) == {placed, unassigned}
 
 
 def test_listing_without_a_session_is_refused(anon_client):

@@ -27,11 +27,19 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.ai.invoke.engine.runtime import _svc, logger, REVIEW_LOOP_ORPHAN_TTL_SEC, REVIEW_LOOP_SWEEP_EVERY_TICKS
+from flowgate.infra.db import tables
 
 SUPERVISOR_INTERVAL_SEC = 15.0
 FENCE_REASON = "remote_termination_unconfirmed"
 HOLD_TABLE = "ai_remote_recovery_holds"
+
+_h = tables.ai_remote_recovery_holds.c
+_j = tables.agent_jobs.c
+_e = tables.graph_attempt_runs.c
+_g = tables.graph_runs.c
 
 _thread: Optional[threading.Thread] = None
 _thread_lock = threading.Lock()
@@ -60,9 +68,15 @@ def available(store=None) -> bool:
             store = _store()
         except Exception:
             return False
-    if getattr(store, "_db", "present") is None:
-        return False
-    checker = getattr(store, "column_exists", None)
+    try:
+        if store._db is None:
+            return False
+    except AttributeError:
+        pass
+    try:
+        checker = store.column_exists
+    except AttributeError:
+        checker = None
     if checker is None:
         # A store without schema introspection (some test doubles): probe the column.
         try:
@@ -107,8 +121,7 @@ def is_held(ai_run_id: Optional[str]) -> bool:
         return False
     try:
         return _store()._fetch_one(
-            f"SELECT 1 AS present FROM {HOLD_TABLE} WHERE run_id = ? AND resumed_at IS NULL",
-            [str(ai_run_id)]) is not None
+            sa.select(_h.run_id).where(_h.run_id == str(ai_run_id), _h.resumed_at.is_(None))) is not None
     except Exception:
         logger.warning("ai-invoke %s: restart hold unreadable; treated as held", ai_run_id, exc_info=True)
         return True
@@ -143,6 +156,13 @@ def prior_remote_unsettled(run: dict) -> bool:
 
 # ── fencing (token revocation of an unconfirmed end) ─────────────────────────
 
+def _status_code(exc: Exception):
+    try:
+        return exc.status_code
+    except AttributeError:
+        return None
+
+
 def revoke_token(token_id: Optional[str]) -> bool:
     """Revoke a run token through the audited path. A token that does not exist is fenced."""
     if not token_id:
@@ -152,7 +172,7 @@ def revoke_token(token_id: Optional[str]) -> bool:
         token_service.revoke(token_id, reason=FENCE_REASON)
         return True
     except Exception as exc:
-        if getattr(exc, "status_code", None) == 404:
+        if _status_code(exc) == 404:
             return True
         logger.warning("ai-invoke: token %s revocation failed", token_id, exc_info=True)
         return False
@@ -174,9 +194,9 @@ def fence_job(svc, row: dict) -> bool:
 
 def _fence_run(svc, run_id: str) -> bool:
     """Revoke every token the run's Jobs carried on restart."""
+    of_run = sa.null() if run_id is None else _j.ai_run_id == run_id    # ``== None`` would be IS NULL
     rows = _store()._fetch_all(
-        "SELECT DISTINCT ai_token_id FROM agent_jobs WHERE ai_run_id = ? AND ai_token_id IS NOT NULL",
-        [run_id])
+        sa.select(_j.ai_token_id).where(of_run, _j.ai_token_id.is_not(None)).distinct())
     ok = all([revoke_token(r["ai_token_id"]) for r in rows])
     if ok:
         svc.mark_fenced(ai_run_id=run_id)
@@ -186,8 +206,10 @@ def _fence_run(svc, run_id: str) -> bool:
 # ── restart hold ─────────────────────────────────────────────────────────────
 
 def _hold_rows(active_only: bool = True) -> list[dict]:
-    where = " WHERE resumed_at IS NULL" if active_only else ""
-    return _store()._fetch_all(f"SELECT * FROM {HOLD_TABLE}{where} ORDER BY held_at, run_id", [])
+    holds = sa.select(tables.ai_remote_recovery_holds)
+    if active_only:
+        holds = holds.where(_h.resumed_at.is_(None))
+    return _store()._fetch_all(holds.order_by(_h.held_at, _h.run_id))
 
 
 def held_run_ids() -> set[str]:
@@ -221,7 +243,7 @@ def startup_hold_remote_runs() -> set[str]:
         if _svc().get_run_record(run_id) is not None:
             continue                    # admitted by this process: its executor owns it
         ts = _stamp()
-        existing = store._fetch_one(f"SELECT run_id, resumed_at FROM {HOLD_TABLE} WHERE run_id = ?", [run_id])
+        existing = store._fetch_one(sa.select(_h.run_id, _h.resumed_at).where(_h.run_id == run_id))
         if existing is None:
             project_id = None
             if row.get("ai_group_id"):
@@ -230,13 +252,12 @@ def startup_hold_remote_runs() -> set[str]:
                     project_id = (db_groups.get_by_id(row["ai_group_id"]) or {}).get("project_id")
                 except Exception:
                     project_id = None
-            store._execute(
-                f"INSERT INTO {HOLD_TABLE}(run_id, group_id, project_id, graph_exec_id, token_id, held_at, "
-                "updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
-                [run_id, row.get("ai_group_id"), project_id, row.get("graph_exec_id"), row.get("ai_token_id"), ts, ts])
+            store._execute(sa.insert(tables.ai_remote_recovery_holds).values(
+                run_id=run_id, group_id=row.get("ai_group_id"), project_id=project_id,
+                graph_exec_id=row.get("graph_exec_id"), token_id=row.get("ai_token_id"), held_at=ts, updated_at=ts))
         elif existing.get("resumed_at"):
-            store._execute(f"UPDATE {HOLD_TABLE} SET resumed_at = NULL, held_at = ?, updated_at = ? WHERE run_id = ?",
-                           [ts, ts, run_id])
+            store._execute(sa.update(tables.ai_remote_recovery_holds).where(_h.run_id == run_id)
+                           .values(resumed_at=None, held_at=ts, updated_at=ts))
         _try_fence_hold(svc, run_id)
     held = held_run_ids()
     if held:
@@ -253,11 +274,12 @@ def _try_fence_hold(svc, run_id: str) -> bool:
         ok, error = False, type(exc).__name__
     ts = _stamp()
     if ok:
-        store._execute(f"UPDATE {HOLD_TABLE} SET token_revoked_at = COALESCE(token_revoked_at, ?), "
-                       "last_error = NULL, updated_at = ? WHERE run_id = ?", [ts, ts, run_id])
+        store._execute(sa.update(tables.ai_remote_recovery_holds).where(_h.run_id == run_id)
+                       .values(token_revoked_at=sa.func.coalesce(_h.token_revoked_at, ts), last_error=None,
+                               updated_at=ts))
     else:
-        store._execute(f"UPDATE {HOLD_TABLE} SET last_error = ?, updated_at = ? WHERE run_id = ?",
-                       [error, ts, run_id])
+        store._execute(sa.update(tables.ai_remote_recovery_holds).where(_h.run_id == run_id)
+                       .values(last_error=error, updated_at=ts))
     return ok
 
 
@@ -275,10 +297,14 @@ def _heartbeat_hold(hold: dict) -> None:
     if lease:
         db_group_ai_leases.heartbeat(lease["group_id"], run_id)
     store = _store()
-    if getattr(store, "table_exists", None) is None or store.table_exists("graph_attempt_runs"):
-        store._execute(
-            "UPDATE graph_attempt_runs SET lease_expires_at = ? WHERE ai_run_id = ? AND status = 'running'",
-            [_graph_lease_deadline(), run_id])
+    try:
+        table_exists = store.table_exists
+    except AttributeError:
+        table_exists = None
+    if table_exists is None or table_exists("graph_attempt_runs"):
+        store._execute(sa.update(tables.graph_attempt_runs)
+                       .where(_e.ai_run_id == run_id, _e.status == 'running')
+                       .values(lease_expires_at=_graph_lease_deadline()))
 
 
 def _resume_hold(svc, hold: dict) -> bool:
@@ -295,8 +321,9 @@ def _resume_hold(svc, hold: dict) -> bool:
     from flowgate.ai.invoke.engine import admission
     exec_rows = admission.resume_remote_held_recovery(run_id)
     ts = _stamp()
-    _store()._execute(f"UPDATE {HOLD_TABLE} SET resumed_at = ?, updated_at = ? WHERE run_id = ? "
-                      "AND resumed_at IS NULL", [ts, ts, run_id])
+    _store()._execute(sa.update(tables.ai_remote_recovery_holds)
+                      .where(_h.run_id == run_id, _h.resumed_at.is_(None))
+                      .values(resumed_at=ts, updated_at=ts))
     _continue_graph(exec_rows)
     logger.info("ai-invoke %s: remote Job settled; held restart recovery resumed", run_id)
     return True
@@ -406,11 +433,11 @@ def _recover_graph() -> None:
         _graph_refill_candidates = {}
         return
     rows = store._fetch_all(
-        "SELECT e.*, r.group_id, r.status AS run_status, r.last_event_seq "
-        "FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE (e.status = 'running' AND e.lease_expires_at <= ?) "
-        "OR (e.status = 'requested' AND r.status IN ('running', 'paused')) "
-        "ORDER BY e.created_at, e.exec_id", [ledger.now()])
+        sa.select(tables.graph_attempt_runs, _g.group_id, _g.status.label("run_status"), _g.last_event_seq)
+        .join(tables.graph_runs, _g.run_id == _e.run_id)
+        .where(sa.or_(sa.and_(_e.status == 'running', _e.lease_expires_at <= ledger.now()),
+                      sa.and_(_e.status == 'requested', _g.status.in_(['running', 'paused']))))
+        .order_by(_e.created_at, _e.exec_id))
     previous, _graph_refill_candidates = _graph_refill_candidates, {}
     refilled: set[str] = set()
     for row in rows:

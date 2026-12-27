@@ -1,7 +1,11 @@
 """User card run time, count and review exhaustion defaults. Partial upserts keep the other saved fields; NULL = the
 system default."""
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
+_d = tables.user_card_run_defaults.c
 TABLE = "user_card_run_defaults"
 TIME_COLUMNS = ("time_limit_sec", "verify_run_sec", "ai_judge_run_sec", "code_case_timeout_sec")
 # migration 237; review_count 238; review_count_test 246 (a new test card's review count)
@@ -28,7 +32,7 @@ def get(user_id, only=COLUMNS):
     columns = [key for key in (TIME_COLUMNS if set(only) <= set(TIME_COLUMNS) else _readable()) if key in only]
     if not columns:
         return empty
-    row = get_store()._fetch_one(f"SELECT {', '.join(columns)} FROM {TABLE} WHERE user_id = ?", [user_id])
+    row = get_store()._fetch_one(sa.select(*(_d[key] for key in columns)).where(_d.user_id == user_id))
     return {**empty, **{key: row[key] for key in columns}} if row else empty
 
 

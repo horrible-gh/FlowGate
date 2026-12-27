@@ -1,9 +1,28 @@
 """A Self-check request on a report whose Flow has a managed worktree: queued, listed, read and cancelled."""
 import pytest
 
+from flowgate.delivery.report.repository import tr_self_check_runs as runs
+from testkit.fakes import infra_db
 from testkit.seed import delivery_report
 
 REQUEST = {"program": "python", "args": ["--version"], "timeout_seconds": 30}
+LEASE_END = "2026-01-05T09:05:00+09:00"
+
+
+def test_a_worker_that_repeats_a_write_in_one_second_keeps_its_run(store, flow, tr):
+    delivery_report.tr_run(flow, tr, "queued")
+    run = runs.claim_next_queued("inst-a", LEASE_END, None, (4, 0))
+    run_id, claim = run["self_check_run_id"], run["queue_lease_owner"]
+
+    with infra_db.mysql_rules(store):
+        renewed = [runs.renew_lease(run_id, claim, LEASE_END) for _repeat in range(2)]
+        recorded = [runs.record_spawn_ownership(run_id, target_pid=11, claim=claim) for _repeat in range(2)]
+        others = (runs.renew_lease(run_id, "inst-a/other", LEASE_END),
+                  runs.record_spawn_ownership(run_id, target_pid=12, claim="inst-a/other"))
+
+    assert (renewed, recorded, others) == ([True, True], [True, True], (False, False))
+    stored = runs.get_run(run_id)
+    assert (stored["target_pid"], stored["supervisor_pid"], stored["queue_lease_until"]) == (11, None, LEASE_END)
 
 
 @pytest.fixture

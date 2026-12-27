@@ -10,12 +10,17 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_l = tables.user_card_layout.c
 
 
 def get(user_id: str) -> Optional[str]:
     """This user's stored preference, or None when they have never chosen one."""
-    row = get_store()._fetch_one("SELECT preference FROM user_card_layout WHERE user_id = ?", [user_id])
+    row = get_store()._fetch_one(sa.select(_l.preference).where(_l.user_id == user_id))
     return row["preference"] if row else None
 
 

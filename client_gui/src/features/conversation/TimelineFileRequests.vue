@@ -119,7 +119,7 @@ const message = computed(() => props.group.messages.map(({ key, params }) => t(k
   display: grid;
   place-items: center;
   border: 1px solid var(--tfr-fg);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   color: var(--tfr-fg);
 }
 
@@ -139,7 +139,7 @@ const message = computed(() => props.group.messages.map(({ key, params }) => t(k
   align-self: center;
   padding: 0 6px;
   border: 1px solid var(--fg2-line-strong);
-  border-radius: 6px;
+  border-radius: var(--fg2-theme-r, 6px);
   background: var(--fg2-bg);
   color: var(--fg2-text);
   font-size: 11px;
@@ -181,22 +181,22 @@ const message = computed(() => props.group.messages.map(({ key, params }) => t(k
 /* Waiting: a deep head with light text. */
 .tfr--waiting.tfr--evidence {
   --tfr-head: #7a2637;
-  --tfr-head-fg: #ffeef0;
-  --tfr-head-icon: #ffd3d9;
+  --tfr-head-fg: var(--fg2-theme-text, #ffeef0);
+  --tfr-head-icon: var(--fg2-theme-danger, #ffd3d9);
   --tfr-head-icon-border: rgba(255, 238, 240, 0.35);
-  border-color: #a8485a;
+  border-color: var(--fg2-theme-danger-line, #a8485a);
 }
 
 .tfr--waiting.tfr--attachment {
-  --tfr-head: #1c4a87;
-  --tfr-head-fg: #eaf3ff;
-  --tfr-head-icon: #cfe3ff;
+  --tfr-head: var(--fg2-selected, #1c4a87);
+  --tfr-head-fg: var(--fg2-theme-text, #eaf3ff);
+  --tfr-head-icon: var(--fg2-theme-text, #cfe3ff);
   --tfr-head-icon-border: rgba(234, 243, 255, 0.35);
-  border-color: #2f66ad;
+  border-color: var(--fg2-theme-info-line, #2f66ad);
 }
 
 .tfr--waiting .tfr-line {
-  border-radius: 4px 7px 0 0;
+  border-radius: var(--fg2-theme-r, 4px) var(--fg2-theme-r, 7px) 0 0;
   background: var(--tfr-head);
 }
 

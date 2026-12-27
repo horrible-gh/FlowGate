@@ -3,7 +3,8 @@
        options side by side (Use / Skip · Follow execution method / Human confirmation required · Off / Turn on · Until completion /
        After checking plan). A radio group: one option is on; `disabled` keeps the look and refuses changes.
        `loading` names the option whose request is in flight: it shows a spinner in place of its label (the option keeps
-       its width, so nothing beside or under it moves) and is marked busy. -->
+       its width, so nothing beside or under it moves) and is marked busy. `again` names an option that can be pressed
+       although it is on. -->
   <span class="inspector-segment" :class="`inspector-segment--${size}`" role="radiogroup" :aria-label="ariaLabel" data-test="inspector-segment">
     <button
       v-for="option in options"
@@ -40,14 +41,16 @@ const props = withDefaults(
     ariaLabel?: string
     /** The value of the option whose request is in flight (a spinner on it), or null. */
     loading?: string | null
+    /** The value of the option that is picked again when it is pressed while it is on, or null. */
+    again?: string | null
   }>(),
-  { disabled: false, size: 'sm', ariaLabel: undefined, loading: null },
+  { disabled: false, size: 'sm', ariaLabel: undefined, loading: null, again: null },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 function pick(value: string) {
-  if (props.disabled || props.loading !== null || value === props.modelValue) return
+  if (props.disabled || props.loading !== null || (value === props.modelValue && value !== props.again)) return
   emit('update:modelValue', value)
 }
 </script>
@@ -57,9 +60,9 @@ function pick(value: string) {
   display: inline-flex;
   flex: 0 0 auto;
   overflow: hidden;
-  border: 1px solid #2d4d6d;
-  border-radius: 7px;
-  background: #0b1b2d;
+  border: 1px solid var(--fg2-field-line, #2d4d6d);
+  border-radius: var(--fg2-theme-r, 7px);
+  background: var(--fg2-btn, #0b1b2d);
 }
 
 .inspector-segment-option {
@@ -68,7 +71,7 @@ function pick(value: string) {
   padding: 0 11px;
   border: 0;
   background: transparent;
-  color: #9fb5ca;
+  color: var(--fg2-theme-muted, #9fb5ca);
   font-size: 12px;
   cursor: pointer;
 }
@@ -79,12 +82,12 @@ function pick(value: string) {
 }
 
 .inspector-segment-option + .inspector-segment-option {
-  border-left: 1px solid #2d4d6d;
+  border-left: 1px solid var(--fg2-theme-line, #2d4d6d);
 }
 
 .inspector-segment-option.is-on {
-  background: #12355c;
-  color: #d8ecff;
+  background: var(--fg2-selected, #12355c);
+  color: var(--fg2-theme-text, #d8ecff);
 }
 
 .inspector-segment-option:disabled {

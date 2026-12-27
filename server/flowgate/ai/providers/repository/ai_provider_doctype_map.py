@@ -13,17 +13,19 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
-_COLUMNS = "id, project_id, doc_type, provider_id, created_at, updated_at"
+_m = tables.ai_provider_doctype_map.c
+_COLUMNS = (_m.id, _m.project_id, _m.doc_type, _m.provider_id, _m.created_at, _m.updated_at)
 
 
 def list_for_project(project_id: str) -> list[dict]:
     """Every assignment for one project in doc_type order."""
     return get_store()._fetch_all(
-        f"SELECT {_COLUMNS} FROM ai_provider_doctype_map "
-        "WHERE project_id = ? ORDER BY doc_type",
-        [project_id],
+        sa.select(*_COLUMNS).where(_m.project_id == project_id).order_by(_m.doc_type)
     )
 
 
@@ -33,9 +35,7 @@ def get_provider_for_type(project_id: str, doc_type: str) -> Optional[str]:
     Pure lookup — callers (ai_settings_service.resolve_doctype_provider) still confirm the
     provider is in the project's effective enabled chain before pinning it."""
     row = get_store()._fetch_one(
-        "SELECT provider_id FROM ai_provider_doctype_map "
-        "WHERE project_id = ? AND doc_type = ?",
-        [project_id, doc_type],
+        sa.select(_m.provider_id).where(_m.project_id == project_id, _m.doc_type == doc_type)
     )
     return row.get("provider_id") if row else None
 
@@ -49,11 +49,11 @@ def replace_for_project(project_id: str, assignments: list[dict]) -> None:
     store = get_store()
     now = now_iso()
     with store.transaction() as s:
-        s._execute("DELETE FROM ai_provider_doctype_map WHERE project_id = ?", [project_id])
+        s._execute(sa.delete(tables.ai_provider_doctype_map).where(_m.project_id == project_id))
         for a in assignments:
             s._execute(
-                "INSERT INTO ai_provider_doctype_map "
-                "(project_id, doc_type, provider_id, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                [project_id, a["doc_type"], a["provider_id"], now, now],
+                sa.insert(tables.ai_provider_doctype_map).values(
+                    project_id=project_id, doc_type=a["doc_type"], provider_id=a["provider_id"],
+                    created_at=now, updated_at=now,
+                )
             )

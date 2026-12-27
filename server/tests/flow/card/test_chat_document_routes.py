@@ -58,6 +58,22 @@ def test_chat_in_edit_mode_revises_a_card_line_document(api_client, card_flow, c
     assert "Chat wrote this." in flow_card.body_text(instruction["doc_id"])
 
 
+def test_a_chat_that_writes_an_instruction_is_told_no_instruction_ai_is_used(api_client, card_flow, card, instruction,
+                                                                             chat_session):
+    client = api_client(token=chat_session("edit")["raw"])
+    by_line = _slot_path(card_flow, card["node_key"]) + "/revisions"
+    by_id = f"/api/v2/chat/documents/{instruction['doc_id']}/revisions"
+
+    blank = client.post(by_line, json=_edit(instruction, "\n", "chat-1"))
+    line = client.post(by_line, json={**_edit(instruction, key="chat-2"), "expected_revision": 1})
+    document = client.post(by_id, json={"expected_revision": 2, "content": "Again.\n", "idempotency_key": "chat-3"})
+
+    assert "facts" not in blank.json(), blank.text
+    for saved in (line, document):
+        assert saved.status_code == 200, saved.text
+        assert len(saved.json()["facts"]) == 1 and "uses no instruction AI" in saved.json()["facts"][0]
+
+
 def test_chat_in_reading_mode_cannot_revise(api_client, card_flow, card, instruction, chat_session):
     chat = chat_session("read_only")
 

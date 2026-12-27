@@ -56,12 +56,12 @@ afterEach(() => {
 })
 
 describe('the Designer agents window', () => {
-  it('puts the card next to the theme card in the settings group', async () => {
+  it('puts the item among the windows of the menu', async () => {
     const { wrapper } = await openTaskbar()
     await flushPromises()
     await openMenu(wrapper)
-    const settings = wrapper.get(`.menu-group-row[aria-label="${i18n.global.t('gui.taskbar.group_settings')}"]`)
-    expect(settings.findAll('.menu-card').map((c) => c.attributes('data-card'))).toEqual(['preferences', 'theme', 'agents', 'account', 'security'])
+    const windows = wrapper.get(`[role="group"][aria-label="${i18n.global.t('gui.taskbar.group_windows')}"]`)
+    expect(windows.findAll('[data-card]').map((c) => c.attributes('data-card'))).toEqual(['theme', 'my-ai', 'agents', 'cards', 'preferences'])
     expect(wrapper.get('[data-card="agents"]').text()).toContain(i18n.global.t('gui.taskbar.agents'))
     expect(wrapper.get('[data-card="agents"]').attributes('data-card-state')).toBe('closed')
   })

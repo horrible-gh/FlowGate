@@ -81,6 +81,14 @@ describe('project selection: the all-projects table', () => {
     expect(table.findAll('input, select, textarea, form')).toHaveLength(0)
   })
 
+  it('has the whole description and every module name as the tooltip of a cell that may be cut', async () => {
+    setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
+    const { w } = await openSelection()
+    const titles = (id: string) => ['.desc', '.mods'].map((cell) => w.get(`[data-project-row="${id}"] ${cell}`).attributes('title'))
+    expect(titles('p1')).toEqual(['First project', 'v01, v02'])
+    expect(titles('p2')).toEqual([undefined, undefined])
+  })
+
   it('the filter is a display rule only: no request, and the counts follow the rows', async () => {
     setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
     const { w } = await openSelection()

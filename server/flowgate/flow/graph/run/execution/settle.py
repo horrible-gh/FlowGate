@@ -83,6 +83,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from flowgate.flow.graph.model.frontier import waited_for
 from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, SUBFLOW_END_NODE_TYPE, SUBFLOW_FRAME_TYPES
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.run.execution import scheduling
@@ -289,7 +290,8 @@ def working(ctx, rows: list[dict]) -> bool:
     itself (``result_merge._wake``), never by a settlement. Nor is a running / paused run whose TEST card's code Cases
     the server runs (``card_settings_ports.code_run_working``): from the result stage's opening to the code run's end
     handing the card on (its report taken, or the AI asked for the Cases left) the run is worked on, so it does not go
-    idle (or complete) between them. A stopped run is not woken by it: a Stop leaves the code run's end to nothing."""
+    idle (or complete) between them. A stopped run is not woken by it: a Stop leaves the code run's end to nothing.
+    Nor is it by a command card's commands: only the next command starts a stopped run again."""
     from flowgate.flow.graph.run.execution import store as execution_store
     from flowgate.flow.graph.run.result import merge as result_merge
     from flowgate.delivery.gate.decisions.intake.run_hold import gate_live
@@ -300,13 +302,13 @@ def working(ctx, rows: list[dict]) -> bool:
         return True
     if execution_store.working(ctx.run_id):
         return True
-    from flowgate.card_commands import engine as command_cards
-    if command_cards.working(ctx.run_id):
-        return True                                     # a command card's commands still run
-    if ctx.run.get("idle_reason") != IDLE_STOPPED and any(
-            r["status"] == "open" and not r.get("dispatch_error_code")
-            and _node_type(ctx, r["node_key"]) == COMMAND_NODE_TYPE for r in rows):
-        return True                                     # an open command card: its commands are about to run or end
+    if ctx.run.get("idle_reason") != IDLE_STOPPED:
+        from flowgate.card_commands import engine as command_cards
+        if command_cards.working(ctx.run_id):
+            return True                                 # a command card's commands still run
+        if any(r["status"] == "open" and not r.get("dispatch_error_code")
+               and _node_type(ctx, r["node_key"]) == COMMAND_NODE_TYPE for r in rows):
+            return True                                 # an open command card: its commands are about to run or end
     from flowgate.flow.graph.ports import card_settings_ports
     return ctx.run.get("status") in (engine.RUNNING, engine.PAUSED) and (
         execution_store.handing_off(ctx.run_id) or result_merge.in_progress(ctx.run_id) or gate_live(ctx.run_id)
@@ -500,10 +502,10 @@ def _candidates(ctx, state) -> list[str]:
         waiting |= set(blocked)
     if not waiting or not found:
         return found
-    preds: dict[str, set[str]] = {}
-    for e in ctx.revision.live_edges():
-        preds.setdefault(e.target, set()).add(e.source)
-    return [key for key in found if not (preds.get(key, set()) & waiting)]
+    edges = [(e.source, e.target) for e in ctx.revision.live_edges()]
+    direct = waited_for(edges, (), found)
+    behind = waited_for(edges, state.discarded, found)       # past the discarded cards too
+    return [key for key in found if not ((direct[key] | behind[key]) & waiting)]
 
 
 def settle_plan(ctx) -> Optional[tuple[str, object]]:

@@ -11,6 +11,9 @@ import json
 from contextlib import contextmanager
 from pathlib import Path
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.delivery.gate.merge import review as git
@@ -19,6 +22,9 @@ from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.storage.paths import project_dir_name
 
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+_ev = tables.graph_run_events.c
 
 EVENT = "graph_attempt_workspace"
 # ``graph_run_events.event_type`` admits only the run / node status events (migration 144), so the
@@ -34,9 +40,10 @@ ATTEMPT_TREE = "tree"
 
 
 def attempt(attempt_id):
+    named = sa.null() if attempt_id is None else _a.attempt_id == attempt_id    # ``== None`` would be IS NULL
     return run_store._one(
-        "SELECT a.*, r.group_id FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE a.attempt_id = ?", [attempt_id])
+        sa.select(tables.graph_node_attempts, _r.group_id).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id).where(named))
 
 
 def location(row, project_id):
@@ -89,8 +96,9 @@ def attempt_head(row, project_id):
 def _mode(row):
     # The first successful preparation pins document-only mode even if Git is enabled later.
     for event in run_store._all(
-        "SELECT payload_json FROM graph_run_events WHERE run_id = ? AND event_type = 'graph_run_status_changed' "
-        "AND cause = ? ORDER BY event_seq", [row["run_id"], CAUSE]):
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == row["run_id"], _ev.event_type == "graph_run_status_changed", _ev.cause == CAUSE)
+            .order_by(_ev.event_seq)):
         data = json.loads(event["payload_json"])
         if data.get("attempt_id") == row["attempt_id"]:
             return data

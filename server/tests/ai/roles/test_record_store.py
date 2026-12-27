@@ -194,6 +194,19 @@ def test_records_are_found_by_execution_and_by_graph_run(unit):
     assert record_store.by_exec("no-exec") == []
 
 
+def test_a_missing_target_finds_no_record_that_has_none(store):
+    no_target = dict.fromkeys(("inv_role", "purpose", "target_group_id", "target_graph_run_id", "target_node_key",
+                               "target_attempt_id", "target_stage"))
+    for record in (invocation_record(target_node_key=None), invocation_record(target_graph_run_id=None),
+                   invocation_record(origin_kind="non_card", **no_target)):
+        assert record_store.write_record(record) is True
+
+    for group_id, node_key in (("flow-roles", None), (None, "node-1"), (None, None)):
+        assert record_store.for_node(group_id, node_key, 10) == []
+        assert record_store.page_for_node(group_id, node_key, 10) == []
+    assert record_store.for_graph_run(None) == []
+
+
 def test_launch_output_is_stored_once_and_read_back(store):
     record_store.write_record(invocation_record(inv_id="u1", ai_run_id="run-u1"))
     output = {"inv_id": "u1", "ai_run_id": "run-u1", "launch_no": 1, "body": "first answer", "stderr_tail": None,

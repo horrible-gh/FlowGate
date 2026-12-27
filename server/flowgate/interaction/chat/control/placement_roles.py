@@ -142,6 +142,9 @@ def write(flow_id: str, project_id: Optional[str], user_id: str, chosen: list[tu
     return out
 
 
+INSTRUCTION_AI_USED = "only if the instruction is still empty when the card starts; not once you write it"
+
+
 def _source(slot) -> str:
     if slot is None:
         return SOURCE_UNSET
@@ -166,6 +169,8 @@ def summary(flow_id: str, node_key: str, chosen: Optional[dict] = None) -> dict:
         out[role] = {**(value_json(value) if value else {"kind": None, "provider_id": None}),
                      "name": (value.provider_name if value and value.kind == "assigned" else None),
                      "source": SOURCE_CHAT if role in (chosen or {}) else _source(slot if value else None)}
+    if out["instruction"]["kind"] == "assigned":
+        out["instruction"]["used"] = INSTRUCTION_AI_USED
     return out
 
 
@@ -219,6 +224,9 @@ def group_values(ai_group_id: Any, doc_type: Optional[str], user_id: Optional[st
     return values
 
 
+# how a chat words what a card answer tells it: it repeated a setting's name (review_count) to the user
+PLAIN_WORDS = ("In your answer to the user say settings and results in plain words (\"no AI review\", \"reviewed twice\"): "
+               "never write a node_key, a field name such as review_count, or an error code.")
 OPTIONS_NEXT = ("Choose each card's instruction / execution / review AI yourself from `options` and send them as "
                 "`roles` of each card in the placement. Instruction: not_used when you write the card's instruction "
                 "yourself, else an AI. Review: preferably another AI than the execution. Use a role group "

@@ -482,21 +482,21 @@ function onClose(): void {
 }
 
 .field-label {
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   font-weight: 650;
   color: var(--fg2-control-fg, #c8d7e7);
 }
 
 .field-static {
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   color: var(--fg2-text);
 }
 
 .check-command {
   padding: 6px 10px;
   border: 1px solid var(--fg2-line);
-  border-radius: 6px;
-  background: #091522;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-field, #091522);
   font-family: var(--fg2-font-mono, monospace);
   font-size: 12px;
   word-break: break-all;
@@ -518,7 +518,7 @@ function onClose(): void {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   color: var(--fg2-text);
   cursor: pointer;
 }
@@ -532,7 +532,7 @@ function onClose(): void {
 }
 
 .choice-group {
-  font-size: 11.5px;
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   color: var(--fg2-muted);
 }
 
@@ -540,21 +540,21 @@ function onClose(): void {
 .start-error {
   margin: 0;
   font-size: 12px;
-  color: #ff9aab;
+  color: var(--fg2-theme-danger, #ff9aab);
 }
 
 .start-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   color: var(--fg2-muted);
 }
 
 .form-error {
   padding: 8px 12px;
-  border-radius: 6px;
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-danger-bg, rgba(239, 68, 68, 0.15));
+  border: 1px solid var(--fg2-theme-danger-line, rgba(239, 68, 68, 0.3));
+  color: var(--fg2-theme-danger, #fca5a5);
   font-size: 12px;
   white-space: pre-line;
 }

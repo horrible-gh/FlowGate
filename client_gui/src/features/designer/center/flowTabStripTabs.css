@@ -23,13 +23,13 @@
 }
 
 .flow-tab-list-items:hover::-webkit-scrollbar-thumb {
-  background: rgba(154, 181, 210, 0.42);
+  background: var(--fg2-field-line, rgba(154, 181, 210, 0.42));
 }
 
 @supports (-moz-appearance: none) {
   .flow-tab-list-items {
     scrollbar-width: thin;
-    scrollbar-color: rgba(154, 181, 210, 0.26) transparent;
+    scrollbar-color: var(--fg2-field-line, rgba(154, 181, 210, 0.26)) transparent;
   }
 }
 
@@ -53,7 +53,7 @@
 
 .flow-tab-list-item:hover,
 .flow-tab-list-item:focus-visible {
-  background: rgba(75, 163, 255, 0.1);
+  background: var(--fg2-hover, rgba(75, 163, 255, 0.1));
   color: var(--fg2-text);
 }
 
@@ -144,7 +144,7 @@
 }
 
 .flow-tab:hover {
-  background-color: rgba(154, 181, 210, 0.06);
+  background-color: var(--fg2-hover, rgba(154, 181, 210, 0.06));
   color: var(--fg2-text);
 }
 
@@ -163,6 +163,14 @@
 .flow-tab.is-active {
   border-bottom-color: var(--fg2-blue);
   border-radius: 6px 6px 0 0;
-  background: rgba(75, 163, 255, 0.12);
+  background: var(--fg2-selected, rgba(75, 163, 255, 0.12));
   color: var(--fg2-text);
 }
+
+/* FlowGate theme (theme.css): flat tabs, the active one with the selected background and its 2px line. */
+:where(:root[data-flowgate-theme]) .flow-tab-list-items::-webkit-scrollbar-thumb { background: var(--fg2-line-strong); }
+:where(:root[data-flowgate-theme]) .flow-tab-list-item { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .flow-tab-list-item.is-active { background: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .flow-tab-no { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .flow-tab-project { color: var(--fg2-muted); font-size: 11px; }
+:where(:root[data-flowgate-theme]) .flow-tab.is-active { border-radius: 0; }

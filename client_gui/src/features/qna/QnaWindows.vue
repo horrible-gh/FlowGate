@@ -388,7 +388,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
 
 .inspector-qna-option.is-on {
   border-color: var(--fg2-blue);
-  background: rgba(75, 163, 255, 0.08);
+  background: var(--fg2-selected, rgba(75, 163, 255, 0.08));
 }
 
 .inspector-qna-option:disabled {
@@ -411,7 +411,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
 .inspector-qna-answer .inspector-qna-input {
   min-height: 90px;
   border-radius: var(--fg2-inset-radius);
-  background: rgba(5, 12, 20, 0.6);
+  background: var(--fg2-field, rgba(5, 12, 20, 0.6));
   font-size: var(--fg2-fs-body);
   line-height: 1.55;
   resize: vertical;
@@ -487,7 +487,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   border-radius: var(--fg2-inset-radius);
   background: var(--fg2-inset-bg);
   color: var(--fg2-text-2);
-  font-size: 14px;
+  font-size: var(--fg2-theme-fs-body, 14px);
   line-height: 1.65;
 }
 
@@ -503,8 +503,8 @@ function toneOf(state: QnaItemState): InspectorChipTone {
 .inspector-qna-window-title {
   flex: 0 0 auto;
   padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(255, 174, 87, 0.14);
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-warn-bg, rgba(255, 174, 87, 0.14));
   color: var(--fg2-orange);
   font-size: var(--fg2-fs-xs);
   font-weight: 700;
@@ -524,10 +524,10 @@ function toneOf(state: QnaItemState): InspectorChipTone {
 .inspector-qna-window-mode {
   flex: 0 0 auto;
   padding: 1px 8px;
-  border: 1px solid #4a4f9a;
+  border: 1px solid var(--fg2-theme-violet-line, #4a4f9a);
   border-radius: var(--fg2-control-radius-pill);
-  background: #1a1d3e;
-  color: #cfcbff;
+  background: var(--fg2-theme-violet-bg, #1a1d3e);
+  color: var(--fg2-theme-violet, #cfcbff);
   font-size: var(--fg2-fs-xs);
   font-weight: 700;
   white-space: nowrap;

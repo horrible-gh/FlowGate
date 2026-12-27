@@ -165,9 +165,9 @@ function onSave() {
 <style scoped>
 .owner-choice { display: flex; flex-wrap: wrap; gap: 8px; }
 .owner-option { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--fg2-line); border-radius: 8px; color: var(--fg2-muted); font-size: 13px; cursor: pointer; }
-.owner-option.on { border-color: rgba(40, 110, 201, 0.6); color: var(--fg2-text); }
+.owner-option.on { border-color: var(--fg2-accent, rgba(40, 110, 201, 0.6)); color: var(--fg2-text); }
 .owner-option input { margin: 0; }
-.type-select { height: 37px; border: 1px solid var(--fg2-line); border-radius: 8px; background: #0b192a; color: var(--fg2-text); padding: 0 12px; }
+.type-select { height: 37px; border: 1px solid var(--fg2-line); border-radius: 8px; background: var(--fg2-field, #0b192a); color: var(--fg2-text); padding: 0 12px; }
 .dialog-header {
   padding: 16px 20px 12px;
   border-bottom: 1px solid var(--fg2-line);
@@ -175,7 +175,7 @@ function onSave() {
 
 .dialog-title {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--fg2-theme-fs-title, 17px);
   font-weight: 800;
   color: var(--fg2-text);
 }
@@ -206,7 +206,7 @@ function onSave() {
 }
 
 .criteria-chip.on {
-  border-color: rgba(40, 110, 201, 0.6);
+  border-color: var(--fg2-accent, rgba(40, 110, 201, 0.6));
   color: var(--fg2-text);
 }
 
@@ -221,17 +221,17 @@ function onSave() {
 }
 
 .form-label {
-  font-size: 12.5px;
+  font-size: var(--fg2-theme-fs-body, 12.5px);
   font-weight: 650;
   color: var(--fg2-muted);
 }
 
 .form-error {
   padding: 8px 12px;
-  border-radius: 6px;
-  background: rgba(239, 68, 68, 0.15);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  border-radius: var(--fg2-theme-r, 6px);
+  background: var(--fg2-theme-danger-bg, rgba(239, 68, 68, 0.15));
+  border: 1px solid var(--fg2-theme-danger-line, rgba(239, 68, 68, 0.3));
+  color: var(--fg2-theme-danger, #fca5a5);
   font-size: 12px;
 }
 
@@ -242,4 +242,8 @@ function onSave() {
   padding: 14px 20px;
   border-top: 1px solid var(--fg2-line);
 }
+
+/* FlowGate theme only (theme.css). */
+:where(:root[data-flowgate-theme]) .owner-option.on,
+:where(:root[data-flowgate-theme]) .criteria-chip.on { background: var(--fg2-selected); }
 </style>

@@ -40,16 +40,16 @@ function drop(event: DragEvent, kind: TestEvidenceKind) { void props.evidence.up
 .row { display: grid; grid-template-columns: 44px 34px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; height: 36px; padding: 0 8px; box-sizing: border-box; }
 .row + .row { border-top: 1px solid var(--fg2-line); }
 .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.count { padding: 0 7px; border-radius: 9px; background: rgba(59, 130, 246, 0.22); color: #cfe1ff; font-size: 11px; line-height: 18px; text-align: center; }
+.count { padding: 0 7px; border-radius: 9px; background: var(--fg2-theme-info-bg, rgba(59, 130, 246, 0.22)); color: var(--fg2-theme-text, #cfe1ff); font-size: 11px; line-height: 18px; text-align: center; }
 .recent { display: flex; gap: 5px; min-width: 0; overflow: hidden; }
-.chip { display: flex; align-items: center; min-width: 0; max-width: 50%; height: 24px; padding: 1px 6px; border: 1px solid var(--fg2-line); border-radius: 4px; box-sizing: border-box; font-size: 12px; }
+.chip { display: flex; align-items: center; min-width: 0; max-width: 50%; height: 24px; padding: 1px 6px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-theme-r, 4px); box-sizing: border-box; font-size: 12px; }
 .chip i { overflow: hidden; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 /* The same "a window opens" look as the edit buttons: name, then a small window mark; lit while its window is open. */
-.all { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid #35507a; border-radius: 5px; background: #15253c; color: #cfe1ff; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
-.all:hover, .all--open { border-color: var(--fg2-accent, #3b82f6); background: #1b3152; }
-.window-mark { display: inline-block; width: 12px; height: 10px; border: 1.5px solid #7fb0ff; border-top-width: 3px; border-radius: 2px; box-sizing: border-box; }
-.all--open .window-mark { background: rgba(127, 176, 255, 0.33); }
-.add { padding-left: 4px; color: #7fb0ff; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.all { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border: 1px solid var(--fg2-theme-line-strong, #35507a); border-radius: var(--fg2-theme-r, 5px); background: var(--fg2-btn, #15253c); color: var(--fg2-theme-text-2, #cfe1ff); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.all:hover, .all--open { border-color: var(--fg2-accent, #3b82f6); background: var(--fg2-selected, #1b3152); }
+.window-mark { display: inline-block; width: 12px; height: 10px; border: 1.5px solid var(--fg2-accent, #7fb0ff); border-top-width: 3px; border-radius: 2px; box-sizing: border-box; }
+.all--open .window-mark { background: var(--fg2-theme-info-line, rgba(127, 176, 255, 0.33)); }
+.add { padding-left: 4px; color: var(--fg2-accent, #7fb0ff); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .add input { display: none; } .add--off { opacity: 0.5; cursor: default; }
-.failure { margin: 0; padding: 2px 8px 4px; overflow: hidden; color: var(--fg2-status-danger-fg); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+.failure { margin: 0; padding: 2px 8px 4px; overflow: hidden; color: var(--fg2-status-danger-fg); font-size: var(--fg2-theme-fs-sub, 11.5px); white-space: nowrap; text-overflow: ellipsis; }
 </style>

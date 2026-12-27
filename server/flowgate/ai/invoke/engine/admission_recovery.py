@@ -5,15 +5,18 @@ ownership and the unowned-loop sweep, remote held-run recovery and the manual fo
 from __future__ import annotations
 
 import threading
-import time
 from datetime import datetime, timedelta
 from typing import Callable, Optional
+
+import sqlalchemy as sa
+
 from flowgate.ai.invoke.repository import ai_run_identity
 from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import connection as db_connection
+from flowgate.infra.db import tables
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
 from flowgate.account.identity.repository import tokens as db_tokens
@@ -30,6 +33,10 @@ from flowgate.ai.invoke.engine.runtime import (
     logger,
 )
 
+_o = tables.ai_run_owners.c
+_e = tables.graph_attempt_runs.c
+_g = tables.graph_runs.c
+
 
 def _record_orphaned_lease_run(lease_row: dict, end_reason: str) -> None:
     """Give a dead lease's run a durable end record, if it doesn't already have one
@@ -45,7 +52,7 @@ def _record_orphaned_lease_run(lease_row: dict, end_reason: str) -> None:
         return
     from flowgate.ai.invoke.repository import ai_run_identity
     identity_owner = ai_run_identity.get_store()._fetch_one(
-        "SELECT * FROM ai_run_owners WHERE run_id = ?", [run_id])
+        sa.select(tables.ai_run_owners).where(_o.run_id == run_id))
     if identity_owner and any(identity_owner.get(key) != lease_row.get(key)
                               for key in ("project_id", "group_id")):
         raise ai_run_identity.RunIdentityConflict()
@@ -142,12 +149,13 @@ def _recover_graph_lease_row(store, row: dict) -> None:
         "run_id": row["ai_run_id"], "group_id": row["group_id"],
         "project_id": group.get("project_id"), "acquired_at": row["created_at"],
     }, "orphaned_by_restart")
-    if row["status"] == "running":
+    if row["status"] == "running" and row["lease_token"] is not None:
         stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         store._execute(
-            "UPDATE graph_attempt_runs SET lease_expires_at = ? WHERE exec_id = ? "
-            "AND status = 'running' AND ai_run_id = ? AND lease_token = ?",
-            [stamp, row["exec_id"], row["ai_run_id"], row["lease_token"]])
+            sa.update(tables.graph_attempt_runs)
+            .where(_e.exec_id == row["exec_id"], _e.status == 'running', _e.ai_run_id == row["ai_run_id"],
+                   _e.lease_token == row["lease_token"])
+            .values(lease_expires_at=stamp))
 
 
 def _startup_recover_graph_leases(held: frozenset = frozenset()) -> None:
@@ -166,8 +174,8 @@ def _startup_recover_graph_leases(held: frozenset = frozenset()) -> None:
     if not store.table_exists("graph_attempt_runs"):
         return
     rows = store._fetch_all(
-        "SELECT e.*, r.group_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-        "WHERE e.status IN ('requested', 'running') AND e.ai_run_id IS NOT NULL", [])
+        sa.select(tables.graph_attempt_runs, _g.group_id).join(tables.graph_runs, _g.run_id == _e.run_id)
+        .where(_e.status.in_(['requested', 'running']), _e.ai_run_id.is_not(None)))
     for row in rows:
         if ai_run_identity.foreign_run_id(row["ai_run_id"]):
             continue  # a v0.1 run on the shared DB is never this process's orphan
@@ -200,42 +208,6 @@ def _recover_orphan_group_lease_row(row: dict) -> None:
             "orphaned-lease token revoke failed for run %s token %s",
             row.get("run_id"), row.get("token_id"), exc_info=True,
         )
-
-
-# Waits between the tries of one edit-once restore; a storage error that outlasts them keeps the lease row.
-_RESTORE_RETRY_DELAYS_SEC = (0.2, 0.5)
-
-
-def _restore_cancelled_edit_once(lease_row: dict) -> bool:
-    """A cancelled edit-once chat call whose process died before its cleanup gives its one time back here,
-    while its lease row is still on the table. The row carries the commit (user, microsecond stamp) and the cancel;
-    a call the restart merely cut off has no cancel and stays read_only. ``restore_once`` keeps its own guard, so a
-    mode the user saved after the commit stays, and a restore finalize already made is not repeated.
-
-    True: restored. False: nothing to restore (no commit or no cancel on the row) or the guard did not match -- the
-    caller may release the lease. A storage error is retried, then raised: the caller must keep the lease row, the
-    only record of the commit and the cancel, so a later sweep can try again.
-    """
-    committed_at = lease_row.get("edit_once_committed_at")
-    user_id = lease_row.get("edit_once_user_id")
-    if not committed_at or not user_id or not lease_row.get("cancel_requested_at"):
-        return False
-    # admission's own handle on the source-access repository (imported here, at call time, to stay out of the import
-    # cycle): this module adds no upward import of its own.
-    from flowgate.ai.invoke.engine import admission
-    for delay in (*_RESTORE_RETRY_DELAYS_SEC, None):
-        try:
-            return admission.db_source_access.restore_once(
-                user_id, lease_row["project_id"], lease_row["group_id"], committed_at, now_iso())
-        except Exception:
-            if delay is None:
-                logger.error("orphaned-lease edit_once restore failed for run %s; lease kept",
-                             lease_row.get("run_id"), exc_info=True)
-                raise
-            logger.warning("orphaned-lease edit_once restore failed for run %s; retrying",
-                           lease_row.get("run_id"), exc_info=True)
-            time.sleep(delay)
-    return False
 
 
 def _restart_held_run_ids() -> Optional[frozenset]:
@@ -309,7 +281,7 @@ def review_loop_owner_evidence(loop_row: dict, *, held, before, now=None,
         store = db_connection.get_store()
         if store.table_exists("graph_attempt_runs") and any(
                 ledger.handing_off(row["run_id"]) for row in store._fetch_all(
-                    "SELECT DISTINCT run_id FROM graph_attempt_runs WHERE ai_run_id = ?", [run_id])):
+                    sa.select(_e.run_id).where(_e.ai_run_id == run_id).distinct())):
             return "handoff"
         if store.table_exists("ai_invoke_paused_chains"):
             paused = db_paused.get_by_group(loop_row["group_id"])
@@ -338,8 +310,8 @@ def review_loop_owner_evidence(loop_row: dict, *, held, before, now=None,
     store = db_connection.get_store()
     if store.table_exists("graph_attempt_runs"):
         from flowgate.flow.graph.run.execution import store as ledger
-        for row in store._fetch_all("SELECT status, lease_expires_at FROM graph_attempt_runs "
-                                    "WHERE ai_run_id = ? AND status IN ('requested','running')", [run_id]):
+        for row in store._fetch_all(sa.select(_e.status, _e.lease_expires_at).where(
+                _e.ai_run_id == run_id, _e.status.in_(['requested', 'running']))):
             if row["status"] == "requested" or (row.get("lease_expires_at") and
                     _utc_instant(row["lease_expires_at"]) > _utc_instant(ledger.now())):
                 return "graph_lease"
@@ -377,7 +349,7 @@ def sweep_unowned_review_loops(*, now=None) -> int:
                         continue
                     group = db_groups.get_by_id(row["group_id"]) or {}
                     owner = ai_run_identity.get_store()._fetch_one(
-                        "SELECT * FROM ai_run_owners WHERE run_id = ?", [row["run_id"]])
+                        sa.select(tables.ai_run_owners).where(_o.run_id == row["run_id"]))
                     if owner and (owner.get("group_id") != row["group_id"] or
                                   owner.get("project_id") != group.get("project_id")):
                         logger.warning("[ai_invoke] review-loop sweep identity conflict for %s", row["run_id"])
@@ -415,7 +387,7 @@ def _close_orphan_review_loop(row: dict, *, held, before, remote_settled=False) 
         return False
     group = db_groups.get_by_id(row["group_id"]) or {}
     owner = ai_run_identity.get_store()._fetch_one(
-        "SELECT * FROM ai_run_owners WHERE run_id = ?", [row["run_id"]])
+        sa.select(tables.ai_run_owners).where(_o.run_id == row["run_id"]))
     if owner and (owner.get("group_id") != row["group_id"] or
                   owner.get("project_id") != group.get("project_id")):
         raise ai_run_identity.RunIdentityConflict()
@@ -469,17 +441,15 @@ def resume_remote_held_recovery(run_id: str) -> list[dict]:
     """
     lease = db_group_ai_leases.get_by_run_id(run_id)
     if lease:
-        # A restore that could not be stored raises before the release: the lease row (the commit and the
-        # cancel) stays, the hold is not marked resumed, and the supervisor's next tick tries again.
-        _restore_cancelled_edit_once(lease)
         db_group_ai_leases.release(lease["group_id"], run_id, reason="orphaned_by_restart")
         _recover_orphan_group_lease_row(lease)
     store = db_connection.get_store()
     rows = []
     if store.table_exists("graph_attempt_runs"):
+        of_run = sa.null() if run_id is None else _e.ai_run_id == run_id    # ``== None`` would be IS NULL
         rows = store._fetch_all(
-            "SELECT e.*, r.group_id FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
-            "WHERE e.status IN ('requested', 'running') AND e.ai_run_id = ?", [run_id])
+            sa.select(tables.graph_attempt_runs, _g.group_id).join(tables.graph_runs, _g.run_id == _e.run_id)
+            .where(_e.status.in_(['requested', 'running']), of_run))
         for row in rows:
             _recover_graph_lease_row(store, row)
     held = _restart_held_run_ids()
@@ -504,14 +474,6 @@ def startup_recover_leases() -> int:
     # Group leases carry a microsecond acquired_at, so one the dead process took in this same second is
     # still older than the boundary; chat leases keep the whole-second one.
     group_lease_before = db_group_ai_leases.stamp_us()
-    kept: list[dict] = []
-
-    def restore_or_keep(row: dict) -> None:
-        try:
-            _restore_cancelled_edit_once(row)
-        except Exception:
-            kept.append(row)
-            raise
     # (step 2): a run whose remote Job is not settled
     # keeps its leases (held); unknown holds keep every lease rather than free a live one.
     held = _restart_held_run_ids()
@@ -522,17 +484,12 @@ def startup_recover_leases() -> int:
         # v0.1 (aiv_) leases on the shared table are live v0.1 runs, not our orphans.
         victims = db_group_ai_leases.reclaim_orphaned(
             group_lease_before, keep_run_ids=held,
-            owns_run_id=lambda run_id: not ai_run_identity.foreign_run_id(run_id),
-            before_release=restore_or_keep)
+            owns_run_id=lambda run_id: not ai_run_identity.foreign_run_id(run_id))
         victims += db_chat_ai_leases.reclaim_orphaned(
             before, keep_run_ids=held,
             owns_run_id=lambda run_id: not ai_run_identity.foreign_run_id(run_id))
-    # A kept row's run is just as dead: it gets its end record and token revoke now, and its lease (the restore's
-    # record) waits for the next startup, which retries the restore and then reclaims it.
-    for row in victims + kept:
+    for row in victims:
         _recover_orphan_group_lease_row(row)
-    if kept:
-        logger.error("[ai_invoke] startup kept %d orphaned group lease(s) whose edit_once restore failed", len(kept))
     if victims:
         logger.warning("[ai_invoke] startup reclaimed %d orphaned group lease(s)", len(victims))
     # work item 4: the same startup also recovers hop handoffs that were cut
@@ -570,16 +527,12 @@ def force_release_group_lease(group_id: str) -> dict:
         raise _http_error(409, "run_still_live",
                           "This group's AI run is still active; it cannot be force-released.",
                           group_id=group_id, run_id=run_id)
-    # A lease the startup kept after a failed edit_once restore still carries the commit and the cancel;
-    # the manual release gives the one time back first, or refuses and keeps that record.
-    try:
-        _restore_cancelled_edit_once(lease)
-    except Exception:
-        raise _http_error(503, "edit_once_restore_failed",
-                          "The cancelled edit-once call could not get its one time back; the lease is kept. Retry.",
-                          group_id=group_id, run_id=run_id) from None
     released = db_group_ai_leases.release(group_id, run_id, reason="manual_force_release")
     if released:
+        try:
+            token_service.end_chat_run(lease)
+        except Exception:
+            logger.warning("orphaned-lease edit right not ended for run %s", run_id, exc_info=True)
         try:
             _svc()._record_orphaned_lease_run(lease, "orphaned_by_manual_release")
         except Exception:

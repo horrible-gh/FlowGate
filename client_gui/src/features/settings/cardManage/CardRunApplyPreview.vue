@@ -208,17 +208,17 @@ onBeforeUnmount(() => { disposed = true })
 </script>
 
 <style scoped>
-.cr-apply { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #d5e3f2; }
+.cr-apply { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--fg2-theme-text, #d5e3f2); }
 .cr-apply .fgs-sec-head { margin: 0; }
 .cr-apply-fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.cr-muted { color: #94a8c0; }
+.cr-muted { color: var(--fg2-theme-muted, #94a8c0); }
 .cr-apply-scope { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cr-apply-scope label { display: inline-flex; align-items: center; gap: 8px; }
-.cr-apply-select { font: inherit; font-size: 12px; color: #dbe6f3; background: #0d2035; border: 1px solid #2a3a52; border-radius: 6px; padding: 4px 8px; }
+.cr-apply-select { font: inherit; font-size: 12px; color: var(--fg2-theme-text, #dbe6f3); background: var(--fg2-field, #0d2035); border: 1px solid var(--fg2-field-line, #2a3a52); border-radius: var(--fg2-theme-r, 6px); padding: 4px 8px; }
 .cr-apply-table .fgs-t td, .cr-apply-table .fgs-t th { padding: 7px 12px; }
-.cr-flow td { background: #0a1b2e; color: #ebf3fe; }
-.cr-apply-table td.is-change { color: #ebf3fe; }
-.cr-apply-table td.is-same_value, .cr-apply-table td.is-skipped, .cr-apply-table td.is-none { color: #94a8c0; }
-.cr-apply-summary { margin: 0; color: #c9d7e8; font-size: 12px; }
+.cr-flow td { background: var(--fg2-side, #0a1b2e); color: var(--fg2-theme-text, #ebf3fe); }
+.cr-apply-table td.is-change { color: var(--fg2-theme-text, #ebf3fe); }
+.cr-apply-table td.is-same_value, .cr-apply-table td.is-skipped, .cr-apply-table td.is-none { color: var(--fg2-theme-muted, #94a8c0); }
+.cr-apply-summary { margin: 0; color: var(--fg2-theme-text-2, #c9d7e8); font-size: 12px; }
 .cr-apply-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

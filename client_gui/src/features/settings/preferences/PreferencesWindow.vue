@@ -150,14 +150,14 @@ function tabKey(event: KeyboardEvent) {
 .pref-window { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; color: var(--fg2-text); font-size: 12px; }
 .pref-main { display: flex; gap: 12px; flex: 1; min-height: 0; }
 .pref-tabs { display: flex; flex-direction: column; gap: 4px; flex: none; width: 118px; }
-.pref-tab { padding: 7px 10px; border: 1px solid var(--fg2-line); border-radius: 6px; background: transparent; color: var(--fg2-muted); font: inherit; text-align: left; cursor: pointer; }
+.pref-tab { padding: 7px 10px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-theme-r, 6px); background: transparent; color: var(--fg2-muted); font: inherit; text-align: left; cursor: pointer; }
 .pref-tab:hover { border-color: var(--fg2-line-strong); color: var(--fg2-text); }
-.pref-tab.is-active { border-color: var(--fg2-blue, #4ba3ff); background: color-mix(in srgb, var(--fg2-blue, #4ba3ff) 14%, var(--fg2-panel)); color: var(--fg2-text); font-weight: 650; }
+.pref-tab.is-active { border-color: var(--fg2-blue, #4ba3ff); background: var(--fg2-selected, color-mix(in srgb, var(--fg2-blue, #4ba3ff) 14%, var(--fg2-panel))); color: var(--fg2-text); font-weight: 650; }
 .pref-tab:focus-visible { outline: 2px solid var(--fg2-focus, #7cc0ff); outline-offset: 1px; }
 .pref-pane { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .pref-foot { display: flex; align-items: center; gap: 8px; flex: none; padding-top: 8px; border-top: 1px solid var(--fg2-line); }
 .pref-note { flex: 1; min-width: 0; color: var(--fg2-muted); font-size: 11px; }
-.pref-button { padding: 5px 12px; border: 1px solid var(--fg2-line-strong); border-radius: 6px; background: var(--fg2-panel); color: var(--fg2-text); font: inherit; cursor: pointer; white-space: nowrap; }
+.pref-button { padding: 5px 12px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-panel); color: var(--fg2-text); font: inherit; cursor: pointer; white-space: nowrap; }
 .pref-button:hover:not(:disabled) { border-color: var(--fg2-blue, #4ba3ff); }
 .pref-button:disabled { opacity: 0.5; cursor: default; }
 .pref-button:focus-visible { outline: 2px solid var(--fg2-focus, #7cc0ff); outline-offset: 1px; }

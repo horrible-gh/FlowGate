@@ -156,5 +156,5 @@ onMounted(() => { void load() })
 <style scoped>
 .work-body { --asr-ctl: 188px; }
 .work-adv { margin-top: 22px; }
-.work-adv > summary { cursor: pointer; font-size: 14.5px; font-weight: 650; color: #ebf3fe; margin-bottom: 10px; }
+.work-adv > summary { cursor: pointer; font-size: var(--fg2-theme-fs-body, 14.5px); font-weight: 650; color: var(--fg2-theme-text, #ebf3fe); margin-bottom: 10px; }
 </style>

@@ -29,6 +29,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { routerKey } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
+import { closeWithPane } from '@/core/overlay/panes'
 import { useCurrentUser, type CurrentUser } from './currentUser'
 import { logout } from './logout'
 
@@ -115,6 +116,7 @@ function escape(event: KeyboardEvent) {
 function focusOutside(event: FocusEvent) {
   if (event.target instanceof Node && !root.value?.contains(event.target)) close()
 }
+closeWithPane(close)
 onMounted(() => {
   document.addEventListener('pointerdown', outside)
   document.addEventListener('keydown', escape)

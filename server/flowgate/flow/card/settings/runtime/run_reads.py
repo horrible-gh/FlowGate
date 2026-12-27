@@ -11,9 +11,12 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
 from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_review_loops
 from flowgate.ai.invoke.repository import group_ai_leases as db_leases
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.graph_model import run_doc_type
 from flowgate.flow.graph.projection import run_documents
@@ -33,6 +36,12 @@ __all__ = ["node_running", "node_running_cause", "test_run_active", "with_test_a
            "passed_round", "explicit_request", "node_runs", "result_ai_run", "stage_ai_run", "review_loops"]
 
 _log = logging.getLogger(__name__)
+_nd = tables.graph_node_documents.c
+_x = tables.graph_attempt_runs.c
+_r = tables.graph_runs.c
+_a = tables.graph_node_attempts.c
+_m = tables.graph_run_token_map.c
+_t = tables.tokens.c
 
 OPEN_NODE_STATUS = "open"
 REVIEW_NODE_STATUS = "review"
@@ -118,8 +127,8 @@ def node_running_cause(flow_id: str, node_key: str) -> Optional[str]:
     docs = [row.get("result_doc_id"), row.get("instruction_doc_id")] if row else []
     if get_store().table_exists("graph_node_documents"):
         docs.extend(sorted(r["doc_id"] for r in get_store()._fetch_all(
-            "SELECT doc_id FROM graph_node_documents WHERE group_id = ? AND node_key = ?",
-            [flow_id, node_key]) or [] if r.get("doc_id")))
+            sa.select(_nd.doc_id).where(_nd.group_id == flow_id, _nd.node_key == node_key)) or []
+            if r.get("doc_id")))
     for doc in dict.fromkeys(d for d in docs if d):
         loop = running_review_loop(flow_id, node_key, doc)
         if loop is not None:
@@ -137,8 +146,8 @@ def _loop_attempt(ai_run_id: Optional[str]) -> Optional[str]:
     if not ai_run_id or not store.table_exists("graph_attempt_runs"):
         return None
     row = store._fetch_one(
-        "SELECT attempt_id FROM graph_attempt_runs WHERE ai_run_id = ? "
-        "ORDER BY created_at DESC, exec_id DESC LIMIT 1", [ai_run_id])
+        sa.select(_x.attempt_id).where(_x.ai_run_id == ai_run_id)
+        .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
     return row.get("attempt_id") if row else None
 
 
@@ -180,10 +189,11 @@ def _node_ai_run_cause(flow_id: str, node_key: str) -> str:
     has_execs = store.table_exists("graph_attempt_runs")
     if has_execs:
         row = store._fetch_one(
-            "SELECT x.exec_id FROM graph_attempt_runs x JOIN graph_runs r ON r.run_id = x.run_id "
-            "JOIN graph_node_attempts a ON a.attempt_id = x.attempt_id "
-            "WHERE r.group_id = ? AND a.node_key = ? AND x.status IN ('requested','running') "
-            "ORDER BY x.created_at DESC, x.exec_id DESC LIMIT 1", [flow_id, node_key])
+            sa.select(_x.exec_id).select_from(tables.graph_attempt_runs)
+            .join(tables.graph_runs, _r.run_id == _x.run_id)
+            .join(tables.graph_node_attempts, _a.attempt_id == _x.attempt_id)
+            .where(_r.group_id == flow_id, _a.node_key == node_key, _x.status.in_(("requested", "running")))
+            .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
         if row:
             return "graph_exec:" + (row.get("exec_id") or "unknown")
     run = run_store.active_run(flow_id)
@@ -191,19 +201,20 @@ def _node_ai_run_cause(flow_id: str, node_key: str) -> str:
         attempt = run_store.active_attempt_id(run["run_id"], node_key)
         if attempt and has_execs:
             row = store._fetch_one(
-                "SELECT exec_id FROM graph_attempt_runs WHERE run_id = ? AND attempt_id = ? "
-                "AND status IN ('requested','running') ORDER BY created_at DESC, exec_id DESC LIMIT 1",
-                [run["run_id"], attempt])
+                sa.select(_x.exec_id)
+                .where(_x.run_id == run["run_id"], _x.attempt_id == attempt,
+                       _x.status.in_(("requested", "running")))
+                .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
             if row:
                 return "graph_exec:" + (row.get("exec_id") or "unknown")
         lease = db_leases.get(flow_id)
         if _lease_held(lease) and store._fetch_one(
-                "SELECT m.node_key FROM graph_run_token_map m JOIN tokens t ON t.token_id = m.token_id "
-                "WHERE m.run_id = ? AND m.node_key = ? AND t.ai_run_id = ?",
-                [run["run_id"], node_key, lease["run_id"]]):
+                sa.select(_m.node_key).select_from(tables.graph_run_token_map)
+                .join(tables.tokens, _t.token_id == _m.token_id)
+                .where(_m.run_id == run["run_id"], _m.node_key == node_key, _t.ai_run_id == lease["run_id"])):
             row = store._fetch_one(
-                "SELECT exec_id FROM graph_attempt_runs WHERE ai_run_id = ? "
-                "ORDER BY created_at DESC, exec_id DESC LIMIT 1", [lease["run_id"]]) if has_execs else None
+                sa.select(_x.exec_id).where(_x.ai_run_id == lease["run_id"])
+                .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1)) if has_execs else None
             if row:
                 return "graph_exec:" + (row.get("exec_id") or "unknown")
             return "group_lease:" + lease["run_id"]
@@ -253,8 +264,9 @@ def node_of_ai_run(flow_id: str, ai_run_id: str) -> Optional[tuple[dict, str]]:
     if run_row is None or not ai_run_id:
         return None
     mapped = get_store()._fetch_all(
-        "SELECT m.node_key, m.token_id FROM graph_run_token_map m JOIN tokens t ON t.token_id = m.token_id "
-        "WHERE m.run_id = ? AND t.ai_run_id = ?", [run_row["run_id"], ai_run_id])
+        sa.select(_m.node_key, _m.token_id).select_from(tables.graph_run_token_map)
+        .join(tables.tokens, _t.token_id == _m.token_id)
+        .where(_m.run_id == run_row["run_id"], _t.ai_run_id == ai_run_id))
     tokens: dict[str, list[str]] = {}
     for r in mapped or []:
         tokens.setdefault(r["node_key"], []).append(r["token_id"])
@@ -288,10 +300,11 @@ def node_ai_run_active(flow_id: str, node_key: str) -> bool:
     # Include an outstanding execution from an older attempt of this exact card.
     store = get_store()
     if store.table_exists("graph_attempt_runs") and store._fetch_one(
-            "SELECT x.exec_id FROM graph_attempt_runs x JOIN graph_runs r ON r.run_id = x.run_id "
-            "JOIN graph_node_attempts a ON a.attempt_id = x.attempt_id "
-            "WHERE r.group_id = ? AND a.node_key = ? AND x.status IN ('requested','running') LIMIT 1",
-            [flow_id, node_key]):
+            sa.select(_x.exec_id).select_from(tables.graph_attempt_runs)
+            .join(tables.graph_runs, _r.run_id == _x.run_id)
+            .join(tables.graph_node_attempts, _a.attempt_id == _x.attempt_id)
+            .where(_r.group_id == flow_id, _a.node_key == node_key, _x.status.in_(("requested", "running")))
+            .limit(1)):
         return True
     run_row = run_store.active_run(flow_id)
     if run_row is None:
@@ -306,9 +319,9 @@ def node_ai_run_active(flow_id: str, node_key: str) -> bool:
     if not _lease_held(lease):
         return False
     mapped = get_store()._fetch_one(
-        "SELECT m.node_key FROM graph_run_token_map m JOIN tokens t ON t.token_id = m.token_id "
-        "WHERE m.run_id = ? AND m.node_key = ? AND t.ai_run_id = ?",
-        [run_row["run_id"], node_key, lease["run_id"]])
+        sa.select(_m.node_key).select_from(tables.graph_run_token_map)
+        .join(tables.tokens, _t.token_id == _m.token_id)
+        .where(_m.run_id == run_row["run_id"], _m.node_key == node_key, _t.ai_run_id == lease["run_id"]))
     return mapped is not None
 
 
@@ -372,8 +385,9 @@ def instruction_node_of_ai_run(flow_id: str, ai_run_id: str) -> Optional[tuple[d
     if run_row is None or not ai_run_id:
         return None
     mapped = get_store()._fetch_all(
-        "SELECT m.node_key FROM graph_run_token_map m JOIN tokens t ON t.token_id = m.token_id "
-        "WHERE m.run_id = ? AND t.ai_run_id = ?", [run_row["run_id"], ai_run_id])
+        sa.select(_m.node_key).select_from(tables.graph_run_token_map)
+        .join(tables.tokens, _t.token_id == _m.token_id)
+        .where(_m.run_id == run_row["run_id"], _t.ai_run_id == ai_run_id))
     record = definition_store.revision(flow_id, int(run_row["revision_no"])) or {}
     for key in dict.fromkeys(r["node_key"] for r in mapped or []):
         row = next((r for r in run_store.node_runs(run_row["run_id"]) if r["node_key"] == key), None)
@@ -480,8 +494,8 @@ def ai_run_record(ai_run_id: str) -> Optional[dict]:
     if not row:
         return None
     found = get_store()._fetch_one(
-        "SELECT exec_id FROM graph_attempt_runs WHERE ai_run_id = ? ORDER BY created_at DESC LIMIT 1",
-        [ai_run_id]) if get_store().table_exists("graph_attempt_runs") else None
+        sa.select(_x.exec_id).where(_x.ai_run_id == ai_run_id)
+        .order_by(_x.created_at.desc()).limit(1)) if get_store().table_exists("graph_attempt_runs") else None
     return {**row, "run_id": ai_run_id, "graph_exec_id": (found or {}).get("exec_id"),
             "document_review_loop": review_loop_row(ai_run_id)}
 
@@ -499,14 +513,14 @@ def no_result_node_of_ai_run(flow_id: str, ai_run_id: str) -> Optional[tuple[dic
     if run_row is None or not ai_run_id or not get_store().table_exists("graph_attempt_runs"):
         return None
     found = get_store()._fetch_one(
-        "SELECT a.node_key, a.attempt_id FROM graph_attempt_runs e JOIN graph_node_attempts a "
-        "ON a.attempt_id = e.attempt_id WHERE e.run_id = ? AND e.ai_run_id = ? AND e.kind = 'write' "
-        "AND a.status = 'active'", [run_row["run_id"], ai_run_id])
+        sa.select(_a.node_key, _a.attempt_id).select_from(tables.graph_attempt_runs)
+        .join(tables.graph_node_attempts, _a.attempt_id == _x.attempt_id)
+        .where(_x.run_id == run_row["run_id"], _x.ai_run_id == ai_run_id, _x.kind == "write", _a.status == "active"))
     if found is None:
         return None
     latest = get_store()._fetch_one(
-        "SELECT ai_run_id FROM graph_attempt_runs WHERE attempt_id = ? ORDER BY created_at DESC, exec_id DESC LIMIT 1",
-        [found["attempt_id"]])
+        sa.select(_x.ai_run_id).where(_x.attempt_id == found["attempt_id"])
+        .order_by(_x.created_at.desc(), _x.exec_id.desc()).limit(1))
     if (latest or {}).get("ai_run_id") != ai_run_id:
         return None
     row = next((r for r in run_store.node_runs(run_row["run_id"]) if r["node_key"] == found["node_key"]), None)
@@ -560,7 +574,8 @@ def _node_ai_runs(flow_id: str, run_id: str, node_key: str) -> list[tuple[str, d
     ``stage_ai_run`` / ``result_ai_run`` read it, and without it they found no run and every reconciliation returned."""
     out = []
     for token_id in run_store.token_ids(run_id, node_key):
-        found = get_store()._fetch_one("SELECT ai_run_id, action_scope FROM tokens WHERE token_id = ?", [token_id])
+        named = sa.null() if token_id is None else _t.token_id == token_id    # ``== None`` would be IS NULL
+        found = get_store()._fetch_one(sa.select(_t.ai_run_id, _t.action_scope).where(named))
         record = ai_run_record((found or {}).get("ai_run_id")) if found and found.get("ai_run_id") else None
         if record is not None and record.get("group_id") == flow_id:
             out.append((token_id, {**record, "action_scope": record.get("action_scope") or found.get("action_scope")}))
@@ -581,8 +596,8 @@ def is_result_writer(run: dict) -> bool:
     if run.get("action_scope") != "edit" or not _work_run(run) or not run.get("graph_exec_id"):
         return False
     row = get_store()._fetch_one(
-        "SELECT e.ai_run_id, e.kind, e.assignment_stage, r.group_id FROM graph_attempt_runs e "
-        "JOIN graph_runs r ON r.run_id = e.run_id WHERE e.exec_id = ?", [run["graph_exec_id"]])
+        sa.select(_x.ai_run_id, _x.kind, _x.assignment_stage, _r.group_id).select_from(tables.graph_attempt_runs)
+        .join(tables.graph_runs, _r.run_id == _x.run_id).where(_x.exec_id == run["graph_exec_id"]))
     return bool(row and row["ai_run_id"] == run.get("run_id") and row["group_id"] == run.get("group_id")
                 and row["kind"] == "write" and row.get("assignment_stage") == "result")
 
@@ -693,7 +708,7 @@ def attempt_node(attempt_id: Optional[str]) -> Optional[tuple[str, str]]:
     """(run id, node key) of a node attempt, or None."""
     if not attempt_id or not get_store().table_exists("graph_node_attempts"):
         return None
-    row = get_store()._fetch_one("SELECT run_id, node_key FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    row = get_store()._fetch_one(sa.select(_a.run_id, _a.node_key).where(_a.attempt_id == attempt_id))
     return (row["run_id"], row["node_key"]) if row else None
 
 

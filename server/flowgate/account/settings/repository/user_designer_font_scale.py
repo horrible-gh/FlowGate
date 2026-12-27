@@ -11,19 +11,22 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
-SCALE_COLUMNS = ("scale_all", "scale_chat", "scale_document", "scale_panel", "scale_code", "scale_terminal")
+_f = tables.user_designer_font_scale.c
 
-_SELECT = (
-    "SELECT user_id, " + ", ".join(SCALE_COLUMNS) + ", created_at, updated_at "
-    "FROM user_designer_font_scale WHERE user_id = ?"
-)
+SCALE_COLUMNS = ("scale_all", "scale_chat", "scale_document", "scale_panel", "scale_code", "scale_terminal")
 
 
 def get(user_id: str) -> Optional[dict]:
     """Return this user's stored values, or None when they have never saved one."""
-    return get_store()._fetch_one(_SELECT, [user_id])
+    columns = [_f[name] for name in SCALE_COLUMNS]
+    return get_store()._fetch_one(
+        sa.select(_f.user_id, *columns, _f.created_at, _f.updated_at).where(_f.user_id == user_id)
+    )
 
 
 def upsert(

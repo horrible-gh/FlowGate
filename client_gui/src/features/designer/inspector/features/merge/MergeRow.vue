@@ -23,12 +23,12 @@ const openable = computed(() => mergeRowOpenable(props.target))
 const open = () => openCardMerge(props.target.flowId, props.target.nodeId)
 </script>
 <style scoped>
-.merge-row.is-danger { border-color: #8a3341; }
-.merge-row.is-info { border-color: #2d5f9b; }
-.merge-open { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border: 1px solid #2d5f9b; border-radius: 6px; background: #10294a; color: #8cc0ff; cursor: pointer; }
-.is-danger .merge-open { border-color: #8a3341; background: #3a1620; color: #ff8fa0; }
-.is-success .merge-open { border-color: #1f6b52; background: #0f2e25; color: #5fe0b0; }
+.merge-row.is-danger { border-color: var(--fg2-theme-danger-line, #8a3341); }
+.merge-row.is-info { border-color: var(--fg2-theme-info-line, #2d5f9b); }
+.merge-open { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border: 1px solid var(--fg2-theme-info-line, #2d5f9b); border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-theme-info-bg, #10294a); color: var(--fg2-accent, #8cc0ff); cursor: pointer; }
+.is-danger .merge-open { border-color: var(--fg2-theme-danger-line, #8a3341); background: var(--fg2-theme-danger-bg, #3a1620); color: var(--fg2-theme-danger, #ff8fa0); }
+.is-success .merge-open { border-color: var(--fg2-theme-ok-line, #1f6b52); background: var(--fg2-theme-ok-bg, #0f2e25); color: var(--fg2-theme-ok, #5fe0b0); }
 .merge-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .merge-row :deep(.inspector-slot-progress) { width: 46px; flex: 0 0 46px; }
-.merge-row :deep(.inspector-slot-progress i) { background: #8cc0ff; }
+.merge-row :deep(.inspector-slot-progress i) { background: var(--fg2-accent, #8cc0ff); }
 </style>

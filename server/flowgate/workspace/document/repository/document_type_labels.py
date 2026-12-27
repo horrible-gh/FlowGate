@@ -8,8 +8,13 @@ from __future__ import annotations
 import threading
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
+_t = tables.document_types.c
+_n = tables.document_type_names.c
 
 _cache: dict[tuple, dict[str, str]] = {}
 _lock = threading.Lock()
@@ -68,21 +73,17 @@ def get_type_names_map(locale: str = "en") -> dict[str, str]:
 def _load_type_names_map(locale: str) -> dict[str, str]:
     try:
         store = get_store()
+        names = sa.select(_n.type_name).where(_n.document_type_id == _t.id)
         rows = store._fetch_all(
-            """
-            SELECT dt.type_code,
-                   COALESCE(
-                       (SELECT type_name FROM document_type_names
-                        WHERE  document_type_id = dt.id AND locale = ?),
-                       (SELECT type_name FROM document_type_names
-                        WHERE  document_type_id = dt.id AND locale = 'en'),
-                       dt.type_code
-                   ) AS type_name
-            FROM   document_types dt
-            WHERE  dt.project_id IS NULL
-            ORDER  BY dt.sort_order
-            """,
-            [locale],
+            sa.select(
+                _t.type_code,
+                sa.func.coalesce(
+                    names.where(_n.locale == locale).scalar_subquery(),
+                    names.where(_n.locale == "en").scalar_subquery(),
+                    _t.type_code,
+                ).label("type_name"),
+            )
+            .where(_t.project_id.is_(None)).order_by(_t.sort_order)
         )
     except Exception:
         return {}

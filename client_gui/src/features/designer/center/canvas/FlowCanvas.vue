@@ -91,6 +91,7 @@
       :zoom-on-double-click="false"
       :disable-keyboard-a11y="true"
       :pan-on-drag="!selectMode"
+      :pan-activation-key-code="designerHidden() ? null : 'Space'"
       :pan-on-scroll="false"
       :zoom-on-scroll="true"
       :zoom-on-pinch="true"
@@ -228,6 +229,8 @@ import {
   type VueFlowStore,
 } from '@vue-flow/core'
 import ContextMenu, { type ContextMenuItem } from '../../../../components/ui/ContextMenu.vue'
+// Vue Flow listens for the pan key (Space) on the document, so it is taken away while another tab is shown.
+import { designerHidden } from '@/core/overlay/panes'
 import {
   CANVAS_FIT_MAX_ZOOM,
   CANVAS_MAX_ZOOM,

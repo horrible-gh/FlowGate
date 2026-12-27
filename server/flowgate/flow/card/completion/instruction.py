@@ -30,12 +30,13 @@ from __future__ import annotations
 
 from typing import Optional
 
+from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.flow.card.completion import gates, own_effects
 from flowgate.flow.card.completion import run_records as legacy
 
 APPROVED = ("approved", "wf_done")
 ALREADY, WRITTEN = "already", "written"
-SYSTEM_RUNNER = "system"                # the TS run's runner when the Graph run names no issuer
+SYSTEM_RUNNER = SYSTEM_USER_ID          # the TS run's runner when the Graph run names no issuer
 
 
 class InstructionRefused(RuntimeError):

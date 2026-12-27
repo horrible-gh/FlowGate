@@ -8,7 +8,7 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-// "My settings / Account and display" as a Designer window, opened from the taskbar menu card. Only
+// "My settings / Account and display" as a Designer window, shown while `meWindowsUi` says so (no menu item opens it now). Only
 // the frame is here; the sign-in information and the language buttons are the settings page's own view
 // in its embedded mode.
 import { ref } from 'vue'

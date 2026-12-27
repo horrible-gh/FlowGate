@@ -280,7 +280,7 @@ function step(event: KeyboardEvent): void {
 .popup label { display: grid; gap: 5px; color: var(--fg2-text-2); font-weight: 650; }
 .popup label.popup-check { display: flex; align-items: center; gap: 9px; color: var(--fg2-text); font-weight: 400; }
 .popup-check small { margin-left: auto; }
-.popup small { color: var(--fg2-status-warning-fg); }
+.popup small { font-size: var(--fg2-theme-fs-xs, smaller); color: var(--fg2-status-warning-fg); }
 .popup input[type='text'], .popup select { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); color: var(--fg2-text); font: inherit; font-weight: 500; }
 .popup input::placeholder { color: var(--fg2-muted-2); }
 .popup select option { background: var(--fg2-panel); color: var(--fg2-text); }
@@ -294,7 +294,7 @@ function step(event: KeyboardEvent): void {
 .popup button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px 0 9px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: none; color: inherit; font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .popup button:disabled { opacity: var(--fg2-control-disabled-opacity-strong); cursor: default; }
 .popup button:focus-visible, .popup input:focus-visible, .popup select:focus-visible, .popup-list:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
-.popup button.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 70%, var(--fg2-bg)); color: var(--fg2-text); }
+.popup button.is-go { border-color: var(--fg2-blue); background: color-mix(in srgb, var(--fg2-blue) 70%, var(--fg2-bg)); color: var(--fg2-on-blue, var(--fg2-text)); }
 .popup button.is-sure { border-color: var(--fg2-status-danger-fg); background: var(--fg2-status-danger-border); color: var(--fg2-text); }
 .popup button.popup-icon { width: 30px; height: 30px; padding: 0; border-color: transparent; }
 .popup button.popup-icon.is-boxed { border-color: var(--fg2-line-strong); background: var(--fg2-control-surface-flat); }
@@ -316,7 +316,7 @@ html[data-device]:not([data-device='desktop']) .popup footer button { position: 
 html[data-device]:not([data-device='desktop']) .popup .popup-icon::after,
 html[data-device]:not([data-device='desktop']) .popup footer button::after { content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); }
 /* A phone's: along the bottom edge. The fields and buttons have one height, over the touch size above. */
-.popup.is-sheet { right: 0; bottom: 0; left: 0; width: auto; border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+.popup.is-sheet { right: 0; bottom: 0; left: 0; width: auto; border-width: 1px 0 0; border-radius: var(--fg2-theme-r-box, 14px) var(--fg2-theme-r-box, 14px) 0 0; }
 .popup.is-sheet header { cursor: default; touch-action: auto; }
 .popup.is-sheet footer button { height: 42px; }
 .popup.is-sheet.is-menu button { min-height: 46px; }

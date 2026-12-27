@@ -214,10 +214,10 @@ function retry(field: string) {
 .inspector-check-settings-target-wrap { flex: 0 1 150px; width: 150px; min-width: 0; }
 .inspector-check-settings-target-control { position: relative; }
 .inspector-check-settings-target { width: 100%; }
-.inspector-check-settings-target-help { display: block; margin-top: 3px; color: #ef737c; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
-.inspector-check-settings-refresh { display: inline-grid; place-items: center; flex: 0 0 20px; margin-top: 4px; width: 20px; height: 20px; padding: 2px; border: 0; border-radius: 4px; background: transparent; color: #94a8bd; cursor: pointer; }
+.inspector-check-settings-target-help { display: block; margin-top: 3px; color: var(--fg2-theme-danger, #ef737c); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.inspector-check-settings-refresh { display: inline-grid; place-items: center; flex: 0 0 20px; margin-top: 4px; width: 20px; height: 20px; padding: 2px; border: 0; border-radius: var(--fg2-theme-r, 4px); background: transparent; color: var(--fg2-theme-muted, #94a8bd); cursor: pointer; }
 .inspector-check-settings-refresh:disabled { opacity: .5; cursor: default; }
-.inspector-check-settings-refresh:focus-visible { outline: 2px solid #7cb7ff; outline-offset: 2px; }
+.inspector-check-settings-refresh:focus-visible { outline: 2px solid var(--fg2-accent, #7cb7ff); outline-offset: 2px; }
 .inspector-check-settings-refresh svg { width: 16px; height: 16px; }
 .is-spinning { animation: target-refresh-spin 1s linear infinite; }
 @keyframes target-refresh-spin { to { transform: rotate(360deg); } }
@@ -228,8 +228,8 @@ function retry(field: string) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #94a8bd;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #94a8bd);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   white-space: nowrap;
 }
 

@@ -188,17 +188,26 @@ def connection_transport(store, monkeypatch):
 
 
 class EndpointLookup:
-    """Answers of the name resolver by host; a host that is not scripted cannot be looked up."""
+    """Answers of the name resolver by host; a host that is not scripted cannot be looked up.
+
+    The server of this run's test database is the one exception: its driver opens connections through the same
+    resolver, so that host gets the real answer and is not noted in ``lookups``.
+    """
 
     def __init__(self):
         self.hosts: dict[str, list[str]] = {}
         self.lookups: list[str] = []
+        self._real = socket.getaddrinfo
 
     def resolves(self, host: str, *addresses: str) -> "EndpointLookup":
         self.hosts[host] = list(addresses)
         return self
 
     def getaddrinfo(self, host, port, *args, **kwargs):
+        from testkit import db
+
+        if host is not None and host not in self.hosts and host == db.server_host():
+            return self._real(host, port, *args, **kwargs)
         self.lookups.append(host)
         if host not in self.hosts:
             raise socket.gaierror(socket.EAI_NONAME, "unknown host")
@@ -350,7 +359,9 @@ def rejects(reason):
 
 
 class AgentJobClock:
-    """The time of the Agent job queue: the real time plus an offset the test moves by hand."""
+    """The time of the Agent job queue: the real time plus an offset the test moves by hand.
+
+    After ``stop()`` every read gives the same moment until ``advance`` moves it."""
 
     def __init__(self):
         self.offset = timedelta(0)

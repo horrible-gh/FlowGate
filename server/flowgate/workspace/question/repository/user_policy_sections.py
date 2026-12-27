@@ -11,6 +11,9 @@ Each row keeps the text, an on/off value for the section's policy-AI check (``en
 below) and the AI that runs the check (``provider_id``; NULL = follow the review AI setting). Empty text means the
 user wrote nothing for the section. The owner rule is unchanged (``question.policy.owner``).
 """
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 TABLE = "user_policy_sections"
@@ -21,6 +24,9 @@ SECTIONS = ("qa", "report", "test")
 # when the user wrote a report policy. The test section has no check yet, so it starts off.
 DEFAULTS = {"qa": True, "report": True, "test": False}
 _KEEP = object()
+
+_s = tables.user_policy_sections.c
+_q = tables.user_question_policies.c
 
 
 def _check_section(section):
@@ -53,7 +59,9 @@ def _legacy_qa(user_id):
     """A database that has not run migration 220 yet still reads the question policy where it was."""
     if not get_store().table_exists(LEGACY_TABLE):
         return None
-    return get_store()._fetch_one(f"SELECT body, updated_at FROM {LEGACY_TABLE} WHERE user_id = ?", [user_id])
+    # SQLite keeps NULL in a text primary key and ``== None`` would match it: a missing user matches no row.
+    owned = sa.null() if user_id is None else _q.user_id == user_id
+    return get_store()._fetch_one(sa.select(_q.body, _q.updated_at).where(owned))
 
 
 def get(user_id, section):
@@ -63,8 +71,8 @@ def get(user_id, section):
     if not _ready():
         return _row(section, _legacy_qa(user_id) if section == "qa" else None)
     return _row(section, get_store()._fetch_one(
-        f"SELECT body, enabled, provider_id, updated_at FROM {TABLE} WHERE user_id = ? AND section = ?",
-        [user_id, section]))
+        sa.select(_s.body, _s.enabled, _s.provider_id, _s.updated_at)
+        .where(_s.user_id == user_id, _s.section == section)))
 
 
 def get_all(user_id):
@@ -72,7 +80,7 @@ def get_all(user_id):
     if not user_id or not _ready():
         return [get(user_id, section) for section in SECTIONS]
     rows = get_store()._fetch_all(
-        f"SELECT section, body, enabled, provider_id, updated_at FROM {TABLE} WHERE user_id = ?", [user_id])
+        sa.select(_s.section, _s.body, _s.enabled, _s.provider_id, _s.updated_at).where(_s.user_id == user_id))
     by_section = {row["section"]: row for row in rows}
     return [_row(section, by_section.get(section)) for section in SECTIONS]
 

@@ -11,6 +11,7 @@
 // server events still do not carry state through this source; the panel
 // hears them from the container's project stream (conversationEvents.ts) as signals and the
 // session reads through this source again (session.recover).
+import type { BackgroundReadOption } from '@shared/api'
 import * as api from './api'
 import type { ChatErrorRecord } from './chatErrors'
 import type {
@@ -48,10 +49,12 @@ export interface ConversationSource {
   /** True when this source can list activities and take command decisions. */
   readonly supportsActivities: boolean
   /** The command requests, their counts per run and the run changes of the chat — the full server list, not a delta. */
-  listActivities(chatId: string): Promise<ConversationActivity[]>
+  listActivities(chatId: string, options?: BackgroundReadOption): Promise<ConversationActivity[]>
   /** The commands of one AI run, oldest first, also the ones `listActivities` leaves out. Optional. */
   listRunCommands?(chatId: string, runId: string): Promise<CommandRequestActivity[]>
   decideCommand(chatId: string, commandId: string, decision: CommandDecision): Promise<CommandRequestActivity>
+  /** Approves or rejects a chat AI's request to judge test cases itself. Optional. */
+  decideCaseSelfCheck?(requestId: string, decision: CommandDecision): Promise<void>
   /** Stored run start / run end content of one path of a run change. */
   fetchRunFileDiff(chatId: string, runId: string, path: string): Promise<RunFileDiff>
   /** Optional push channel for activities; returns the unsubscribe function. */
@@ -107,6 +110,7 @@ export function createHttpConversationSource(): ConversationSource {
     listActivities: api.fetchActivities,
     listRunCommands: api.fetchRunCommands,
     decideCommand: api.decideCommand,
+    decideCaseSelfCheck: api.decideCaseSelfCheck,
     fetchRunFileDiff: api.fetchRunFileDiff,
     listProviders: api.fetchProviders,
     startChatRun: api.startChatRun,

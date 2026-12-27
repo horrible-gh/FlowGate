@@ -17,8 +17,7 @@
        preset, e.g. 115%) and chooses a preset; the zoom is never shown twice. The density radios set the
        step a card drag moves in.
        runPhase controls the run buttons; runBusy disables commands while pending.
-       the entire status area beside the run buttons is removed — but for the line while an AI holds a card's
-       question ("실행 중 · Q 답변 중").
+       there is no status area beside the run buttons, whatever the run or an AI answering a card's question does.
        Run state and command handling remain unchanged. -->
   <!-- `is-condensed` — the tools do not fit the toolbar's width (All 150% in a 1600px window): icons only, the
        label kept as the accessible name and shown as the tooltip, narrower buttons and gaps. Whenever they fit, as before. -->
@@ -125,18 +124,6 @@
         <svg v-else class="is-run" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4l8 6-8 6zM10 4l8 6-8 6z" /></svg>
         <span>{{ t(`gui.designer.top.tools.${run.label}`) }}</span>
       </button>
-      <!-- the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
-           holds a card's question (`runBand.qaResponding`, the server's `qa_responding`; an idle run whose question an AI
-           holds included: its buttons are then Pause / Stop, `runButtonPhase`), so the run reads as working and a locked
-           Resume says why. Nothing in any other state (the
-           0083 status area stays removed); its tooltip names the cards ("<card name> · Q Answer"). -->
-      <span
-        v-if="runBand?.qaResponding && !disabled"
-        class="designer-run-qa"
-        role="status"
-        :title="qaBandTitle"
-        data-test="designer-run-qa-band"
-      ><i class="designer-run-qa-dot" aria-hidden="true" />{{ t('gui.designer.top.run_qa_responding') }}</span>
     </div>
 
     <div class="designer-tool-group" data-test="designer-tool-group">
@@ -236,6 +223,7 @@ import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { rightDockTools } from '../shell/rightDockTools'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
+import { designerHidden } from '@/core/overlay/panes'
 import {
   ALL_MENU_TARGETS,
   DESIGNER_LAYOUT_GROUPS,
@@ -244,7 +232,6 @@ import {
   isMenuCommandEnabled,
   type DesignerDensity,
   type DesignerMenuTargets,
-  type DesignerRunBand,
   type DesignerRunPhase,
   type DesignerTopCommand,
 } from './designerTop'
@@ -270,14 +257,12 @@ const props = withDefaults(
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
-    /** The open Flow's run band; the toolbar draws only its Q-answer line (`qaResponding`), no other status area. */
-    runBand?: DesignerRunBand | null
     /** The server refused this person `project.run` here: the run buttons (not ■ Stop) are off. */
     runRefused?: boolean
     /** Why (one sentence from the server's refusal), shown as the run buttons' tooltip. */
     runRefusedReason?: string
   }>(),
-  { disabled: false, canValidate: false, canUndo: true, canRedo: true, selectMode: false, targets: () => ALL_MENU_TARGETS, runBand: null, runRefused: false, runRefusedReason: '' },
+  { disabled: false, canValidate: false, canUndo: true, canRedo: true, selectMode: false, targets: () => ALL_MENU_TARGETS, runRefused: false, runRefusedReason: '' },
 )
 
 const emit = defineEmits<{
@@ -318,12 +303,6 @@ function openFiles() {
   if (props.disabled) return
   emit('command', 'view.files')
 }
-
-// the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
-const qaBandTitle = computed(() => {
-  const labels = props.runBand?.qaLabels ?? []
-  return labels.length ? t('gui.designer.top.run_qa_responders', { cards: labels.join(', ') }) : t('gui.designer.top.run_qa_responding')
-})
 
 // Keep Pause visible but disabled while stopping; hide it once execution returns to idle.
 type RunIcon = 'next' | 'all' | 'pause' | 'stop'
@@ -406,7 +385,7 @@ function chooseArrange(command: DesignerTopCommand) {
 }
 
 function onDocumentPointerDown(event: Event) {
-  if (arrangeOpen.value && arrangeRoot.value && !arrangeRoot.value.contains(event.target as Node)) closeArrange()
+  if (arrangeOpen.value && !designerHidden() && arrangeRoot.value && !arrangeRoot.value.contains(event.target as Node)) closeArrange()
 }
 
 onMounted(() => document.addEventListener('pointerdown', onDocumentPointerDown))
@@ -439,7 +418,7 @@ function onToolbarScroll(): void {
   if (arrangeOpen.value) placeArrange()
 }
 
-// Measured again when the toolbar's width changes (window), when its tools change (run phase, Q-answer line, [터미널],
+// Measured again when the toolbar's width changes (window), when its tools change (run phase, [터미널],
 // language — every re-render) and when All changes (the zoom may leave the width on screen as it was, which a
 // ResizeObserver need not report, while the toolbar's own px change).
 let toolbarObserver: ResizeObserver | null = null
@@ -472,7 +451,7 @@ onBeforeUnmount(() => {
   overflow-y: hidden;
   box-sizing: border-box;
   border-bottom: 1px solid var(--fg2-line);
-  background: #0d1b2e;
+  background: var(--fg2-bar, #0d1b2e);
 }
 
 .designer-tool-group {
@@ -511,40 +490,6 @@ onBeforeUnmount(() => {
   min-width: 46px;
 }
 
-/* "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
-.designer-run-qa {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  margin-left: 4px;
-  padding: 0 10px;
-  border: 1px solid rgba(75, 163, 255, 0.45);
-  border-radius: 13px;
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.designer-run-qa-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: designer-run-qa-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes designer-run-qa-pulse {
-  50% { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .designer-run-qa-dot { animation: none; }
-}
-
 .designer-tool svg {
   width: 19px;
   height: 19px;
@@ -576,7 +521,7 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool.designer-tool-archive:hover:not(:disabled) {
-  background: #1d344f;
+  background: var(--fg2-hover, #1d344f);
   color: #dceaff;
 }
 
@@ -591,8 +536,8 @@ onBeforeUnmount(() => {
 
 .designer-tool:hover:not(:disabled),
 .designer-tool.is-running {
-  border-color: #244a79;
-  background: #173157;
+  border-color: var(--fg2-selected, #244a79);
+  background: var(--fg2-selected, #173157);
   color: #fff;
 }
 
@@ -602,8 +547,8 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool.is-open {
-  border-color: #244a79;
-  background: #173157;
+  border-color: var(--fg2-selected, #244a79);
+  background: var(--fg2-selected, #173157);
   color: #fff;
 }
 
@@ -613,7 +558,7 @@ onBeforeUnmount(() => {
   min-width: 190px;
   padding: 6px;
   box-sizing: border-box;
-  border: 1px solid #31516f;
+  border: 1px solid var(--fg2-field-line, #31516f);
   border-radius: 8px;
   background: #0c1a2b;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
@@ -639,7 +584,7 @@ onBeforeUnmount(() => {
 .designer-tool-pop-item:hover:not(:disabled),
 .designer-tool-pop-item:focus-visible {
   outline: 0;
-  background: #15304d;
+  background: var(--fg2-hover, #15304d);
   color: #fff;
 }
 
@@ -662,13 +607,13 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool-attachment svg {
-  stroke: #58bcff;
+  stroke: var(--fg2-accent, #58bcff);
 }
 
 .designer-tool-attachment.has-window,
 .designer-tool-attachment.has-window:hover:not(:disabled) {
-  border-color: #3979b2;
-  background: #153551;
+  border-color: var(--fg2-selected, #3979b2);
+  background: var(--fg2-selected, #153551);
 }
 
 .designer-tool-attachment-dot {
@@ -679,19 +624,19 @@ onBeforeUnmount(() => {
   height: 7px;
   border-radius: 50%;
   background: #39cfbd;
-  box-shadow: 0 0 0 2px #102239;
+  box-shadow: 0 0 0 2px var(--fg2-bar, #102239);
 }
 
 /* [선택] ON stays lit until it is turned off. */
 .designer-tool.is-on,
 .designer-tool.is-on:hover:not(:disabled) {
-  border-color: #58a6ff;
-  background: #18437b;
+  border-color: var(--fg2-selected, #58a6ff);
+  background: var(--fg2-selected, #18437b);
   color: #fff;
 }
 
 .designer-tool.is-on svg {
-  stroke: #58a6ff;
+  stroke: var(--fg2-accent, #58a6ff);
 }
 
 .designer-tool:disabled {
@@ -734,9 +679,9 @@ onBeforeUnmount(() => {
   margin: auto 2px;
   padding: 0 6px 0 10px;
   box-sizing: border-box;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: 6px;
-  background: #102139;
+  background: var(--fg2-field, #102139);
   color: var(--fg2-text);
   font: inherit;
   font-size: 12px;
@@ -745,13 +690,13 @@ onBeforeUnmount(() => {
 }
 
 .designer-tool-zoom option {
-  background: #0c1a2b;
+  background: var(--fg2-field, #0c1a2b);
   color: var(--fg2-text);
 }
 
 .designer-tool-zoom:hover:not(:disabled) {
-  border-color: #244a79;
-  background: #173157;
+  border-color: var(--fg2-field-line, #244a79);
+  background: var(--fg2-hover, #173157);
 }
 
 .designer-tool-zoom:focus-visible {
@@ -769,7 +714,7 @@ onBeforeUnmount(() => {
   margin: auto 0;
   overflow: hidden;
   box-sizing: border-box;
-  border: 1px solid var(--fg2-line-strong);
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
   border-radius: 6px;
 }
 
@@ -779,7 +724,7 @@ onBeforeUnmount(() => {
   width: 39px;
   border: 0;
   border-right: 1px solid var(--fg2-line);
-  background: #0f2036;
+  background: var(--fg2-btn, #0f2036);
   color: #7e99b6;
   cursor: pointer;
 }
@@ -790,8 +735,8 @@ onBeforeUnmount(() => {
 
 .designer-tool-density button:hover:not(:disabled),
 .designer-tool-density button.is-on {
-  background: #18437b;
-  color: #58a6ff;
+  background: var(--fg2-selected, #18437b);
+  color: var(--fg2-accent, #58a6ff);
 }
 
 .designer-density-dots {
@@ -852,4 +797,27 @@ onBeforeUnmount(() => {
 .designer-toolbar.is-condensed .designer-tool-density button {
   width: 32px;
 }
+
+/* FlowGate theme (theme.css): its sizes, corners and the colours whose names every theme has. A pressed button has the
+   selected background, one under the pointer the hover background; neither has a frame. */
+:where(:root[data-flowgate-theme]) .designer-tool { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-tool:hover:not(:disabled):not(:where(.is-running, .is-open, .has-window)) { border-color: transparent; background: var(--fg2-hover); }
+:where(:root[data-flowgate-theme]) .designer-tool.is-running,
+:where(:root[data-flowgate-theme]) .designer-tool.is-open,
+:where(:root[data-flowgate-theme]) .designer-tool.is-on { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-tool-archive { font-size: 11px; }
+:where(:root[data-flowgate-theme]) .designer-tool svg.is-run { fill: var(--fg2-status-success-fg); stroke: var(--fg2-status-success-fg); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop { border-radius: 12px; background: var(--fg2-panel); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item { border-radius: 8px; color: var(--fg2-text-2); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item:hover:not(:disabled),
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item:focus-visible { color: var(--fg2-text); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-item:disabled { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-tool-pop-sep { background: var(--fg2-line-strong); }
+:where(:root[data-flowgate-theme]) .designer-tool-attachment-dot { background: var(--fg2-status-success-fg); }
+:where(:root[data-flowgate-theme]) .designer-toolbar.is-unavailable .designer-tool:disabled { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-toolbar.is-unavailable .designer-tool svg.is-run { fill: var(--fg2-muted); stroke: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-tool-zoom,
+:where(:root[data-flowgate-theme]) .designer-tool-density { border-radius: 8px; }
+:where(:root[data-flowgate-theme]) .designer-tool-density button { color: var(--fg2-muted); }
+:where(:root[data-flowgate-theme]) .designer-tool-density button:hover:not(:disabled):not(:where(.is-on)) { background: var(--fg2-hover); color: var(--fg2-text); }
 </style>

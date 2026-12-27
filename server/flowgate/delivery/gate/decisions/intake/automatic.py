@@ -6,20 +6,29 @@ idempotency key. Refusals are terminal for automatic execution and leave manual 
 from __future__ import annotations
 
 import json
+
+import sqlalchemy as sa
+
 from flowgate.delivery.gate.decisions import engine_access as legacy, repository
 from flowgate.delivery.gate.decisions.intake import service as intake
 from flowgate.flow.card.settings import repository as settings
 from flowgate.flow.graph.run import run_state as engine
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_ev = tables.graph_run_events.c
 
 REQUESTED = "gate_auto_confirm_requested"
 FAILED = "gate_auto_confirm_failed"
 
 
 def latest(run_id, key, attempt):
+    # A missing value matches no row; ``== None`` would match the events without a node.
+    of_node = sa.null() if key is None else _ev.node_key == key
     row = get_store()._fetch_one(
-        "SELECT cause, reason, payload_json FROM graph_run_events WHERE run_id = ? AND node_key = ? "
-        "AND cause IN (?, ?) ORDER BY event_seq DESC LIMIT 1", [run_id, key, REQUESTED, FAILED])
+        sa.select(_ev.cause, _ev.reason, _ev.payload_json)
+        .where(_ev.run_id == run_id, of_node, _ev.cause.in_([REQUESTED, FAILED]))
+        .order_by(_ev.event_seq.desc()).limit(1))
     if not row:
         return None
     payload = json.loads(row["payload_json"] or "{}")
@@ -40,7 +49,10 @@ def schedule(ctx):
     keys = settings.keys_with(ctx.flow_id, "auto_approve", True)
     if not keys:
         return
-    queued = getattr(ctx, "_auto_confirm_queued", set())
+    try:
+        queued = ctx._auto_confirm_queued
+    except AttributeError:
+        queued = set()
     ctx._auto_confirm_queued = queued
     for node in legacy.run_store.node_runs(ctx.run_id):
         key = node["node_key"]
@@ -77,7 +89,10 @@ def execute(flow_id, run_id, key, attempt, version, actor):
                       {"request_id": "auto-confirm:" + attempt, "expected_attempt_id": attempt,
                        "expected_settings_version": version, "automatic": True})
     except Exception as exc:
-        code = getattr(exc, "code", None) or "auto_confirm_failed"
+        try:
+            code = exc.code or "auto_confirm_failed"
+        except AttributeError:
+            code = "auto_confirm_failed"
         def record(run, jobs):
             if legacy.run_store.active_attempt_id(run_id, key) != attempt:
                 return {}

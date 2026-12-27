@@ -82,9 +82,9 @@ function actionNames(ids: string[]): string {
 }
 
 .impact-list li {
-  border: 1px solid #263d57;
-  border-radius: 10px;
-  background: #0d2035;
+  border: 1px solid var(--fg2-theme-line-strong, #263d57);
+  border-radius: var(--fg2-theme-r-box, 10px);
+  background: var(--fg2-theme-panel, #0d2035);
   padding: 10px 12px;
   display: grid;
   gap: 4px;
@@ -97,20 +97,20 @@ function actionNames(ids: string[]): string {
 }
 
 .where {
-  color: #83a5c8;
+  color: var(--fg2-theme-muted, #83a5c8);
   font-size: 12px;
 }
 
 .chg {
   font-weight: 700;
-  color: #dbe9fa;
+  color: var(--fg2-theme-text, #dbe9fa);
 }
 
 .lost {
-  color: #ff9d9d;
+  color: var(--fg2-theme-danger, #ff9d9d);
 }
 
 .gained {
-  color: #6fe0b4;
+  color: var(--fg2-theme-ok, #6fe0b4);
 }
 </style>

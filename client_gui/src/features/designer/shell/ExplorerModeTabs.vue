@@ -73,4 +73,7 @@ const { t } = useI18n()
   filter: saturate(0.55);
   user-select: none;
 }
+
+/* FlowGate theme (theme.css): the row's height is the line height's, so the smaller name moves nothing. */
+:where(:root[data-flowgate-theme]) .explorer-mode-title { font-size: 13px; }
 </style>

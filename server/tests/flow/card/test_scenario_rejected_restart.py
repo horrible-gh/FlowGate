@@ -105,14 +105,14 @@ def removed(card):
 
 
 def failed_case_kept(card):
-    """The remarked case is judged a fail (the code's): its open remark is no work of this card."""
+    """The remarked case is judged a fail and nothing ran it again: it is broken, the execution AI's to look at first."""
     service.record_reviews(card.scenario, [{"case_id": card.second["case_id"], "exec_id": card.run["exec_id"],
                                             "verdict": "fail"}], reviewer_kind="human", reviewer_name="tester")
     card.done(card.first)
 
 
-REVIEW_FIRST = [reworked, removed, failed_case_kept]
-REWORK_FIRST = [untouched, evidence_only, remark_left, not_run_again]
+REVIEW_FIRST = [reworked, removed]
+REWORK_FIRST = [untouched, evidence_only, remark_left, not_run_again, failed_case_kept]
 STARTS = [(change, "review", "revised") for change in REVIEW_FIRST] + [
     (change, "rework", "rejected") for change in REWORK_FIRST]
 
@@ -141,7 +141,7 @@ def running_card(card_flow, admin_user, run):  # noqa: F811
 def request_locked(flow, card, run, loop):
     return with_flow_guard(flow["group_id"], lambda: execution.request_loop_locked(
         flow["project_id"], flow["group_id"], card.doc_id, card.user["user_id"], loop, "basis", run["node_key"],
-        assignment_ref={"attempt_id": run["attempt_id"], "stage": "result_review", "seq": 1}))
+        assignment_ref={"attempt_id": run["attempt_id"], "stage": "result_review", "seq": 1}, jobs=[]))
 
 
 def request_plain(flow, card, run, loop):

@@ -391,4 +391,17 @@ const arrow = computed(() => {
   stroke-width: 1.3;
   stroke-linejoin: round;
 }
+
+/* FlowGate theme (theme.css): a line not yet taken steps back behind the cards; the state colours stay the tokens'. */
+:where(:root[data-flowgate-theme]) .flow-edge-pending:not(:where(.flow-edge-issue, .has-line-color, .is-selected, :hover)) .flow-edge-path { stroke: color-mix(in srgb, var(--fg2-muted) 60%, var(--fg2-bg)); }
+:where(:root[data-flowgate-theme]) .flow-edge-pending:not(:where(.flow-edge-issue, .has-line-color, .is-selected, :hover)) .flow-edge-arrow { fill: color-mix(in srgb, var(--fg2-muted) 60%, var(--fg2-bg)); }
+:where(:root[data-flowgate-theme]) .flow-edge.flow-edge-issue .flow-edge-path { stroke: var(--fg2-status-warning-fg); }
+:where(:root[data-flowgate-theme]) .flow-edge.flow-edge-issue .flow-edge-arrow { fill: var(--fg2-status-warning-fg); }
+:where(:root[data-flowgate-theme]) .flow-edge.has-line-color.flow-edge-issue .flow-edge-path { stroke: var(--fg2-status-warning-fg); }
+:where(:root[data-flowgate-theme]) .flow-edge.has-line-color.flow-edge-issue .flow-edge-arrow { fill: var(--fg2-status-warning-fg); }
+:where(:root[data-flowgate-theme]) .flow-edge-shared { stroke: color-mix(in srgb, var(--fg2-muted) 60%, var(--fg2-bg)); }
+:where(:root[data-flowgate-theme]) .flow-edge.has-line-color .flow-edge-arrow.is-shared { fill: color-mix(in srgb, var(--fg2-muted) 60%, var(--fg2-bg)); }
+:where(:root[data-flowgate-theme]) .flow-edge-remove circle { fill: color-mix(in srgb, var(--fg2-status-danger-fg) 14%, var(--fg2-bg)); }
+:where(:root[data-flowgate-theme]) .flow-edge-remove:hover circle { fill: color-mix(in srgb, var(--fg2-status-danger-fg) 24%, var(--fg2-bg)); }
+:where(:root[data-flowgate-theme]) .flow-edge-locked circle { fill: var(--fg2-panel); }
 </style>

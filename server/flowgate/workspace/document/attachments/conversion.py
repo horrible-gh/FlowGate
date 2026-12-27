@@ -30,6 +30,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_commit, after_rollback, get_store
 from flowgate.workspace.document.core.roots.conversion_errors import ConversionRefused
 from flowgate.infra.storage import paths as storage_paths
@@ -42,6 +45,9 @@ from flowgate.workspace.document.attachments.locator import resolve_attach_dir, 
 from flowgate.workspace.document.attachments.registry import registry_list
 
 _log = logging.getLogger(__name__)
+
+_a = tables.attachments.c
+_d = tables.documents.c
 
 
 @dataclass(frozen=True)
@@ -181,8 +187,8 @@ def reassign_attachment_rows(doc: dict, new_id: str, stage: AttachStage, mode: s
     for m in stage.moves:
         path_value = storage_relative(m.dst, stage.project_id)
         affected = store._execute_affected(
-            "UPDATE attachments SET doc_id = ?, file_path = ? WHERE doc_id = ? AND filename = ?",
-            [new_id, path_value, doc_id, m.filename],
+            sa.update(tables.attachments).where(_a.doc_id == doc_id, _a.filename == m.filename)
+            .values(doc_id=new_id, file_path=path_value)
         )
         if affected != 1:
             raise ConversionRefused("attachments_changed", doc_id=doc_id)
@@ -240,8 +246,8 @@ def referenced_by_any_attachment(abs_path) -> bool:
         return True
     name = path.name.casefold()
     rows = get_store()._fetch_all(
-        "SELECT a.file_path AS file_path, d.project_id AS project_id FROM attachments a "
-        "LEFT JOIN documents d ON d.doc_id = a.doc_id")
+        sa.select(_a.file_path, _d.project_id).select_from(tables.attachments)
+        .outerjoin(tables.documents, _d.doc_id == _a.doc_id))
     for row in rows or []:
         stored = (row.get("file_path") or "").strip().replace("\\", "/")
         if not stored or stored.rsplit("/", 1)[-1].casefold() != name:

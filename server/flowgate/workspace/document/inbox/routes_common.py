@@ -12,12 +12,14 @@ import pathlib
 import re
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, model_validator
 
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.account.settings.system import runtime_values as _runtime_values
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.core.constants import WORK_PLAN_TYPE
 from flowgate.delivery.report.tr2 import service as tr2_service
@@ -322,10 +324,11 @@ def _resolve_group(project_id: str, group_name: str) -> Optional[dict]:
 
 def _is_valid_doc_type(doc_type: str, project_id: str) -> bool:
     store = get_store()
+    _t = tables.document_types.c
     row = store._fetch_one(
-        "SELECT 1 FROM document_types "
-        "WHERE type_code = ? AND (project_id IS NULL OR project_id = ?) AND is_active = 1",
-        [doc_type, project_id],
+        sa.select(_t.id).where(
+            _t.type_code == doc_type, sa.or_(_t.project_id.is_(None), _t.project_id == project_id),
+            _t.is_active == 1)
     )
     return row is not None
 

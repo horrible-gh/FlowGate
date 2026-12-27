@@ -43,6 +43,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
 import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
+import { closeWithPane } from '../../core/overlay/panes'
 
 export interface ContextMenuItem {
   key: string
@@ -208,6 +209,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocKeydown, true)
 })
 
+closeWithPane(() => { if (isOpen.value) close() })
+
 defineExpose({ openAt, close, isOpen })
 </script>
 
@@ -240,7 +243,7 @@ defineExpose({ openAt, close, isOpen })
 
 .ui-contextmenu-item:hover,
 .ui-contextmenu-item:focus-visible {
-  background: rgba(124, 192, 255, 0.12);
+  background: var(--fg2-hover, rgba(124, 192, 255, 0.12));
   outline: none;
 }
 

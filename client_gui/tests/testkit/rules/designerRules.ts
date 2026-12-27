@@ -25,7 +25,8 @@ export function centerImportViolations(files: readonly SourceFile[]): string[] {
       /^\.\/[A-Za-z/]+(\.vue)?$/, /^\.\.\/[A-Za-z/]+(\.vue)?$/,
     ]
     if (file.path.startsWith('canvas/')) allowed.push(/^@vue-flow\/core$/)
-    if (file.path === 'canvas/FlowCanvas.vue') allowed.push(/^@vue-flow\/core\/dist\/style\.css$/)
+    // the canvas screen also reads whether its tab is the shown one
+    if (file.path === 'canvas/FlowCanvas.vue') allowed.push(/^@vue-flow\/core\/dist\/style\.css$/, /^@\/core\/overlay\/panes$/)
     out.push(...importViolations([file], { allowed }))
     for (const specifier of importSpecifiers(file.text)) {
       if (specifier.startsWith('../') && !ui.test(specifier) && depth === 0) out.push(`${file.path}: import '${specifier}' leaves the center folder`)
@@ -108,7 +109,7 @@ export const CONTEXT_MENU_KEY = "Symbol.for('flowgate.designer.contextMenu')"
 export function menuPartViolations(files: readonly SourceFile[]): string[] {
   return importViolations(files, {
     read: anyModuleSpecifiers,
-    allowed: [/^(?:vue|vue-i18n|\.\/[A-Za-z]+(?:\.vue)?|\.\.\/\.\.\/\.\.\/core\/overlay\/(?:zIndex|focusReturn))$/],
+    allowed: [/^(?:vue|vue-i18n|\.\/[A-Za-z]+(?:\.vue)?|\.\.\/\.\.\/\.\.\/core\/overlay\/(?:zIndex|focusReturn|panes))$/],
     body: /\b(?:fetch|XMLHttpRequest|WebSocket|defineStore|localStorage|sessionStorage)\b|\bimport\s*\(/,
   })
 }

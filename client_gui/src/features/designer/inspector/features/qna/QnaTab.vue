@@ -317,7 +317,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   padding: 6px 9px;
   border: 1px solid var(--fg2-line);
   border-radius: 8px;
-  background: #0e2034;
+  background: var(--fg2-theme-panel, #0e2034);
 }
 
 .inspector-qna-item.is-done {
@@ -348,7 +348,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   gap: 5px;
   min-width: 0;
   overflow: hidden;
-  color: #c9d7e5;
+  color: var(--fg2-theme-text-2, #c9d7e5);
   white-space: nowrap;
 }
 
@@ -356,11 +356,11 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   flex: 0 0 auto;
   height: 17px;
   padding: 0 6px;
-  border: 1px solid #315271;
-  border-radius: 4px;
-  background: #172b42;
-  color: #9fc4e8;
-  font-size: 10.5px;
+  border: 1px solid var(--fg2-theme-line-strong, #315271);
+  border-radius: var(--fg2-theme-r, 4px);
+  background: var(--fg2-theme-panel, #172b42);
+  color: var(--fg2-accent, #9fc4e8);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   font-weight: 700;
   line-height: 15px;
 }
@@ -383,8 +383,8 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   gap: 5px;
   min-width: 0;
   overflow: hidden;
-  color: #7189a2;
-  font-size: 10.5px;
+  color: var(--fg2-theme-muted, #7189a2);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
   white-space: nowrap;
 }
 
@@ -396,7 +396,7 @@ function toneOf(state: QnaItemState): InspectorChipTone {
 .inspector-qna-group-row {
   margin-top: 2px;
   padding-top: 4px;
-  border-top: 1px dashed #23405f;
+  border-top: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-line, #23405f);
 }
 
 .inspector-qna-group {
@@ -407,15 +407,15 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   padding: 4px 2px;
   border: 0;
   background: transparent;
-  color: #9fb3c9;
-  font-size: 11.5px;
+  color: var(--fg2-theme-muted, #9fb3c9);
+  font-size: var(--fg2-theme-fs-sub, 11.5px);
   font-weight: 650;
   text-align: left;
   cursor: pointer;
 }
 
 .inspector-qna-group b {
-  color: #72e4b8;
+  color: var(--fg2-theme-ok, #72e4b8);
 }
 
 .inspector-qna-caret {

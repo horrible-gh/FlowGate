@@ -6,6 +6,9 @@ execution-request window; W and commit trailers cover Git/restart idempotency.
 """
 from __future__ import annotations
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.document.repository import documents
 from flowgate.delivery.report.repository import tr_commit_ledger
 from flowgate.flow.graph.store import run_store
@@ -14,12 +17,20 @@ from flowgate.delivery.gate.merge import commit as git_commit
 from flowgate.flow.graph.run.execution import fencing, workspace
 from flowgate.delivery.report.reflection import record as reflection
 
+_a = tables.graph_node_attempts.c
+_e = tables.graph_attempt_runs.c
+
+
+def _equals(column, value):
+    """As in SQL text, a missing value matches no row; ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
 
 def _ready(attempt_id, doc_id):
     fencing.check(attempt_id, "attempt_result_commit", statuses=fencing.OPENING)
     row = workspace.attempt(attempt_id)
-    if run_store._one("SELECT exec_id FROM graph_attempt_runs WHERE attempt_id = ? "
-                      "AND status IN ('requested', 'running')", [attempt_id]):
+    if run_store._one(sa.select(_e.exec_id).where(
+            _e.attempt_id == attempt_id, _e.status.in_(["requested", "running"]))):
         raise fencing.refuse(attempt_id, "attempt_result_commit", "execution_active")
     doc = documents.get_by_id(doc_id)
     binding = run_store.registered_document_attempt(row["group_id"], doc_id)
@@ -57,8 +68,10 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
         if root is None:
             def document_only():
                 _ready(attempt_id, doc_id)
-                run_store._affected("UPDATE graph_node_attempts SET input_source = 'document_only' "
-                                    "WHERE attempt_id = ? AND status = 'active'", [attempt_id])
+                run_store._affected(
+                    sa.update(tables.graph_node_attempts)
+                    .where(_equals(_a.attempt_id, attempt_id), _a.status == "active")
+                    .values(input_source="document_only"))
             fencing.guarded(flow_id, document_only)
             return {"attempt_id": attempt_id, "node_key": row["node_key"], "result_commit": None,
                     "committed": False, "skipped_reason": "document_only"}
@@ -70,9 +83,9 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
             if current.get("integration_status") not in (None, "", "none", "pending"):
                 raise fencing.refuse(attempt_id, "attempt_result_commit", "integration_in_progress")
             run_store._affected(
-                "UPDATE graph_node_attempts SET integration_status = 'pending', "
-                "integration_reason = 'result_commit' WHERE attempt_id = ? AND status = 'active'",
-                [attempt_id])
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status == "active")
+                .values(integration_status="pending", integration_reason="result_commit"))
         fencing.guarded(flow_id, reserve)
         # a ref-layout attempt commits on its detached tree and moves its dedicated ref.
         ref = workspace.attempt_head(row, project_id)
@@ -88,8 +101,9 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
         if not outcome.get("committed") and reason not in ("no_changes", "artifacts_only"):
             def failed():
                 _ready(attempt_id, doc_id)
-                run_store._affected("UPDATE graph_node_attempts SET integration_reason = ? WHERE attempt_id = ?",
-                                    ["result_commit:" + str(reason or "commit_failed"), attempt_id])
+                run_store._affected(
+                    sa.update(tables.graph_node_attempts).where(_equals(_a.attempt_id, attempt_id))
+                    .values(integration_reason="result_commit:" + str(reason or "commit_failed")))
             fencing.guarded(flow_id, failed)
             return {**outcome, "attempt_id": attempt_id, "node_key": row["node_key"], "result_commit": None}
         result = outcome.get("commit_sha") if outcome.get("committed") else row["input_commit"]
@@ -109,10 +123,10 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
                 tr_commit_ledger.record_no_commit(**ownership, skip_reason=reason)
             # Same transaction as the ledger: a rollback leaves neither half.
             changed = run_store._affected(
-                "UPDATE graph_node_attempts SET result_commit = ?, integration_status = 'pending', "
-                "integration_reason = NULL WHERE attempt_id = ? AND status = 'active' "
-                "AND COALESCE(result_commit, '') = ''",
-                [result, attempt_id])
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status == "active",
+                       sa.func.coalesce(_a.result_commit, "") == "")
+                .values(result_commit=result, integration_status="pending", integration_reason=None))
             if changed != 1:
                 raise RuntimeError("attempt result changed while recording")
             return {**outcome, "attempt_id": attempt_id, "node_key": row["node_key"], "result_commit": result}

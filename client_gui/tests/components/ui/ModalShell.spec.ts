@@ -1,6 +1,8 @@
 import { h } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import ModalShell from '@/components/ui/ModalShell.vue'
+import { removeModelessTaskbar, setModelessTaskbar } from '@/core/overlay/modelessRegistry'
+import { PaneScope } from '@/core/overlay/panes'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
@@ -226,5 +228,23 @@ describe('ModalShell', () => {
 
     expect(surfaceEl().contains(document.activeElement)).toBe(true)
     expect(document.activeElement).not.toBe(unrelated)
+  })
+
+  // [pane, the overlay's own bottom edge, whether the taskbar keeps the focus]
+  it.each([['settings', '50px', true], ['designer', '', false]] as const)('tabOnly in the %s tab', async (pane, bottom, free) => {
+    const taskbar = Symbol('taskbar')
+    setModelessTaskbar(taskbar, 50)
+    const bar = document.createElement('div')
+    bar.dataset.workspaceBar = ''
+    const tab = bar.appendChild(document.createElement('button'))
+    document.body.appendChild(bar)
+    onTestFinished(() => { removeModelessTaskbar(taskbar); bar.remove() })
+    await mountApp({ render: () => h(PaneScope, { pane }, () => h(ModalShell, { open: true, tabOnly: true }, () => h('button', 'A'))) })
+    await settle()
+    expect(document.querySelector<HTMLElement>(OVERLAY)!.style.bottom).toBe(bottom)
+
+    tab.focus()
+    await settle()
+    expect(document.activeElement === tab).toBe(free)
   })
 })

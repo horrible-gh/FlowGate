@@ -1,4 +1,4 @@
-import { deleteRequest, downloadBlobRequest, getRequest, patchRequest, postFormRequest, postRequest } from '@shared/api'
+import { deleteRequest, downloadBlobRequest, getRequest, patchRequest, postFormRequest, postRequest, type BackgroundReadOption } from '@shared/api'
 import { randomUuid } from '@shared/utils/uuid'
 import { toTurnAudio } from './voice/api'
 import { API, call, clientCheckFailure, doc, textOrNull } from './apiRequest'
@@ -135,7 +135,8 @@ export function toParticipant(raw: RawParticipant): ConversationParticipant {
   }
 }
 
-export interface TurnsQuery {
+/** `background`: a timer read the person did not start (shared/api BackgroundReadOption); it is not sent to the server. */
+export interface TurnsQuery extends BackgroundReadOption {
   includeHead?: boolean
   afterSeq?: number
   beforeSeq?: number
@@ -147,7 +148,7 @@ export async function fetchTurns(chatId: string, query: TurnsQuery): Promise<Tur
   if (query.includeHead) params.include_head = 1
   if (query.afterSeq != null) params.after_seq = query.afterSeq
   if (query.beforeSeq != null) params.before_seq = query.beforeSeq
-  const data = await call(() => getRequest<RawTurnsPage>(`${doc(chatId)}/conversation/turns`, params))
+  const data = await call(() => getRequest<RawTurnsPage>(`${doc(chatId)}/conversation/turns`, params, { background: query.background === true }))
   return {
     turns: (data?.turns ?? []).map(toTurn),
     participants: (data?.participants ?? []).filter((p) => p?.participant_key).map(toParticipant),

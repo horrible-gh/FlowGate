@@ -27,7 +27,7 @@ def ui_settings_db(db_path):
 def test_reading_is_a_single_keyed_lookup(recorded_ui_settings_sql):
     store.get("u1")
     sql, params = recorded_ui_settings_sql.fetched[0]
-    assert "WHERE user_id = ?" in sql
+    assert "WHERE user_ui_settings.user_id = ?" in sql
     assert params == ["u1"]
     assert recorded_ui_settings_sql.executed == []
 

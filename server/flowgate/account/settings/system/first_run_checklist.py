@@ -17,7 +17,10 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import sqlalchemy as sa
+
 from flowgate.account.settings.repository import system_settings as _settings
+from flowgate.infra.db import tables
 from flowgate.infra.process.process_runner import user_service_linger
 
 logger = logging.getLogger(__name__)
@@ -166,7 +169,7 @@ def _check_migrations() -> bool | None:
                     check_schema(txn.conn, Target(POSTGRES, schema=_cfg.DB_SCHEMA))
                 except WrongTargetError:
                     return False
-        rows = store._fetch_all("SELECT version_num FROM alembic_version", [])
+        rows = store._fetch_all(sa.select(tables.alembic_version.c.version_num))
         heads = read_revisions().heads
         return len(heads) == 1 and tuple(row["version_num"] for row in rows) == heads
     except Exception:  # noqa: BLE001
@@ -291,7 +294,9 @@ def _agent_count() -> int | None:
     ``AgentService(owner_user_id=None)``), so a personal Agent never completes this item."""
     try:
         from flowgate.infra.db.connection import get_store
-        row = get_store()._fetch_one("SELECT COUNT(*) AS n FROM agents WHERE deleted_at IS NULL AND owner_user_id IS NULL", [])
+        agents = tables.agents.c
+        row = get_store()._fetch_one(sa.select(sa.func.count().label("n"))
+                                     .where(agents.deleted_at.is_(None), agents.owner_user_id.is_(None)))
         return int((row or {}).get("n") or 0)
     except Exception:  # noqa: BLE001
         return None
@@ -300,7 +305,9 @@ def _agent_count() -> int | None:
 def _has_totp(user_id: str | None) -> bool:
     try:
         from flowgate.infra.db.connection import get_store
-        row = get_store()._fetch_one("SELECT totp_secret FROM users WHERE user_id = ?", [user_id])
+        users = tables.users.c
+        held = sa.null() if user_id is None else users.user_id == user_id    # ``== None`` would be IS NULL
+        row = get_store()._fetch_one(sa.select(users.totp_secret).where(held))
         return bool((row or {}).get("totp_secret"))
     except Exception:  # noqa: BLE001
         return False

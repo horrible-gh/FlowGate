@@ -1,11 +1,17 @@
 """Stand-ins for the workspace/project tests: a failing AI overview section, a module with work running in
-it, and a window onto the numbering job row while its result is validated.
+it, a window onto the numbering job row while its result is validated, and two server processes that reserve
+a document number at the same moment.
 
-Each one replaces a single server attribute and is undone when the test ends.
+Each one replaces single server attributes and is undone when the test ends.
 """
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
+
+_MEET_SECONDS = 30
 
 
 @pytest.fixture
@@ -64,6 +70,44 @@ def numbering_job_watch(monkeypatch):
 
     monkeypatch.setattr(migration_service, "verify_id_widths", watching)
     return watch
+
+
+@pytest.fixture
+def two_processes(monkeypatch):
+    """``two_processes(call, meetings)`` runs ``call()`` twice at once, each on its own thread and connection, and
+    returns both results.
+
+    The in-process lock of the numbering service keeps neither of them out, as between two server processes. The
+    first ``meetings`` reads of the counter row wait for each other, so both have read the same state before
+    either goes on to write.
+    """
+    from flowgate.infra.db import connection
+    from flowgate.workspace.project.numbering import service
+
+    read, reads = connection.FlowGateStore._fetch_one, threading.local()
+    both, limit = threading.Barrier(2), {"meetings": 0}
+
+    def fetch_one(self, sql, params=None):
+        row = read(self, sql, params)
+        if getattr(reads, "left", 0) > 0 and "FROM id_counter" in str(sql):
+            reads.left -= 1
+            both.wait(timeout=_MEET_SECONDS)
+        return row
+
+    def run(call, meetings: int) -> list:
+        limit["meetings"] = meetings
+
+        def one():
+            reads.left = limit["meetings"]
+            return call()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            started = [pool.submit(one) for _ in range(2)]
+            return [future.result(timeout=2 * _MEET_SECONDS) for future in started]
+
+    monkeypatch.setattr(service, "_get_lock", lambda _project_id: threading.Lock())
+    monkeypatch.setattr(connection.FlowGateStore, "_fetch_one", fetch_one)
+    return run
 
 
 class StorageCopyFault:

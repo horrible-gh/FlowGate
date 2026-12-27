@@ -105,6 +105,26 @@ def os_host(monkeypatch):
     return host
 
 
+# ── another administrator who is a moment faster ─────────────────────────────
+
+@pytest.fixture
+def user_made_meanwhile(store, monkeypatch):
+    """``user_made_meanwhile(username=..., email=...)``: the next request that changes users finds this user made by
+    somebody else by the time it holds the access lock."""
+    from flowgate.account.identity.users import system_users
+    from testkit import seed
+
+    lock_access, waiting = system_users._lock_access, []
+
+    def lock():
+        lock_access()
+        while waiting:
+            seed.users.create_user(**waiting.pop())
+
+    monkeypatch.setattr(system_users, "_lock_access", lock)
+    return lambda **fields: waiting.append(fields)
+
+
 # ── database ping of the connection check ────────────────────────────────────
 
 @pytest.fixture

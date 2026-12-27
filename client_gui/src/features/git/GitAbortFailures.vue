@@ -75,5 +75,5 @@ async function force(item: GitAbortFailureSession): Promise<void> {
 
 <style scoped>
 .gx-abort-failure-item { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
-.gx-abort-failure-reason { display: block; overflow-wrap: anywhere; font-size: 11.5px; }
+.gx-abort-failure-reason { display: block; overflow-wrap: anywhere; font-size: var(--fg2-theme-fs-sub, 11.5px); }
 </style>

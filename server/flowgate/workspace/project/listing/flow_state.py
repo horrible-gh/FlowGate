@@ -1,9 +1,14 @@
 """Archived, final-approved and discarded: the state of a Flow as the explorer tree judges it."""
 from __future__ import annotations
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.core.roots.live import is_live_root
 from flowgate.workspace.project.repository import module_archive
+
+_d = tables.documents.c
 
 
 def _module_name(name: str | None) -> str:
@@ -30,12 +35,12 @@ def flow_states(groups: list[dict]) -> dict[str, dict[str, bool]]:
         }
         for group in groups
     }
-    placeholders = ",".join("?" for _ in states)
     documents = get_store()._fetch_all(
-        "SELECT group_id, type_code, doc_review_status, status, superseded_by FROM documents"
-        f" WHERE group_id IN ({placeholders})"
-        " AND (type_code = 'DC' OR (type_code IN ('R', 'B') AND doc_review_status = 'wf_done'))",
-        list(states),
+        sa.select(_d.group_id, _d.type_code, _d.doc_review_status, _d.status, _d.superseded_by).where(
+            _d.group_id.in_(list(states)),
+            sa.or_(_d.type_code == "DC",
+                   sa.and_(_d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")),
+        )
     )
     for document in documents:
         state = states[document["group_id"]]

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_CHAT_SETTINGS, postTurn, toTurn, type PostTurnInput } from '@/features/conversation/api'
 import { createChatStart } from '@/features/conversation/chatStart'
 import { createConversationSession, readStoredSends } from '@/features/conversation/conversationSession'
-import { draftUserId, type DraftSendSnapshot } from '@/features/conversation/drafts'
+import { draftUserId, loadDraft, saveDraft, type DraftSendSnapshot } from '@/features/conversation/drafts'
 import TimelineMessage from '@/features/conversation/TimelineMessage.vue'
 import { SEND_RETRY_MAX } from '@/features/conversation/sessionContract'
 import type { ConversationTurn, TurnText } from '@/features/conversation/types'
@@ -90,6 +90,22 @@ describe('text files in the send', () => {
     expect(posts()[0]).toMatchObject([NEW_CHAT, { body: '', texts: [textIdOf(1)] }])
   })
 
+  it('failed first messages of files alone both stay, and each is sent again as itself', async () => {
+    const { start, session, posts, refuse } = await setup({ chats: [], turns: {} })
+    const intent = start.draftIntentId.value!
+    for (const n of [1, 2]) {
+      refuse('createChat', 500)
+      expect(await start.send('', snapshotOf([file(n)], '', null, intent))).toBe(false)
+    }
+    const failed = session.state.pending.filter((p) => p.failed)
+    expect(failed.map((p) => p.texts)).toEqual([[file(1)], [file(2)]])
+    for (const item of failed) expect(await start.retry(item.localId)).toBe(true)
+    await settle()
+    expect(posts().map(([chatId, post]) => [chatId, post.texts, post.idempotencyKey]))
+      .toEqual(failed.map((p, n) => [NEW_CHAT, [textIdOf(n + 1)], p.idempotencyKey]))
+    expect(session.state.pending).toEqual([])
+  })
+
   it('the request carries the ids and the answer gives what the chips show', async () => {
     const route = apiFake.on(`POST /api/v1/documents/${A}/conversation/turn`,
       apiFake.ok({ turn: { seq: 2, speaker: 'user', body: '', texts: [rawText(1), { size: 1 }] }, head_seq: 2 }))
@@ -129,6 +145,29 @@ describe('a failed message sent again from its bubble', () => {
     expect(posts()).toHaveLength(3)
     expect(posts()[2]).toMatchObject({ body: '새 본문' })
     expect(posts()[2]).not.toHaveProperty('texts')
+  })
+})
+
+describe('a failed message sent again while another window writes in the chat', () => {
+  it('leaves the text of that window in the store', async () => {
+    serveMessageTexts()
+    const { wrapper, find, findAll, once } = await mountPanel({
+      chats: [{ id: A, title: 'Auth bug', updatedAt: '2026-10-06T08:00:00Z' }], turns: { [A]: [] },
+      settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'none' } })
+    pasteInto(wrapper, [], 'a'.repeat(1001))
+    await settle()
+    await find('conv-input').setValue('질문')
+    once('postTurn', async () => { throw conversationRequestError(422, 'bad') })
+    await find('conv-composer').trigger('submit')
+    await settle()
+    saveDraft(A, '다른 창의 글')
+    once('postTurn', async (_chat: string, input: PostTurnInput) => (
+      { turn: { ...conversationTurn(101, 'user', input.body, '2026-10-06T10:00:00Z'), texts: [file(1)] }, headSeq: 101 }))
+    await find('tl-retry').trigger('click')
+    await settle()
+    expect(findAll('text-chip-remove')).toHaveLength(0)
+    expect((find('conv-input').element as HTMLTextAreaElement).value).toBe('')
+    expect(loadDraft(A)).toBe('다른 창의 글')
   })
 })
 

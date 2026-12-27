@@ -193,14 +193,14 @@ function placeholderOf(name: InspectorRunSettingsField): string | undefined {
   gap: 10px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed #29415d;
+  border-top: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-line, #29415d);
 }
 
 .inspector-run-settings-card {
   padding: 8px 11px;
   border: 1px solid var(--fg2-line);
   border-radius: 8px;
-  background: #0c1c2e;
+  background: var(--fg2-side, #0c1c2e);
 }
 
 @media (max-width: 560px) {

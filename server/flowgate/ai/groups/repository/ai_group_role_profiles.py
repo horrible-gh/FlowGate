@@ -6,7 +6,13 @@ Callers own the transaction; locking the parent serializes edits and row positio
 the common row, the common row means the existing card default 0). It is copied into a card only when the card is
 created; nothing reads it at run time.
 """
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_g = tables.ai_groups.c
+_p = tables.ai_group_role_profiles.c
 
 ROLES = ("instruction", "execution", "review")
 COMMON = "common"
@@ -37,35 +43,33 @@ def effective_review_count(typed: dict | None, common: dict | None, choices) -> 
 def lock_group(ai_group_id: str) -> None:
     # An actual write takes the parent row's lock on all supported backends,
     # before any read, including SQLite's deferred transactions.
-    get_store()._execute("UPDATE ai_groups SET updated_at = ? WHERE ai_group_id = ?",
-                         [now_iso(), ai_group_id])
+    get_store()._execute(sa.update(tables.ai_groups).where(_g.ai_group_id == ai_group_id)
+                         .values(updated_at=now_iso()))
 
 
 def list_profiles(ai_group_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM ai_group_role_profiles WHERE ai_group_id = ? ORDER BY position, type_key",
-        [ai_group_id])
+        sa.select(tables.ai_group_role_profiles).where(_p.ai_group_id == ai_group_id)
+        .order_by(_p.position, _p.type_key))
 
 
 def get(ai_group_id: str, type_key: str) -> dict | None:
     return get_store()._fetch_one(
-        "SELECT * FROM ai_group_role_profiles WHERE ai_group_id = ? AND type_key = ?",
-        [ai_group_id, type_key])
+        sa.select(tables.ai_group_role_profiles)
+        .where(_p.ai_group_id == ai_group_id, _p.type_key == type_key))
 
 
 def create(ai_group_id: str, type_key: str) -> None:
     store = get_store()
     common = type_key == COMMON
     position = 0 if common else int(store._fetch_one(
-        "SELECT COALESCE(MAX(position), 0) AS p FROM ai_group_role_profiles WHERE ai_group_id = ?",
-        [ai_group_id])["p"]) + 1
+        sa.select(sa.func.coalesce(sa.func.max(_p.position), 0).label("p"))
+        .where(_p.ai_group_id == ai_group_id))["p"]) + 1
     kind = "unset" if common else "inherit"
     now = now_iso()
-    store._execute(
-        "INSERT INTO ai_group_role_profiles (ai_group_id, type_key, position, "
-        "instruction_kind, execution_kind, review_kind, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [ai_group_id, type_key, position, kind, kind, kind, now, now])
+    store._execute(sa.insert(tables.ai_group_role_profiles).values(
+        ai_group_id=ai_group_id, type_key=type_key, position=position,
+        instruction_kind=kind, execution_kind=kind, review_kind=kind, created_at=now, updated_at=now))
 
 
 def set_cell(ai_group_id: str, type_key: str, role: str, kind: str,
@@ -73,20 +77,21 @@ def set_cell(ai_group_id: str, type_key: str, role: str, kind: str,
     if role not in ROLES:
         raise ValueError("invalid role")
     get_store()._execute(
-        f"UPDATE ai_group_role_profiles SET {role}_kind = ?, {role}_provider_id = ?, "
-        f"{role}_provider_name = ?, updated_at = ? WHERE ai_group_id = ? AND type_key = ?",
-        [kind, provider_id, provider_name, now_iso(), ai_group_id, type_key])
+        sa.update(tables.ai_group_role_profiles)
+        .where(_p.ai_group_id == ai_group_id, _p.type_key == type_key)
+        .values({f"{role}_kind": kind, f"{role}_provider_id": provider_id,
+                 f"{role}_provider_name": provider_name, "updated_at": now_iso()}))
 
 
 def set_review_count(ai_group_id: str, type_key: str, review_count: int | None) -> None:
     get_store()._execute(
-        "UPDATE ai_group_role_profiles SET review_count = ?, updated_at = ? WHERE ai_group_id = ? AND type_key = ?",
-        [review_count, now_iso(), ai_group_id, type_key])
+        sa.update(tables.ai_group_role_profiles)
+        .where(_p.ai_group_id == ai_group_id, _p.type_key == type_key)
+        .values(review_count=review_count, updated_at=now_iso()))
 
 
 def delete(ai_group_id: str, type_key: str) -> None:
     if type_key == COMMON:
         raise ValueError("common profile cannot be deleted")
-    get_store()._execute(
-        "DELETE FROM ai_group_role_profiles WHERE ai_group_id = ? AND type_key = ?",
-        [ai_group_id, type_key])
+    get_store()._execute(sa.delete(tables.ai_group_role_profiles)
+                         .where(_p.ai_group_id == ai_group_id, _p.type_key == type_key))

@@ -146,9 +146,9 @@ const failureText = computed(() => {
   width: 100%;
   box-sizing: border-box;
   padding: 6px 8px;
-  border: 1px solid var(--fg2-border, #c8c8c8);
+  border: 1px solid var(--fg2-field-line, var(--fg2-border, #c8c8c8));
   border-radius: 6px;
-  background: var(--fg2-surface, transparent);
+  background: var(--fg2-field, var(--fg2-surface, transparent));
   color: inherit;
   font: inherit;
   resize: vertical;
@@ -165,4 +165,7 @@ const failureText = computed(() => {
   gap: 10px;
   padding: 16px 24px 20px;
 }
+
+/* FlowGate theme (theme.css). */
+:where(:root[data-flowgate-theme]) .card-discard-reason textarea { border-radius: 8px; }
 </style>
