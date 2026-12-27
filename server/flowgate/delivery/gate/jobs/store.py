@@ -48,7 +48,7 @@ from flowgate.infra.git.locks.manager import _env_num, _fixed_num
 from flowgate.account.settings.system import runtime_values as _runtime_values
 from flowgate.delivery.gate.jobs.job_kinds import (  # noqa: F401 (re-exported)
     KINDS, FREEZE_KINDS, GATE_PUBLISH, GATE_CANCEL_NO_EFFECT, GATE_CANCEL_ABANDONED, GATE_CANCEL_REASONS,
-    GATE_CLEANUP, _CANONICAL_FIELDS, JobProgramError, LeaseLost, new_job_id, new_lease_token, _sha256_hex,
+    GATE_CLEANUP, SOURCE_CARD_CREATE, _CANONICAL_FIELDS, JobProgramError, LeaseLost, new_job_id, new_lease_token, _sha256_hex,
     _canonical_json, _json_or_none, _normalize_branch, _require, fingerprint, SUCCESS, BLOCKED, TRANSIENT,
     UNKNOWN, PERMANENT, HANDOFF, RECOVERY, RunResult,
 )
@@ -114,6 +114,8 @@ def derive_request_key(kind: str, project_id: str, req: dict) -> str:
         return "gpb:" + _require(kind, req, "decision_id")[0]          # the decision id is the key, nothing else
     if kind == GATE_CLEANUP:
         return "gcl:" + ":".join(_require(kind, req, "group_id", "run_id", "cleanup_nonce"))
+    if kind == SOURCE_CARD_CREATE:
+        return "scc:" + ":".join(_require(kind, req, "group_id", "origin", "origin_id", "start_head"))
     client_key = req.get("client_request_key")
     if client_key:
         return f"{kind}:{client_key}"

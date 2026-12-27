@@ -15,7 +15,8 @@ from typing import Optional
 
 KINDS = ("final_approval_publish", "branch_merge_publish", "worktree_provision",
          "worktree_cleanup", "base_publish", "archive_preserve", "archive_restore",
-         "archive_purge", "project_provision", "gate_publish", "gate_cleanup", "git_execution")
+         "archive_purge", "project_provision", "gate_publish", "gate_cleanup", "git_execution",
+         "source_card_create")
 FREEZE_KINDS = frozenset(("final_approval_publish",))
 
 # (operation job): ``gate_publish`` is one confirm gate decision's Git apply, archive
@@ -32,6 +33,14 @@ GATE_CANCEL_REASONS = (GATE_CANCEL_NO_EFFECT, GATE_CANCEL_ABANDONED)
 # group slot after its run completed - its own job, so a lock wait, a crash or a restart resumes it at its recorded
 # step. Its key is a fresh cleanup id per completion (one job per completion, made in the completion's transaction).
 GATE_CLEANUP = "gate_cleanup"
+# ``source_card_create`` makes the card of source changes no card made (a chat's work, a pull of the upstream branch)
+# when it could not be made at once: one job for one card. ``origin_id`` is what changed the source (``chat``: the AI
+# run, ``base_pull``: the work base log entry of a pull by button). One chat run can leave several cards (work, a pull,
+# work again), so ``start_head``, where the branch stood before the card's first commit, is part of the key too: it
+# differs for each card of a run and is the same however often that card is asked for. ``end_head`` is the card's last
+# commit and ``card`` what it is (``chat_work`` / ``base_pull``), both as judged when the run ended; the same key with
+# another of them is refused. No executor is installed yet.
+SOURCE_CARD_CREATE = "source_card_create"
 
 # Meaning fields per kind — requester and time excluded (L 2.13.1).
 _CANONICAL_FIELDS = {
@@ -48,6 +57,7 @@ _CANONICAL_FIELDS = {
     "project_provision": ("project_id", "config_generation"),
     "gate_publish": ("decision_id", "group_id", "run_id", "node_key"),
     "gate_cleanup": ("group_id", "run_id", "cleanup_nonce"),
+    "source_card_create": ("group_id", "origin", "origin_id", "start_head", "end_head", "card"),
 }
 
 
