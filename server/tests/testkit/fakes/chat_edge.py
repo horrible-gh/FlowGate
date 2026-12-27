@@ -31,6 +31,26 @@ def api_chat_context(monkeypatch):
 
 
 @pytest.fixture
+def stop_when_held(monkeypatch):
+    """``stop_when_held()``: the user stops the next chat press while it is admitted, once its call holds an allowance:
+    the call has its token, and no AI was started. The press after it goes on as usual."""
+    from flowgate.interaction.chat.repository import chat_edge_allowances
+    from flowgate.interaction.chat.runtime import start_requests
+
+    check, armed = start_requests.stop_requested, []
+
+    def stopped() -> bool:
+        admitted = start_requests._admitting.get()
+        if armed and admitted and chat_edge_allowances.held():
+            armed.clear()
+            start_requests.cancel(*admitted[0])
+        return check()
+
+    monkeypatch.setattr(start_requests, "stop_requested", stopped)
+    return lambda: armed.append(True)
+
+
+@pytest.fixture
 def no_edge_level_table(db_path):
     """A test database whose levels cannot be read: the table of the picked levels is missing. Prepared with the
     database, before any server code runs."""

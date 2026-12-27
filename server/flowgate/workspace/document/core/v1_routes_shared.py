@@ -16,7 +16,8 @@ from flowgate.workspace.conversation.repository import conversation_turns as con
 from flowgate.workspace.document.repository import document_reviews as db_reviews
 from flowgate.infra.storage.paths import resolve_storage_path
 # verify_bearer is not used here; the two route modules import it from this module.
-from flowgate.ai.source.auth_outbound import verify_bearer, can_read_project, is_chat_token
+from flowgate.ai.source.auth_outbound import verify_bearer, can_read_project, chat_edge_refusal, is_chat_token
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.conversation.turns import markdown as conversation_markdown_service
 from flowgate.workspace.conversation.turns.turn import ConversationTurnError
 from flowgate.interaction.help.url import help_url
@@ -155,7 +156,8 @@ def _resolve_live_content(doc: dict) -> Optional[str]:
     """Resolve the body visible now, falling back to the durable file artifact."""
     if _uses_live_conversation_content(doc):
         try:
-            return conversation_markdown_service.render_markdown(doc["doc_id"])["content"]
+            return ai_run_ports.chat_edge_ai_body(
+                conversation_markdown_service.render_markdown(doc["doc_id"])["content"])
         except ConversationTurnError as exc:
             logger.warning(
                 f"[document/{doc.get('doc_id')}] live CH render failed; using file snapshot: {exc}"

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.interaction.help.url import help_url
+from flowgate.shared import ai_run_ports
 
 
 def _fail(status: int, message: str) -> JSONResponse:
@@ -151,6 +152,15 @@ def _jwt_user(auth: dict) -> Optional[dict]:
 def is_chat_token(auth: dict) -> bool:
     """A chat worker token (``action_scope == "chat"``), never a user JWT."""
     return not auth.get("_is_user_jwt") and auth.get("action_scope") == "chat"
+
+
+def chat_edge_refusal(auth, needs_write: bool = False) -> Optional[JSONResponse]:
+    """The answer to a chat AI that may not change the source now (level 「강」 with a step missing), or None.
+    ``auth`` is the answer of :func:`verify_bearer`; ``needs_write``: the caller does not judge the chat's mode."""
+    refusal = ai_run_ports.chat_edge_source_refusal(auth, needs_write) if isinstance(auth, dict) else None
+    if refusal is None:
+        return None
+    return JSONResponse(status_code=refusal["status"], content={"detail": ai_run_ports.chat_edge_refusal_detail(refusal)})
 
 
 def _reader_user(auth: dict) -> Optional[dict]:

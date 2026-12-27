@@ -119,10 +119,14 @@ def _finish_chat_handoff(result: dict, mention: Optional[str], user_id: str) -> 
 
     if result.get("one_shot_claimed"):
         from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
-        from flowgate.infra.db.connection import now_iso
+        from flowgate.infra.db.connection import get_store, now_iso
 
         try:
-            outcome = db_source_access.commit(user_id, result["project"], result["group_id"], token_id, now_iso())
+            with get_store().transaction():
+                outcome = db_source_access.commit(
+                    user_id, result["project"], result["group_id"], token_id, now_iso())
+                if outcome == "COMMITTED":
+                    ai_run_ports.chat_edge_edit_once_committed(token_id)
         except Exception:
             _log.error(
                 "chat_one_shot_commit_failed token_id=%s user_id=%s",
@@ -168,6 +172,7 @@ def _finish_chat_handoff(result: dict, mention: Optional[str], user_id: str) -> 
                     ),
                 },
             )
+        ai_run_ports.chat_edge_handed_over(token_id)
     return mention
 
 

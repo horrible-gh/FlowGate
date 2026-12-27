@@ -364,6 +364,8 @@ def list_turns(
         from config import settings
         base = str(settings.CONTEXT or "").rstrip("/") + "/api/v1"
         for turn in response["turns"]:
+            if turn["speaker"] == "ai":
+                turn["body"] = ai_run_ports.chat_edge_ai_body(turn["body"])
             if turn.get("images"):
                 turn["images"] = [dict(image, url=message_image_service.conversation_image_url(
                     base, doc_id, image["image_id"])) for image in turn["images"]]

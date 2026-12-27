@@ -60,6 +60,16 @@ def test_every_database_gets_the_same_indexes_in_a_form_it_knows(step):
     assert "INDEX IF NOT EXISTS" not in texts["mysql"]   # MariaDB takes it, MySQL does not
 
 
+def test_the_allowance_table_has_the_same_index_and_one_row_for_an_answer_in_every_database(script):
+    [added] = [step for step in script.walk_revisions() if step.doc == "chat edge allowances"]
+    texts = {kind: "\n".join(getattr(added.module, kind)) for kind in ("sqlite", "mysql", "postgres")}
+
+    for kind, text in texts.items():
+        assert re.findall(r"\bINDEX (?:IF NOT EXISTS )?(\w+)", text) == ["idx_chat_edge_allowances_blocked"], kind
+        assert re.search(r"UNIQUE \(doc_id, turn_seq\)|UNIQUE KEY \w+ \(doc_id, turn_seq\)", text), kind
+    assert "INDEX IF NOT EXISTS" not in texts["mysql"]
+
+
 def test_first_lines_and_name_are_put_in_once_and_an_edited_row_stays(step, tmp_path):
     with migration_seed.open_scratch(KIND, tmp_path) as scratch:
         engine = create_migration_engine(target_of(scratch))

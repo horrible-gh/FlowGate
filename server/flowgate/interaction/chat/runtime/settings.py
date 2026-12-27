@@ -49,6 +49,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from flowgate.interaction.chat.repository import chat_edge_calls as edge_call_store
 from flowgate.interaction.chat.repository import user_chat_case_self_check as case_self_check_store
 from flowgate.interaction.chat.repository import user_chat_command_policy as command_policy_store
 from flowgate.interaction.chat.repository import user_chat_edge_level as edge_level_store
@@ -564,6 +565,9 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                     )
                 if source_mode is not None:
                     source_access_store.upsert(user_id, *scope, source_mode, now)
+                    # before the running calls are narrowed: a call that carries an edit-once on is stored either before
+                    # this (and is narrowed below) or finds the carry closed.
+                    edge_call_store.close_carries(user_id, scope[1], now)
                     db_tokens.narrow_chat_grants(user_id, *scope, source_mode)
                 if command_policy is not None:
                     # own storage; a command-only PATCH leaves the legacy

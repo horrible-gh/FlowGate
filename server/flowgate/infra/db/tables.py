@@ -777,6 +777,10 @@ chat_edge_calls = table("chat_edge_calls", *map(column, (
     "allowance_id", "blocked_action", "missing_steps", "allow_text", "request_seq", "changed_source",
     "source_before", "source_same", "edit_once_carry", "created_at", "updated_at")))
 
+chat_edge_allowances = table("chat_edge_allowances", *map(column, (
+    "allowance_id", "doc_id", "turn_seq", "blocked_token_id", "user_id", "state", "held_token_id", "held_run_id",
+    "created_at", "updated_at")))
+
 user_chat_execution_limits = table("user_chat_execution_limits", *map(column, (
     "user_id", "timeout_seconds", "command_timeout_seconds", "card_followup_limit", "created_at", "updated_at")))
 
