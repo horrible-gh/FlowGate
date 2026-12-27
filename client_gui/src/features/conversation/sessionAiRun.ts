@@ -8,6 +8,9 @@ import { FINAL_TURN_READ_ATTEMPTS, RUN_ADOPT_GRACE_MS, RUN_POLL_MAX, RUN_POLL_MS
 import { isNoResponse, isSourceLocked, isStartCancelled, isStartPending, newStartRequest } from './sessionHelpers'
 import type { ProviderOrigin, SourceAccessMode } from './types'
 
+/** The reads of a poll tick: a timer, not the person, so no permission round starts (shared/api BackgroundReadOption). */
+const POLL_READ = { background: true }
+
 export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   const { accessOfMode, bodyState, currentPoll, enterFlowWait, finalTurnRead, hasProviders, isCurrentChat,
     loadActivities, loadFinalActivities, noteRunEnd, notify, notifyIfCurrent, providerName, queueFollowUp,
@@ -133,7 +136,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
           }
           continue
         }
-        await loadActivities(chatId, gen)
+        await loadActivities(chatId, gen, POLL_READ)
         if (!current()) return
         continue
       }
@@ -176,13 +179,13 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       }
       if (run.status === 'running') {
         if (owned()) showRunDetail(run)
-        await readTurnPages(chatId, state.turns.at(-1)?.seq ?? 0, current)
+        await readTurnPages(chatId, ctx.turnsReadSeq, current, POLL_READ)
         if (!current()) return
-        await loadActivities(chatId, gen)
+        await loadActivities(chatId, gen, POLL_READ)
         if (!current()) return
         continue
       }
-      const afterSeq = bodyState(runId, 'failed') === 'present' ? state.turns.at(-1)?.seq ?? 0 : 0
+      const afterSeq = bodyState(runId, 'failed') === 'present' ? ctx.turnsReadSeq : 0
       const result = await finalTurnRead(chatId, current, afterSeq)
       if (!current() || result.status === 'discarded') return
       terminalRuns.set(runId, run)
@@ -270,7 +273,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     // a press the server has not taken (waiting for a stopped run, or refused while that run is cleaned up)
     // whose chat was left goes on off screen instead of being lost; a stopped press just ends. It carries the
     // mode decided -- unless a stopped run's end is still to come: off screen then waits for that end and reads the
-    // mode again, as settleStop does here (a cancelled edit-once comes back on the server before that end).
+    // mode again, as settleStop does here (a cancelled edit-once is over: the next call reads).
     const leave = (): StartOutcome => {
       if (press.stopped) return 'stopped'
       if (!flowRetry && !ctx.disposed) {
@@ -483,7 +486,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
   }
 
   /**
-   * a call after a stop waits for that run's end -- the server gives a cancelled edit-once back before it ends
+   * a call after a stop waits for that run's end -- an edit-once is over with the call that took it, stopped or not
    * -- and reads the settings then, before it is sent, so the mode shown is the one the call is admitted with. A read
    * that fails leaves the wait to the server (start_pending). False when the press was stopped or its chat left.
    * The press then carries the mode read now (callMode), shown with it (`show`).

@@ -49,7 +49,7 @@ export function scenarioFixture(): Omit<TestScenarioFake, 'writes'> {
         current: state({ outcome: 'pass', exec_id: 'tcx_1', review_result: 'pass', review: pass1 }) }),
       caseRow('tc_2', 'TC-002', 'Manual', { definition_version: 2,
         current: state({ run_state: 'rerun_needed', rerun_reason: 'definition_changed', previous_run: r2, previous_review: fail2, review_result: 'waiting' }) }),
-      caseRow('tc_3', 'TC-003', 'Optional', { checker: 'ai', required: 0, current: state({ run_state: 'not_run', review_result: 'fail_no_run', review: none3 }) }),
+      caseRow('tc_3', 'TC-003', 'Optional', { checker: 'ai', required: 0, current: state({ run_state: 'not_run', review_result: 'fail_no_run', review: none3, left_broken: true }) }),
       caseRow('tc_9', 'TC-009', 'Gone', { state: 'removed', removed_at: SCENARIO_AT }),
     ],
     runs: { tc_1: [r1], tc_2: [r2], tc_3: [], tc_9: [] },
@@ -85,7 +85,7 @@ export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writ
   const start = (caseIds: string[]) => caseIds.map((caseId, n) => {
     const row = caseOf(caseId)!, made = run(`tcx_new${n}`, caseId, { state: 'running', outcome: null, actor_kind: row.check_method === 'code' ? 'server' : 'human' })
     fake.runs[caseId] = [...(fake.runs[caseId] ?? []), made]
-    row.current = { ...(row.current as Raw), run_state: 'running', exec_id: made.exec_id, review_result: 'waiting' }
+    row.current = { ...(row.current as Raw), run_state: 'running', exec_id: made.exec_id, review_result: 'waiting', left_broken: false }
     return made
   })
   apiFake.on('GET /api/v1/flows/:flow/nodes/:node/test-scenario', () => apiFake.ok({ ok: true, scenario: fake.scenario }))
@@ -138,7 +138,7 @@ export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writ
     if (current.run_state === 'running') return httpError(409, { error: 'run_in_progress' })
     const made = run(`tcx_person${fake.runs[caseId]!.length}`, caseId, { actor_kind: 'human', actor_name: 'Me', state: 'broken', outcome: null, broken_reason: body.broken_reason })
     fake.runs[caseId] = [...fake.runs[caseId]!, made]
-    row.current = { ...current, run_state: 'broken', outcome: null, exec_id: made.exec_id, review_result: 'waiting', review: null, previous_review: current.review }
+    row.current = { ...current, run_state: 'broken', outcome: null, exec_id: made.exec_id, review_result: 'waiting', review: null, previous_review: current.review, left_broken: true }
     bump()
     return apiFake.ok({ ok: true, run: made })
   })
@@ -149,7 +149,7 @@ export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writ
       broken_reason: body.broken_reason ?? null, skip_reason: body.skip_reason ?? null }
     fake.runs[caseId] = fake.runs[caseId]!.map(row => (row.exec_id === execId ? done : row))
     const row = caseOf(caseId)!
-    row.current = { ...(row.current as Raw), run_state: body.state, outcome: body.outcome ?? null }
+    row.current = { ...(row.current as Raw), run_state: body.state, outcome: body.outcome ?? null, left_broken: body.state === 'broken' }
     bump()
     return apiFake.ok({ ok: true, run: done })
   })
@@ -165,7 +165,7 @@ export function testScenarioServer(initial: Partial<Omit<TestScenarioFake, 'writ
       const row = review(`tcrv_new${n}`, caseId, execId, String(item.verdict), { note: item.note ?? null, reviewer_kind: 'human', reviewer_name: 'Me' })
       fake.reviews[caseId] = [...(fake.reviews[caseId] ?? []), row]
       const target = caseOf(caseId)!
-      target.current = { ...(target.current as Raw), review_result: execId ? item.verdict : 'fail_no_run', review: row }
+      target.current = { ...(target.current as Raw), review_result: execId ? item.verdict : 'fail_no_run', review: row, left_broken: item.verdict === 'fail' }
       return row
     })
     bump()

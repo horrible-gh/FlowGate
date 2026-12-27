@@ -1,8 +1,9 @@
 """Persistence primitives for append-only conversation turns.
 
-All SQL is authored in the repository's canonical SQLite dialect and passes through
-FlowGateStore's runtime translator.  Transaction ownership stays with callers so a
-unique violation can be rolled back before PostgreSQL is queried again.
+Statements are SQLAlchemy Core.  The ON CONFLICT writes and the insert that computes its
+own seq are SQL text in the canonical SQLite dialect, which FlowGateStore translates.
+Transaction ownership stays with callers so a unique violation can be rolled back before
+PostgreSQL is queried again.
 """
 from __future__ import annotations
 
@@ -10,7 +11,15 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_t = tables.conversation_turns.c
+_p = tables.conversation_participants.c
+_c = tables.conversation_docs.c
+_d = tables.documents.c
 
 PARTICIPANT_KEY_MAX = 160
 MIGRATION_LOCK_TTL_SECONDS = 600
@@ -26,10 +35,14 @@ def compose_participant_key(prefix: str, identity: str) -> str:
     return f"{full[:PARTICIPANT_KEY_MAX - 13]}~{digest}"
 
 
+def _held_by(owner: Optional[str]):
+    # The column is nullable and ``== None`` would match a stored NULL: a missing owner matches no row.
+    return sa.null() if owner is None else _c.lock_owner == owner
+
+
 def current_head_seq(doc_id: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COALESCE(MAX(seq), 0) AS head_seq FROM conversation_turns WHERE doc_id = ?",
-        [doc_id],
+        sa.select(sa.func.coalesce(sa.func.max(_t.seq), 0).label("head_seq")).where(_t.doc_id == doc_id)
     )
     return int((row or {}).get("head_seq") or 0)
 
@@ -37,59 +50,63 @@ def current_head_seq(doc_id: str) -> int:
 def recent_chat(group_id: str, user_id: Optional[str]) -> Optional[str]:
     """The chat (CH) of a Flow with the newest turn, one of ``user_id``'s own first; a chat without turns counts from
     when it was made. None for a Flow without a chat."""
+    # Both columns are nullable: a missing user owns no chat and a missing Flow has none.
+    owned = sa.null() if user_id is None else _d.owner_id == user_id
+    in_flow = sa.null() if group_id is None else _d.group_id == group_id
+    last_at = sa.func.coalesce(sa.func.max(_t.created_at), sa.func.max(_d.created_at)).label("last_at")
+    own = sa.func.max(sa.case((owned, 1), else_=0)).label("own")
     row = get_store()._fetch_one(
-        "SELECT d.doc_id, COALESCE(MAX(t.created_at), MAX(d.created_at)) AS last_at, "
-        "MAX(CASE WHEN d.owner_id = ? THEN 1 ELSE 0 END) AS own FROM documents d "
-        "LEFT JOIN conversation_turns t ON t.doc_id = d.doc_id "
-        "WHERE d.group_id = ? AND d.type_code = 'CH' GROUP BY d.doc_id "
-        "ORDER BY own DESC, last_at DESC, d.doc_id DESC LIMIT 1",
-        [user_id, group_id],
+        sa.select(_d.doc_id, last_at, own).select_from(tables.documents)
+        .outerjoin(tables.conversation_turns, _t.doc_id == _d.doc_id)
+        .where(in_flow, _d.type_code == 'CH').group_by(_d.doc_id)
+        .order_by(own.desc(), last_at.desc(), _d.doc_id.desc()).limit(1)
     )
     return (row or {}).get("doc_id")
 
 
 def get_turn(doc_id: str, seq: int) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM conversation_turns WHERE doc_id = ? AND seq = ?",
-        [doc_id, seq],
+        sa.select(tables.conversation_turns).where(_t.doc_id == doc_id, _t.seq == seq)
     )
 
 
 def get_turn_by_idempotency_hash(doc_id: str, idempotency_hash: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM conversation_turns WHERE doc_id = ? AND idempotency_hash = ?",
-        [doc_id, idempotency_hash],
+        sa.select(tables.conversation_turns)
+        .where(_t.doc_id == doc_id, _t.idempotency_hash == idempotency_hash)
     )
 
 
 def list_turns(doc_id: str) -> list[dict]:
     return get_store()._fetch_all(
-        "SELECT * FROM conversation_turns WHERE doc_id = ? ORDER BY seq ASC", [doc_id]
+        sa.select(tables.conversation_turns).where(_t.doc_id == doc_id).order_by(_t.seq)
     )
 
 
 def count_turns(doc_id: str) -> int:
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS total FROM conversation_turns WHERE doc_id = ?", [doc_id]
+        sa.select(sa.func.count().label("total")).select_from(tables.conversation_turns).where(_t.doc_id == doc_id)
     )
     return int((row or {}).get("total") or 0)
 
 
 def fetch_turns_after(doc_id: str, after_seq: int, limit: int) -> list[dict]:
     """Forward page.  Callers pass limit+1 so "is there more" needs no second query."""
+    # ``> None`` is an error in SQLAlchemy; in SQL it matches no row.
+    newer = sa.null() if after_seq is None else _t.seq > after_seq
     return get_store()._fetch_all(
-        "SELECT * FROM conversation_turns WHERE doc_id = ? AND seq > ? "
-        "ORDER BY seq ASC LIMIT ?",
-        [doc_id, after_seq, limit],
+        sa.select(tables.conversation_turns).where(_t.doc_id == doc_id, newer)
+        .order_by(_t.seq).limit(limit)
     )
 
 
 def fetch_turns_before(doc_id: str, before_seq: int, limit: int) -> list[dict]:
     """Backward page (scroll-up).  Rows come back newest-first; the caller reverses."""
+    # As above: a missing position matches no row.
+    older = sa.null() if before_seq is None else _t.seq < before_seq
     return get_store()._fetch_all(
-        "SELECT * FROM conversation_turns WHERE doc_id = ? AND seq < ? "
-        "ORDER BY seq DESC LIMIT ?",
-        [doc_id, before_seq, limit],
+        sa.select(tables.conversation_turns).where(_t.doc_id == doc_id, older)
+        .order_by(_t.seq.desc()).limit(limit)
     )
 
 
@@ -100,9 +117,8 @@ def first_turns(doc_id: str, limit: int) -> list[dict]:
 def latest_user_locale(doc_id: str) -> Optional[str]:
     """The locale of the newest person turn (a FlowGate turn speaks it)."""
     row = get_store()._fetch_one(
-        "SELECT locale FROM conversation_turns WHERE doc_id = ? AND speaker = 'user' "
-        "ORDER BY seq DESC LIMIT 1",
-        [doc_id],
+        sa.select(_t.locale).where(_t.doc_id == doc_id, _t.speaker == 'user')
+        .order_by(_t.seq.desc()).limit(1)
     )
     return (row or {}).get("locale")
 
@@ -153,14 +169,11 @@ def insert_migrated_turn(
     body_hash: str, based_on_seq: int, idempotency_key: str,
     idempotency_hash: str, created_at: str,
 ) -> dict:
-    get_store()._execute(
-        "INSERT INTO conversation_turns "
-        "(doc_id, seq, speaker, participant_key, display_name, locale, body, body_hash, "
-        "based_on_seq, stale_since_seq, source_run_id, idempotency_key, "
-        "idempotency_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)",
-        [doc_id, seq, speaker, participant_key, display_name, locale, body, body_hash,
-         based_on_seq, idempotency_key, idempotency_hash, created_at],
-    )
+    get_store()._execute(sa.insert(tables.conversation_turns).values(
+        doc_id=doc_id, seq=seq, speaker=speaker, participant_key=participant_key, display_name=display_name,
+        locale=locale, body=body, body_hash=body_hash, based_on_seq=based_on_seq, stale_since_seq=None,
+        source_run_id=None, idempotency_key=idempotency_key, idempotency_hash=idempotency_hash,
+        created_at=created_at))
     row = get_turn(doc_id, seq)
     if row is None:
         raise RuntimeError("migrated conversation turn insert produced no row")
@@ -172,10 +185,11 @@ def compute_stale_since(
 ) -> Optional[int]:
     if based_on_seq >= assigned_seq - 1:
         return None
+    # ``!= None`` would be IS NOT NULL and match every row: a missing key matches none.
+    by_others = sa.null() if participant_key is None else _t.participant_key != participant_key
     row = get_store()._fetch_one(
-        "SELECT MIN(seq) AS stale_since_seq FROM conversation_turns "
-        "WHERE doc_id = ? AND seq > ? AND seq < ? AND participant_key <> ?",
-        [doc_id, based_on_seq, assigned_seq, participant_key],
+        sa.select(sa.func.min(_t.seq).label("stale_since_seq"))
+        .where(_t.doc_id == doc_id, _t.seq > based_on_seq, _t.seq < assigned_seq, by_others)
     )
     value = (row or {}).get("stale_since_seq")
     return int(value) if value is not None else None
@@ -183,15 +197,15 @@ def compute_stale_since(
 
 def set_stale_since(doc_id: str, seq: int, stale_since_seq: Optional[int]) -> None:
     get_store()._execute(
-        "UPDATE conversation_turns SET stale_since_seq = ? WHERE doc_id = ? AND seq = ?",
-        [stale_since_seq, doc_id, seq],
+        sa.update(tables.conversation_turns).where(_t.doc_id == doc_id, _t.seq == seq)
+        .values(stale_since_seq=stale_since_seq)
     )
 
 
 def get_participant(doc_id: str, participant_key: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM conversation_participants WHERE doc_id = ? AND participant_key = ?",
-        [doc_id, participant_key],
+        sa.select(tables.conversation_participants)
+        .where(_p.doc_id == doc_id, _p.participant_key == participant_key)
     )
 
 
@@ -199,10 +213,9 @@ def list_participants(doc_id: str) -> list[dict]:
     # FlowGate's own turns (system:*, e.g. the chat commit notice) keep their row for
     # read positions, but FlowGate is not a participant of the conversation.
     return get_store()._fetch_all(
-        "SELECT * FROM conversation_participants"
-        " WHERE doc_id = ? AND participant_key NOT LIKE 'system:%'"
-        " ORDER BY first_seen_seq, id",
-        [doc_id],
+        sa.select(tables.conversation_participants)
+        .where(_p.doc_id == doc_id, _p.participant_key.not_like('system:%'))
+        .order_by(_p.first_seen_seq, _p.id)
     )
 
 
@@ -286,15 +299,15 @@ def advance_participant_cursor(
     ts = now_iso()
     store = get_store()
     store._execute(
-        "UPDATE conversation_participants SET last_read_seq = ?, last_seen_at = ? "
-        "WHERE doc_id = ? AND participant_key = ? AND last_read_seq < ?",
-        [upto, ts, doc_id, participant_key, upto],
+        sa.update(tables.conversation_participants)
+        .where(_p.doc_id == doc_id, _p.participant_key == participant_key, _p.last_read_seq < upto)
+        .values(last_read_seq=upto, last_seen_at=ts)
     )
     if reason == "viewed":
         store._execute(
-            "UPDATE conversation_participants SET last_viewed_seq = ? "
-            "WHERE doc_id = ? AND participant_key = ? AND last_viewed_seq < ?",
-            [upto, doc_id, participant_key, upto],
+            sa.update(tables.conversation_participants)
+            .where(_p.doc_id == doc_id, _p.participant_key == participant_key, _p.last_viewed_seq < upto)
+            .values(last_viewed_seq=upto)
         )
     return get_participant(doc_id, participant_key)
 
@@ -304,12 +317,9 @@ def record_backward_page_audit(
     before_seq: int, returned_count: int,
 ) -> None:
     """Append an audit fact for a scroll-up read without touching participant cursors."""
-    get_store()._execute(
-        "INSERT INTO conversation_backward_page_audit "
-        "(doc_id, participant_key, actor_kind, before_seq, returned_count, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        [doc_id, participant_key, actor_kind, int(before_seq), int(returned_count), now_iso()],
-    )
+    get_store()._execute(sa.insert(tables.conversation_backward_page_audit).values(
+        doc_id=doc_id, participant_key=participant_key, actor_kind=actor_kind, before_seq=int(before_seq),
+        returned_count=int(returned_count), created_at=now_iso()))
 
 
 def list_ch_docs_needing_migration(limit: Optional[int] = None) -> list[dict]:
@@ -320,22 +330,20 @@ def list_ch_docs_needing_migration(limit: Optional[int] = None) -> list[dict]:
     Ordered by ``doc_id`` so repeated calls make steady, deterministic forward progress
     through the backlog rather than re-shuffling on ``updated_at`` drift.
     """
-    sql = (
-        "SELECT d.doc_id AS doc_id FROM documents d "
-        "LEFT JOIN conversation_docs c ON c.doc_id = d.doc_id "
-        "WHERE d.type_code = 'CH' AND COALESCE(c.migration_state, 'pending') <> 'migrated' "
-        "ORDER BY d.doc_id ASC"
+    waiting = (
+        sa.select(_d.doc_id).select_from(tables.documents)
+        .outerjoin(tables.conversation_docs, _c.doc_id == _d.doc_id)
+        .where(_d.type_code == 'CH', sa.func.coalesce(_c.migration_state, 'pending') != 'migrated')
+        .order_by(_d.doc_id)
     )
-    params: list = []
     if limit is not None:
-        sql += " LIMIT ?"
-        params.append(int(limit))
-    return get_store()._fetch_all(sql, params)
+        waiting = waiting.limit(int(limit))
+    return get_store()._fetch_all(waiting)
 
 
 def get_migration(doc_id: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM conversation_docs WHERE doc_id = ?", [doc_id]
+        sa.select(tables.conversation_docs).where(_c.doc_id == doc_id)
     )
 
 
@@ -364,11 +372,12 @@ def acquire_migration_lock(doc_id: str, owner: str) -> bool:
     now_value = now_dt.isoformat(timespec="seconds")
     cutoff = (now_dt - timedelta(seconds=MIGRATION_LOCK_TTL_SECONDS)).isoformat(timespec="seconds")
     get_store()._execute(
-        "UPDATE conversation_docs SET migration_state = 'in_progress', lock_owner = ?, "
-        "lock_acquired_at = ?, failure_reason = NULL, updated_at = ? WHERE doc_id = ? "
-        "AND (migration_state IN ('pending', 'failed') OR "
-        "(migration_state = 'in_progress' AND lock_acquired_at < ?))",
-        [owner, now_value, now_value, doc_id, cutoff],
+        sa.update(tables.conversation_docs)
+        .where(_c.doc_id == doc_id,
+               sa.or_(_c.migration_state.in_(['pending', 'failed']),
+                      sa.and_(_c.migration_state == 'in_progress', _c.lock_acquired_at < cutoff)))
+        .values(migration_state='in_progress', lock_owner=owner, lock_acquired_at=now_value,
+                failure_reason=None, updated_at=now_value)
     )
     row = get_migration(doc_id)
     return bool(row and row.get("migration_state") == "in_progress" and row.get("lock_owner") == owner)
@@ -381,22 +390,19 @@ def reset_migration_data(doc_id: str, owner: str) -> None:
         row = get_migration(doc_id)
         if not row or row.get("lock_owner") != owner:
             raise RuntimeError("conversation migration lock is not owned")
-        store._execute("DELETE FROM conversation_participants WHERE doc_id = ?", [doc_id])
-        store._execute("DELETE FROM conversation_turns WHERE doc_id = ?", [doc_id])
+        store._execute(sa.delete(tables.conversation_participants).where(_p.doc_id == doc_id))
+        store._execute(sa.delete(tables.conversation_turns).where(_t.doc_id == doc_id))
         store._execute(
-            "UPDATE conversation_docs SET turns_migrated = 0, updated_at = ? "
-            "WHERE doc_id = ? AND lock_owner = ?",
-            [now_iso(), doc_id, owner],
+            sa.update(tables.conversation_docs).where(_c.doc_id == doc_id, _held_by(owner))
+            .values(turns_migrated=0, updated_at=now_iso())
         )
 
 def mark_migrated(doc_id: str, owner: str, intro: str, turns_migrated: int) -> None:
     ts = now_iso()
     get_store()._execute(
-        "UPDATE conversation_docs SET migration_state = 'migrated', intro = ?, "
-        "failure_reason = NULL, turns_migrated = ?, lock_owner = NULL, "
-        "lock_acquired_at = NULL, migrated_at = ?, updated_at = ? "
-        "WHERE doc_id = ? AND lock_owner = ?",
-        [intro, turns_migrated, ts, ts, doc_id, owner],
+        sa.update(tables.conversation_docs).where(_c.doc_id == doc_id, _held_by(owner))
+        .values(migration_state='migrated', intro=intro, failure_reason=None, turns_migrated=turns_migrated,
+                lock_owner=None, lock_acquired_at=None, migrated_at=ts, updated_at=ts)
     )
 
 
@@ -404,13 +410,12 @@ def mark_failed(doc_id: str, owner: str, reason: str) -> None:
     ts = now_iso()
     store = get_store()
     with store.transaction():
-        store._execute("DELETE FROM conversation_participants WHERE doc_id = ?", [doc_id])
-        store._execute("DELETE FROM conversation_turns WHERE doc_id = ?", [doc_id])
+        store._execute(sa.delete(tables.conversation_participants).where(_p.doc_id == doc_id))
+        store._execute(sa.delete(tables.conversation_turns).where(_t.doc_id == doc_id))
         store._execute(
-            "UPDATE conversation_docs SET migration_state = 'failed', failure_reason = ?, "
-            "turns_migrated = 0, lock_owner = NULL, lock_acquired_at = NULL, updated_at = ? "
-            "WHERE doc_id = ? AND lock_owner = ?",
-            [reason[:2000], ts, doc_id, owner],
+            sa.update(tables.conversation_docs).where(_c.doc_id == doc_id, _held_by(owner))
+            .values(migration_state='failed', failure_reason=reason[:2000], turns_migrated=0,
+                    lock_owner=None, lock_acquired_at=None, updated_at=ts)
         )
 
 
@@ -429,12 +434,9 @@ def rebuild_participants(doc_id: str) -> None:
         item["seen"] = turn["created_at"]
         if turn.get("display_name"):
             item["display_name"] = turn["display_name"]
-    store._execute("DELETE FROM conversation_participants WHERE doc_id = ?", [doc_id])
+    store._execute(sa.delete(tables.conversation_participants).where(_p.doc_id == doc_id))
     for key, item in grouped.items():
-        store._execute(
-            "INSERT INTO conversation_participants "
-            "(doc_id, participant_key, kind, display_name, first_seen_seq, last_read_seq, "
-            "last_viewed_seq, last_written_seq, last_seen_at) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)",
-            [doc_id, key, item["kind"], item["display_name"], item["first"],
-             item["last"], item["seen"]],
-        )
+        store._execute(sa.insert(tables.conversation_participants).values(
+            doc_id=doc_id, participant_key=key, kind=item["kind"], display_name=item["display_name"],
+            first_seen_seq=item["first"], last_read_seq=0, last_viewed_seq=0, last_written_seq=item["last"],
+            last_seen_at=item["seen"]))

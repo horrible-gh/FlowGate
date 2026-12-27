@@ -42,6 +42,9 @@ ISSUER_LACKS_APPROVE = "issuer_lacks_approve"
 # person's command or save) as ``review.assigned.CHAIN_LIMIT`` allows and opened no next one. Not a system error:
 # nothing retries it automatically; a person's explicit step / full command re-enters it (``command_reentry_due``).
 REVIEW_CHAIN_LIMIT = "review_chain_limit"
+# A test card's review ended with broken cases left and no card comes after it (``review_not_passed:cases_left_broken``,
+# ``review.broken``): a person's wait. The server approves it once every case passed; an explicit command re-enters it.
+CASES_LEFT_BROKEN = "cases_left_broken"
 
 # How many system error records of one submission (the node's attempt and document) the reconciliation retries up to.
 # Each retry that fails records its reason again, so the count is the records themselves: no new store, nothing
@@ -96,7 +99,8 @@ def command_reentry_due(reason: Optional[str]) -> bool:
     Permission, unknown reasons and instruction approval gates remain blocked.
     """
     return (command_rerequest_due(reason) or reason in (
-        REVIEW_NOT_PASSED + "review_verdict_hold", REVIEW_NOT_PASSED + "restart_orphaned", COMPLETION_MISSING,
+        REVIEW_NOT_PASSED + "review_verdict_hold", REVIEW_NOT_PASSED + "restart_orphaned",
+        REVIEW_NOT_PASSED + CASES_LEFT_BROKEN, COMPLETION_MISSING,
         REVIEW_NOT_STARTED, REVIEW_RESULT_UNKNOWN, APPROVAL_REFUSED, STAGE_NOT_PERSON, REVIEW_CHAIN_LIMIT)
         or isinstance(reason, str) and reason.startswith(RUN_NOT_CLEAN))
 

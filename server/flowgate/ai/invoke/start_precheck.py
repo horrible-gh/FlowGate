@@ -27,7 +27,10 @@ import json
 import logging
 from typing import Callable, Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.workflow.repository.events import insert_event
 from flowgate.flow.graph.ports import card_document_ports
@@ -35,6 +38,9 @@ from flowgate.flow.card.identity.card_memo_hooks import SECTION_SEPARATOR
 from flowgate.infra.storage.body import body_read_state
 
 _log = logging.getLogger(__name__)
+
+_d = tables.documents.c
+_ev = tables.events.c
 
 PRECHECK_BATCH = 200                         # rows read at a time; every target is checked
 EVENT_TYPE = "ai_start_unreadable_docs"      # 1.4 / the plan
@@ -78,8 +84,7 @@ def qna_targets(doc: dict) -> list[str]:
 # ── the check ────────────────────────────────────────────────────────────────
 
 def _rows(doc_ids: list[str]) -> dict[str, dict]:
-    placeholders = ",".join("?" for _ in doc_ids)
-    rows = get_store()._fetch_all(f"SELECT * FROM documents WHERE doc_id IN ({placeholders})", list(doc_ids))
+    rows = get_store()._fetch_all(sa.select(tables.documents).where(_d.doc_id.in_(list(doc_ids))))
     return {row["doc_id"]: row for row in rows}
 
 
@@ -157,8 +162,8 @@ def _checked(mention: str, targets: Callable[[], list[str]], *, kind: str, start
 
 
 def _already_recorded(start_doc_id: str, ai_run_id: str) -> bool:
-    rows = get_store()._fetch_all("SELECT note FROM events WHERE doc_id = ? AND event_type = ?",
-                                  [start_doc_id, EVENT_TYPE])
+    rows = get_store()._fetch_all(
+        sa.select(_ev.note).where(_ev.doc_id == start_doc_id, _ev.event_type == EVENT_TYPE))
     for row in rows:                                   # the note JSON is read here, never matched with LIKE
         try:
             if json.loads(row.get("note") or "{}").get("ai_run_id") == ai_run_id:

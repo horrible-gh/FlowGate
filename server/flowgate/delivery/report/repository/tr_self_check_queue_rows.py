@@ -10,15 +10,21 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any, Callable
+from typing import Callable
+
+import sqlalchemy as sa
 
 from flowgate.infra.db import dialect as _dialect
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.report.repository.tr_self_check_rows import (
-    SelfCheckQuotaExhausted, _lock_host_capacity, _normalize_row, _progress_stamp, _require_open_owner,
-    _truncate_diagnostic, _validate_hash64, decide_reservation, get_run, host_reservations, verify_used,
+    SelfCheckQuotaExhausted, _below, _equals, _lock_host_capacity, _normalize_row, _progress_stamp,
+    _require_open_owner, _truncate_diagnostic, _validate_hash64, decide_reservation, get_run,
+    host_reservations, verify_used,
 )
 from flowgate.delivery.report.repository.tr_self_check_scopes import _require_progress_owner
+
+_r = tables.tr_self_check_runs.c
 
 
 # ── 0053 1-B: the Self-check queue (migration 201) ──────────────────────────────
@@ -102,56 +108,50 @@ def create_queued(
         lock_first = store.dialect != _dialect.SQLITE
         if draft and lock_first:
             _require_open_owner(store, owner_token_id)
-        store._execute(
-            "INSERT INTO tr_self_check_runs ("
-            " self_check_run_id, project_id, group_id, tr_doc_id, owner_token_id, draft_doc_ref, requested_by,"
-            " policy_version, program, args_json, resolved_executable_path,"
-            " resolved_executable_name, executable_origin, cwd_relative, timeout_seconds,"
-            " env_keys_json, status, active_key, exit_code, timed_out, cancel_requested,"
-            " source_changed_during_run, worktree_state_changed, recovery_state,"
-            " cleanup_pending, created_at, updated_at, owner_marker, attempt_id, input_commit,"
-            " cpu_share_requested, enqueued_at, snapshot_path, queue_key, queue_requeue_count, queue_order,"
-            " source_head_before, source_branch_before, source_refs_hash_before,"
-            " source_index_hash_before, source_status_hash_before, index_lock_before"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, NULL, 0, 0, 0, 0,"
-            " 'none', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                run_id, project_id, group_id, tr_doc_id, owner_token_id, draft_doc_ref, requested_by,
-                policy_version, program, args_json, resolved_executable_path,
-                resolved_executable_name, executable_origin, cwd_relative, timeout_seconds,
-                env_keys_json, now, now, owner_marker, attempt_id, input_commit,
-                cpu_share_requested, now, snapshot_path, queue_key, order,
-                before.get("head"), before.get("branch"), before.get("refs_hash"),
-                before.get("index_hash"), before.get("status_hash"),
-                None if before.get("index_lock") is None else int(bool(before.get("index_lock"))),
-            ],
-        )
+        store._execute(sa.insert(tables.tr_self_check_runs).values(
+            self_check_run_id=run_id, project_id=project_id, group_id=group_id, tr_doc_id=tr_doc_id,
+            owner_token_id=owner_token_id, draft_doc_ref=draft_doc_ref, requested_by=requested_by,
+            policy_version=policy_version, program=program, args_json=args_json,
+            resolved_executable_path=resolved_executable_path,
+            resolved_executable_name=resolved_executable_name, executable_origin=executable_origin,
+            cwd_relative=cwd_relative, timeout_seconds=timeout_seconds, env_keys_json=env_keys_json,
+            status="queued", active_key=None, exit_code=None, timed_out=0, cancel_requested=0,
+            source_changed_during_run=0, worktree_state_changed=0, recovery_state="none",
+            cleanup_pending=0, created_at=now, updated_at=now, owner_marker=owner_marker,
+            attempt_id=attempt_id, input_commit=input_commit, cpu_share_requested=cpu_share_requested,
+            enqueued_at=now, snapshot_path=snapshot_path, queue_key=queue_key, queue_requeue_count=0,
+            queue_order=order, source_head_before=before.get("head"),
+            source_branch_before=before.get("branch"), source_refs_hash_before=before.get("refs_hash"),
+            source_index_hash_before=before.get("index_hash"),
+            source_status_hash_before=before.get("status_hash"),
+            index_lock_before=(None if before.get("index_lock") is None
+                               else int(bool(before.get("index_lock"))))))
         if progress_owner is not None:
             keys = ("scope_id", "ai_run_id", "hop_id", "provider_attempt_id",
                     "owner_token_id", "project_id", "group_id")
-            store._execute(
-                "INSERT INTO tr_self_check_run_progress (self_check_run_id, "
-                + ", ".join(keys) + ", progress_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [run_id, *(progress_owner[k] for k in keys), _progress_stamp()],
-            )
+            store._execute(sa.insert(tables.tr_self_check_run_progress).values(
+                {"self_check_run_id": run_id, **{k: progress_owner[k] for k in keys},
+                 "progress_at": _progress_stamp()}))
         if draft and not lock_first:
             _require_open_owner(store, owner_token_id)
         if verify_limits is not None:
             store._execute(
-                "UPDATE tr_self_check_runs SET verify_stage_key = ?, verify_max_runs = ?, verify_timeout_sec = ? WHERE self_check_run_id = ?",
-                [verify_limits["stage_key"], verify_limits["max_runs"], verify_limits["run_timeout_sec"], run_id])
+                sa.update(tables.tr_self_check_runs).where(_equals(_r.self_check_run_id, run_id))
+                .values(verify_stage_key=verify_limits["stage_key"], verify_max_runs=verify_limits["max_runs"],
+                        verify_timeout_sec=verify_limits["run_timeout_sec"]))
         if supersede_code is not None:
+            other = sa.null() if run_id is None else _r.self_check_run_id != run_id
             older = store._fetch_all(
-                "SELECT self_check_run_id FROM tr_self_check_runs WHERE queue_key = ?"
-                " AND status = 'queued' AND self_check_run_id <> ? AND queue_order < ?",
-                [queue_key, run_id, order]) or []
+                sa.select(_r.self_check_run_id)
+                .where(_equals(_r.queue_key, queue_key), _r.status == "queued", other,
+                       _r.queue_order < order)) or []
             for item in older:
                 if store._execute_affected(
-                        "UPDATE tr_self_check_runs SET status = 'cancelled', error_code = ?,"
-                        " cancel_requested = 1, finished_at = ?, updated_at = ?"
-                        " WHERE self_check_run_id = ? AND status = 'queued' AND queue_key = ?"
-                        " AND queue_order < ?",
-                        [supersede_code, now, now, item["self_check_run_id"], queue_key, order]):
+                        sa.update(tables.tr_self_check_runs)
+                        .where(_equals(_r.self_check_run_id, item["self_check_run_id"]), _r.status == "queued",
+                               _equals(_r.queue_key, queue_key), _r.queue_order < order)
+                        .values(status="cancelled", error_code=supersede_code, cancel_requested=1,
+                                finished_at=now, updated_at=now)):
                     superseded.append(item["self_check_run_id"])
     row = get_run(run_id)
     if row is not None:
@@ -166,7 +166,7 @@ def _card_next_order(store, queue_key: str) -> str:
     from datetime import datetime, timedelta
     order = _progress_stamp()
     top = store._fetch_one(
-        "SELECT MAX(queue_order) AS top FROM tr_self_check_runs WHERE queue_key = ?", [queue_key])
+        sa.select(sa.func.max(_r.queue_order).label("top")).where(_equals(_r.queue_key, queue_key)))
     highest = (top or {}).get("top")
     if highest and highest >= order:
         order = (datetime.fromisoformat(highest) + timedelta(microseconds=1)).isoformat(timespec="microseconds")
@@ -177,12 +177,12 @@ def _end_queued(run_id: str, status: str, error_code: str | None, cancel: bool,
                 detail: str | None = None) -> dict | None:
     now = now_iso()
     affected = get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET status = ?, error_code = ?,"
-        " cancel_requested = CASE WHEN ? = 1 THEN 1 ELSE cancel_requested END,"
-        " stderr_tail = COALESCE(?, stderr_tail), finished_at = ?, updated_at = ?"
-        " WHERE self_check_run_id = ? AND status = 'queued'",
-        [status, error_code, 1 if cancel else 0, _truncate_diagnostic(detail), now, now, run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status == "queued")
+        .values(status=status, error_code=error_code,
+                cancel_requested=1 if cancel else _r.cancel_requested,
+                stderr_tail=sa.func.coalesce(_truncate_diagnostic(detail), _r.stderr_tail),
+                finished_at=now, updated_at=now))
     return get_run(run_id) if affected else None
 
 
@@ -200,24 +200,25 @@ def fail_queued(run_id: str, error_code: str, detail: str | None = None) -> dict
 def queued_of_card(queue_key: str, *, exclude_run_id: str | None = None) -> list[dict]:
     """The card's queued (not started) runs, oldest first."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE queue_key = ? AND status = 'queued'"
-        " ORDER BY queue_order ASC, self_check_run_id ASC", [queue_key])
+        sa.select(tables.tr_self_check_runs)
+        .where(_equals(_r.queue_key, queue_key), _r.status == "queued")
+        .order_by(_r.queue_order.asc(), _r.self_check_run_id.asc()))
     return [_normalize_row(r) for r in rows if r and r["self_check_run_id"] != exclude_run_id]
 
 
 def card_runs(queue_key: str, limit: int = 20) -> list[dict]:
     """The card's queue runs, newest first."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE queue_key = ?"
-        " ORDER BY queue_order DESC, self_check_run_id DESC LIMIT ?", [queue_key, limit])
+        sa.select(tables.tr_self_check_runs).where(_equals(_r.queue_key, queue_key))
+        .order_by(_r.queue_order.desc(), _r.self_check_run_id.desc()).limit(limit))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
 def list_queued(limit: int = 500) -> list[dict]:
     """Every queued run in queue order (oldest request first)."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE status = 'queued'"
-        " ORDER BY queue_order ASC, self_check_run_id ASC LIMIT ?", [limit])
+        sa.select(tables.tr_self_check_runs).where(_r.status == "queued")
+        .order_by(_r.queue_order.asc(), _r.self_check_run_id.asc()).limit(limit))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
@@ -226,10 +227,12 @@ def queue_position(run_id: str) -> int | None:
     row = get_run(run_id)
     if not row or row["status"] != QUEUED:
         return None
+    order = row["queue_order"]
     ahead = get_store()._fetch_one(
-        "SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE status = 'queued'"
-        " AND (queue_order < ? OR (queue_order = ? AND self_check_run_id < ?))",
-        [row["queue_order"], row["queue_order"], run_id])
+        sa.select(sa.func.count().label("n")).select_from(tables.tr_self_check_runs)
+        .where(_r.status == "queued",
+               sa.or_(_below(_r.queue_order, order),
+                      sa.and_(_equals(_r.queue_order, order), _r.self_check_run_id < run_id))))
     return int(ahead["n"]) + 1
 
 
@@ -240,9 +243,9 @@ def _copies_in_use(store, copy_of: Callable[[dict], str | None]) -> set[str]:
     longer be read on disk still holds its copy. Only a run claimed before that column existed
     falls back to ``copy_of``; a run whose copy is unknown (not a queue run) holds none."""
     rows = store._fetch_all(
-        "SELECT self_check_run_id, snapshot_path, copy_key FROM tr_self_check_runs"
-        " WHERE status IN ('pending', 'running')"
-        " AND (copy_key IS NOT NULL OR snapshot_path IS NOT NULL)") or []
+        sa.select(_r.self_check_run_id, _r.snapshot_path, _r.copy_key)
+        .where(_r.status.in_(["pending", "running"]),
+               sa.or_(_r.copy_key.is_not(None), _r.snapshot_path.is_not(None)))) or []
     return {copy for copy in (r["copy_key"] or copy_of(r) for r in rows) if copy}
 
 
@@ -262,8 +265,8 @@ def _next_queued(store, copy_of: Callable[[dict], str | None] | None = None) -> 
     side by side. A request whose copy is unknown is never skipped (it fails on its own when it
     starts). Without ``copy_of`` nothing is skipped."""
     firsts = store._fetch_all(
-        "SELECT project_id, MIN(queue_order) AS first_order FROM tr_self_check_runs"
-        " WHERE status = 'queued' AND cancel_requested = 0 GROUP BY project_id") or []
+        sa.select(_r.project_id, sa.func.min(_r.queue_order).label("first_order"))
+        .where(_r.status == "queued", _r.cancel_requested == 0).group_by(_r.project_id)) or []
     if not firsts:
         return None
     first = {r["project_id"]: r["first_order"] or "" for r in firsts}
@@ -271,22 +274,23 @@ def _next_queued(store, copy_of: Callable[[dict], str | None] | None = None) -> 
     last: dict[str, str] = {}
     for at in range(0, len(projects), 500):
         chunk = projects[at:at + 500]
-        placeholders = ", ".join("?" for _ in chunk)
         for r in store._fetch_all(
-                "SELECT project_id, MAX(queue_claimed_at) AS last_claim FROM tr_self_check_runs"
-                f" WHERE queue_claimed_at IS NOT NULL AND project_id IN ({placeholders})"
-                " GROUP BY project_id", chunk) or []:
+                sa.select(_r.project_id, sa.func.max(_r.queue_claimed_at).label("last_claim"))
+                .where(_r.queue_claimed_at.is_not(None), _r.project_id.in_(chunk))
+                .group_by(_r.project_id)) or []:
             last[r["project_id"]] = r["last_claim"]
     order = sorted(projects, key=lambda p: (last.get(p) is not None, last.get(p) or "", first[p], p))
     if copy_of is None:
         return store._fetch_one(
-            "SELECT * FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
-            " AND project_id = ? ORDER BY queue_order ASC, self_check_run_id ASC LIMIT 1", [order[0]])
+            sa.select(tables.tr_self_check_runs)
+            .where(_r.status == "queued", _r.cancel_requested == 0, _r.project_id == order[0])
+            .order_by(_r.queue_order.asc(), _r.self_check_run_id.asc()).limit(1))
     busy = _copies_in_use(store, copy_of)
     for project in order:
         for row in store._fetch_all(
-                "SELECT * FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
-                " AND project_id = ? ORDER BY queue_order ASC, self_check_run_id ASC", [project]) or []:
+                sa.select(tables.tr_self_check_runs)
+                .where(_r.status == "queued", _r.cancel_requested == 0, _r.project_id == project)
+                .order_by(_r.queue_order.asc(), _r.self_check_run_id.asc())) or []:
             copy = copy_of(row) if busy else None
             if copy is None or copy not in busy:
                 return row
@@ -297,23 +301,22 @@ def host_active_runs(host_node_key: str | None, exclude: list[str] | None = None
     """How many active (pending/running) runs count against the host, by the same rule as
     ``host_reservations``. ``exclude``: run ids left out (claimed runs still waiting for
     the command RAM budget -- the status counts them as waiting, not running)."""
-    sql = "SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
-    params: list[Any] = []
+    active = (sa.select(sa.func.count().label("n")).select_from(tables.tr_self_check_runs)
+              .where(_r.status.in_(["pending", "running"])))
     if host_node_key is not None:
-        sql += " AND (host_node_key = ? OR host_node_key IS NULL)"
-        params.append(host_node_key)
+        active = active.where(sa.or_(_r.host_node_key == host_node_key, _r.host_node_key.is_(None)))
     ids = sorted(set(exclude or []))[:500]
     if ids:
-        sql += " AND self_check_run_id NOT IN (" + ", ".join("?" for _ in ids) + ")"
-        params.extend(ids)
-    row = get_store()._fetch_one(sql, params) or {}
+        active = active.where(_r.self_check_run_id.not_in(ids))
+    row = get_store()._fetch_one(active) or {}
     return int(row.get("n") or 0)
 
 
 def count_queued() -> int:
     """Requests waiting in the queue (not cancelled)."""
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0") or {}
+        sa.select(sa.func.count().label("n")).select_from(tables.tr_self_check_runs)
+        .where(_r.status == "queued", _r.cancel_requested == 0)) or {}
     return int(row.get("n") or 0)
 
 
@@ -360,26 +363,28 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
         claim = f"{instance_id}/{uuid.uuid4().hex}"
         copy_key = copy_of(row) if copy_of is not None else None
         affected = store._execute_affected(
-            "UPDATE tr_self_check_runs SET status = 'pending', queue_lease_owner = ?,"
-            " queue_lease_until = ?, owner_instance_id = ?, host_node_key = ?,"
-            " cpu_reservation = ?, started_at = ?, queue_claimed_at = ?, copy_key = ?, updated_at = ?"
-            " WHERE self_check_run_id = ? AND status = 'queued' AND cancel_requested = 0",
-            [claim, lease_until, instance_id, host_node_key, reservation, now,
-             _progress_stamp(), copy_key, now, row["self_check_run_id"]])
+            sa.update(tables.tr_self_check_runs)
+            .where(_equals(_r.self_check_run_id, row["self_check_run_id"]), _r.status == "queued",
+                   _r.cancel_requested == 0)
+            .values(status="pending", queue_lease_owner=claim, queue_lease_until=lease_until,
+                    owner_instance_id=instance_id, host_node_key=host_node_key, cpu_reservation=reservation,
+                    started_at=now, queue_claimed_at=_progress_stamp(), copy_key=copy_key, updated_at=now))
     return get_run(row["self_check_run_id"]) if affected else None
 
 
 def renew_lease(run_id: str, claim: str, lease_until: str) -> bool:
     """The claiming worker keeps its lease while it drives the run. False = ``claim`` is no
-    longer the run's claim (handed over, ended): the worker must stop driving the run."""
-    return get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET queue_lease_until = ?"
-        " WHERE self_check_run_id = ? AND queue_lease_owner = ? AND status IN ('pending', 'running')",
-        [lease_until, run_id, claim]) > 0
+    longer the run's claim (handed over, ended): the worker must stop driving the run. Two
+    renewals in one second write the same ``lease_until``, so the run is matched, not counted."""
+    held = (_equals(_r.self_check_run_id, run_id), _equals(_r.queue_lease_owner, claim),
+            _r.status.in_(["pending", "running"]))
+    return get_store()._execute_matched(
+        sa.update(tables.tr_self_check_runs).where(*held).values(queue_lease_until=lease_until),
+        sa.select(_r.self_check_run_id).where(*held)) > 0
 
 
-_UNSPAWNED = (" status = 'pending' AND enqueued_at IS NOT NULL AND recovery_state = 'none'"
-              " AND process_owner_kind IS NULL AND target_pid IS NULL AND supervisor_pid IS NULL")
+_UNSPAWNED = (_r.status == "pending", _r.enqueued_at.is_not(None), _r.recovery_state == "none",
+              _r.process_owner_kind.is_(None), _r.target_pid.is_(None), _r.supervisor_pid.is_(None))
 
 
 def release_expired_claims(now: str) -> list[str]:
@@ -388,15 +393,17 @@ def release_expired_claims(now: str) -> list[str]:
     here: it stays for the recovery / reaper proof (``tr_self_check_service``)."""
     store = get_store()
     rows = store._fetch_all(
-        "SELECT self_check_run_id FROM tr_self_check_runs WHERE" + _UNSPAWNED
-        + " AND queue_lease_until IS NOT NULL AND queue_lease_until < ?", [now]) or []
+        sa.select(_r.self_check_run_id)
+        .where(*_UNSPAWNED, _r.queue_lease_until.is_not(None), _below(_r.queue_lease_until, now))) or []
     released = []
     for row in rows:
         if store._execute_affected(
-                "UPDATE tr_self_check_runs SET status = 'queued', queue_lease_owner = NULL,"
-                " queue_lease_until = NULL, owner_instance_id = NULL, cpu_reservation = NULL,"
-                " started_at = NULL, updated_at = ? WHERE self_check_run_id = ? AND" + _UNSPAWNED
-                + " AND queue_lease_until < ?", [now_iso(), row["self_check_run_id"], now]):
+                sa.update(tables.tr_self_check_runs)
+                .where(_equals(_r.self_check_run_id, row["self_check_run_id"]), *_UNSPAWNED,
+                       _below(_r.queue_lease_until, now))
+                .values(status="queued", queue_lease_owner=None, queue_lease_until=None,
+                        owner_instance_id=None, cpu_reservation=None, started_at=None,
+                        updated_at=now_iso())):
             released.append(row["self_check_run_id"])
     return released
 
@@ -404,8 +411,8 @@ def release_expired_claims(now: str) -> list[str]:
 def queued_waiting_since(cutoff: str) -> list[dict]:
     """Queued runs whose wait clock (``enqueued_at``) started before ``cutoff``."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE status = 'queued' AND enqueued_at < ?"
-        " ORDER BY queue_order ASC", [cutoff])
+        sa.select(tables.tr_self_check_runs)
+        .where(_r.status == "queued", _below(_r.enqueued_at, cutoff)).order_by(_r.queue_order.asc()))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
@@ -414,9 +421,10 @@ def requeue_waited(run_id: str, expected_enqueued_at: str) -> dict | None:
     the order (``queue_order``) is kept, the count goes up. CAS on the clock it read."""
     now = now_iso()
     affected = get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET enqueued_at = ?, queue_requeue_count = queue_requeue_count + 1,"
-        " updated_at = ? WHERE self_check_run_id = ? AND status = 'queued' AND enqueued_at = ?",
-        [now, now, run_id, expected_enqueued_at])
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status == "queued",
+               _equals(_r.enqueued_at, expected_enqueued_at))
+        .values(enqueued_at=now, queue_requeue_count=_r.queue_requeue_count + 1, updated_at=now))
     return get_run(run_id) if affected else None
 
 
@@ -427,30 +435,32 @@ def requeue_recovered(run_id: str, owner_marker: str | None = None) -> dict | No
     ``finish_recovered_interrupted``; only queue runs (``enqueued_at`` set) move."""
     now = now_iso()
     affected = get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET status = 'queued', recovery_state = 'none', recovery_reason = NULL,"
-        " enqueued_at = ?, queue_lease_owner = NULL, queue_lease_until = NULL, owner_instance_id = NULL,"
-        " cpu_reservation = NULL, started_at = NULL, process_owner_kind = NULL, target_pid = NULL,"
-        " target_start_identity = NULL, supervisor_pid = NULL, supervisor_start_identity = NULL,"
-        " cancel_requested = 0, owner_marker = COALESCE(?, owner_marker), updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running')"
-        " AND recovery_state = 'recovering' AND enqueued_at IS NOT NULL AND cancel_requested = 0",
-        [now, owner_marker, now, run_id])
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "recovering", _r.enqueued_at.is_not(None), _r.cancel_requested == 0)
+        .values(status="queued", recovery_state="none", recovery_reason=None, enqueued_at=now,
+                queue_lease_owner=None, queue_lease_until=None, owner_instance_id=None, cpu_reservation=None,
+                started_at=None, process_owner_kind=None, target_pid=None, target_start_identity=None,
+                supervisor_pid=None, supervisor_start_identity=None, cancel_requested=0,
+                owner_marker=sa.func.coalesce(owner_marker, _r.owner_marker), updated_at=now))
     return get_run(run_id) if affected else None
 
 
 def group_open_runs(project_id: str, group_id: str) -> list[dict]:
     """The Group's queued, claimed and running runs (legacy G run included), oldest first."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE project_id = ? AND group_id = ?"
-        " AND status IN ('queued', 'pending', 'running')"
-        " ORDER BY created_at ASC, queue_order ASC, self_check_run_id ASC",
-        [project_id, group_id])
+        sa.select(tables.tr_self_check_runs)
+        .where(_equals(_r.project_id, project_id), _equals(_r.group_id, group_id),
+               _r.status.in_(["queued", "pending", "running"]))
+        .order_by(_r.created_at.asc(), _r.queue_order.asc(), _r.self_check_run_id.asc()))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
 def snapshot_cleanup_pending(limit: int = 50) -> list[dict]:
     """Ended queue runs whose snapshot removal failed, for the next pass to retry."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE cleanup_pending = 1 AND snapshot_path IS NOT NULL"
-        " AND status IN ('completed', 'failed', 'cancelled') ORDER BY finished_at ASC LIMIT ?", [limit])
+        sa.select(tables.tr_self_check_runs)
+        .where(_r.cleanup_pending == 1, _r.snapshot_path.is_not(None),
+               _r.status.in_(["completed", "failed", "cancelled"]))
+        .order_by(_r.finished_at.asc()).limit(limit))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]

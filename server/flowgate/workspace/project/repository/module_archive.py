@@ -3,7 +3,13 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_pm = tables.project_modules.c
+_g = tables.groups.c
 
 NOT_FOUND = "module_not_found"
 ALREADY_ARCHIVED = "already_archived"
@@ -12,7 +18,7 @@ NOT_ARCHIVED = "not_archived"
 
 def get(project_id: str, module: str) -> Optional[dict]:
     return get_store()._fetch_one(
-        "SELECT * FROM project_modules WHERE project_id = ? AND name = ?", [project_id, module],
+        sa.select(tables.project_modules).where(_pm.project_id == project_id, _pm.name == module)
     )
 
 
@@ -21,7 +27,7 @@ def exists(project_id: str, module: str) -> bool:
     if get(project_id, module) is not None:
         return True
     return get_store()._fetch_one(
-        "SELECT 1 AS hit FROM groups WHERE project_id = ? AND module = ? LIMIT 1", [project_id, module],
+        sa.select(_g.project_id).where(_g.project_id == project_id, _g.module == module).limit(1)
     ) is not None
 
 
@@ -32,7 +38,7 @@ def is_archived(project_id: str, module: str) -> bool:
 
 def archived_names(project_id: str) -> set[str]:
     rows = get_store()._fetch_all(
-        "SELECT name FROM project_modules WHERE project_id = ? AND archived_at IS NOT NULL", [project_id],
+        sa.select(_pm.name).where(_pm.project_id == project_id, _pm.archived_at.is_not(None))
     )
     return {row["name"] for row in rows}
 
@@ -47,24 +53,23 @@ def set_archive(project_id: str, module: str, archived: bool, actor: Optional[st
             return NOT_FOUND
         if not archived:
             return NOT_ARCHIVED
-        store._execute(
-            "INSERT INTO project_modules (module_id, project_id, name, title, created_at, updated_at, "
-            "archived_at, archived_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [f"{project_id}:{module}", project_id, module, module, now, now, now, actor],
-        )
+        store._execute(sa.insert(tables.project_modules).values(
+            module_id=f"{project_id}:{module}", project_id=project_id, name=module, title=module,
+            created_at=now, updated_at=now, archived_at=now, archived_by=actor,
+        ))
         return None
     if archived:
         if store._execute_affected(
-            "UPDATE project_modules SET archived_at = ?, archived_by = ? "
-            "WHERE project_id = ? AND name = ? AND archived_at IS NULL",
-            [now, actor, project_id, module],
+            sa.update(tables.project_modules)
+            .where(_pm.project_id == project_id, _pm.name == module, _pm.archived_at.is_(None))
+            .values(archived_at=now, archived_by=actor)
         ) == 0:
             return ALREADY_ARCHIVED
         return None
     if store._execute_affected(
-        "UPDATE project_modules SET archived_at = NULL, archived_by = NULL "
-        "WHERE project_id = ? AND name = ? AND archived_at IS NOT NULL",
-        [project_id, module],
+        sa.update(tables.project_modules)
+        .where(_pm.project_id == project_id, _pm.name == module, _pm.archived_at.is_not(None))
+        .values(archived_at=None, archived_by=None)
     ) == 0:
         return NOT_ARCHIVED
     return None

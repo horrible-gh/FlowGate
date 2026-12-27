@@ -11,19 +11,22 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
-SIZE_COLUMNS = ("left_width", "right_width", "bottom_height")
+_l = tables.user_designer_layout.c
 
-_SELECT = (
-    "SELECT user_id, left_width, right_width, bottom_height, created_at, updated_at "
-    "FROM user_designer_layout WHERE user_id = ?"
-)
+SIZE_COLUMNS = ("left_width", "right_width", "bottom_height")
 
 
 def get(user_id: str) -> Optional[dict]:
     """Return this user's stored sizes, or None when they have never saved one."""
-    return get_store()._fetch_one(_SELECT, [user_id])
+    columns = [_l[name] for name in SIZE_COLUMNS]
+    return get_store()._fetch_one(
+        sa.select(_l.user_id, *columns, _l.created_at, _l.updated_at).where(_l.user_id == user_id)
+    )
 
 
 def upsert(

@@ -396,12 +396,19 @@ const headerState = computed(() => props.data.gateState ?? (props.data.cardState
 } : null))
 const headerGlyph = computed(() => flowNodeHeaderIcon(headerState.value))
 const headerIcon = computed(() => headerGlyph.value?.path)
+/** the state's name in the icon's tooltip; with broken cases left on a test card it carries their count. */
+const headerLabel = computed(() => {
+  const shown = headerState.value
+  if (!shown) return ''
+  const params = props.data.gateState ? undefined : props.data.cardState?.labelParams
+  return params ? t(shown.labelKey, params) : t(shown.labelKey)
+})
 const headerTitle = computed(() => {
   const shown = headerState.value
   if (!shown) return undefined
   // a failed AI call's short cause is a sentence of its own, worded as the Inspector words it
   // (cardStateReasonText); any other reason as sent.
-  return cardStateTitle(t(shown.labelKey), shown, t)
+  return cardStateTitle(headerLabel.value, shown, t)
 })
 // the AI Unavailable card state's bubble — "AI Unavailable · <cause>" and where the cause is seen
 const aiTip = computed(() => !props.data.gateState && props.data.cardState?.key === 'ai_unavailable')

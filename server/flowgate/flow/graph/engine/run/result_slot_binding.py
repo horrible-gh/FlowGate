@@ -6,15 +6,21 @@ be reissued when its card already has a result document.
 """
 import json
 
+import sqlalchemy as sa
+
 from flowgate.workspace.document.repository import documents
 from flowgate.account.identity.repository import tokens
 from flowgate.flow.workflow.repository import workflow_events
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.card.documents import repository, lines, slots
 from flowgate.flow.card.document_edit.errors import GraphApiError
 
 EVENT = "graph_result_slot_bound"
+
+_m = tables.graph_run_token_map.c
+_e = tables.workflow_events.c
 
 
 def refused(reason):
@@ -74,8 +80,9 @@ def check_job(job):
 
 
 def mapped(token_id):
-    return get_store()._fetch_one(
-        "SELECT run_id, node_key, stage, attempt_id FROM graph_run_token_map WHERE token_id = ?", [token_id])
+    # SQLite lets the text primary key hold NULL, which ``== None`` would match: a missing token matches no row.
+    named = sa.null() if token_id is None else _m.token_id == token_id
+    return get_store()._fetch_one(sa.select(_m.run_id, _m.node_key, _m.stage, _m.attempt_id).where(named))
 
 
 def capture_mapped(token_id, run_id, node_key, stage):
@@ -104,9 +111,9 @@ def capture_mapped(token_id, run_id, node_key, stage):
 
 def issued_binding(token):
     # Python JSON parsing is shared by SQLite/PostgreSQL/MariaDB event readers.
-    found = []
-    for row in get_store()._fetch_all(
-            "SELECT metadata FROM workflow_events WHERE event_type = ? AND group_id = ?", [EVENT, token.get("group_id")]):
+    found, group_id = [], token.get("group_id")
+    in_group = sa.null() if group_id is None else _e.group_id == group_id    # ``== None`` would be IS NULL
+    for row in get_store()._fetch_all(sa.select(_e.metadata).where(_e.event_type == EVENT, in_group)):
         value = json.loads(row["metadata"])
         if value.get("token_id") == token["token_id"]:
             found.append(value["binding"])

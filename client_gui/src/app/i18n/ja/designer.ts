@@ -284,6 +284,9 @@ export default {
       revised: '修正済み',
       pending: '準備',
       closed: 'クローズ',
+      // a test card with broken cases left: stopped for a person / gone on to the next card.
+      not_approved_broken: '未承認 · 不良 {n}',
+      unreviewed_approved_broken: '未検収承認 · 不良 {n}',
     },
     // how an approved card came to be approved, after its state in the hover title (cardStateTitle).
     card_approval_reasons: {
@@ -537,10 +540,36 @@ export default {
     // the File tool and the right tools' tab × / window buttons.
     tool_file: 'ソース',
     tool_file_hint: 'このフローのソースファイルを表示',
+    // [테스트]: the Flow's test case window.
+    tool_test: 'テスト',
+    tool_test_hint: 'このフローのテストケース',
     tool_close: '{tool}を閉じる',
     tool_to_tab: '右のタブへ',
     tool_to_window: 'ウィンドウへ',
     tool_close_hint: 'タブで Delete キーを押すと、そのツールを閉じます',
     file_no_flow: 'Flowを開くと、そのFlowのソースが表示されます',
+  },
+  // The Flow's test case window.
+  test_cases: {
+    title: 'テストケース',
+    add_group: '＋ グループ',
+    add_case: '＋ ケース追加',
+    all: '全体',
+    no_group: 'グループなし',
+    new_group: '新しいグループ',
+    make_group: '＋ 新しいグループ',
+    new_case: '新しいケース',
+    case_title: 'タイトル',
+    check_method: '確認方法',
+    group_name: 'グループ名',
+    save: '保存',
+    delete_group: 'グループを削除',
+    edit: '編集',
+    edit_group: 'グループを編集',
+    check: 'チェック',
+    check_all: 'すべてチェック',
+    cards: 'カード',
+    group: 'グループ',
+    put: '{card}に入れる',
   },
 }

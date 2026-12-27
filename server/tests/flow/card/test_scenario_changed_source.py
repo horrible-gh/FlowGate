@@ -20,6 +20,7 @@ PASS = {"state": "done", "outcome": "pass"}
 BROKEN = {"state": "broken", "broken_reason": "the page did not open"}
 SKIPPED = {"state": "skipped", "skip_reason": "no such page"}
 COMPLETE = ("pass", [])
+LEFT_BROKEN = ("hold", ["TC-001"])      # nothing is left to run and TC-001 is broken: the review ends without a pass
 API = "https://fg.test/flowgate/api/v1"
 MAIN = "server/app/main.py"
 
@@ -128,13 +129,13 @@ def test_a_fail_or_a_broken_run_is_left_until_it_runs_on_the_changed_source(card
     exec_id = card.run(case)
     assert card.left() == {} and card.end() == (test_cycle.CASE_REVIEWS_MISSING, ["TC-001"])
     card.judge(case, exec_id)
-    assert card.left() == {} and card.end() == COMPLETE      # failed again on this source: judged, not run once more
+    assert card.left() == {} and card.end() == LEFT_BROKEN   # failed again on this source: judged, not run once more
 
 
 def test_a_failed_case_with_its_remark_open_is_left_only_when_the_source_changes(card):
     case = card.case("TC-001", PASS, "fail")
     service.add_remark(card.scenario, case, {"text": "the total is off"}, author_kind="ai", author_name="reviewer")
-    assert card.end() == COMPLETE
+    assert card.end() == LEFT_BROKEN
     card.sources.fingerprints["attempt"] = "f2"
 
     assert card.end() == ("issues", ["TC-001"])

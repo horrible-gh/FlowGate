@@ -2,9 +2,9 @@
 the processor reservations, the value checks, the row normalization, the run lookup, the queue
 claim fence, the verify quota count and the progress time stamp.
 
-Split out of ``tr_self_check_runs.py``, which imports every name here back, so
-``flowgate.delivery.report.repository.tr_self_check_runs`` still exports them. This module must
-not import ``tr_self_check_runs``.
+Split out of ``tr_self_check_runs.py``, which imports every name here back but
+``_driver_sqlstate``, so ``flowgate.delivery.report.repository.tr_self_check_runs`` still exports
+them. This module must not import ``tr_self_check_runs``.
 """
 from __future__ import annotations
 
@@ -12,9 +12,13 @@ import hashlib
 import json
 from typing import Any
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import dialect as _dialect
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
+_r = tables.tr_self_check_runs.c
 
 _MAX_TAIL_BYTES = 64 * 1024  # 64 KiB UTF-8 encoded byte limit
 _MAX_DIAGNOSTIC_CHARS = 2000
@@ -46,6 +50,16 @@ class SelfCheckHostCapacityError(Exception):
         self.desired = desired
 
 
+def _equals(column, value):
+    """``column = value`` as SQL compares it: None matches no row, where ``== None`` would be IS NULL."""
+    return sa.null() if value is None else column == value
+
+
+def _below(column, value):
+    """``column < value`` as SQL compares it: None matches no row, where SQLAlchemy would raise."""
+    return sa.null() if value is None else column < value
+
+
 #: The one row every reserving admission locks first (migration 164).
 CAPACITY_LOCK_ID = "host_capacity"
 
@@ -75,14 +89,11 @@ def host_reservations(host_node_key: str | None, limit: int) -> tuple[int, int]:
     active run counts); a run without a stored reservation counts as the whole ``limit``.
     ``protected`` is the part held by runs in recovery (recovering / incomplete)."""
     store = get_store()
-    sql = ("SELECT cpu_reservation, recovery_state FROM tr_self_check_runs"
-           " WHERE status IN ('pending', 'running')")
-    params: list[Any] = []
+    active = sa.select(_r.cpu_reservation, _r.recovery_state).where(_r.status.in_(["pending", "running"]))
     if host_node_key is not None:
-        sql += " AND (host_node_key = ? OR host_node_key IS NULL)"
-        params.append(host_node_key)
+        active = active.where(sa.or_(_r.host_node_key == host_node_key, _r.host_node_key.is_(None)))
     total = protected = 0
-    for row in store._fetch_all(sql, params) or []:
+    for row in store._fetch_all(active) or []:
         value = row.get("cpu_reservation")
         reserved = value if isinstance(value, int) and value >= 1 else limit
         total += reserved
@@ -138,13 +149,29 @@ def _validate_hash64(value: str | None, field: str) -> None:
         raise ValueError(f"{field} must be a lowercase SHA-256 hex digest")
 
 
+def _driver_sqlstate(exc: Exception) -> str | None:
+    """The error's SQLSTATE under the name its driver uses: ``pgcode``, else ``sqlstate``."""
+    try:
+        code = exc.pgcode
+    except AttributeError:
+        code = None
+    if code:
+        return code
+    try:
+        return exc.sqlstate
+    except AttributeError:
+        return None
+
+
 def _is_active_key_unique_violation(exc: Exception) -> bool:
     """Identify only the active_key UNIQUE constraint across supported drivers."""
-    diagnostic = getattr(exc, "diag", None)
-    constraint = getattr(diagnostic, "constraint_name", None)
+    try:
+        constraint = exc.diag.constraint_name
+    except AttributeError:
+        constraint = None
     if constraint:
-        return "active_key" in constraint.lower() and (getattr(exc, "pgcode", None) or getattr(exc, "sqlstate", None)) == "23505"
-    args = getattr(exc, "args", ())
+        return "active_key" in constraint.lower() and _driver_sqlstate(exc) == "23505"
+    args = exc.args
     message = str(exc).lower()
     if args and args[0] == 1062:
         return "active_key" in message
@@ -200,8 +227,7 @@ def _normalize_row(row: dict | None) -> dict | None:
 def get_run(run_id: str) -> dict | None:
     """Lookup run by primary key."""
     row = get_store()._fetch_one(
-        "SELECT * FROM tr_self_check_runs WHERE self_check_run_id = ?", [run_id]
-    )
+        sa.select(tables.tr_self_check_runs).where(_equals(_r.self_check_run_id, run_id)))
     return _normalize_row(row)
 
 
@@ -224,8 +250,8 @@ class SelfCheckQuotaExhausted(Exception):
 
 def verify_used(stage_key: str, store=None) -> int:
     row = (store or get_store())._fetch_one(
-        "SELECT COALESCE(SUM(verify_started_count), 0) AS used FROM tr_self_check_runs WHERE verify_stage_key = ?",
-        [stage_key])
+        sa.select(sa.func.coalesce(sa.func.sum(_r.verify_started_count), 0).label("used"))
+        .where(_equals(_r.verify_stage_key, stage_key)))
     return int(row["used"])
 
 

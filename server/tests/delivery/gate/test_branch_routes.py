@@ -302,6 +302,25 @@ def test_branch_routes_of_an_unconnected_project_are_refused(client, project):
     assert response.json()["error"]["code"] == "invalid_state"
 
 
+def test_branches_and_history_are_refused_until_the_repository_is_imported(client, project, remote, storage_root):
+    git_url = f"/api/v1/projects/{project['project_id']}/git"
+    delivery_gate.connect_git(project, remote, provision=False)
+    checkout = delivery_gate.base_checkout(project)
+
+    def refusals():
+        answers = [client.get(f"{git_url}/{read}") for read in ("branches", "history")]
+        return [(answer.status_code, answer.json()["error"]["code"]) for answer in answers]
+
+    assert not checkout.exists()
+    assert refusals() == [(409, "git_checkout_missing")] * 2
+    checkout.mkdir(parents=True)
+    assert refusals() == [(409, "git_checkout_missing")] * 2
+
+    assert client.post(f"{git_url}/provision").status_code == 200
+    assert "main" in branch_names(client, project)
+    assert client.get(f"{git_url}/history").status_code == 200
+
+
 def test_branch_routes_refuse_a_user_without_a_project_role(outsider_client, project):
     base = f"/api/v1/projects/{project['project_id']}/git"
 

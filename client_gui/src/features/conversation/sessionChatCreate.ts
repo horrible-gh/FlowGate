@@ -110,6 +110,8 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
       if (ctx.createIntent?.key === intent) ctx.createIntent = null
       // the held first message belongs to this chat from now on — also when the screen moved on.
       if (context?.heldSendId) handOverFirstSend(context.heldSendId, scope, created.id)
+      // A closed session leaves the kept message and its draft as they were: the next one asks for this chat again.
+      if (!ctx.disposed) context?.onMade?.()
       // the AI the user picked in the draft is the new chat's pick (already stored as its Flow's AI when picked).
       // set before anything else is checked — also when the screen left the draft while the chat was being made.
       if (pickedInDraft && draftPick && source.saveChatDocSettings && !ctx.disposed) {
@@ -167,8 +169,11 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     const all = outbox.get(key) ?? []
     // A try of the same text in this draft (after a failure, or restored after F5) is that message again — with the
     // same images. Same text with other images (one taken out, one swapped in) is a new message: the failed bubble of
-    // the old attempt is dropped, not sent again with the old images.
-    const same = all.find((p) => p.body === body && sameImageIds(p.images, hold.images) && sameAudio(p.audio, hold.audio))
+    // the old attempt is dropped, not sent again with the old images. So is one whose create intent made a chat since:
+    // sent as that message, this one would go into that chat.
+    const same = hold.retryOf ? all.find((p) => p.localId === hold.retryOf)
+      : all.find((p) => p.body === body && sameImageIds(p.images, hold.images) && sameAudio(p.audio, hold.audio) &&
+        !hold.spentIntents?.includes(p.createIntentId ?? ''))
     const stale = all.filter((p) => p.body === body && p !== same && p.failed)
     for (const old of stale) forgetFailedSend(old.localId)
     const list = stale.length ? all.filter((p) => !stale.includes(p)) : all

@@ -7,10 +7,15 @@ not import ``tr_self_check_runs``.
 """
 from __future__ import annotations
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.report.repository.tr_self_check_rows import (
-    _claim_fence, _truncate_diagnostic, _truncate_tail, _validate_hash64, get_run,
+    _claim_fence, _equals, _truncate_diagnostic, _truncate_tail, _validate_hash64, get_run,
 )
+
+_r = tables.tr_self_check_runs.c
 
 
 def finish_completed(
@@ -207,11 +212,10 @@ def record_result_summary(run_id: str, result_summary: str | None, environment_e
     time out and has no summary yet moves, and no status, exit code or source field is
     touched. None = nothing written."""
     affected = get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET result_summary = ?, environment_evidence = ?"
-        " WHERE self_check_run_id = ? AND status = 'completed' AND timed_out = 0"
-        " AND recovery_state = 'none' AND result_summary IS NULL",
-        [result_summary, environment_evidence, run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status == "completed", _r.timed_out == 0,
+               _r.recovery_state == "none", _r.result_summary.is_(None))
+        .values(result_summary=result_summary, environment_evidence=environment_evidence))
     if affected == 0:
         return None
     return get_run(run_id)

@@ -241,9 +241,11 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   /** the card run's instruction document; absent when not sent. */
   instructionDocId?: string | null
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
-  reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
+  reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null; left_broken?: number | null } | null
   /** the server approved the test card itself: every case was judged, only the review verdict was missing. */
   judgedApproval?: { doc_id?: string | null; revision_no?: number | null } | null
+  /** the broken cases (불량) a stopped test card holds now, or null; absent when not sent. */
+  leftBroken?: number | null
   approvalWaitReason?: string | null
   /** the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
   reportPolicy?: ReportPolicyRecord | null

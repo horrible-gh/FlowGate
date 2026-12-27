@@ -16,37 +16,27 @@ from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.infra.db.connection import after_commit, get_store
-from flowgate.infra.events.publisher import FlowEvent, publish_event_threadsafe
+import sqlalchemy as sa
 
-# Told to the user's open screens after every change of the mode (:func:`_announce`).
-MODE_CHANGED_EVENT = "chat_source_mode_changed"
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.account.identity.tokens.chat_mode import announce
+from flowgate.infra.db import tables
+from flowgate.infra.db.connection import get_store
+
+_a = tables.user_chat_source_access.c
 
 # Kept beside the persisted value so every consumer — settings responses and token
 # issuance alike — gets the same fail-closed interpretation of corrupt storage.
 SOURCE_ACCESS_DOMAIN = ("read_only", "execute", "edit", "edit_once")
 SOURCE_ACCESS_DEFAULT = "read_only"
 
-_SELECT = (
-    "SELECT user_id, project_id, group_id, source_access_mode, one_shot_token_id, one_shot_claimed_at, "
-    "created_at, updated_at FROM user_chat_source_access WHERE user_id = ? AND project_id = ? AND group_id = ?"
-)
-
-
-def _announce(user_id: str, project_id: str, group_id: str) -> None:
-    """The stored mode changed: every open screen of this user reads it again, so what a screen shows is what a call
-    gets. Sent to that user only, after the open transaction commits; a signal without the mode. Best effort."""
-    def send() -> None:
-        publish_event_threadsafe(FlowEvent(MODE_CHANGED_EVENT, {"group_id": group_id}, user_id,
-                                           project=project_id, group_id=group_id))
-
-    if not after_commit(send):
-        send()
-
 
 def get(user_id: str, project_id: str, group_id: str) -> Optional[dict]:
     """Return this user's stored row, or None when they have never saved (DB0008 §4.1)."""
-    return get_store()._fetch_one(_SELECT, [user_id, project_id, group_id])
+    return get_store()._fetch_one(
+        sa.select(_a.user_id, _a.project_id, _a.group_id, _a.source_access_mode, _a.one_shot_token_id,
+                  _a.one_shot_claimed_at, _a.created_at, _a.updated_at)
+        .where(_a.user_id == user_id, _a.project_id == project_id, _a.group_id == group_id))
 
 
 def resolve_source_access_mode(user_id: str, project_id: str, group_id: str) -> str:
@@ -60,6 +50,29 @@ def resolve_source_access_mode(user_id: str, project_id: str, group_id: str) -> 
     row = get(user_id, project_id, group_id)
     mode = row.get("source_access_mode") if row else None
     return mode if mode in SOURCE_ACCESS_DOMAIN else SOURCE_ACCESS_DEFAULT
+
+
+def shown_source_access_mode(user_id: str, project_id: str, group_id: str) -> str:
+    """The mode the screen shows: the stored one, or ``edit_once`` while the call that took the edit-once may still
+    edit. That claim already turned the stored mode to read only for the next call; the button says read only once
+    nothing of this user edits in the Flow any more."""
+    mode = resolve_source_access_mode(user_id, project_id, group_id)
+    if mode == SOURCE_ACCESS_DEFAULT and db_tokens.edit_once_is_open(user_id, project_id, group_id):
+        return "edit_once"
+    return mode
+
+
+def spend_edit_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
+    """The user stopped an edit-once call before it started: the one time is over, as for a started call they cancel."""
+    affected = get_store()._execute_affected(
+        "UPDATE user_chat_source_access SET source_access_mode = 'read_only', updated_at = ? "
+        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
+        "AND source_access_mode = 'edit_once' AND one_shot_token_id IS NULL",
+        [updated_at, user_id, project_id, group_id],
+    )
+    if affected == 1:
+        announce(user_id, project_id, group_id)
+    return affected == 1
 
 
 def upsert(user_id: str, project_id: str, group_id: str, mode: str, updated_at: str) -> None:
@@ -86,7 +99,7 @@ def upsert(user_id: str, project_id: str, group_id: str, mode: str, updated_at: 
         "updated_at = excluded.updated_at",
         [user_id, project_id, group_id, mode, updated_at, updated_at],
     )
-    _announce(user_id, project_id, group_id)
+    announce(user_id, project_id, group_id)
 
 
 def claim(user_id: str, project_id: str, group_id: str, token_id: str, claimed_at: str, updated_at: str) -> dict:
@@ -96,19 +109,14 @@ def claim(user_id: str, project_id: str, group_id: str, token_id: str, claimed_a
     the caller (token_service.issue) never needs a second SELECT to learn who won.
     """
     affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET source_access_mode = 'read_only', "
-        "one_shot_token_id = ?, "
-        "one_shot_claimed_at = ?, "
-        "updated_at = ? "
-        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
-        "AND source_access_mode = 'edit_once' "
-        "AND one_shot_token_id IS NULL",
-        [token_id, claimed_at, updated_at, user_id, project_id, group_id],
-    )
+        sa.update(tables.user_chat_source_access)
+        .where(_a.user_id == user_id, _a.project_id == project_id, _a.group_id == group_id,
+               _a.source_access_mode == "edit_once", _a.one_shot_token_id.is_(None))
+        .values(source_access_mode="read_only", one_shot_token_id=token_id, one_shot_claimed_at=claimed_at,
+                updated_at=updated_at))
     won = affected == 1
     if won:
-        _announce(user_id, project_id, group_id)
+        announce(user_id, project_id, group_id)
     return {"source_access": "read_write" if won else "read", "one_shot_claimed": won}
 
 
@@ -118,14 +126,12 @@ def commit(user_id: str, project_id: str, group_id: str, token_id: str, updated_
     Returns ``"COMMITTED"`` (this call cleared the marker) or ``"ALREADY_CLEARED"``
     (a PATCH or a rollback got there first) -- never collapsed to a bool.
     """
+    # The column is nullable and ``== None`` would match a row without a claim: a missing token matches no row.
+    claimed = sa.null() if token_id is None else _a.one_shot_token_id == token_id
     affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET one_shot_token_id = NULL, "
-        "one_shot_claimed_at = NULL, "
-        "updated_at = ? "
-        "WHERE user_id = ? AND project_id = ? AND group_id = ? AND one_shot_token_id = ?",
-        [updated_at, user_id, project_id, group_id, token_id],
-    )
+        sa.update(tables.user_chat_source_access)
+        .where(_a.user_id == user_id, _a.project_id == project_id, _a.group_id == group_id, claimed)
+        .values(one_shot_token_id=None, one_shot_claimed_at=None, updated_at=updated_at))
     return "COMMITTED" if affected == 1 else "ALREADY_CLEARED"
 
 
@@ -138,19 +144,16 @@ def rollback(token_id: str, updated_at: str) -> bool:
     returns False rather than raising or re-restoring. Also reused verbatim for the
     A-type stale-claim recovery path (DB0008 §5.2) -- no separate recovery SQL.
     """
-    owner = get_store()._fetch_one(
-        "SELECT user_id, project_id, group_id FROM user_chat_source_access WHERE one_shot_token_id = ?", [token_id])
+    # Same as commit: a missing token matches no row.
+    claimed = sa.null() if token_id is None else _a.one_shot_token_id == token_id
+    owner = get_store()._fetch_one(sa.select(_a.user_id, _a.project_id, _a.group_id).where(claimed))
     affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET source_access_mode = 'edit_once', "
-        "one_shot_token_id = NULL, "
-        "one_shot_claimed_at = NULL, "
-        "updated_at = ? "
-        "WHERE one_shot_token_id = ? AND source_access_mode = 'read_only'",
-        [updated_at, token_id],
-    )
+        sa.update(tables.user_chat_source_access)
+        .where(claimed, _a.source_access_mode == "read_only")
+        .values(source_access_mode="edit_once", one_shot_token_id=None, one_shot_claimed_at=None,
+                updated_at=updated_at))
     if affected == 1 and owner:
-        _announce(owner["user_id"], owner["project_id"], owner["group_id"])
+        announce(owner["user_id"], owner["project_id"], owner["group_id"])
     return affected == 1
 
 
@@ -162,16 +165,11 @@ def restore_once(user_id: str, project_id: str, group_id: str, committed_at: str
     -- in the same second too -- changed ``updated_at``, and a mode the user picked meanwhile stays.
     """
     affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET source_access_mode = 'edit_once', "
-        "updated_at = ? "
-        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
-        "AND source_access_mode = 'read_only' "
-        "AND one_shot_token_id IS NULL "
-        "AND one_shot_claimed_at IS NULL "
-        "AND updated_at = ?",
-        [updated_at, user_id, project_id, group_id, committed_at],
-    )
+        sa.update(tables.user_chat_source_access)
+        .where(_a.user_id == user_id, _a.project_id == project_id, _a.group_id == group_id,
+               _a.source_access_mode == "read_only", _a.one_shot_token_id.is_(None),
+               _a.one_shot_claimed_at.is_(None), _a.updated_at == committed_at)
+        .values(source_access_mode="edit_once", updated_at=updated_at))
     if affected == 1:
         _announce(user_id, project_id, group_id)
     return affected == 1
@@ -201,12 +199,8 @@ def clear_b_type_marker(user_id: str, project_id: str, group_id: str, updated_at
     first (DB0008 §4.7).
     """
     affected = get_store()._execute_affected(
-        "UPDATE user_chat_source_access "
-        "SET one_shot_claimed_at = NULL, "
-        "updated_at = ? "
-        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
-        "AND one_shot_token_id IS NULL "
-        "AND one_shot_claimed_at IS NOT NULL",
-        [updated_at, user_id, project_id, group_id],
-    )
+        sa.update(tables.user_chat_source_access)
+        .where(_a.user_id == user_id, _a.project_id == project_id, _a.group_id == group_id,
+               _a.one_shot_token_id.is_(None), _a.one_shot_claimed_at.is_not(None))
+        .values(one_shot_claimed_at=None, updated_at=updated_at))
     return affected == 1

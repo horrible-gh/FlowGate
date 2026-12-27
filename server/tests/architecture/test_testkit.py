@@ -1,6 +1,8 @@
 """The testkit works: database, service call, HTTP route, builders and boundary stand-ins."""
 import os
+import re
 import threading
+import warnings
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +11,7 @@ from flowgate.account.identity.repository import users as users_repository
 from flowgate.account.identity.users import admin as user_admin
 from flowgate.infra.db.connection import FlowGateStore, get_store
 from flowgate.infra.events import publisher
-from testkit import seed, wait
+from testkit import ai_lifecycle, db, seed, wait
 
 
 def test_store_fixture_binds_get_store_to_a_migrated_copy(store, db_path):
@@ -228,3 +230,42 @@ def test_ai_executor_hold_keeps_an_execution_running_until_release(ai_executor):
     worker.join(5)
 
     assert results == [("started_ok", None)]
+
+
+def test_background_work_the_kit_waits_for_has_the_names_the_server_gives():
+    for name, path in ai_lifecycle.WORK_THREADS.items():
+        source = (db.SERVER_DIR / "flowgate" / path).read_text(encoding="utf-8")
+        assert re.search(rf'name=f?"{re.escape(name)}', source), (name, path)
+
+
+@pytest.mark.parametrize("name", ["token-scratch-sweep", "chat-command-req_1", None])
+def test_drain_waits_for_background_work_of_the_server(name):
+    entered, go, ended = threading.Event(), threading.Event(), []
+
+    def ensure_worktree():
+        entered.set()
+        go.wait(10)
+        ended.append(True)
+
+    threading.Thread(target=ensure_worktree, name=name, daemon=True).start()
+    assert entered.wait(5)
+    threading.Timer(0.2, go.set).start()
+
+    ai_lifecycle.drain()
+
+    assert ended == [True]
+
+
+def test_drain_names_the_work_that_did_not_end_and_does_not_wait_for_it_again():
+    go = threading.Event()
+    stuck = threading.Thread(target=go.wait, args=(10,), name="command-run-stuck", daemon=True)
+    stuck.start()
+    try:
+        with pytest.warns(RuntimeWarning, match="command-run-stuck"):
+            ai_lifecycle.drain(work_limit=0.05)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ai_lifecycle.drain(work_limit=0.05)
+    finally:
+        go.set()
+        stuck.join(5)

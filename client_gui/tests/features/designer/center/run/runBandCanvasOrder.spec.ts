@@ -140,7 +140,7 @@ describe('Center session a newer Canvas read tells the band as of itself', () =>
   async function drawn(session: DesignerCenterSession) {
     toolbar?.unmount()
     const runBand = band(session)
-    const mounted = await mountApp(DesignerToolbar, { props: { runPhase: runBand?.phase ?? 'idle', density: 'normal', zoom: 100, runBand } })
+    const mounted = await mountApp(DesignerToolbar, { props: { runPhase: runBand?.phase ?? 'idle', density: 'normal', zoom: 100 } })
     toolbar = mounted.wrapper
     const wrapper = mounted.wrapper
     const text = (test: string) => (wrapper.find(`[data-test="${test}"]`).exists() ? wrapper.get(`[data-test="${test}"]`).text() : null)

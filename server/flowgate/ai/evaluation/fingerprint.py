@@ -10,6 +10,9 @@ import os
 import stat
 from pathlib import Path
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 FINGERPRINT_VERSION = 1
@@ -40,7 +43,7 @@ def _read_secret(path: Path) -> bytes:
 def _history_exists() -> bool:
     store = get_store()
     return bool(store.table_exists("ai_evaluation_runs") and
-                store._fetch_one("SELECT evaluation_id FROM ai_evaluation_runs LIMIT 1"))
+                store._fetch_one(sa.select(tables.ai_evaluation_runs.c.evaluation_id).limit(1)))
 
 
 def _key() -> bytes:
@@ -50,7 +53,7 @@ def _key() -> bytes:
     if not configured:
         try:
             from config import settings
-            configured = getattr(settings, KEY_ENV, None)
+            configured = settings.FLOWGATE_AI_EVALUATION_HMAC_KEY
         except Exception:
             configured = None
     if configured:

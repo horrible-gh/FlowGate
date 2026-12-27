@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
@@ -20,6 +21,7 @@ from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.workspace.document.core.constants import is_server_assembled_type
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+from flowgate.infra.db import tables
 from flowgate.infra.process import route_logging
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.flow.workflow.decision.service import (
@@ -52,6 +54,8 @@ from flowgate.account.identity.tokens.review_mention import (  # noqa: F401
 )
 
 router = APIRouter(prefix="/api/v1", tags=["TokenIssue"])
+
+_g = tables.groups.c
 
 # this module had NO logger at all, so the incident's
 # /token/issue call — which the client used to reach as a silent fallback after an advance
@@ -528,9 +532,7 @@ def _get_group_by_title(project_id: str, title: str) -> Optional[dict]:
     """Fetch a group by project_id + title."""
     from flowgate.infra.db.connection import get_store
     return get_store()._fetch_one(
-        "SELECT * FROM groups WHERE project_id = ? AND title = ? AND deleted_at IS NULL",
-        [project_id, title],
-    )
+        sa.select(tables.groups).where(_g.project_id == project_id, _g.title == title, _g.deleted_at.is_(None)))
 
 
 # ── Action scope helpers ─────────────────────────────────────────────────────────────

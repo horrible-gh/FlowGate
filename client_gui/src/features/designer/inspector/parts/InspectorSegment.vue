@@ -3,7 +3,8 @@
        options side by side (Use / Skip · Follow execution method / Human confirmation required · Off / Turn on · Until completion /
        After checking plan). A radio group: one option is on; `disabled` keeps the look and refuses changes.
        `loading` names the option whose request is in flight: it shows a spinner in place of its label (the option keeps
-       its width, so nothing beside or under it moves) and is marked busy. -->
+       its width, so nothing beside or under it moves) and is marked busy. `again` names an option that can be pressed
+       although it is on. -->
   <span class="inspector-segment" :class="`inspector-segment--${size}`" role="radiogroup" :aria-label="ariaLabel" data-test="inspector-segment">
     <button
       v-for="option in options"
@@ -40,14 +41,16 @@ const props = withDefaults(
     ariaLabel?: string
     /** The value of the option whose request is in flight (a spinner on it), or null. */
     loading?: string | null
+    /** The value of the option that is picked again when it is pressed while it is on, or null. */
+    again?: string | null
   }>(),
-  { disabled: false, size: 'sm', ariaLabel: undefined, loading: null },
+  { disabled: false, size: 'sm', ariaLabel: undefined, loading: null, again: null },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 function pick(value: string) {
-  if (props.disabled || props.loading !== null || value === props.modelValue) return
+  if (props.disabled || props.loading !== null || (value === props.modelValue && value !== props.again)) return
   emit('update:modelValue', value)
 }
 </script>

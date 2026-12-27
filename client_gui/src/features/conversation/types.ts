@@ -509,6 +509,30 @@ export interface KindChoiceContext {
 export const KIND_CHOICE_CONTEXT = 'fg.conversation.kindChoiceContext'
 
 
+/** One case of a self-check request; `verdict` is what the AI recorded once it was approved. */
+export interface CaseSelfCheckCase {
+  readonly caseId: string
+  readonly label: string
+  readonly verdict: 'pass' | 'fail' | null
+}
+
+export type CaseSelfCheckStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+/** A chat AI asks to judge the listed test cases itself (`GET /chat-activity` `case_self_checks`). */
+export interface CaseSelfCheckActivity {
+  kind: 'case_self_check'
+  /** The request id. */
+  id: string
+  runId: string | null
+  createdAt: string | null
+  providerName: string | null
+  status: CaseSelfCheckStatus
+  /** The person's setting approved it, nobody pressed a button. */
+  autoApproved: boolean
+  cases: readonly CaseSelfCheckCase[]
+  anchor?: ActivityAnchor | null
+}
+
 export type ConversationActivity =
   | CommandRequestActivity
   | CommandRunActivity
@@ -516,6 +540,7 @@ export type ConversationActivity =
   | StatusActivity
   | AttachmentRequestActivity
   | EvidenceDeleteRequestActivity
+  | CaseSelfCheckActivity
 
 /** The activities TimelineActivity draws (commands and the request blocks have their own components). */
 export type TimelineActivityEntry = WorkChangeActivity | StatusActivity
@@ -578,6 +603,8 @@ export interface ChatSettings {
   sourceAccessModes: SourceAccessMode[]
   /** Command approval — mine, saved through /me/chat-settings like send action. */
   commandPolicy: CommandPolicy
+  /** Mine: a chat AI's request to judge test cases itself is approved at once. */
+  caseSelfCheckAutoApprove: boolean
   /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
   providerId?: string | null
 }
@@ -612,6 +639,7 @@ export interface ChatSettingsPatch {
   context_turns?: number
   source_access_mode?: SourceAccessMode
   command_policy?: CommandPolicy
+  case_self_check_auto_approve?: boolean
   /** The Flow's AI; needs the Flow scope. */
   provider_id?: string | null
 }

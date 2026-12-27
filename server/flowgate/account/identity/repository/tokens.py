@@ -5,7 +5,12 @@ import json as _json
 import uuid as _uuid
 from typing import Any, Optional
 
-from flowgate.infra.db.connection import get_store, now_iso, iso_days_ago
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
+from flowgate.infra.db.connection import after_commit, get_store, now_iso, iso_days_ago
+
+_t = tables.tokens.c
 
 
 def _token_cache():
@@ -81,9 +86,7 @@ def _decode_row(row: Optional[dict]) -> Optional[dict]:
 
 
 def get_by_id(token_id: str) -> Optional[dict]:
-    return _decode_row(get_store()._fetch_one(
-        "SELECT * FROM tokens WHERE token_id = ?", [token_id]
-    ))
+    return _decode_row(get_store()._fetch_one(sa.select(tables.tokens).where(_t.token_id == token_id)))
 
 
 def get_by_hash(token_hash: str) -> Optional[dict]:
@@ -97,14 +100,10 @@ def get_by_hash(token_hash: str) -> Optional[dict]:
     """
     cache = _token_cache()
     if cache is None:
-        return _decode_row(get_store()._fetch_one(
-            "SELECT * FROM tokens WHERE hash = ?", [token_hash]
-        ))
+        return _decode_row(get_store()._fetch_one(sa.select(tables.tokens).where(_t.hash == token_hash)))
     row = cache.get_or_load(
         token_hash,
-        lambda: get_store()._fetch_one(
-            "SELECT * FROM tokens WHERE hash = ?", [token_hash]
-        ),
+        lambda: get_store()._fetch_one(sa.select(tables.tokens).where(_t.hash == token_hash)),
     )
     # Hand out a copy: token_service.verify() rewrites scratch_dir on the record
     # it returns, and callers add their own keys. Without this the cached dict
@@ -115,48 +114,39 @@ def get_by_hash(token_hash: str) -> Optional[dict]:
 
 def create(data: dict[str, Any]) -> dict:
     store = get_store()
-    store._execute(
-        "INSERT INTO tokens "
-        "(token_id, hash, pepper_id, project, group_id, doc_ref, "
-        "action_scope, issued_to, created_at, expires_at, consumed_at, revoked_at, scratch_dir, "
-        "continuation_target_seq, continuation_review_mode, continuation_locale, "
-        "merge_id, continuation_instruction_mode, provider_id, ai_run_id, "
-        "continuation_auto_approve_item_seqs, failure_origin_target_run_id, "
-        "failure_origin_before_marker, source_access, command_access, client_device) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            data["token_id"], data["hash"], data["pepper_id"],
-            data["project"], data.get("group_id"), data.get("doc_ref"),
-            data["action_scope"], data["issued_to"],
-            data["created_at"], data["expires_at"],
-            data.get("consumed_at"), data.get("revoked_at"),
-            data.get("scratch_dir"),
-            # Continuous work (migration 050). NULL/0 for ordinary tokens.
-            data.get("continuation_target_seq"),
-            1 if data.get("continuation_review_mode") else 0,
-            # Chosen locale carried across the unmanned self-chain (the earlier change / migration
-            # 051). NULL for ordinary + legacy continuation tokens → header/ko fallback.
-            data.get("continuation_locale"),
-            data.get("merge_id"),
-            data.get("continuation_instruction_mode"),
-            data.get("provider_id"),
-            data.get("ai_run_id"),
-            # per-item_seq N/T auto-approve selection (migration 078).
-            # NULL/[] for every non-ai_direct or selection-less continuation token.
-            _dump_auto_approve_item_seqs(data.get("continuation_auto_approve_item_seqs")),
-            data.get("failure_origin_target_run_id"),
-            data.get("failure_origin_before_marker"),
-            # capability fixed at issue time for
-            # a chat (CH) token -- "read"/"read_write"/NULL (legacy or non-CH).
-            data.get("source_access"),
-            # (migration 185): "execute" only for a chat token issued in
-            # execute mode -- commands allowed, source_access stays "read". NULL otherwise.
-            data.get("command_access"),
-            # (migration 225): the screen a chat AI call was made from -- "mobile" / "desktop", NULL when not
-            # told. Fixed at issue time (flowgate.account.identity.tokens.client_device).
-            data.get("client_device"),
-        ],
-    )
+    store._execute(sa.insert(tables.tokens).values(
+        token_id=data["token_id"], hash=data["hash"], pepper_id=data["pepper_id"],
+        project=data["project"], group_id=data.get("group_id"), doc_ref=data.get("doc_ref"),
+        action_scope=data["action_scope"], issued_to=data["issued_to"],
+        created_at=data["created_at"], expires_at=data["expires_at"],
+        consumed_at=data.get("consumed_at"), revoked_at=data.get("revoked_at"),
+        scratch_dir=data.get("scratch_dir"),
+        # Continuous work (migration 050). NULL/0 for ordinary tokens.
+        continuation_target_seq=data.get("continuation_target_seq"),
+        continuation_review_mode=1 if data.get("continuation_review_mode") else 0,
+        # Chosen locale carried across the unmanned self-chain (the earlier change / migration
+        # 051). NULL for ordinary + legacy continuation tokens → header/ko fallback.
+        continuation_locale=data.get("continuation_locale"),
+        merge_id=data.get("merge_id"),
+        continuation_instruction_mode=data.get("continuation_instruction_mode"),
+        provider_id=data.get("provider_id"),
+        ai_run_id=data.get("ai_run_id"),
+        # per-item_seq N/T auto-approve selection (migration 078).
+        # NULL/[] for every non-ai_direct or selection-less continuation token.
+        continuation_auto_approve_item_seqs=_dump_auto_approve_item_seqs(
+            data.get("continuation_auto_approve_item_seqs")),
+        failure_origin_target_run_id=data.get("failure_origin_target_run_id"),
+        failure_origin_before_marker=data.get("failure_origin_before_marker"),
+        # capability fixed at issue time for
+        # a chat (CH) token -- "read"/"read_write"/NULL (legacy or non-CH).
+        source_access=data.get("source_access"),
+        # (migration 185): "execute" only for a chat token issued in
+        # execute mode -- commands allowed, source_access stays "read". NULL otherwise.
+        command_access=data.get("command_access"),
+        # (migration 225): the screen a chat AI call was made from -- "mobile" / "desktop", NULL when not
+        # told. Fixed at issue time (flowgate.account.identity.tokens.client_device).
+        client_device=data.get("client_device"),
+    ))
     _invalidate_token_cache()
     return get_by_id(data["token_id"])  # type: ignore[return-value]
 
@@ -165,9 +155,8 @@ def consume(token_id: str) -> Optional[dict]:
     """Record consumed_at = now()."""
     store = get_store()
     store._execute(
-        "UPDATE tokens SET consumed_at = ? WHERE token_id = ? AND consumed_at IS NULL",
-        [now_iso(), token_id],
-    )
+        sa.update(tables.tokens).where(_t.token_id == token_id, _t.consumed_at.is_(None))
+        .values(consumed_at=now_iso()))
     _invalidate_token_cache()
     return get_by_id(token_id)
 
@@ -188,15 +177,14 @@ def consume_claim(token_id: str) -> bool:
     review row + one consumed token" hold under a retry or a double submit.
     """
     affected = get_store()._execute_affected(
-        "UPDATE tokens SET consumed_at = ? WHERE token_id = ? AND consumed_at IS NULL",
-        [now_iso(), token_id],
-    )
+        sa.update(tables.tokens).where(_t.token_id == token_id, _t.consumed_at.is_(None))
+        .values(consumed_at=now_iso()))
     _invalidate_token_cache()
     return affected > 0
 
 
-def set_source_access(token_id: str, source_access: str) -> None:
-    """Fix up ``tokens.source_access`` after a deferred edit_once claim resolves it.
+def set_source_access(token_id: str, source_access: str, chat_mode: Optional[str] = None) -> None:
+    """Fix up ``tokens.source_access`` (and ``chat_mode``) after a deferred edit_once claim resolves it.
 
     : the claim CAS's ``one_shot_token_id`` has an FK to
     ``tokens(token_id)``, so the token row has to exist before the claim can reference
@@ -208,10 +196,62 @@ def set_source_access(token_id: str, source_access: str) -> None:
     Never called once issuance has returned.
     """
     get_store()._execute(
-        "UPDATE tokens SET source_access = ? WHERE token_id = ?",
-        [source_access, token_id],
-    )
+        sa.update(tables.tokens).where(_t.token_id == token_id)
+        .values(source_access=source_access, chat_mode=chat_mode))
     _invalidate_token_cache()
+
+
+# Tokens that may still do more than the mode they are narrowed to (flowgate.account.identity.tokens.chat_mode).
+_WIDER_THAN = {
+    "read_only": "(source_access = 'read_write' OR command_access = 'execute') "
+                 "AND COALESCE(chat_mode, '') <> 'read_only'",
+    "execute": "source_access = 'read_write' AND COALESCE(chat_mode, '') NOT IN ('read_only', 'execute')",
+}
+_OPEN_CHAT_OF_USER = ("issued_to = ? AND project = ? AND group_id = ? AND action_scope = 'chat' "
+                      "AND consumed_at IS NULL AND revoked_at IS NULL")
+
+
+def _narrowed() -> None:
+    """Drop the cached rows now and once more after the commit: a lookup between the two may have cached the old row."""
+    _invalidate_token_cache()
+    after_commit(_invalidate_token_cache)
+
+
+def narrow_chat_grants(user_id: str, project_id: str, group_id: str, mode: str) -> list[str]:
+    """The user now shows ``mode`` for the Flow: no open chat token of theirs there may do more than it.
+
+    Returns the AI runs working under that narrowed mode. A mode that is not narrower than an edit changes nothing."""
+    if mode not in _WIDER_THAN:
+        return []
+    owner = [user_id, project_id, group_id]
+    get_store()._execute(
+        f"UPDATE tokens SET chat_mode = ? WHERE {_OPEN_CHAT_OF_USER} AND {_WIDER_THAN[mode]}", [mode, *owner])
+    _narrowed()
+    rows = get_store()._fetch_all(
+        f"SELECT ai_run_id FROM tokens WHERE {_OPEN_CHAT_OF_USER} AND chat_mode = ? AND ai_run_id IS NOT NULL",
+        [*owner, mode])
+    return [str(row["ai_run_id"]) for row in rows]
+
+
+def end_chat_grant(token_id: str) -> Optional[dict]:
+    """The chat call of this token is over (answered, cancelled, failed): it may only read from now on.
+
+    Returns the row as it was when this call narrowed it, None when there was nothing left to narrow."""
+    before = get_by_id(token_id)
+    if before is None or before.get("action_scope") != "chat":
+        return None
+    affected = get_store()._execute_affected(
+        "UPDATE tokens SET chat_mode = 'read_only' WHERE token_id = ? AND consumed_at IS NULL AND revoked_at IS NULL "
+        f"AND {_WIDER_THAN['read_only']}", [token_id])
+    _narrowed()
+    return before if affected else None
+
+
+def edit_once_is_open(user_id: str, project_id: str, group_id: str) -> bool:
+    """A call that took this user's edit-once in the Flow may still edit."""
+    return get_store()._fetch_one(
+        f"SELECT 1 AS x FROM tokens WHERE {_OPEN_CHAT_OF_USER} AND chat_mode = 'edit_once' AND expires_at > ? LIMIT 1",
+        [user_id, project_id, group_id, now_iso()]) is not None
 
 
 def increment_dry_run(token_id: str) -> None:
@@ -222,9 +262,7 @@ def increment_dry_run(token_id: str) -> None:
     value as `cnt + 1` (no re-SELECT needed).
     """
     get_store()._execute(
-        "UPDATE tokens SET dry_run_count = dry_run_count + 1 WHERE token_id = ?",
-        [token_id],
-    )
+        sa.update(tables.tokens).where(_t.token_id == token_id).values(dry_run_count=_t.dry_run_count + 1))
     _invalidate_token_cache()
 
 
@@ -260,10 +298,9 @@ def revoke(token_id: str, claim: Optional[str] = None) -> Optional[dict]:
         claim = _uuid.uuid4().hex
     store = get_store()
     store._execute(
-        "UPDATE tokens SET revoked_at = ?, revoke_claim = ? "
-        "WHERE token_id = ? AND revoked_at IS NULL AND consumed_at IS NULL",
-        [now_iso(), claim, token_id],
-    )
+        sa.update(tables.tokens)
+        .where(_t.token_id == token_id, _t.revoked_at.is_(None), _t.consumed_at.is_(None))
+        .values(revoked_at=now_iso(), revoke_claim=claim))
     _invalidate_token_cache()
     return get_by_id(token_id)
 
@@ -273,10 +310,7 @@ def delete_expired(days_grace: int = 30) -> int:
     store = get_store()
     # Compute the cutoff in Python and bind it: portable across SQLite/MySQL/PostgreSQL
     # and matches the JST ISO format stored in expires_at.
-    store._execute(
-        "DELETE FROM tokens WHERE expires_at < ?",
-        [iso_days_ago(days_grace)],
-    )
+    store._execute(sa.delete(tables.tokens).where(_t.expires_at < iso_days_ago(days_grace)))
     _invalidate_token_cache()
     return 0  # rowcount is not exposed; for logging
 
@@ -284,26 +318,21 @@ def delete_expired(days_grace: int = 30) -> int:
 def list_expired_for_purge(days_grace: int = 30) -> list[dict]:
     """Candidates only; callers must prove scratch cleanup before deleting a row."""
     return [_decode_row(row) for row in get_store()._fetch_all(
-        "SELECT * FROM tokens WHERE expires_at < ? ORDER BY token_id",
-        [iso_days_ago(days_grace)],
-    )]
+        sa.select(tables.tokens).where(_t.expires_at < iso_days_ago(days_grace)).order_by(_t.token_id))]
 
 
 def delete_expired_one(token_id: str, days_grace: int = 30) -> None:
     """Purge one rechecked candidate after its filesystem path is absent."""
     get_store()._execute(
-        "DELETE FROM tokens WHERE token_id = ? AND expires_at < ?",
-        [token_id, iso_days_ago(days_grace)],
-    )
+        sa.delete(tables.tokens).where(_t.token_id == token_id, _t.expires_at < iso_days_ago(days_grace)))
     _invalidate_token_cache()
 
 
 def count_by_date_prefix(date_str: str) -> int:
     """Count records where token_id LIKE 'tok_<date>_%' (for token_id numbering)."""
     row = get_store()._fetch_one(
-        "SELECT COUNT(*) AS cnt FROM tokens WHERE token_id LIKE ?",
-        [f"tok_{date_str}_%"],
-    )
+        sa.select(sa.func.count().label("cnt")).select_from(tables.tokens)
+        .where(_t.token_id.like(f"tok_{date_str}_%")))
     return row["cnt"] if row else 0
 
 
@@ -315,12 +344,11 @@ def get_latest_consumed_by_scope_doc_ref(action_scope: str, doc_ref: str) -> Opt
     what authorizes the auto-assembled TSR's auto-approve. Persisted on the token row, so
     the signal survives a server restart between run start and TSR assembly.
     """
+    of_document = sa.null() if doc_ref is None else _t.doc_ref == doc_ref    # ``== None`` would be IS NULL
     return _decode_row(get_store()._fetch_one(
-        "SELECT * FROM tokens WHERE doc_ref = ? AND action_scope = ? "
-        "AND consumed_at IS NOT NULL "
-        "ORDER BY consumed_at DESC, token_id DESC LIMIT 1",
-        [doc_ref, action_scope],
-    ))
+        sa.select(tables.tokens)
+        .where(of_document, _t.action_scope == action_scope, _t.consumed_at.is_not(None))
+        .order_by(_t.consumed_at.desc(), _t.token_id.desc()).limit(1)))
 
 
 def get_unconsumed_by_doc_ref(doc_ref: str) -> Optional[dict]:
@@ -328,9 +356,9 @@ def get_unconsumed_by_doc_ref(doc_ref: str) -> Optional[dict]:
     # Bind the current time as a JST ISO string (same format as the stored
     # expires_at) instead of the SQLite-only strftime('now'); portable + also
     # fixes the prior format mismatch (stored +09:00 vs. the old UTC 'Z').
+    of_document = sa.null() if doc_ref is None else _t.doc_ref == doc_ref    # ``== None`` would be IS NULL
     return get_store()._fetch_one(
-        "SELECT token_id FROM tokens WHERE doc_ref = ? AND action_scope = 'new' "
-        "AND consumed_at IS NULL AND revoked_at IS NULL "
-        "AND expires_at > ? LIMIT 1",
-        [doc_ref, now_iso()],
-    )
+        sa.select(_t.token_id)
+        .where(of_document, _t.action_scope == 'new', _t.consumed_at.is_(None),
+               _t.revoked_at.is_(None), _t.expires_at > now_iso())
+        .limit(1))

@@ -1,12 +1,17 @@
 """User-owned AI preferences. Partial upserts preserve the other saved field."""
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_u = tables.user_ai_preferences.c
 
 
 def get(user_id):
     if not user_id or not get_store().table_exists("user_ai_preferences"):
         return {"title_provider": "auto", "repeat_count_max": None}
     return get_store()._fetch_one(
-        "SELECT title_provider, repeat_count_max FROM user_ai_preferences WHERE user_id = ?", [user_id]
+        sa.select(_u.title_provider, _u.repeat_count_max).where(_u.user_id == user_id)
     ) or {"title_provider": "auto", "repeat_count_max": None}
 
 

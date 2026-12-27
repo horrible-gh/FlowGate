@@ -15,12 +15,11 @@ handler failure never fails the AI run (the hook port logs it and moves on).
     on_conversation_reply_appended  reply append: move the run's activity anchors
     accept_chat_call                API worker: accept a received tool call (card document
                                     call ledger, the earlier change L#3 W1)
-    on_chat_run_cancel_recovered    post-process recovery of a cancelled run: give its edit-once
-                                    back before the lease goes
     chat_start_stop_requested       admission: whether the press it admits was stopped
 
 L#3 W4: cancel and finalize first close the run's card document edit
-gate (``card_document_edit.chat_gate``) and only then do what they did before.
+gate (``card_document_edit.chat_gate``) and only then do what they did before. Both end the
+run's edit right: an edit-once is over with its call, however the call ended.
 """
 from __future__ import annotations
 
@@ -118,31 +117,13 @@ def _run_was_cancelled(run: dict) -> bool:
     )
 
 
-def _restore_edit_once(run: dict) -> None:
-    """a cancelled call gives its edit-once back. Here, before finalize releases the lease, so the next call
-    of the conversation (held back with ``start_pending`` until then) is admitted with ``edit_once``. A run the
-    post-process recovery ended was handled there, before its lease went (worker_launch). Never raises."""
-    if not run.get("chat_edit_once_commit") or run.get("post_process_recovered") or not _run_was_cancelled(run):
-        return
+def _end_grant(run: dict) -> None:
+    """The call is over or cancelled: its tokens only read from now on. A failure is logged and never holds the stop."""
+    from flowgate.account.identity.tokens import service as token_service
     try:
-        from flowgate.infra.db.connection import now_iso
-        from flowgate.interaction.chat.repository import user_chat_source_access
-        user_chat_source_access.restore_once_for_run(run, now_iso())
+        token_service.end_chat_run(run)
     except Exception:
-        logger.warning("chat edit_once restore failed for %s", run.get("run_id"), exc_info=True)
-
-
-def on_chat_run_cancel_recovered(run: dict) -> None:
-    """the post-process recovery ends a cancelled chat call; it gives its edit-once back before the recovery
-    releases the lease (worker_launch), like finalize does. Never raises."""
-    if not run.get("chat_edit_once_commit"):
-        return
-    try:
-        from flowgate.infra.db.connection import now_iso
-        from flowgate.interaction.chat.repository import user_chat_source_access
-        user_chat_source_access.restore_once_for_run(run, now_iso())
-    except Exception:
-        logger.warning("ai-invoke %s: edit_once restore failed in recovery", run.get("run_id"), exc_info=True)
+        logger.error("ai-invoke %s: the run's edit right could not be ended", run.get("run_id"), exc_info=True)
 
 
 def chat_start_stop_requested() -> bool:
@@ -150,6 +131,16 @@ def chat_start_stop_requested() -> bool:
     from flowgate.interaction.chat.runtime import start_requests
 
     return start_requests.stop_requested()
+
+
+def _end_self_checks(run: dict) -> None:
+    """The call's test case self-check requests end with it. After the run is closed for new requests. Never raises."""
+    from flowgate.interaction.chat.runtime import case_self_check
+
+    try:
+        case_self_check.end_for_run(run["run_id"])
+    except Exception:
+        logger.warning("case self-check cleanup failed for %s", run.get("run_id"), exc_info=True)
 
 
 def on_chat_run_finalize(run: dict) -> None:
@@ -161,14 +152,16 @@ def on_chat_run_finalize(run: dict) -> None:
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
 
     chat_gate.close_on_finalize(run)
-    _restore_edit_once(run)
+    _end_grant(run)
     if run.get("post_process_recovered"):
+        _end_self_checks(run)
         return
     reason = c.REASON_RUN_CANCELLED if _run_was_cancelled(run) else c.REASON_RUN_FINISHED
     try:
         commands.cancel_for_run(run["run_id"], reason)
     except Exception:
         logger.warning("chat command cleanup failed for %s", run.get("run_id"), exc_info=True)
+    _end_self_checks(run)
     run_changes.finalize_run(run)
     # the chat commit point -- after the run change was stored. Never raises.
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
@@ -179,13 +172,15 @@ def on_chat_run_finalize(run: dict) -> None:
 
 
 def on_chat_run_cancel(run: dict, announce) -> None:
-    """L#3 (W4): ① close the card document edit gate (``cancelled``; waits at most
-    CANCEL_DRAIN_SEC for edits already past it, a failure never blocks the cancel) ②
+    """L#3 (W4): the run's edit right ends first, then ① close the card document edit gate (``cancelled``; waits
+    at most CANCEL_DRAIN_SEC for edits already past it, a failure never blocks the cancel) ②
     the existing command stop, which announces the cancel under its launch gate."""
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
 
+    _end_grant(run)
     chat_gate.close_on_cancel(run)
     commands.stop_run(run["run_id"], on_closed=announce)
+    _end_self_checks(run)
 
 
 def on_conversation_reply_appended(doc_id: str, turn: dict) -> None:
@@ -215,7 +210,6 @@ HANDLERS = {
     hooks.ON_CHAT_RUN_CANCEL: on_chat_run_cancel,
     hooks.ON_CONVERSATION_REPLY_APPENDED: on_conversation_reply_appended,
     hooks.ACCEPT_CHAT_CALL: accept_chat_call,
-    hooks.ON_CHAT_RUN_CANCEL_RECOVERED: on_chat_run_cancel_recovered,
     hooks.CHAT_START_STOP_REQUESTED: chat_start_stop_requested,
 }
 
@@ -246,8 +240,11 @@ def unregister() -> None:
 
 
 def recover_on_startup() -> dict:
-    """Startup recovery: open commands of a dead process are cancelled (never resumed),
+    """Startup recovery: open commands of a dead process are cancelled (never resumed), its self-check requests end,
     and activity anchors left behind are repaired."""
+    from flowgate.interaction.chat.runtime import case_self_check
+
     closed = commands.recover()
+    case_self_check.end_for_run()
     moved = activity.reconcile()
     return {"commands_closed": closed, "anchors_moved": moved}

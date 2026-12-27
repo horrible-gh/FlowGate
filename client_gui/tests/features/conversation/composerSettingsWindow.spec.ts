@@ -118,13 +118,13 @@ describe('settings window', () => {
     expect((w.get('[data-test="conv-setting-command-policy"]').element as HTMLSelectElement).value).toBe('user_approval')
   })
 
-  it('AI tab: pinned AI / chat max time / title AI and the pin; no this-chat AI or max repeat', async () => {
+  it('AI tab: pinned AI / chat max time / title AI / test self-check approval and the pin; no this-chat AI or max repeat', async () => {
     const w = await mountSettings()
     await w.get('[data-test="conv-settings-btn"]').trigger('click')
     await w.findAll('[role="tab"]')[2].trigger('click')
     await settle(3)
     const ai = w.get('[data-test="conv-ai-settings"]')
-    expect(ai.findAll('.cas-label, .csx-label').map((l) => l.text())).toEqual(['고정한 AI', '채팅 최대 시간', '제목 짓기 AI'])
+    expect(ai.findAll('.cas-label, .csx-label').map((l) => l.text())).toEqual(['고정한 AI', '채팅 최대 시간', '제목 짓기 AI', '테스트 검수모드 자동승인'])
     expect(w.find('[data-test="conv-setting-ai"]').exists()).toBe(false)
     expect(w.find('[data-test="conv-setting-repeat-decrease"]').exists()).toBe(false)
     const text = w.get('[data-test="conv-settings"]').text()

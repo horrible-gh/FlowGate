@@ -20,6 +20,9 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
 SETTINGS_TABLE = "graph_node_settings"
@@ -27,7 +30,10 @@ VERSION_TABLE = "graph_node_settings_version"
 SOURCE_COLUMN = "value_source"
 DEFAULT, CARD = "default", "card"
 SOURCES = (DEFAULT, CARD)
-_NODE_COLUMNS = "node_key, node_type, doc_type, label, assignee_kind, assignee_provider_id"
+_s = tables.graph_node_settings.c
+_v = tables.graph_node_settings_version.c
+_draft = tables.graph_draft_nodes.c
+_revision = tables.graph_revision_nodes.c
 
 
 def _now() -> str:
@@ -45,9 +51,7 @@ def values(flow_id: str, node_key: str) -> dict[str, Any]:
     if not available():
         return {}
     found = get_store()._fetch_all(
-        "SELECT field, value_json FROM graph_node_settings WHERE group_id = ? AND node_key = ?",
-        [flow_id, node_key],
-    )
+        sa.select(_s.field, _s.value_json).where(_s.group_id == flow_id, _s.node_key == node_key))
     out: dict[str, Any] = {}
     for row in found or []:
         try:
@@ -67,9 +71,7 @@ def stored(flow_id: str, node_key: str, field: str) -> Any:
     if not available():
         return ABSENT
     row = get_store()._fetch_one(
-        "SELECT value_json FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
-        [flow_id, node_key, field],
-    )
+        sa.select(_s.value_json).where(_s.group_id == flow_id, _s.node_key == node_key, _s.field == field))
     if row is None:
         return ABSENT
     try:
@@ -83,7 +85,7 @@ def keys_with(flow_id: str, field: str, value: Any) -> frozenset:
     if not available():
         return frozenset()
     found = get_store()._fetch_all(
-        "SELECT node_key, value_json FROM graph_node_settings WHERE group_id = ? AND field = ?", [flow_id, field])
+        sa.select(_s.node_key, _s.value_json).where(_s.group_id == flow_id, _s.field == field))
     out = set()
     for row in found or []:
         try:
@@ -106,9 +108,8 @@ def sources(flow_id: str, node_key: str) -> dict[str, dict]:
     if not available():
         return {}
     with_source = source_available()
-    found = get_store()._fetch_all(
-        "SELECT field, updated_by" + (", value_source" if with_source else "")
-        + " FROM graph_node_settings WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+    columns = (_s.field, _s.updated_by, _s.value_source) if with_source else (_s.field, _s.updated_by)
+    found = get_store()._fetch_all(sa.select(*columns).where(_s.group_id == flow_id, _s.node_key == node_key))
     return {row["field"]: {"source": (row["value_source"] if with_source else None) or CARD,
                            "updated_by": row["updated_by"]} for row in found or []}
 
@@ -121,24 +122,18 @@ def put(flow_id: str, node_key: str, field: str, value: Any, by: Optional[str], 
     store = get_store()
     with_source = source is not None and source_available()
     new_json = json.dumps(value, ensure_ascii=False)
+    columns = (_s.value_json, _s.value_source, _s.updated_by) if with_source else (_s.value_json,)
     before = store._fetch_one(
-        "SELECT value_json" + (", value_source, updated_by" if with_source else "")
-        + " FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
-        [flow_id, node_key, field])
-    store._execute("DELETE FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
-                   [flow_id, node_key, field])
+        sa.select(*columns).where(_s.group_id == flow_id, _s.node_key == node_key, _s.field == field))
+    store._execute(sa.delete(tables.graph_node_settings)
+                   .where(_s.group_id == flow_id, _s.node_key == node_key, _s.field == field))
     if with_source:
-        store._execute(
-            "INSERT INTO graph_node_settings (group_id, node_key, field, value_json, updated_at, updated_by, "
-            "value_source) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [flow_id, node_key, field, new_json, _now(), by, source],
-        )
+        store._execute(sa.insert(tables.graph_node_settings).values(
+            group_id=flow_id, node_key=node_key, field=field, value_json=new_json, updated_at=_now(), updated_by=by,
+            value_source=source))
     else:
-        store._execute(
-            "INSERT INTO graph_node_settings (group_id, node_key, field, value_json, updated_at, updated_by) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            [flow_id, node_key, field, new_json, _now(), by],
-        )
+        store._execute(sa.insert(tables.graph_node_settings).values(
+            group_id=flow_id, node_key=node_key, field=field, value_json=new_json, updated_at=_now(), updated_by=by))
     if before is None or before["value_json"] != new_json:
         return True
     if not with_source:
@@ -150,8 +145,8 @@ def put(flow_id: str, node_key: str, field: str, value: Any, by: Optional[str], 
 def remove(flow_id: str, node_key: str, field: str) -> bool:
     """Back to the default. True when there was a stored value."""
     return get_store()._execute_affected(
-        "DELETE FROM graph_node_settings WHERE group_id = ? AND node_key = ? AND field = ?",
-        [flow_id, node_key, field]) > 0
+        sa.delete(tables.graph_node_settings)
+        .where(_s.group_id == flow_id, _s.node_key == node_key, _s.field == field)) > 0
 
 
 def version_available() -> bool:
@@ -164,7 +159,7 @@ def settings_version(flow_id: str, node_key: str) -> int:
     if not version_available():
         return 0
     row = get_store()._fetch_one(
-        "SELECT version FROM graph_node_settings_version WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+        sa.select(_v.version).where(_v.group_id == flow_id, _v.node_key == node_key))
     return int(row["version"]) if row else 0
 
 
@@ -175,14 +170,15 @@ def bump_version(flow_id: str, node_key: str) -> int:
         return 0
     store = get_store()
     row = store._fetch_one(
-        "SELECT version FROM graph_node_settings_version WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+        sa.select(_v.version).where(_v.group_id == flow_id, _v.node_key == node_key))
     if row is None:
-        store._execute("INSERT INTO graph_node_settings_version (group_id, node_key, version, updated_at) "
-                       "VALUES (?, ?, ?, ?)", [flow_id, node_key, 1, _now()])
+        store._execute(sa.insert(tables.graph_node_settings_version).values(
+            group_id=flow_id, node_key=node_key, version=1, updated_at=_now()))
         return 1
     version = int(row["version"]) + 1
-    store._execute("UPDATE graph_node_settings_version SET version = ?, updated_at = ? "
-                   "WHERE group_id = ? AND node_key = ?", [version, _now(), flow_id, node_key])
+    store._execute(sa.update(tables.graph_node_settings_version)
+                   .where(_v.group_id == flow_id, _v.node_key == node_key)
+                   .values(version=version, updated_at=_now()))
     return version
 
 
@@ -195,12 +191,14 @@ def card_node(flow_id: str, node_key: str) -> Optional[dict]:
     if not store.table_exists("graph_draft_nodes"):
         return None
     row = store._fetch_one(
-        f"SELECT {_NODE_COLUMNS} FROM graph_draft_nodes WHERE group_id = ? AND node_key = ?", [flow_id, node_key])
+        sa.select(_draft.node_key, _draft.node_type, _draft.doc_type, _draft.label, _draft.assignee_kind,
+                  _draft.assignee_provider_id)
+        .where(_draft.group_id == flow_id, _draft.node_key == node_key))
     if row:
         return {**dict(row), "in_draft": True}
     row = store._fetch_one(
-        f"SELECT {_NODE_COLUMNS} FROM graph_revision_nodes WHERE group_id = ? AND node_key = ? "
-        "ORDER BY revision_no DESC LIMIT 1",
-        [flow_id, node_key],
-    )
+        sa.select(_revision.node_key, _revision.node_type, _revision.doc_type, _revision.label,
+                  _revision.assignee_kind, _revision.assignee_provider_id)
+        .where(_revision.group_id == flow_id, _revision.node_key == node_key)
+        .order_by(_revision.revision_no.desc()).limit(1))
     return {**dict(row), "in_draft": False} if row else None

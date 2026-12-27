@@ -17,7 +17,7 @@ export default {
         merged: '{source} → {target}', merged_pushed: '{source} → {target} · pushed', pushed: 'Pushed commits: {n}', fetched: 'Fetched {branch} commits: {n}',
         created: 'Created {name}', deleted: 'Deleted {name}', imported: 'Imported {name}', aborted: 'Merge aborted', refreshed: 'Refreshed', copied: 'Copied {sha}', conflicts: 'Conflicts: {n}',
       },
-      failed: 'Could not complete. Please retry.', denied: 'Permission denied.',
+      failed: 'Could not complete. Please retry.', denied: 'Permission denied.', not_imported: 'The repository has not been imported yet.',
       graph: 'Graph', mode_flow: 'By Flow', mode_all: 'All commits', expand: 'Expand', collapse: 'Collapse', unpushed: 'Not pushed',
       more_labels: '{n} more', row_actions: 'Actions', row_commits: 'Commits: {n}', merged_branch: 'Merge {name}', not_fetched: 'Not fetched yet',
       picked: 'Selection', commit: 'Commit', status: 'Status', back: 'Back',

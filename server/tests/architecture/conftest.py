@@ -8,6 +8,7 @@ list can only shrink.
 from __future__ import annotations
 
 import ast
+import copy
 import os
 from pathlib import Path
 
@@ -35,6 +36,16 @@ class ServerSources:
                     self.text[path.relative_to(server).as_posix()] = path.read_text(encoding="utf-8-sig")
         self._trees: dict[str, ast.Module] = {}
         self.unparsable: dict[str, str] = {}
+
+    def with_skipped_folders(self, package: str) -> "ServerSources":
+        """These files plus the ones of ``package`` in folders named like ``SKIP_DIRS`` (``infra/storage``)."""
+        whole = copy.copy(self)
+        whole.text = dict(self.text)
+        for file in sorted((self.server / package).rglob("*.py")):
+            path = file.relative_to(self.server).as_posix()
+            if path not in whole.text:
+                whole.text[path] = file.read_text(encoding="utf-8-sig")
+        return whole
 
     def paths(self, prefix: str = "") -> list[str]:
         return [path for path in self.text if path.startswith(prefix)]

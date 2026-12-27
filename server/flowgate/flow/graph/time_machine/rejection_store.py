@@ -1,10 +1,16 @@
 """append-only invalidation/carry evidence, linked to the durable Git/DB journal."""
 import json
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
 
 TABLE = 'graph_document_recovery_items'
+
+_i = tables.graph_document_recovery_items.c
+_a = tables.graph_node_attempts.c
 
 
 def available():
@@ -14,28 +20,27 @@ def available():
 def generation(flow_id, node_key=None):
     if not available():
         return 0
-    sql = f'SELECT MAX(generation) AS n FROM {TABLE} WHERE group_id = ?'
-    args = [flow_id]
+    latest = sa.select(sa.func.max(_i.generation).label('n')).where(_i.group_id == flow_id)
     if node_key is not None:
-        sql += ' AND node_key = ?'
-        args.append(node_key)
-    return int((get_store()._fetch_one(sql, args) or {}).get('n') or 0)
+        latest = latest.where(_i.node_key == node_key)
+    return int((get_store()._fetch_one(latest) or {}).get('n') or 0)
 
 
 def append(plan, key, kind, item_id, disposition, detail):
-    get_store()._execute(
-        f'INSERT INTO {TABLE} (operation_id,group_id,node_key,generation,item_kind,item_id,disposition,detail_json,created_at) '
-        'VALUES (?,?,?,?,?,?,?,?,?)',
-        [plan['operation_id'], plan['group_id'], key, plan['generation'], kind, str(item_id), disposition,
-         json.dumps({**detail, 'decision_id': plan.get('decision_id')}, ensure_ascii=False), now_iso()])
+    get_store()._execute(sa.insert(tables.graph_document_recovery_items).values(
+        operation_id=plan['operation_id'], group_id=plan['group_id'], node_key=key, generation=plan['generation'],
+        item_kind=kind, item_id=str(item_id), disposition=disposition,
+        detail_json=json.dumps({**detail, 'decision_id': plan.get('decision_id')}, ensure_ascii=False),
+        created_at=now_iso()))
 
 
 def document(flow_id, key, doc_id):
     if not available():
         return None
     row = get_store()._fetch_one(
-        f'SELECT * FROM {TABLE} WHERE group_id = ? AND node_key = ? AND item_kind = ? AND item_id = ? '
-        'ORDER BY generation DESC LIMIT 1', [flow_id, key, 'document', doc_id])
+        sa.select(tables.graph_document_recovery_items)
+        .where(_i.group_id == flow_id, _i.node_key == key, _i.item_kind == 'document', _i.item_id == doc_id)
+        .order_by(_i.generation.desc()).limit(1))
     return {**row, 'detail': json.loads(row['detail_json'])} if row else None
 
 
@@ -47,8 +52,9 @@ def recoverable(flow_id, key, doc):
     from flowgate.flow.graph.store import run_store
     owner = run_store.registered_document_attempt(flow_id, doc['doc_id'])
     if owner:
-        attempt = get_store()._fetch_one('SELECT status,invalidated_reason FROM graph_node_attempts WHERE attempt_id=?',
-                                        [owner['attempt_id']])
+        # SQLite admits a NULL key and ``== None`` would match it: a missing value matches no row.
+        owned = sa.null() if owner['attempt_id'] is None else _a.attempt_id == owner['attempt_id']
+        attempt = get_store()._fetch_one(sa.select(_a.status, _a.invalidated_reason).where(owned))
         if attempt and attempt['status']=='invalidated' and not _kept_author(
                 flow_id, key, doc['doc_id'], attempt['invalidated_reason'] or '', row['operation_id']):
             return False
@@ -67,9 +73,10 @@ def _kept_author(flow_id, key, doc_id, reason, operation_id):
     if not reason.startswith('document_rejected:'):
         return False
     earlier = get_store()._fetch_one(
-        f'SELECT disposition FROM {TABLE} WHERE group_id = ? AND node_key = ? AND item_kind = ? AND item_id = ? '
-        'AND operation_id = ? ORDER BY generation DESC LIMIT 1',
-        [flow_id, key, 'document', doc_id, reason[len('document_rejected:'):]])
+        sa.select(_i.disposition)
+        .where(_i.group_id == flow_id, _i.node_key == key, _i.item_kind == 'document', _i.item_id == doc_id,
+               _i.operation_id == reason[len('document_rejected:'):])
+        .order_by(_i.generation.desc()).limit(1))
     return bool(earlier and earlier['disposition'] == 'preserved')
 
 

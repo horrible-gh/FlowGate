@@ -1,5 +1,6 @@
 // Conversation session context: the object the session parts share, and the types only the parts use.
 import type { ComputedRef, DeepReadonly, Reactive, Ref, WatchHandle } from 'vue'
+import type { BackgroundReadOption } from './chatActivityApi'
 import type { CreateChatOptions } from './api'
 import type { ConversationSource } from './conversationSource'
 import type { DraftSendSnapshot } from './drafts'
@@ -68,6 +69,7 @@ export interface SessionCoreMembers {
   chatsRequest: number
   unsubscribe: (() => void) | null
   reportedRead: number
+  turnsReadSeq: number
   activityReads: number
   activityApplied: number
   activityStaleUpTo: number
@@ -160,6 +162,8 @@ export interface SessionRunDisplayMembers {
   logHistoryUnconfirmed: (chatId: string, failedRuns: string[]) => void
   clearChat: () => void
   applyPage: (page: Awaited<ReturnType<ConversationSource["fetchTurns"]>>, participantsComplete?: boolean) => void
+  /** Notes a page read after `afterSeq` (null: the opening read) as read; a page past a gap changes nothing. */
+  noteTurnsRead: (page: Awaited<ReturnType<ConversationSource["fetchTurns"]>>, afterSeq: number | null) => void
   oldestSeq: () => number
 }
 
@@ -197,11 +201,11 @@ export interface SessionChatListMembers {
 }
 
 export interface SessionReadsMembers {
-  loadActivities: (chatId: string, gen: number) => Promise<boolean>
+  loadActivities: (chatId: string, gen: number, options?: BackgroundReadOption) => Promise<boolean>
   loadFinalActivities: (chatId: string, gen: number) => Promise<void>
   loadOlder: (trace?: SubmissionTrace) => Promise<void>
   stopRevealWatch: WatchHandle
-  readTurnPages: (chatId: string, afterSeq: number, current: () => boolean) => Promise<TurnReadResult>
+  readTurnPages: (chatId: string, afterSeq: number, current: () => boolean, options?: BackgroundReadOption) => Promise<TurnReadResult>
   finalTurnRead: (chatId: string, current: () => boolean, afterSeq?: number) => Promise<TurnReadResult>
   catchUp: () => Promise<void>
   currentPoll: (chatId: string, gen: number) => LivePoll | null

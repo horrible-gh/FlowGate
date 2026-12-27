@@ -60,6 +60,19 @@ def release(row):
                                        stop_kind=row["stop_kind"], stop_run_id=row["stop_run_id"])
 
 
+def test_a_refusal_in_the_driver_ends_with_its_test(store_on):
+    """On MySQL the next test gets the same engine: a refusal that stayed would answer that test too."""
+    with store_on("sqlalchemy") as store:
+        dialect = store._db._engine.dialect
+        before = len(dialect.dispatch.do_execute)
+        refused = infra_db.refuse_in_driver(store, "SELECT 'refused'", "told by the server")
+        with pytest.raises(Exception, match="told by the server"):
+            store._fetch_one("SELECT 'refused'")
+        assert (len(refused), len(dialect.dispatch.do_execute)) == (1, before + 1)
+
+    assert len(dialect.dispatch.do_execute) == before
+
+
 @pytest.mark.parametrize("code, superseded", [(1020, True), (1205, False)])
 def test_only_the_changed_row_error_code_means_a_lost_release(store, flow, admin_user, code, superseded):
     row = ai_invoke.pause_chain(seed.documents.create_document(flow, admin_user), admin_user)

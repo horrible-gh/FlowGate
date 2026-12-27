@@ -61,6 +61,7 @@
         </select>
       </label>
     </template>
+    <slot name="after-title" />
     <div v-if="saveError" class="cas-note is-error" role="alert" data-test="conv-setting-prefs-save-error">{{ saveError }}</div>
   </div>
 </template>

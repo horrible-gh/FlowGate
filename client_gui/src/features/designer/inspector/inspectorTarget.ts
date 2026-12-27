@@ -56,6 +56,8 @@ export interface InspectorExhaustedCard {
   readonly title: string
   readonly reviewCount: number | null
   readonly revisionNo: number | null
+  /** the broken cases (불량) a test card went on with; absent: none. */
+  readonly leftBroken?: number
 }
 
 /** Why the Inspector may not change anything: ownership conflict, or a Graph revision view. */
@@ -268,6 +270,7 @@ export function exhaustedUpstream(graph: Pick<FlowGraph, 'nodes' | 'edges'>, nod
       title: node.title,
       reviewCount: wholeOrNull(node.nodeRun!.reviewExhaustionApproval!.review_count),
       revisionNo: wholeOrNull(node.nodeRun!.reviewExhaustionApproval!.revision_no),
+      ...(wholeOrNull(node.nodeRun!.reviewExhaustionApproval!.left_broken) ? { leftBroken: node.nodeRun!.reviewExhaustionApproval!.left_broken! } : {}),
     }))
 }
 

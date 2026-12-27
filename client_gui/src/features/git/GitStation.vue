@@ -282,7 +282,10 @@ const configured = ref<RemoteSetting>('unread')
 let generation = 0
 let disposed = false
 const current = (at: number, project: string) => !disposed && generation === at && props.projectId === project
-function failure(error: unknown) { return word(gitErrorOf(error).status === 403 ? 'denied' : 'failed') }
+function failure(error: unknown) {
+  const { code, status } = gitErrorOf(error)
+  return word(status === 403 ? 'denied' : code === 'git_checkout_missing' ? 'not_imported' : 'failed')
+}
 const branchAt = (name: string, remote: boolean): StationBranch | null => branches.value.find(row => row.name === name && (row.kind === 'remote_only') === remote) ?? null
 /** The branch of the chosen base, then the project's: the first one is what an action starts with. */
 const bases = computed(() => [branchAt(baseName.value, false), baseOf(branches.value)].flatMap(row => row ?? []))

@@ -359,7 +359,8 @@ def _canvas_nodes(flow_id: str) -> list[dict]:
 
 def drawn_positions(flow_id: str, *canvases: Optional[str]) -> dict[Optional[str], dict[str, tuple[float, float]]]:
     """``{canvas: {node_key: (x, y)}}`` of the draft (else the latest revision) as a Canvas read draws it: None the
-    main canvas with its free documents, else the inside of that subflow card. Safe inside a Flow guard."""
+    main canvas with its free documents, else the inside of that subflow card. A conversation is on no canvas: it has
+    no place here, so no card makes room for it. Safe inside a Flow guard."""
     snap = read_snapshot(flow_id)
     protected = protected_ids(snap.rows)
     row_keys = keys_from_record(snap.rows, layout_store.identity_record(flow_id), protected)
@@ -373,6 +374,7 @@ def drawn_positions(flow_id: str, *canvases: Optional[str]) -> dict[Optional[str
         proj = _project(flow_id, state, snap, row_keys, protected, d, mode)
         subflow_view.narrow(proj, record, canvas)
         _place(proj, subflow_view.positions_on(saved, proj.nodes, record), lines)
+        _collapse(proj, list(cm.UNDRAWN_GROUPS))
         out[canvas] = {n["node_key"]: (float(n["position"]["x"]), float(n["position"]["y"])) for n in proj.nodes}
     return out
 

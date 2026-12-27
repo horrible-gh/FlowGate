@@ -85,7 +85,7 @@ describe('the scenario window', () => {
   })
 
   it('reads the execution from the run state (broken → failed, skipped → not done, running) and shows a code case\'s own time limit', async () => {
-    const base = withCurrent({ tc_1: { run_state: 'broken', review_result: 'waiting', review: null }, tc_2: { run_state: 'skipped', rerun_reason: null, review_result: 'pass' }, tc_3: { run_state: 'running', review_result: 'waiting', review: null } })
+    const base = withCurrent({ tc_1: { run_state: 'broken', review_result: 'waiting', review: null }, tc_2: { run_state: 'skipped', rerun_reason: null, review_result: 'pass' }, tc_3: { run_state: 'running', review_result: 'waiting', review: null, left_broken: false } })
     base.cases[0] = { ...base.cases[0], timeout_sec: 120 }
     const w = await open(base)
     expect(cell(w, 'TC-001', 'execution').text()).toBe('불량')
@@ -99,7 +99,7 @@ describe('the scenario window', () => {
 
   it('counts a pass the server says came after a fix apart, and lists it as a pass', async () => {
     const w = await open(withCurrent({ tc_1: { passed_after_fix: true }, tc_2: { run_state: 'done', rerun_reason: null, review_result: 'pass', passed_after_fix: false } }))
-    expect(w.findAll('[data-test^="test-scenario-tally-"]').map(item => item.text())).toEqual(['합격 1', '수정 후 합격 1', '불합격 1'])
+    expect(w.findAll('[data-test^="test-scenario-tally-"]').map(item => item.text())).toEqual(['합격 1', '수정 후 합격 1', '불합격 1', '불량 1'])
     expect([cell(w, 'TC-001', 'result').text(), cell(w, 'TC-002', 'result').text()]).toEqual(['합격', '합격'])
     expect(cell(w, 'TC-001', 'result').classes()).toContain('tsl-result--fixed')
     expect(cell(w, 'TC-002', 'result').classes()).toContain('tsl-result--pass')

@@ -145,7 +145,7 @@ def test_a_missing_verdict_is_told_before_the_question(card, reviewing):
 
     assert code(reviewer.told()) == "case_reviews_missing"
     assert code(reviewer.told()) == "case_reviews_missing"
-    card.judge(scenario_store.list_cases(card.scenario["scenario_id"])[1], "fail")
+    card.judge(scenario_store.list_cases(card.scenario["scenario_id"])[1])
     assert _asked(reviewer.told()) == (True, True)
     assert reviewer.ends()["stop_reason"] == "review_passed"
 

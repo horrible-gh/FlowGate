@@ -1,12 +1,23 @@
 from __future__ import annotations
 import hashlib,hmac,os,secrets
 from datetime import datetime,timezone,timedelta
+from functools import wraps
+import sqlalchemy as sa
+from flowgate.infra.db import tables
+from flowgate.infra.db.conflicts import run_again_when_lost
 from flowgate.infra.db.connection import FlowGateStore,get_store
 from flowgate.ai.providers.lifecycle import synchronized
 
 SUPPORTED=[1]; ENROLLMENT_TTL=600; HEARTBEAT_INTERVAL=30; ONLINE_TTL=90
 CAPS=("ai_cli","ai_api","storage")
 ALL_OWNERS = object()
+
+_a = tables.agents.c
+_c = tables.agent_credentials.c
+_e = tables.agent_enrollments.c
+_j = tables.agent_jobs.c
+_p = tables.ai_providers.c
+_u = tables.users.c
 
 class AgentError(Exception):
  def __init__(self,status,code,message,details=None): self.status=status;self.code=code;self.message=message;self.details=details or {}
@@ -63,7 +74,7 @@ def _reachable_base(v):
  return v
 def seen_api_base(aid,store=None):
  """The API base the Agent last reached this server on (its heartbeat); None before the first one."""
- r=(store or get_store())._fetch_one("SELECT seen_api_base FROM agents WHERE agent_id=? AND deleted_at IS NULL",[aid])
+ r=(store or get_store())._fetch_one(sa.select(_a.seen_api_base).where(_a.agent_id==aid,_a.deleted_at.is_(None)))
  return _reachable_base((r or {}).get("seen_api_base"))
 SLOT_RELEASE_GRACE_SECONDS = 60
 
@@ -113,6 +124,13 @@ def detail(r,at=None):
  "protocol_compatibility":r["protocol_compatibility"],"last_rejected_protocol_version":r["last_rejected_protocol_version"],
  "last_protocol_rejection_at":r["last_protocol_rejection_at"],"os":r["os"],"architecture":r["architecture"]}
 
+def _starts_over(operation):
+ """A lost MySQL/MariaDB transaction runs the whole operation again; a refusal (``AgentError``) is an answer."""
+ @wraps(operation)
+ def run(self,*args,**kwargs):
+  return run_again_when_lost(lambda: operation(self,*args,**kwargs),store=self.s,answers=(AgentError,))
+ return run
+
 class AgentService:
  def __init__(self,store=None,*,owner_user_id=ALL_OWNERS):
   self.s=store or get_store()
@@ -123,8 +141,8 @@ class AgentService:
    raise AgentError(404,"agent_not_found","Agent not found")
   return detail(r)
  def list(self):
-  clause,params=("",[]) if self.owner_user_id is ALL_OWNERS else (" AND owner_user_id IS NULL",[]) if self.owner_user_id is None else (" AND owner_user_id=?",[self.owner_user_id])
-  ids=self.s._fetch_all("SELECT agent_id FROM agents WHERE deleted_at IS NULL"+clause+" ORDER BY agent_id",params)
+  owned=[] if self.owner_user_id is ALL_OWNERS else [_a.owner_user_id.is_(None)] if self.owner_user_id is None else [_a.owner_user_id==self.owner_user_id]
+  ids=self.s._fetch_all(sa.select(_a.agent_id).where(_a.deleted_at.is_(None),*owned).order_by(_a.agent_id))
   return [detail(_row(self.s,x["agent_id"])) for x in ids]
  def _personal_fields(self,b):
   if self.owner_user_id is ALL_OWNERS or self.owner_user_id is None: return
@@ -136,12 +154,14 @@ class AgentService:
   policy=_cleanup_fields(b)
   aid="agt_"+secrets.token_urlsafe(20); ts=stamp(); c=b["configured_capabilities"]
   with self.s.transaction():
-   self.s._execute("""INSERT INTO agents(agent_id,name,enabled,location,connection_mode,local_executable_path,configured_ai_cli,configured_ai_api,configured_storage,created_at,updated_at,owner_user_id)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",[aid,b["name"].strip(),b["enabled"],b["location"],b["connection_mode"],b["local_executable_path"],c["ai_cli"],c["ai_api"],c["storage"],ts,ts,None if self.owner_user_id is ALL_OWNERS else self.owner_user_id])
+   self.s._execute(sa.insert(tables.agents).values(
+    agent_id=aid,name=b["name"].strip(),enabled=b["enabled"],location=b["location"],connection_mode=b["connection_mode"],local_executable_path=b["local_executable_path"],
+    configured_ai_cli=c["ai_cli"],configured_ai_api=c["ai_api"],configured_storage=c["storage"],created_at=ts,updated_at=ts,owner_user_id=None if self.owner_user_id is ALL_OWNERS else self.owner_user_id))
    workdir=_workdir(b.get("remote_workdir"))
-   if workdir is not None: self.s._execute("UPDATE agents SET remote_workdir=? WHERE agent_id=?",[workdir,aid])
-   if policy: self.s._execute("UPDATE agents SET "+",".join(k+"=?" for k in policy)+" WHERE agent_id=?",[*policy.values(),aid])
+   if workdir is not None: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(remote_workdir=workdir))
+   if policy: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(policy))
   return self.get(aid)
+ @_starts_over
  def patch(self,aid,b):
   self.get(aid)
   self._personal_fields(b)
@@ -153,11 +173,13 @@ class AgentService:
   if (loc=="remote" and (merged["connection_mode"]!="agent_pull" or merged["local_executable_path"] is not None)) or (loc=="local" and merged["connection_mode"] is not None):
    raise AgentError(422,"validation_failed","Invalid Agent field",{"field":"connection_mode","reason":"invalid_combination"})
   with self.s.transaction():
-   self.s._execute("UPDATE agents SET name=?,enabled=?,connection_mode=?,local_executable_path=?,configured_ai_cli=?,configured_ai_api=?,configured_storage=?,updated_at=? WHERE agent_id=?",
-   [merged["name"].strip(),merged["enabled"],merged["connection_mode"],merged["local_executable_path"],caps["ai_cli"],caps["ai_api"],caps["storage"],stamp(),aid])
-   if "remote_workdir" in b: self.s._execute("UPDATE agents SET remote_workdir=? WHERE agent_id=?",[_workdir(b["remote_workdir"]),aid])
-   if policy: self.s._execute("UPDATE agents SET "+",".join(k+"=?" for k in policy)+" WHERE agent_id=?",[*policy.values(),aid])
+   self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(
+    name=merged["name"].strip(),enabled=merged["enabled"],connection_mode=merged["connection_mode"],local_executable_path=merged["local_executable_path"],
+    configured_ai_cli=caps["ai_cli"],configured_ai_api=caps["ai_api"],configured_storage=caps["storage"],updated_at=stamp()))
+   if "remote_workdir" in b: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(remote_workdir=_workdir(b["remote_workdir"])))
+   if policy: self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid).values(policy))
   return self.get(aid)
+ @_starts_over
  def issue(self,aid):
   self.get(aid)
   raw=secret("enr_"); ts=now(); exp=ts+timedelta(seconds=ENROLLMENT_TTL)
@@ -165,34 +187,37 @@ class AgentService:
    r=_row(self.s,aid)
    if not r: raise AgentError(404,"agent_not_found","Agent not found")
    if r["location"]!="remote" or not _bool(r["enabled"]): raise AgentError(409,"enrollment_not_allowed","Enrollment requires an enabled Remote Agent")
-   self.s._execute("UPDATE agent_enrollments SET revoked_at=? WHERE agent_id=? AND consumed_at IS NULL AND revoked_at IS NULL",[stamp(ts),aid])
-   self.s._execute("INSERT INTO agent_enrollments(enrollment_id,agent_id,token_digest,pepper_id,created_at,expires_at) VALUES(?,?,?,?,?,?)",
-    ["enr_"+secrets.token_urlsafe(20),aid,digest("enrollment",raw),pepper_id(),stamp(ts),stamp(exp)])
+   self.s._execute(sa.update(tables.agent_enrollments).where(_e.agent_id==aid,_e.consumed_at.is_(None),_e.revoked_at.is_(None)).values(revoked_at=stamp(ts)))
+   self.s._execute(sa.insert(tables.agent_enrollments).values(
+    enrollment_id="enr_"+secrets.token_urlsafe(20),agent_id=aid,token_digest=digest("enrollment",raw),pepper_id=pepper_id(),created_at=stamp(ts),expires_at=stamp(exp)))
   return {"agent_id":aid,"enrollment_token":raw,"expires_at":stamp(exp)}
+ @_starts_over
  def enroll(self,b):
   raw=secret("agc_"); d=digest("enrollment",b["enrollment_token"]); ts=stamp()
   with self.s.transaction():
-   e=self.s._fetch_one("""SELECT e.*,a.enabled,a.location FROM agent_enrollments e JOIN agents a ON a.agent_id=e.agent_id
- WHERE e.token_digest=? AND e.consumed_at IS NULL AND e.revoked_at IS NULL AND e.expires_at>? AND a.deleted_at IS NULL""",[d,ts])
+   e=self.s._fetch_one(sa.select(tables.agent_enrollments,_a.enabled,_a.location).select_from(tables.agent_enrollments).join(tables.agents,_a.agent_id==_e.agent_id)
+    .where(_e.token_digest==d,_e.consumed_at.is_(None),_e.revoked_at.is_(None),_e.expires_at>ts,_a.deleted_at.is_(None)))
    if not e or not _bool(e["enabled"]) or e["location"]!="remote": raise AgentError(409,"enrollment_unavailable","Enrollment token is unavailable")
    if b["protocol_version"] not in SUPPORTED: raise AgentError(409,"protocol_incompatible","Unsupported Agent protocol version",{"received_version":b["protocol_version"],"supported_versions":SUPPORTED})
-   if self.s._execute_affected("UPDATE agent_enrollments SET consumed_at=? WHERE enrollment_id=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>?",[ts,e["enrollment_id"],ts])!=1:
+   if self.s._execute_affected(sa.update(tables.agent_enrollments).where(_e.enrollment_id==e["enrollment_id"],_e.consumed_at.is_(None),_e.revoked_at.is_(None),_e.expires_at>ts).values(consumed_at=ts))!=1:
     raise AgentError(409,"enrollment_unavailable","Enrollment token is unavailable")
-   self.s._execute("UPDATE agent_credentials SET revoked_at=? WHERE agent_id=? AND revoked_at IS NULL",[ts,e["agent_id"]])
-   self.s._execute("INSERT INTO agent_credentials(credential_id,agent_id,credential_digest,pepper_id,issued_at) VALUES(?,?,?,?,?)",
-    ["agc_"+secrets.token_urlsafe(20),e["agent_id"],digest("agent_credential",raw),pepper_id(),ts])
+   self.s._execute(sa.update(tables.agent_credentials).where(_c.agent_id==e["agent_id"],_c.revoked_at.is_(None)).values(revoked_at=ts))
+   self.s._execute(sa.insert(tables.agent_credentials).values(
+    credential_id="agc_"+secrets.token_urlsafe(20),agent_id=e["agent_id"],credential_digest=digest("agent_credential",raw),pepper_id=pepper_id(),issued_at=ts))
   return {"agent_id":e["agent_id"],"agent_credential":raw,"protocol_version":1,"supported_protocol_versions":SUPPORTED,"heartbeat_interval_seconds":HEARTBEAT_INTERVAL,"online_ttl_seconds":ONLINE_TTL}
  def authenticate(self,raw):
   if not raw or not raw.startswith("agc_"): raise AgentError(401,"unauthorized","Invalid Agent credential")
   # a deleted Agent never authenticates, even if a credential outlived delete
   # (an enroll committing between its credential and enrollment revocations). Same for enroll above.
-  r=self.s._fetch_one("""SELECT c.credential_id,c.agent_id,a.enabled,a.location,a.owner_user_id FROM agent_credentials c JOIN agents a ON a.agent_id=c.agent_id WHERE c.credential_digest=? AND c.revoked_at IS NULL AND a.deleted_at IS NULL""",[digest("agent_credential",raw)])
+  r=self.s._fetch_one(sa.select(_c.credential_id,_c.agent_id,_a.enabled,_a.location,_a.owner_user_id).select_from(tables.agent_credentials).join(tables.agents,_a.agent_id==_c.agent_id)
+   .where(_c.credential_digest==digest("agent_credential",raw),_c.revoked_at.is_(None),_a.deleted_at.is_(None)))
   if not r: raise AgentError(401,"unauthorized","Invalid Agent credential")
   if not _bool(r["enabled"]): raise AgentError(403,"agent_disabled","Agent is disabled")
   if r.get("owner_user_id"):
-   owner=self.s._fetch_one("SELECT is_active FROM users WHERE user_id=?",[r["owner_user_id"]])
+   owner=self.s._fetch_one(sa.select(_u.is_active).where(_u.user_id==r["owner_user_id"]))
    if not owner or not owner["is_active"]: raise AgentError(403,"agent_owner_inactive","Agent owner is inactive")
   return r
+ @_starts_over
  def heartbeat(self,raw,b,api_base=None):
   """``api_base``: the base this heartbeat reached the server on (routes: ``operator_base.base_of_request``).
   Kept as ``seen_api_base`` when it is not loopback and differs from the stored one."""
@@ -201,30 +226,34 @@ class AgentService:
   if auth["location"]!="remote": raise AgentError(401,"unauthorized","Invalid Agent credential")
   incompatible=b["protocol_version"] not in SUPPORTED; policy=None
   with self.s.transaction():
-   live=self.s._fetch_one("SELECT revoked_at FROM agent_credentials WHERE credential_id=?",[auth["credential_id"]])
+   live=self.s._fetch_one(sa.select(_c.revoked_at).where(_c.credential_id==auth["credential_id"]))
    if not live or live["revoked_at"] is not None: raise AgentError(401,"unauthorized","Invalid Agent credential")
    if incompatible:
-    self.s._execute("UPDATE agents SET protocol_compatibility='incompatible',last_rejected_protocol_version=?,last_protocol_rejection_at=?,updated_at=? WHERE agent_id=?",[b["protocol_version"],ts,ts,auth["agent_id"]])
+    self.s._execute(sa.update(tables.agents).where(_a.agent_id==auth["agent_id"]).values(
+     protocol_compatibility='incompatible',last_rejected_protocol_version=b["protocol_version"],last_protocol_rejection_at=ts,updated_at=ts))
    else:
     c=b["reported_capabilities"]
-    self.s._execute("""UPDATE agents SET reported_ai_cli=?,reported_ai_api=?,reported_storage=?,last_seen_at=?,agent_version=?,protocol_version=?,os=?,architecture=?,protocol_compatibility='compatible',last_rejected_protocol_version=NULL,last_protocol_rejection_at=NULL,updated_at=? WHERE agent_id=?""",
-     [c["ai_cli"],c["ai_api"],c["storage"],ts,b["agent_version"],b["protocol_version"],b["os"],b["architecture"],ts,auth["agent_id"]])
-    self.s._execute("UPDATE agent_credentials SET last_heartbeat_at=? WHERE credential_id=?",[ts,auth["credential_id"]])
+    self.s._execute(sa.update(tables.agents).where(_a.agent_id==auth["agent_id"]).values(
+     reported_ai_cli=c["ai_cli"],reported_ai_api=c["ai_api"],reported_storage=c["storage"],last_seen_at=ts,agent_version=b["agent_version"],protocol_version=b["protocol_version"],os=b["os"],architecture=b["architecture"],
+     protocol_compatibility='compatible',last_rejected_protocol_version=None,last_protocol_rejection_at=None,updated_at=ts))
+    self.s._execute(sa.update(tables.agent_credentials).where(_c.credential_id==auth["credential_id"]).values(last_heartbeat_at=ts))
     # the authenticated Agent's latest stored policy, success response only.
-    policy_row=self.s._fetch_one("SELECT workspace_cleanup_enabled,workspace_cleanup_retention_hours,max_concurrent_jobs,seen_api_base FROM agents WHERE agent_id=?",[auth["agent_id"]])
+    policy_row=self.s._fetch_one(sa.select(_a.workspace_cleanup_enabled,_a.workspace_cleanup_retention_hours,_a.max_concurrent_jobs,_a.seen_api_base).where(_a.agent_id==auth["agent_id"]))
     seen=_reachable_base(api_base)
     if seen is not None and policy_row.get("seen_api_base")!=seen:
-     self.s._execute("UPDATE agents SET seen_api_base=? WHERE agent_id=?",[seen,auth["agent_id"]])
+     self.s._execute(sa.update(tables.agents).where(_a.agent_id==auth["agent_id"]).values(seen_api_base=seen))
     policy=_cleanup(policy_row)
     capacity=int(policy_row["max_concurrent_jobs"])
   if incompatible: raise AgentError(409,"protocol_incompatible","Unsupported Agent protocol version",{"received_version":b["protocol_version"],"supported_versions":SUPPORTED})
   return {"accepted":True,"agent_id":auth["agent_id"],"server_time":ts,"protocol_version":SUPPORTED[0],"heartbeat_interval_seconds":HEARTBEAT_INTERVAL,"online_ttl_seconds":ONLINE_TTL,"workspace_cleanup":policy,"max_concurrent_jobs":capacity}
+ @_starts_over
  def revoke(self,aid):
   self.get(aid); ts=stamp()
   with self.s.transaction():
-   self.s._execute("UPDATE agent_credentials SET revoked_at=? WHERE agent_id=? AND revoked_at IS NULL",[ts,aid])
-   self.s._execute("UPDATE agent_enrollments SET revoked_at=? WHERE agent_id=? AND consumed_at IS NULL AND revoked_at IS NULL",[ts,aid])
+   self.s._execute(sa.update(tables.agent_credentials).where(_c.agent_id==aid,_c.revoked_at.is_(None)).values(revoked_at=ts))
+   self.s._execute(sa.update(tables.agent_enrollments).where(_e.agent_id==aid,_e.consumed_at.is_(None),_e.revoked_at.is_(None)).values(revoked_at=ts))
   return self.get(aid)
+ @_starts_over
  @synchronized
  def delete(self,aid):
   """Registration history does not block deletion. The row, its ID and
@@ -233,10 +262,9 @@ class AgentService:
   so the deleted Agent can no longer connect or take Jobs."""
   self.get(aid); ts=stamp()
   with self.s.transaction():
-   if self.s._fetch_one("SELECT 1 ok FROM ai_providers WHERE target_agent_id=?",[aid]): raise AgentError(409,"agent_in_use","Agent is referenced by an AI connection")
-   if self.s._fetch_one("""SELECT 1 ok FROM agent_jobs WHERE (lease_owner_agent_id=? AND status IN ('CLAIMED','STARTED'))
- OR (target_agent_id=? AND status='NEW')""",[aid,aid]):
+   if self.s._fetch_one(sa.select(_p.provider_id).where(_p.target_agent_id==aid)): raise AgentError(409,"agent_in_use","Agent is referenced by an AI connection")
+   if self.s._fetch_one(sa.select(_j.job_id).where(sa.or_(sa.and_(_j.lease_owner_agent_id==aid,_j.status.in_(["CLAIMED","STARTED"])),sa.and_(_j.target_agent_id==aid,_j.status=="NEW")))):
     raise AgentError(409,"agent_has_active_jobs","Agent has Jobs in progress; delete it after they finish")
-   self.s._execute("UPDATE agent_credentials SET revoked_at=? WHERE agent_id=? AND revoked_at IS NULL",[ts,aid])
-   self.s._execute("UPDATE agent_enrollments SET revoked_at=? WHERE agent_id=? AND consumed_at IS NULL AND revoked_at IS NULL",[ts,aid])
-   self.s._execute("UPDATE agents SET deleted_at=?,updated_at=? WHERE agent_id=? AND deleted_at IS NULL",[ts,ts,aid])
+   self.s._execute(sa.update(tables.agent_credentials).where(_c.agent_id==aid,_c.revoked_at.is_(None)).values(revoked_at=ts))
+   self.s._execute(sa.update(tables.agent_enrollments).where(_e.agent_id==aid,_e.consumed_at.is_(None),_e.revoked_at.is_(None)).values(revoked_at=ts))
+   self.s._execute(sa.update(tables.agents).where(_a.agent_id==aid,_a.deleted_at.is_(None)).values(deleted_at=ts,updated_at=ts))

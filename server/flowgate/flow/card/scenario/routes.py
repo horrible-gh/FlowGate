@@ -8,10 +8,11 @@ resolves case remarks (a remark tells the reason of a fail, on a case that is it
 before the last review of the card's review count only (``CASE_REGISTRATION_CLOSED``): the execution AI runs them and
 the next review judges them. No card AI token removes a case (a person or a chat does). No token
 writes a code case result (a person may record one as broken), no AI token writes another card's scenario and no AI
-token secures a scenario.
+token secures a scenario. A chat AI judges a case only with an approved self-check (``self_check_requests``).
 """
 from __future__ import annotations
 
+import functools
 from typing import Callable, Optional
 
 from fastapi import APIRouter, Body, File, Form, Request, UploadFile
@@ -22,7 +23,7 @@ from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import scenario_store as store
 from flowgate.delivery.verify.runs import routes as run_routes
 from flowgate.flow.card.scenario import executor  # noqa: F401 -- registers the code case engine job
-from flowgate.flow.card.scenario import service
+from flowgate.flow.card.scenario import flow_cases, self_check_requests, service
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.workspace.document.attachments.errors import AttachmentError
 
@@ -344,6 +345,86 @@ def post_order(scenario_id: str, request: Request, body: dict = Body(...)):
     return _answer(call)
 
 
+# ── the cases of a whole Flow (its test case window) ───────────────────────────────────────────────────────────────
+
+def _flow_case_read(flow_id: str, request: Request, read: Callable[[], dict]):
+    def call():
+        _actor(_auth(request), _flow_doc(flow_id), need=_VIEW, permission=_READ, card=None)
+        return {"ok": True, **read()}
+    return _answer(call)
+
+
+def _flow_case_write(flow_id: str, request: Request, body: dict, write: Callable[[dict], Optional[dict]],
+                     status: int = 200):
+    """A person or a chat that may change cases; no card AI token."""
+    def call():
+        auth = _auth(request)
+        actor = _actor(auth, _flow_doc(flow_id), need=_WRITE, permission=_UPDATE, card=None)
+        _text_gate(request, auth, body)
+        with graph_source_hooks.write_session():
+            _writable(auth)
+            return {"ok": True, **(write(actor) or {})}
+    return _answer(call, status)
+
+
+@router.get("/flows/{flow_id}/test-cases")
+def get_flow_cases(flow_id: str, request: Request):
+    return _flow_case_read(flow_id, request, lambda: {"flow_id": flow_id, **flow_cases.list_lines(flow_id)})
+
+
+@router.get("/flows/{flow_id}/test-cases/{key}")
+def get_flow_case(flow_id: str, key: str, request: Request):
+    return _flow_case_read(flow_id, request, lambda: {"case": flow_cases.get_line(flow_id, key)})
+
+
+@router.post("/flows/{flow_id}/test-cases")
+def post_flow_case(flow_id: str, request: Request, body: dict = Body(...)):
+    return _flow_case_write(flow_id, request, body, lambda actor: {
+        "case": flow_cases.add(flow_id, body, by=actor["name"])}, status=201)
+
+
+@router.patch("/flows/{flow_id}/test-cases/{key}")
+def patch_flow_case(flow_id: str, key: str, request: Request, body: dict = Body(...)):
+    return _flow_case_write(flow_id, request, body, lambda actor: {
+        "case": flow_cases.change(flow_id, key, body, by=actor["name"])})
+
+
+@router.delete("/flows/{flow_id}/test-cases/{key}")
+def delete_flow_case(flow_id: str, key: str, request: Request):
+    return _flow_case_write(flow_id, request, {}, lambda actor: flow_cases.delete(flow_id, key))
+
+
+@router.post("/flows/{flow_id}/nodes/{node_key}/test-cases")
+def post_card_flow_cases(flow_id: str, node_key: str, request: Request, body: dict = Body(...)):
+    """New cases of the card from the Flow's (``keys``)."""
+    return _flow_case_write(flow_id, request, body, lambda actor: flow_cases.put_in_card(
+        flow_id, node_key, body.get("keys"), by=actor["name"], user_id=actor["user_id"],
+        locale=request.headers.get("x-locale") or "ko"))
+
+
+@router.post("/flows/{flow_id}/test-case-groups")
+def post_flow_case_group(flow_id: str, request: Request, body: dict = Body(...)):
+    return _flow_case_write(flow_id, request, body, lambda actor: {
+        "group": flow_cases.add_group(flow_id, body.get("name"), by=actor["name"])}, status=201)
+
+
+@router.post("/flows/{flow_id}/test-case-groups/assign")
+def post_flow_case_group_assign(flow_id: str, request: Request, body: dict = Body(...)):
+    return _flow_case_write(flow_id, request, body, lambda actor: flow_cases.assign(flow_id, body, by=actor["name"]))
+
+
+# The path calls a case group ``case_group_id``: the access check reads a ``group_id`` as a Flow.
+@router.patch("/flows/{flow_id}/test-case-groups/{case_group_id}")
+def patch_flow_case_group(flow_id: str, case_group_id: str, request: Request, body: dict = Body(...)):
+    return _flow_case_write(flow_id, request, body, lambda actor: {
+        "group": flow_cases.rename_group(flow_id, case_group_id, body.get("name"), by=actor["name"])})
+
+
+@router.delete("/flows/{flow_id}/test-case-groups/{case_group_id}")
+def delete_flow_case_group(flow_id: str, case_group_id: str, request: Request):
+    return _flow_case_write(flow_id, request, {}, lambda actor: flow_cases.delete_group(flow_id, case_group_id))
+
+
 # ── runs ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _start(scenario: dict, doc: dict, case_ids, request: Request, body: dict, *, open_cases: bool = False):
@@ -528,10 +609,17 @@ def post_reviews(scenario_id: str, request: Request, body: dict = Body(...)):
         _text_gate(request, auth, sent)
         with graph_source_hooks.write_session():
             _writable(auth, "case_review", report=True)
+            claim = None
+            if actor["kind"] == "ai" and not actor["card"]:
+                approved = (scenario, sent["results"], auth.get("ai_run_id"))
+                self_check_requests.approvals(*approved)
+                claim = functools.partial(self_check_requests.claim, *approved)
             rows = service.record_reviews(scenario, sent["results"],
                                           reviewer_kind="human" if actor["kind"] == "human" else "ai",
                                           reviewer_name=actor["name"],
-                                          review_round_ref=(body or {}).get("review_round_ref"))
+                                          review_round_ref=(body or {}).get("review_round_ref"), claim=claim)
+        from flowgate.flow.card.settings.review import assigned_entries  # noqa: PLC0415
+        assigned_entries.approve_passed(doc["doc_id"])      # a card stopped on broken cases that all passed now
         return {"ok": True, "reviews": rows}
     return _answer(call)
 

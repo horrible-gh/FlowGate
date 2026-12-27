@@ -10,6 +10,9 @@ import contextlib
 import json
 import logging
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.run.execution import store as ledger, workspace, scheduling, fencing
@@ -20,6 +23,9 @@ from flowgate.flow.graph.run.execution.service_requests import (
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 log = logging.getLogger("flowgate.flow.graph.run.execution.service")
+
+_e = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
 
 
 def reopen_due(flow_id) -> bool:
@@ -81,14 +87,15 @@ def _reopen_refusal(ctx, row, attempt_id, *, automatic=False, rerun=False):
         return "held"
     if _time_machine().busy(ctx.flow_id):
         return "time_machine_in_progress"
-    attempt = run_store._one("SELECT * FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id]) or {}
+    named = sa.null() if attempt_id is None else _a.attempt_id == attempt_id    # ``== None`` would be IS NULL
+    attempt = run_store._one(sa.select(tables.graph_node_attempts).where(named)) or {}
     if rerun:
         if attempt.get("integration_status") == "integrating":
             return "integrating"
     elif row.get("result_doc_id") or attempt.get("result_doc_id") or attempt.get("result_commit"):
         return "result_exists"
-    if run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
-                      "AND status IN ('requested', 'running') LIMIT 1", [attempt_id]):
+    if run_store._one(sa.select(_e.exec_id).where(
+            _e.attempt_id == attempt_id, _e.status.in_(["requested", "running"])).limit(1)):
         return "execution_active"
     if card_settings_ports.ai_working(ctx.flow_id, key, None):
         return "ai_running"

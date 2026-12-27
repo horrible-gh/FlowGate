@@ -30,6 +30,14 @@ GUARDED = {
     # evidence file name.
     "flowgate/flow/card/scenario/routes.py::post_cases": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::patch_case": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_flow_case": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::patch_flow_case": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::delete_flow_case": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_card_flow_cases": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_flow_case_group": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::post_flow_case_group_assign": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::patch_flow_case_group": "_text_gate(",
+    "flowgate/flow/card/scenario/routes.py::delete_flow_case_group": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_run_result": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_case_result": "_text_gate(",
     "flowgate/flow/card/scenario/routes.py::post_run_evidence": "_text_gate(",
@@ -42,6 +50,8 @@ GUARDED = {
 # "<path below server/>::<handler>" -> why the handler stores no text an AI wrote.
 EXEMPT: dict = {
     "flowgate/delivery/verify/runs/routes.py::delete_test_evidence": "deletes one evidence file; stores no text",
+    "flowgate/interaction/chat/runtime/case_self_check_routes.py::create_case_self_check":
+        "stores the ids of the cases asked for; no text",
     "flowgate/flow/card/scenario/routes.py::post_card_scenario": "a card token is refused; a person secures it",
     "flowgate/flow/card/scenario/routes.py::post_case_remove": "removes one case; stores no text",
     "flowgate/flow/card/scenario/routes.py::post_order": "stores the case order (ids only)",

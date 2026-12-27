@@ -2,13 +2,15 @@
   <!-- the scenario list — the one view of a test card's cases with their 실시 (execution) and 결과 (the review's
        judgement). The inspector's scenario window and the document window's scenario / report bodies draw this component.
        The summary line counts the 결과 (pass · fail); a case without one counts as 실시 when it ran and as 미실시 when both
-       its columns are not run, each shown only when there is one. Broken · skipped 실시 follow, only when there are any.
+       its columns are not run, each shown only when there is one. A case carried out again after a fail is counted apart
+       from the other 실시 until it has a 결과; in the list it reads as 실시, in its color. Broken · skipped 실시 follow, only
+       when there are any.
        A pass after a fix is counted apart from the other passes, only when there is one; in the list it reads as a pass, in its color.
        While the 결과 are not the shown cases' (`reviews` loading / error) no 결과 is shown or counted: "–", why in the tooltip. -->
   <div class="tsl" data-test="test-scenario-list" :data-reviews="reviews">
     <div class="tsl-tally" data-test="test-scenario-tally">
       <span class="tsl-count">{{ t(k('count'), { n: total }) }}</span>
-      <span v-for="word in tallyWords" :key="word" class="tsl-result" :class="`tsl-result--${word}`" :title="reviewsKnown ? undefined : reviewsTip" :data-test="`test-scenario-tally-${word}`">{{ t(k(word === 'done' ? 'execution_done' : `result_${word}`)) }} {{ reviewsKnown ? tally[word] : '–' }}</span>
+      <span v-for="word in tallyWords" :key="word" class="tsl-result" :class="`tsl-result--${word}`" :title="reviewsKnown ? undefined : reviewsTip" :data-test="`test-scenario-tally-${word}`">{{ t(k(word === 'done' || word === 'retested' ? `execution_${word}` : `result_${word}`)) }} {{ reviewsKnown ? tally[word] : '–' }}</span>
       <template v-if="tally.broken || tally.skipped">
         <span class="tsl-sep" aria-hidden="true">·</span>
         <span v-if="tally.broken" class="tsl-result tsl-result--broken" data-test="test-scenario-tally-broken">{{ t(k('execution_broken')) }} {{ tally.broken }}</span>
@@ -26,7 +28,7 @@
           <tr v-for="row in sortedRows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :data-execution="executionOf(row)" :data-review="reviewsKnown ? reviewOf(row) : 'unknown'" :class="{ 'tsl-row--open': interactive }" @click="interactive && emit('open', row.caseId)">
             <td class="tsl-id">{{ row.caseId }}</td>
             <td class="tsl-title"><button v-if="interactive" type="button" class="tsl-title-open" data-test="test-scenario-title" @click.stop="emit('open', row.caseId)">{{ row.title }}</button><template v-else>{{ row.title }}</template><span v-if="timeoutLabels?.[row.caseId]" class="tsl-timeout" :title="timeoutLabels[row.caseId]" data-test="test-scenario-timeout">⏱ {{ timeoutLabels[row.caseId] }}</span><div v-if="executionOf(row) === 'broken' && row.brokenReason" class="tsl-reason" data-test="test-scenario-broken-reason">{{ t(k('broken_reason'), { reason: row.brokenReason }) }}</div></td>
-            <td class="tsl-c"><span class="tsl-result" :class="`tsl-result--${pending.has(row.caseId) ? 'running' : executionOf(row)}`" :title="executionTip(row) || undefined" data-test="test-scenario-execution">{{ pending.has(row.caseId) ? t(k('result_running')) : t(k(`execution_${executionOf(row)}`)) }}</span></td>
+            <td class="tsl-c"><span class="tsl-result" :class="`tsl-result--${pending.has(row.caseId) ? 'running' : executionWordOf(row)}`" :title="executionTip(row) || undefined" data-test="test-scenario-execution">{{ pending.has(row.caseId) ? t(k('result_running')) : t(k(`execution_${executionOf(row)}`)) }}</span></td>
             <td class="tsl-c"><span v-if="reviewsKnown" class="tsl-result" :class="`tsl-result--${resultWordOf(row)}`" data-test="test-scenario-result">{{ t(k(`result_${reviewOf(row)}`)) }}</span><span v-else class="tsl-result tsl-result--unknown" :title="reviewsTip" data-test="test-scenario-result">–</span></td>
             <!-- 첨부 = the case's evidence files; in a window that opens cases, 📎 is a button that opens its evidence windows. -->
             <td class="tsl-c tsl-evidence"><template v-if="row.evidence.total"><button v-if="interactive" type="button" class="tsl-clip" :title="t(k('evidence_tip'), { n: row.evidence.total })" data-test="test-scenario-evidence" @click.stop="emit('evidence', row.caseId)">📎 {{ row.evidence.total }}</button><span v-else :title="t(k('evidence_tip'), { n: row.evidence.total })" data-test="test-scenario-evidence">📎{{ row.evidence.total }}</span></template></td>
@@ -68,9 +70,11 @@ const { t } = useI18n()
 const k = (key: string) => `gui.document_window.test.scenario.${key}`
 /** What a row's 결과 is colored as: the review's judgement, a pass after a fix apart from the other passes. */
 type ResultWord = TestCaseReviewResult | 'fixed'
-/** What a row is counted as: its 결과, or without one whether it ran (`done`). */
-type TallyWord = ResultWord | 'done'
-const TALLY_WORDS: readonly TallyWord[] = ['pass', 'fixed', 'fail', 'done', 'not_run']
+/** What a row's 실시 is colored as: a case carried out again after a fail apart from the other 실시. */
+type ExecutionWord = TestCaseExecution | 'retested'
+/** What a row is counted as: its 결과, or without one whether it ran (`done`; `retested` when it ran again after a fail). */
+type TallyWord = ResultWord | 'done' | 'retested'
+const TALLY_WORDS: readonly TallyWord[] = ['pass', 'fixed', 'fail', 'retested', 'done', 'not_run']
 const pending = computed(() => new Set(props.pendingCaseIds))
 // the list is drawn in case-id order, not in the order the scenario document lists its cases (an AI that
 // rewrites a scenario may slot a new TC-038 next to TC-018). Numbers compare as numbers (TC-2 before TC-10) and ids
@@ -80,19 +84,21 @@ const caseIdOrder = new Intl.Collator(undefined, { numeric: true })
 const sortedRows = computed(() => [...props.rows].sort((a, b) => caseIdOrder.compare(a.caseId, b.caseId)))
 /** 실시 of a row: as given, else read from its recorded result (the server's rule). */
 const executionOf = (row: TestScenarioRow): TestCaseExecution => row.execution ?? testSpecExecutionOf(row.result, row.skipReason)
+const executionWordOf = (row: TestScenarioRow): ExecutionWord => (executionOf(row) === 'done' && row.retested ? 'retested' : executionOf(row))
 /** 결과 of a row: the review's judgement, not run without one. */
 const reviewOf = (row: TestScenarioRow): TestCaseReviewResult => row.reviewResult ?? 'not_run'
 const resultWordOf = (row: TestScenarioRow): ResultWord => (reviewOf(row) === 'pass' && row.passedAfterFix ? 'fixed' : reviewOf(row))
 const tallyOf = (row: TestScenarioRow): TallyWord => {
   const word = resultWordOf(row)
-  return word === 'not_run' && executionOf(row) !== 'not_run' ? 'done' : word
+  if (word !== 'not_run' || executionOf(row) === 'not_run') return word
+  return executionWordOf(row) === 'retested' ? 'retested' : 'done'
 }
 const total = computed(() => props.counts?.total ?? props.rows.length)
 const reviewsKnown = computed(() => props.reviews === 'ready')
 const reviewsTip = computed(() => t(k(props.reviews === 'error' ? 'reviews_error' : 'reviews_loading')))
 /** The summary line: every case once by `tallyOf`, and the broken · skipped 실시 again (shown only when there are any). */
 const tally = computed(() => {
-  const out = { pass: 0, fixed: 0, fail: 0, done: 0, not_run: 0, broken: 0, skipped: 0 }
+  const out = { pass: 0, fixed: 0, fail: 0, retested: 0, done: 0, not_run: 0, broken: 0, skipped: 0 }
   for (const row of props.rows) {
     out[tallyOf(row)]++
     const execution = executionOf(row)
@@ -103,9 +109,9 @@ const tally = computed(() => {
 /** Pass and fail always; the other words only when they count a case. Unknown 결과 show pass · fail · not run as "–". */
 const tallyWords = computed(() => TALLY_WORDS.filter(word => word === 'pass' || word === 'fail'
   || (reviewsKnown.value ? tally.value[word] > 0 : word === 'not_run')))
-/** Who recorded the 실시 and, for a skipped case, why. */
+/** Who recorded the 실시 and, for a case recorded as skipped, why — also while it reads as broken for its fail. */
 function executionTip(row: TestScenarioRow): string {
-  return [row.resultBy?.name, executionOf(row) === 'skipped' ? row.skipReason : null].filter(Boolean).join(' · ')
+  return [row.resultBy?.name, row.skipReason].filter(Boolean).join(' · ')
 }
 </script>
 
@@ -132,6 +138,7 @@ th.tsl-c, td.tsl-c { text-align: center; white-space: nowrap; }
 .tsl-result { display: inline-block; padding: 1px 8px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; white-space: nowrap; color: var(--fg2-muted); }
 .tsl-result--pass { border-color: var(--fg2-status-success-fg, #3fb27f); color: var(--fg2-status-success-fg, #3fb27f); }
 .tsl-result--fixed { border-color: var(--fg2-purple, #9b72ff); color: var(--fg2-purple, #9b72ff); }
+.tsl-result--retested { border-color: var(--fg2-purple, #9b72ff); color: var(--fg2-purple, #9b72ff); }
 .tsl-result--done { border-color: var(--fg2-status-info-fg, #5b9cf5); color: var(--fg2-status-info-fg, #5b9cf5); }
 .tsl-result--fail, .tsl-result--broken { border-color: var(--fg2-status-danger-fg, #e5677a); color: var(--fg2-status-danger-fg, #e5677a); }
 .tsl-result--skipped { border-color: var(--fg2-yellow, #d9a441); color: var(--fg2-yellow, #d9a441); }

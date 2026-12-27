@@ -14,6 +14,12 @@ class RecordingStarter:
     def __init__(self):
         self.jobs: list[dict] = []
         self._failures: list[Exception] = []
+        self.wired = None                       # the starter this fake replaced (``ai_starts``)
+        self._forward = None
+
+    def start_for_real(self) -> None:
+        """From now on a recorded job is also handed on to the starter this fake replaced."""
+        self._forward = self.wired
 
     def fail_next(self, error: Exception | None = None) -> "RecordingStarter":
         self._failures.append(error or RuntimeError("provider unavailable"))
@@ -23,6 +29,8 @@ class RecordingStarter:
         self.jobs.append(job)
         if self._failures:
             raise self._failures.pop(0)
+        if self._forward is not None:
+            return self._forward(job)
         return {"ok": True, "run_id": f"aiv_fake_{len(self.jobs)}"}
 
     @property
@@ -36,7 +44,7 @@ def ai_starts():
     from flowgate.flow.graph.engine.nodes import dispatch
 
     fake = RecordingStarter()
-    previous = dispatch.set_ai_starter(fake)
+    fake.wired = previous = dispatch.set_ai_starter(fake)
     try:
         yield fake
     finally:
@@ -66,6 +74,14 @@ def run_stop_handler():
         yield handler
     finally:
         run_stop_hooks.register(previous)
+
+
+@pytest.fixture
+def run_clock_stands_still(monkeypatch):
+    """Every write of the run store has the same time stamp, as writes within one millisecond do."""
+    from flowgate.flow.graph.store import run_store
+
+    monkeypatch.setattr(run_store, "utc_now_ms", lambda: "2026-01-05T00:00:00.000+00:00")
 
 
 @pytest.fixture

@@ -23,12 +23,14 @@ from __future__ import annotations
 
 from typing import Literal
 
+import sqlalchemy as sa
 from fastapi import Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.account.identity.repository import users, workspaces
 from flowgate.account.identity.repository.users import public_email
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.rbac import (
     access,
@@ -39,6 +41,14 @@ from flowgate.account.identity.rbac import (
 from flowgate.account.identity.workspaces import service as ws
 
 MANAGE = "workspace.member.manage"
+
+_t = tables.teams.c
+_tm = tables.team_members.c
+_r = tables.team_project_roles.c
+_p = tables.projects.c
+_u = tables.users.c
+_w = tables.workspaces.c
+_wt = tables.workspace_teams.c
 
 
 class TeamName(BaseModel):
@@ -75,7 +85,7 @@ def _named(name, team_id=None):
     name = name.strip()
     if not name:
         raise ws.WorkspaceError(422, "name_required")
-    row = get_store()._fetch_one("SELECT team_id FROM teams WHERE LOWER(name) = LOWER(?)", [name])
+    row = get_store()._fetch_one(sa.select(_t.team_id).where(sa.func.lower(_t.name) == sa.func.lower(name)))
     if row and row["team_id"] != team_id:
         raise ws.WorkspaceError(409, "team_name_exists")
     return name
@@ -85,18 +95,22 @@ def _named(name, team_id=None):
 
 def team_grants(team_id):
     return get_store()._fetch_all(
-        "SELECT r.project_id, p.project_name, p.workspace_id, r.role_id FROM team_project_roles r"
-        " LEFT JOIN projects p ON p.project_id = r.project_id WHERE r.team_id = ? ORDER BY r.project_id",
-        [team_id],
+        sa.select(_r.project_id, _p.project_name, _p.workspace_id, _r.role_id)
+        .select_from(tables.team_project_roles)
+        .outerjoin(tables.projects, _p.project_id == _r.project_id)
+        .where(_r.team_id == team_id)
+        .order_by(_r.project_id)
     )
 
 
 def team_members(team_id):
     rows = get_store()._fetch_all(
-        "SELECT u.user_id, u.username, u.email, u.is_active, u.invited_at, u.last_login_at,"
-        " m.created_at AS added_at FROM team_members m JOIN users u ON u.user_id = m.user_id"
-        " WHERE m.team_id = ? ORDER BY u.username",
-        [team_id],
+        sa.select(_u.user_id, _u.username, _u.email, _u.is_active, _u.invited_at, _u.last_login_at,
+                  _tm.created_at.label("added_at"))
+        .select_from(tables.team_members)
+        .join(tables.users, _u.user_id == _tm.user_id)
+        .where(_tm.team_id == team_id)
+        .order_by(_u.username)
     )
     return [{"user_id": row["user_id"], "username": row["username"], "email": public_email(row.get("email")),
              "state": ws.user_state(row), "added_at": row["added_at"]} for row in rows]
@@ -148,11 +162,13 @@ def install_teams(router, run):
             ws._check(can_read(actor))
             store = get_store()
             counts = {row["team_id"]: int(row["cnt"]) for row in store._fetch_all(
-                "SELECT team_id, COUNT(*) AS cnt FROM team_members GROUP BY team_id")}
+                sa.select(_tm.team_id, sa.func.count().label("cnt")).group_by(_tm.team_id))}
             linked: dict[str, list] = {}
             for row in store._fetch_all(
-                "SELECT wt.team_id, w.workspace_id, w.name, w.status, wt.role FROM workspace_teams wt"
-                " JOIN workspaces w ON w.workspace_id = wt.workspace_id ORDER BY w.is_default DESC, w.name"
+                sa.select(_wt.team_id, _w.workspace_id, _w.name, _w.status, _wt.role)
+                .select_from(tables.workspace_teams)
+                .join(tables.workspaces, _w.workspace_id == _wt.workspace_id)
+                .order_by(_w.is_default.desc(), _w.name)
             ):
                 linked.setdefault(row["team_id"], []).append(
                     {"workspace_id": row["workspace_id"], "name": row["name"], "status": row["status"],
@@ -160,7 +176,7 @@ def install_teams(router, run):
             return {
                 "teams": [{**_view(team), "member_count": counts.get(team["team_id"], 0),
                            "workspaces": linked.get(team["team_id"], [])}
-                          for team in store._fetch_all("SELECT * FROM teams ORDER BY name, team_id")],
+                          for team in store._fetch_all(sa.select(tables.teams).order_by(_t.name, _t.team_id))],
                 "can_manage": access.is_admin(actor),
             }
         return run(read)
@@ -191,8 +207,8 @@ def install_teams(router, run):
             name = _named(body.name, team_id)
 
             def apply():
-                get_store()._execute("UPDATE teams SET name = ?, updated_at = ? WHERE team_id = ?",
-                                     [name, now_iso(), team_id])
+                get_store()._execute(sa.update(tables.teams).where(_t.team_id == team_id)
+                                     .values(name=name, updated_at=now_iso()))
                 return _view(role_service.get_team(team_id))
             return (), apply
         return run(lambda: _mutate(actor, "team.rename", team_id, prepare, revision, preview))
@@ -204,8 +220,8 @@ def install_teams(router, run):
             _team(team_id)
 
             def apply():
-                get_store()._execute("UPDATE teams SET is_active = 0, updated_at = ? WHERE team_id = ?",
-                                     [now_iso(), team_id])
+                get_store()._execute(sa.update(tables.teams).where(_t.team_id == team_id)
+                                     .values(is_active=0, updated_at=now_iso()))
                 _bump(team_id)
                 return _view(role_service.get_team(team_id))
             return _affected_projects(team_id), apply
@@ -223,8 +239,8 @@ def install_teams(router, run):
                     # already on: nothing changes, so the stored row (and updated_at) is returned as is
                     return _view(current)
                 # turning off kept members, workspace links and project roles: they all come back
-                get_store()._execute("UPDATE teams SET is_active = 1, updated_at = ? WHERE team_id = ?",
-                                     [now_iso(), team_id])
+                get_store()._execute(sa.update(tables.teams).where(_t.team_id == team_id)
+                                     .values(is_active=1, updated_at=now_iso()))
                 _bump(team_id)
                 return _view(role_service.get_team(team_id))
             return _affected_projects(team_id), apply
@@ -299,8 +315,8 @@ def _link_change(actor, workspace_id, team_id, role, revision, preview):
                 workspaces.remove_workspace_team(workspace_id, team_id)
                 # the team's roles on this workspace's projects end with the link
                 for project_id in project_ids:
-                    store._execute("DELETE FROM team_project_roles WHERE team_id = ? AND project_id = ?",
-                                   [team_id, project_id])
+                    store._execute(sa.delete(tables.team_project_roles)
+                                   .where(_r.team_id == team_id, _r.project_id == project_id))
                 # someone still a member another way (directly or another team) keeps the
                 # project roles and exceptions; anyone else loses both
                 for user_id in members:

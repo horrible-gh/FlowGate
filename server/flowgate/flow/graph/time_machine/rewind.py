@@ -33,6 +33,9 @@ from __future__ import annotations
 
 import secrets
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.report.repository import tr_commit_ledger
 from flowgate.flow.graph.engine.run import apply as run_apply
@@ -40,10 +43,15 @@ from flowgate.flow.graph.store import run_store
 
 from flowgate.flow.graph.run.execution import store as execution_store, settle
 
-from flowgate.flow.graph.time_machine.repository import OPERATION_CAUSE
+from flowgate.flow.graph.time_machine.repository import OPERATION_CAUSE, _equals
 
 INVALIDATED_REASON = "time_machine"
 APPROVED, REOPENED = "approved", "pending_review"
+
+_x = tables.graph_attempt_runs.c
+_a = tables.graph_node_attempts.c
+_m = tables.graph_run_token_map.c
+_n = tables.graph_node_runs.c
 
 
 class RewindRefused(Exception):
@@ -51,10 +59,6 @@ class RewindRefused(Exception):
         super().__init__(code)
         self.code = code
         self.params = params
-
-
-def _marks(values) -> str:
-    return ", ".join("?" for _ in values)
 
 
 def _merged(attempt: dict) -> bool:
@@ -67,22 +71,24 @@ def _check(ctx, keys: list[str], plan: dict, reverts: list[dict]) -> list[dict]:
     rejection = plan.get("kind") == "document_rejection"
     if not rejection and run["status"] != "idle":
         raise RewindRefused("run_not_idle", status=run["status"])
-    busy = run_store._all("SELECT exec_id FROM graph_attempt_runs WHERE run_id = ? "
-                          "AND status IN ('requested', 'running') ORDER BY exec_id", [ctx.run_id])
+    busy = run_store._all(
+        sa.select(_x.exec_id).where(_x.run_id == ctx.run_id, _x.status.in_(["requested", "running"]))
+        .order_by(_x.exec_id))
     if rejection:
         ids = set(plan['attempt_ids'])
         busy = [r for r in run_store._all(
-            "SELECT x.exec_id, a.node_key FROM graph_attempt_runs x JOIN graph_node_attempts a "
-            "ON a.attempt_id = x.attempt_id WHERE x.run_id = ? AND x.status IN ('requested','running')",
-            [ctx.run_id]) if r['node_key'] in keys]
+            sa.select(_x.exec_id, _a.node_key).select_from(tables.graph_attempt_runs)
+            .join(tables.graph_node_attempts, _a.attempt_id == _x.attempt_id)
+            .where(_x.run_id == ctx.run_id, _x.status.in_(["requested", "running"]))) if r['node_key'] in keys]
         current = run_store.current_attempts(ctx.run_id)
         if any(current.get(k) and current[k] not in ids for k in keys):
             raise RewindRefused('attempt_context_changed')
     if busy:
         raise RewindRefused("executions_in_progress", exec_ids=[r["exec_id"] for r in busy])
     attempts = run_store._all(
-        f"SELECT * FROM graph_node_attempts WHERE run_id = ? AND status IN ('active', 'ended') "
-        f"AND node_key IN ({_marks(keys)}) ORDER BY created_at, attempt_id", [ctx.run_id, *keys]) if keys else []
+        sa.select(tables.graph_node_attempts)
+        .where(_a.run_id == ctx.run_id, _a.status.in_(["active", "ended"]), _a.node_key.in_(keys))
+        .order_by(_a.created_at, _a.attempt_id)) if keys else []
     if rejection:
         attempts = [a for a in attempts if a['attempt_id'] in set(plan['attempt_ids'])]
     if "gate_decisions" in plan:
@@ -121,23 +127,25 @@ def _detach_legacy_tokens(ctx, keys: list[str], stamp: str) -> list[tuple[str, l
         return []
     found: dict[str, list[dict]] = {}
     for r in run_store._all(
-            f"SELECT token_id, node_key, mapped_at FROM graph_run_token_map WHERE run_id = ? AND attempt_id IS NULL "
-            f"AND node_key IN ({_marks(keys)}) ORDER BY mapped_at, token_id", [ctx.run_id, *keys]):
+            sa.select(_m.token_id, _m.node_key, _m.mapped_at)
+            .where(_m.run_id == ctx.run_id, _m.attempt_id.is_(None), _m.node_key.in_(keys))
+            .order_by(_m.mapped_at, _m.token_id)):
         found.setdefault(r["node_key"], []).append(r)
     out = []
     for key in sorted(found):
         attempt_id = run_store.ATTEMPT_ID_PREFIX + secrets.token_hex(12)
         opened = min(str(r["mapped_at"]) for r in found[key])
-        if run_store._affected(
-                "INSERT INTO graph_node_attempts (attempt_id, run_id, node_key, revision_no, status, active_node_key, "
-                "invalidated_reason, created_at, ended_at) VALUES (?, ?, ?, ?, 'invalidated', NULL, ?, ?, ?)",
-                [attempt_id, ctx.run_id, key, int(ctx.run.get("revision_no") or 0), INVALIDATED_REASON, opened,
-                 stamp]) != 1:
+        if run_store._affected(sa.insert(tables.graph_node_attempts).values(
+                attempt_id=attempt_id, run_id=ctx.run_id, node_key=key,
+                revision_no=int(ctx.run.get("revision_no") or 0), status="invalidated", active_node_key=None,
+                invalidated_reason=INVALIDATED_REASON, created_at=opened, ended_at=stamp)) != 1:
             raise AssertionError(f"time machine missed the old opening of {key}")
         token_ids = [r["token_id"] for r in found[key]]
-        if run_store._affected(
-                f"UPDATE graph_run_token_map SET attempt_id = ? WHERE run_id = ? AND node_key = ? AND attempt_id IS NULL "
-                f"AND token_id IN ({_marks(token_ids)})", [attempt_id, ctx.run_id, key, *token_ids]) != len(token_ids):
+        if run_store.get_store()._execute_affected(
+                sa.update(tables.graph_run_token_map)
+                .where(_m.run_id == ctx.run_id, _m.node_key == key, _m.attempt_id.is_(None),
+                       _m.token_id.in_(token_ids))
+                .values(attempt_id=attempt_id)) != len(token_ids):
             raise AssertionError(f"time machine missed the old tokens of {key}")
         out.append((attempt_id, token_ids))
     return out
@@ -153,14 +161,14 @@ def rewind(ctx, plan: dict, reverts: list[dict]) -> dict:
 
     ids = [a["attempt_id"] for a in attempts]
     for attempt_id in ids:
-        if run_store._affected("UPDATE graph_node_attempts SET status = 'invalidated', active_node_key = NULL, "
-                               "invalidated_reason = ?, ended_at = COALESCE(ended_at, ?) "
-                               "WHERE attempt_id = ? AND status IN ('active', 'ended')",
-                               [reason, stamp, attempt_id]) != 1:
+        if run_store._affected(
+                sa.update(tables.graph_node_attempts)
+                .where(_equals(_a.attempt_id, attempt_id), _a.status.in_(["active", "ended"]))
+                .values(status="invalidated", active_node_key=None, invalidated_reason=reason,
+                        ended_at=sa.func.coalesce(_a.ended_at, stamp))) != 1:
             raise AssertionError(f"time machine missed attempt {attempt_id}")
     tokens = [r["token_id"] for r in run_store._all(
-        f"SELECT token_id FROM graph_run_token_map WHERE attempt_id IN ({_marks(ids)}) ORDER BY mapped_at, token_id",
-        ids)] if ids else []
+        sa.select(_m.token_id).where(_m.attempt_id.in_(ids)).order_by(_m.mapped_at, _m.token_id))] if ids else []
     legacy = _detach_legacy_tokens(ctx, keys, stamp)
     tokens += [t for _attempt, node_tokens in legacy for t in node_tokens]
     _revoke(tokens, reason)
@@ -183,12 +191,12 @@ def rewind(ctx, plan: dict, reverts: list[dict]) -> dict:
         if key not in keys or status == "pending" or int(row.get("root_bound") or 0):
             continue
         if run_store._affected(
-                "UPDATE graph_node_runs SET status = 'pending', result_doc_id = NULL, opened_at = NULL, "
-                "finished_at = NULL, dispatch_token_issued = NULL, dispatch_issued_to = NULL, "
-                "dispatch_mention_id = NULL, dispatch_error_code = NULL, stage = NULL, "
-                "instruction_doc_id = NULL, result_event_floor = NULL, updated_at = ? "
-                "WHERE run_id = ? AND node_key = ? AND status = ?",
-                [run_store.utc_now_ms(), run_id, key, status]) != 1:
+                sa.update(tables.graph_node_runs)
+                .where(_n.run_id == run_id, _n.node_key == key, _n.status == status)
+                .values(status="pending", result_doc_id=None, opened_at=None, finished_at=None,
+                        dispatch_token_issued=None, dispatch_issued_to=None, dispatch_mention_id=None,
+                        dispatch_error_code=None, stage=None, instruction_doc_id=None, result_event_floor=None,
+                        updated_at=run_store.utc_now_ms())) != 1:
             raise AssertionError(f"time machine missed node {key}")
         run_apply.emit_node_state(ctx, key, status, "pending", OPERATION_CAUSE, None)
         reset.append(key)

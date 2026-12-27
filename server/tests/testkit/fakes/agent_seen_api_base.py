@@ -21,7 +21,7 @@ def count_seen_base_writes(monkeypatch, service):
     execute = service.s._execute
 
     def counted(sql, *args, **kwargs):
-        if "SET seen_api_base" in sql:
+        if "SET seen_api_base" in str(sql):
             writes.append(sql)
         return execute(sql, *args, **kwargs)
 

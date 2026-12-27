@@ -1,6 +1,7 @@
 // Conversation session: activity and turn reads, older pages, catch-up, recovery and the run history restore.
 import { watch } from 'vue'
 import { ConversationRequestError } from './api'
+import type { BackgroundReadOption } from './chatActivityApi'
 import { runBelongsToChat, type TurnReadResult } from './runAssessment'
 import { runLookupFailure, runMembershipFailure, type RunRestoreFailure } from './runRestoreDiagnostics'
 import type { LivePoll, Recovery, SessionContext, SessionReadsMembers } from './sessionContext'
@@ -10,21 +11,22 @@ import { replaceServerActivities } from './timeline'
 import type { AiRunState } from './types'
 
 export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
-  const { applyPage, bodyState, keepOnScreen, logHistoryUnconfirmed, oldestSeq, readTurns, renderTerminal, runChecks,
-    running, selectChat, sleep, source, state, terminalRuns } = ctx
+  const { applyPage, bodyState, keepOnScreen, logHistoryUnconfirmed, noteTurnsRead, oldestSeq, readTurns, renderTerminal,
+    runChecks, running, selectChat, sleep, source, state, terminalRuns } = ctx
 
   /**
    * One full read of the chat's command requests and run changes.
    * T-A2 (NR ④⑤): true once the server answered — applied, or dropped because a newer read
    * or a decision already answered after it started, or because the chat / generation is gone — and false when the
    * read failed. A failed read changes nothing on screen.
+   * `background` is for the run poll only: every other read may start a permission round.
    */
-  async function loadActivities(chatId: string, gen: number): Promise<boolean> {
+  async function loadActivities(chatId: string, gen: number, options?: BackgroundReadOption): Promise<boolean> {
     if (!source.supportsActivities) return true
     ctx.activityReads += 1
     const read = ctx.activityReads
     try {
-      const list = await source.listActivities(chatId)
+      const list = await (options ? source.listActivities(chatId, options) : source.listActivities(chatId))
       if (!ctx.isCurrentChat(chatId, gen) || read <= ctx.activityApplied || read <= ctx.activityStaleUpTo) return true
       ctx.activityApplied = read
       state.activities = replaceServerActivities(state.activities, list, state.deciding)
@@ -71,11 +73,14 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       return
     }
     const gen = ctx.chatGen
+    const emptyScreen = state.turns.length === 0
     state.loadingOlder = true
     try {
       const page = await readTurns(chatId, { beforeSeq: before, limit: PREPEND_PAGE_SIZE }, trace, 'older')
       if (ctx.disposed || gen !== ctx.chatGen) return
       applyPage(page)
+      // The opening read brought no turn: this page is the newest one, so everything before `before` is read now.
+      if (emptyScreen) ctx.turnsReadSeq = Math.max(ctx.turnsReadSeq, before - 1)
       state.hasMoreBefore = page.prevBeforeSeq != null || oldestSeq() > 1
     } catch {
       // Keep what is on screen; the [Previous conversation] button stays to try again.
@@ -119,20 +124,26 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     () => void revealCheckpoint(),
   )
 
-  /** Explicit completion contract: errors / a remaining cursor are never a completed read. */
-  async function readTurnPages(chatId: string, afterSeq: number, current: () => boolean): Promise<TurnReadResult> {
+  /** Where a read of everything on screen starts: before its oldest turn, and never past a gap in what was read. */
+  function beforeScreen(): number {
+    return Math.max(0, Math.min(oldestSeq() - 1, ctx.turnsReadSeq))
+  }
+
+  /** Explicit completion contract: errors / a remaining cursor are never a completed read. `background`: see loadActivities. */
+  async function readTurnPages(chatId: string, afterSeq: number, current: () => boolean, options?: BackgroundReadOption): Promise<TurnReadResult> {
     let cursor: number | null = afterSeq
     for (let round = 0; round < CATCHUP_MAX_ROUNDS; round++) {
       if (!current()) return { status: 'discarded', nextAfterSeq: cursor }
       let page
       try {
         // Reuse the existing head contract once per refresh to keep the participant strip current.
-        page = await source.fetchTurns(chatId, { afterSeq: cursor, limit: TURN_PAGE_SIZE, ...(round === 0 ? { includeHead: true } : {}) })
+        page = await source.fetchTurns(chatId, { afterSeq: cursor, limit: TURN_PAGE_SIZE, ...(round === 0 ? { includeHead: true } : {}), ...options })
       } catch {
         return { status: current() ? 'failed' : 'discarded', nextAfterSeq: cursor }
       }
       if (!current()) return { status: 'discarded', nextAfterSeq: cursor }
       applyPage(keepOnScreen(page), round === 0)
+      noteTurnsRead(page, cursor)
       const next = page.nextAfterSeq
       if (next == null) return { status: 'complete', nextAfterSeq: null }
       if (next <= cursor) return { status: 'limited', nextAfterSeq: next }
@@ -168,7 +179,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     if (!chatId || ctx.disposed) return
     const gen = ctx.chatGen
     const current = () => ctx.isCurrentChat(chatId, gen)
-    const result = await readTurnPages(chatId, Math.max(0, oldestSeq() - 1), current)
+    const result = await readTurnPages(chatId, beforeScreen(), current)
     if (!current() || result.status === 'discarded') return
     await loadActivities(chatId, gen)
     if (!current()) return
@@ -244,7 +255,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     if (wanted.run && !running.value) await ctx.adoptActiveRun(chatId, gen, 1)
     if (!current()) return
     if (wanted.revised) {
-      await readTurnPages(chatId, Math.max(0, oldestSeq() - 1), current)
+      await readTurnPages(chatId, beforeScreen(), current)
       if (!current()) return
     }
     // The poll reads the turns and activities on every tick and ends the run with its own final reads.
@@ -254,7 +265,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
       return
     }
     if (wanted.turns) {
-      const result = await readTurnPages(chatId, state.turns.at(-1)?.seq ?? 0, current)
+      const result = await readTurnPages(chatId, ctx.turnsReadSeq, current)
       if (!current() || result.status === 'discarded') return
     }
     if (wanted.activities) {
@@ -362,7 +373,7 @@ export function createSessionReads(ctx: SessionContext): SessionReadsMembers {
     const withoutBody = confirmed.filter((run) => !withBody.includes(run))
     for (const group of [withBody, withoutBody]) {
       if (!group.length) continue
-      const afterSeq = group === withBody ? state.turns.at(-1)?.seq ?? 0 : 0
+      const afterSeq = group === withBody ? ctx.turnsReadSeq : 0
       const result = await finalTurnRead(chatId, current, afterSeq)
       if (!current() || result.status === 'discarded') return
       for (const run of group) {

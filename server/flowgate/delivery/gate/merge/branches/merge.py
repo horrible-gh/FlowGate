@@ -33,6 +33,9 @@ from typing import Callable, Optional
 from datetime import datetime, timezone
 import threading
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 from flowgate.delivery.gate.merge.finalize import target as merge_target
@@ -52,6 +55,7 @@ from flowgate.delivery.gate.merge.branches.merge_attempt import (  # noqa: F401 
 )
 
 _log = logging.getLogger(__name__)
+_tok = tables.tokens.c
 
 
 # ── AI resolver — explicit invoke only (auto-start removed) ────────
@@ -212,12 +216,18 @@ def start_resolver(
 
 
 def _start_failure(exc: Exception) -> tuple[str, str]:
-    detail = getattr(exc, "detail", None)
+    try:
+        detail = exc.detail
+    except AttributeError:
+        detail = None
     if isinstance(detail, dict):
         return str(detail.get("code") or "ai_start_failed"), str(detail.get("message") or detail)
     if isinstance(exc, GitServiceError):
         return exc.code, exc.message
-    code = getattr(exc, "code", None)
+    try:
+        code = exc.code
+    except AttributeError:
+        code = None
     return str(code or "ai_start_failed"), str(detail or exc) or exc.__class__.__name__
 
 
@@ -575,9 +585,9 @@ def _stop_resolver(merge_id: int, context: dict) -> None:
     try:
         from flowgate.account.identity.tokens import service as token_service
         rows = get_store()._fetch_all(
-            "SELECT token_id FROM tokens WHERE merge_id = ? AND action_scope = ? "
-            "AND revoked_at IS NULL AND consumed_at IS NULL",
-            [int(merge_id), "resolve_conflict"],
+            sa.select(_tok.token_id)
+            .where(_tok.merge_id == int(merge_id), _tok.action_scope == "resolve_conflict",
+                   _tok.revoked_at.is_(None), _tok.consumed_at.is_(None))
         )
         for row in rows:
             try:

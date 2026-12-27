@@ -34,9 +34,17 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.infra.db import dialect as _dialect
+from flowgate.infra.db import tables
 
 _log = logging.getLogger(__name__)
+
+_pm = tables.project_modules.c
+_g = tables.groups.c
+_d = tables.documents.c
+_c = tables.id_counter.c
 
 # Tables the walk never rewrites: migration bookkeeping (versions, file names, checksums) and the retired alias
 # table (migration 188 drops it; a database that still has it must not carry stale rows forward).
@@ -179,13 +187,13 @@ def _schema(store) -> list[tuple[str, list[str], list[_Column]]]:
             " ON t.table_schema = c.table_schema AND t.table_name = c.table_name"
             f" WHERE c.table_schema = {schema} AND t.table_type = 'BASE TABLE'"
             " ORDER BY c.table_name, c.ordinal_position")
-    tables: dict[str, tuple[list[str], list[_Column]]] = {}
+    found: dict[str, tuple[list[str], list[_Column]]] = {}
     for r in rows:
         table = _row_value(r, "tbl", "table_name")
         name = _row_value(r, "name", "column_name")
         if not table or not name or str(table).lower() in _SKIP_TABLES:
             continue
-        columns, text = tables.setdefault(table, ([], []))
+        columns, text = found.setdefault(table, ([], []))
         columns.append(name)
         declared = str(_row_value(r, "type", "data_type") or "")
         if store.dialect == _dialect.SQLITE:
@@ -197,7 +205,7 @@ def _schema(store) -> list[tuple[str, list[str], list[_Column]]]:
                 text.append(_Column(name))
         elif declared.lower() in _PG_TEXT:
             text.append(_Column(name, declared.lower() if declared.lower() in ("json", "jsonb") else None))
-    return [(table, columns, text) for table, (columns, text) in sorted(tables.items())]
+    return [(table, columns, text) for table, (columns, text) in sorted(found.items())]
 
 
 # ── foreign keys: renamed keys are referenced (groups.group_id, documents.doc_id, ...) ──────────
@@ -410,9 +418,8 @@ def _module_row(store, project_id: str, name: str) -> Optional[dict]:
     """The ``project_modules`` row of ``name`` (title and, from migration 190 on, its archive state)."""
     if not store.table_exists("project_modules"):
         return None
-    picks = "title, archived_at" if store.column_exists("project_modules", "archived_at") else "title"
-    return store._fetch_one(f"SELECT {picks} FROM project_modules WHERE project_id = ? AND name = ?",
-                            [project_id, name])
+    picks = [_pm.title, _pm.archived_at] if store.column_exists("project_modules", "archived_at") else [_pm.title]
+    return store._fetch_one(sa.select(*picks).where(_pm.project_id == project_id, _pm.name == name))
 
 
 def _archive_state(pm: Optional[dict]) -> dict:
@@ -432,8 +439,8 @@ def module_in_use(store, project_id: str, name: str) -> Optional[dict]:
     the default tree hides archived groups and the user could not otherwise tell what holds the name.
     """
     row = store._fetch_one(
-        "SELECT group_id, title FROM groups WHERE project_id = ? AND module = ? ORDER BY group_id LIMIT 1",
-        [project_id, name])
+        sa.select(_g.group_id, _g.title).where(_g.project_id == project_id, _g.module == name)
+        .order_by(_g.group_id).limit(1))
     if row:
         pm = _module_row(store, project_id, name)
         return {"kind": "group", "module": name, "title": (pm or {}).get("title") or name,
@@ -444,12 +451,14 @@ def module_in_use(store, project_id: str, name: str) -> Optional[dict]:
     prefix = f"{project_id}.{name}."
     escaped = prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_")
     doc = store._fetch_one(
-        "SELECT doc_id FROM documents WHERE (project_id = ? AND module = ?) OR doc_id LIKE ? ESCAPE '!' LIMIT 1",
-        [project_id, name, escaped + "%"])
+        sa.select(_d.doc_id)
+        .where(sa.or_(sa.and_(_d.project_id == project_id, _d.module == name),
+                      _d.doc_id.like(escaped + "%", escape="!")))
+        .limit(1))
     if doc:
         return {"kind": "documents", "module": name, "title": name, "doc_id": doc.get("doc_id")}
-    counter = store._fetch_one("SELECT 1 AS hit FROM id_counter WHERE project_id = ? AND module = ? LIMIT 1",
-                               [project_id, name])
+    counter = store._fetch_one(
+        sa.select(_c.project_id).where(_c.project_id == project_id, _c.module == name).limit(1))
     if counter:
         return {"kind": "numbering", "module": name, "title": name}
     return None

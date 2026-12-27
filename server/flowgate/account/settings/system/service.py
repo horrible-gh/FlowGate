@@ -89,6 +89,9 @@ def _apply_effective_defaults(row: dict | None) -> dict | None:
         row.get("setting_value")
     ):
         return {**row, "setting_value": str(_attach_upload_limit.get_max_mb())}
+    if row.get("setting_key") == _title_provider.KEY:
+        return {**row, "setting_value": _title_provider.unless_deleted(
+            row.get("setting_value"), _title_provider.default_provider())}
     if row.get("setting_key") == _evidence_image.SETTING_KEY and not _evidence_image.valid_format(
         row.get("setting_value")
     ):

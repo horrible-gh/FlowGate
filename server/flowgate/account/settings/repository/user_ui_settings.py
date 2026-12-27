@@ -15,21 +15,24 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+
+_u = tables.user_ui_settings.c
 
 # The setting columns, in INSERT order.  A tuple so the SET
 # list below is built from the same source as the VALUES list.
 SETTING_COLUMNS = ("ai_finished_card_retention_minutes",)
 
-_SELECT = (
-    "SELECT user_id, ai_finished_card_retention_minutes, created_at, updated_at "
-    "FROM user_ui_settings WHERE user_id = ?"
-)
-
 
 def get(user_id: str) -> Optional[dict]:
     """Return this user's stored row, or None when they have never saved."""
-    return get_store()._fetch_one(_SELECT, [user_id])
+    return get_store()._fetch_one(
+        sa.select(_u.user_id, _u.ai_finished_card_retention_minutes, _u.created_at, _u.updated_at)
+        .where(_u.user_id == user_id)
+    )
 
 
 def upsert(

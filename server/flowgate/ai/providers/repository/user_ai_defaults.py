@@ -7,13 +7,21 @@ from __future__ import annotations
 
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
+
+_d = tables.user_ai_defaults.c
+_p = tables.ai_providers.c
 
 
 def get(user_id: str) -> Optional[str]:
     row = get_store()._fetch_one(
-        "SELECT d.provider_id FROM user_ai_defaults d JOIN ai_providers p ON p.provider_id = d.provider_id "
-        "WHERE d.user_id = ? AND p.deleted_at IS NULL", [user_id],
+        sa.select(_d.provider_id)
+        .select_from(tables.user_ai_defaults)
+        .join(tables.ai_providers, _p.provider_id == _d.provider_id)
+        .where(_d.user_id == user_id, _p.deleted_at.is_(None))
     )
     return (row or {}).get("provider_id") or None
 

@@ -49,7 +49,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from flowgate.infra.db import connection
+import sqlalchemy as sa
+
+from flowgate.infra.db import connection, tables
 from flowgate.infra.db.connection import get_store
 from flowgate.workspace.project.repository.module_rename import (
     KeyRewriter, ModuleRenameRefused, defer_foreign_keys, module_in_use, reset_foreign_keys, restore_foreign_keys,
@@ -61,6 +63,12 @@ from flowgate.infra.process.route_logging import forward_to_file_log
 # logs/default.log. forward_to_file_log hands INFO and above to LogAssist's file handlers.
 _log = forward_to_file_log(logging.getLogger(__name__), logging.INFO)
 _log.setLevel(logging.INFO)
+
+_g = tables.groups.c
+_d = tables.documents.c
+_job = tables.operation_job.c
+_chat = tables.chat_command_requests.c
+_agent = tables.agent_jobs.c
 
 __all__ = ["rename_module", "ModuleRenameRefused", "busy_reasons"]
 
@@ -90,6 +98,9 @@ def busy_reasons(project_id: str, group_ids: list[str]) -> list[dict]:
     has_agent_group = store.table_exists("agent_jobs") and store.column_exists("agent_jobs", "ai_group_id")
     terminal = list(operation_job.TERMINAL_STATUSES)
     for gid in group_ids:
+        # Both columns are nullable: a missing group matches no row, not the jobs without a group.
+        job_in_group = sa.null() if gid is None else _job.group_id == gid
+        agent_in_group = sa.null() if gid is None else _agent.ai_group_id == gid
         run = run_store.active_run(gid)
         if run and str(run.get("status") or "") in _RUN_BUSY:
             reasons.append({"group_id": gid, "reason": "flow_run_active", "status": run.get("status")})
@@ -107,16 +118,16 @@ def busy_reasons(project_id: str, group_ids: list[str]) -> list[dict]:
         if tr_self_check_runs.group_open_runs(project_id, gid):
             reasons.append({"group_id": gid, "reason": "self_check_active"})
         if store._fetch_one(
-            "SELECT 1 AS hit FROM operation_job WHERE group_id = ? AND status NOT IN ("
-            + ",".join("?" for _ in terminal) + ") LIMIT 1", [gid, *terminal]):
+                sa.select(_job.job_id).where(job_in_group, _job.status.not_in(terminal)).limit(1)):
             reasons.append({"group_id": gid, "reason": "git_job_active"})
         if store._fetch_one(
-            "SELECT 1 AS hit FROM chat_command_requests WHERE group_id = ?"
-            " AND status IN ('pending_approval', 'approved', 'running') LIMIT 1", [gid]):
+                sa.select(_chat.request_id)
+                .where(_chat.group_id == gid, _chat.status.in_(["pending_approval", "approved", "running"]))
+                .limit(1)):
             reasons.append({"group_id": gid, "reason": "chat_command_active"})
         if has_agent_group and store._fetch_one(
-            "SELECT 1 AS hit FROM agent_jobs WHERE ai_group_id = ? AND status IN ('NEW', 'CLAIMED', 'STARTED')"
-            " LIMIT 1", [gid]):
+                sa.select(_agent.job_id)
+                .where(agent_in_group, _agent.status.in_(["NEW", "CLAIMED", "STARTED"])).limit(1)):
             reasons.append({"group_id": gid, "reason": "agent_job_active"})
     return reasons
 
@@ -179,7 +190,7 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
                 if renamed != child.name:
                     moves.append(_TreeMove(child, parent / renamed, False))
     # Legacy single-file stores whose file names carry the full doc id (process_service).
-    single_file_stores = [getattr(fg_db, attr, None) for attr in ("DESIGN_REOPEN_DIR", "OUTBOX_DIR")]
+    single_file_stores = [fg_db.DESIGN_REOPEN_DIR, fg_db.OUTBOX_DIR]
     for base in (*storage_paths.report_original_dirs(), *single_file_stores):
         if base and Path(base).is_dir():
             for child in sorted(Path(base).iterdir()):
@@ -475,9 +486,9 @@ def _refuse_too_large(docs: list[dict], group_ids: list[str]) -> None:
 
 def _lock_busy(exc: Exception, docs: list[dict]) -> ModuleRenameRefused:
     """A lock not acquired in time (``FlowLockTimeout``) as the refusal the route answers with 409."""
-    key = getattr(exc, "key", None) or (exc.args[0] if exc.args else "")
-    wait = getattr(exc, "wait_sec", None)
-    if getattr(exc, "kind", "flow") == "document":
+    key = exc.key or (exc.args[0] if exc.args else "")
+    wait = exc.wait_sec
+    if exc.kind == "document":
         doc = next((d for d in docs if d.get("doc_id") == key), None) or {}
         entry = {"group_id": doc.get("group_id"), "doc_id": key, "reason": "document_lock_timeout"}
     else:
@@ -559,11 +570,11 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
     _refuse_taken(store, project_id, new)
 
     groups = store._fetch_all(
-        "SELECT * FROM groups WHERE project_id = ? AND module = ? ORDER BY group_id", [project_id, old])
+        sa.select(tables.groups).where(_g.project_id == project_id, _g.module == old).order_by(_g.group_id))
     group_ids = [g["group_id"] for g in groups]
+    in_groups = _d.group_id.in_(group_ids) if group_ids else sa.null()
     docs = store._fetch_all(
-        "SELECT * FROM documents WHERE project_id = ? AND (module = ? OR group_id IN ("
-        + (",".join("?" for _ in group_ids) or "NULL") + "))", [project_id, old, *group_ids])
+        sa.select(tables.documents).where(_d.project_id == project_id, sa.or_(_d.module == old, in_groups)))
     # Before any lock: too large is refused first — waiting for running work to end would
     # not help it — and without touching a Flow lock or the path namespace.
     _refuse_too_large(docs, group_ids)

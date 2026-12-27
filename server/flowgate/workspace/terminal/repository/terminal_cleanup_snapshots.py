@@ -6,6 +6,9 @@ import os
 import threading
 from typing import Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 
 _memory: dict[str, dict] = {}
@@ -15,7 +18,8 @@ _lock = threading.RLock()
 def _using_memory() -> bool:
     # Exercise the durable SQL path whenever a test configured a database.
     # Only direct unit tests with no store connection use the process-local mirror.
-    return getattr(get_store(), "_db", None) is None
+    store = get_store()
+    return not hasattr(store, "_db") or store._db is None
 
 
 def empty() -> dict:
@@ -27,9 +31,9 @@ def get(project_id: str) -> dict:
     if _using_memory():
         with _lock:
             return dict(_memory.get(project_id) or empty())
-    row = get_store()._fetch_one(
-        "SELECT * FROM git_terminal_cleanup_snapshots WHERE project_id = ?", [project_id]
-    )
+    # SQLite keeps NULL in a text primary key and ``== None`` would match it: a missing project matches no row.
+    owned = sa.null() if project_id is None else tables.git_terminal_cleanup_snapshots.c.project_id == project_id
+    row = get_store()._fetch_one(sa.select(tables.git_terminal_cleanup_snapshots).where(owned))
     if not row:
         return empty()
     try:

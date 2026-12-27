@@ -7,8 +7,15 @@ Observations outlive leases: a finished reply must retain its admission context.
 from __future__ import annotations
 
 import threading
+
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.ai.invoke.repository import group_ai_leases as groups
+
+_c = tables.chat_ai_leases.c
+_o = tables.chat_run_observations.c
 
 _memory = {}
 _observations = {}
@@ -33,14 +40,16 @@ def get_by_run_id(run_id):
     if _memory_mode():
         with _lock:
             return next((dict(r) for r in _memory.values() if r["run_id"] == run_id), None)
-    return get_store()._fetch_one("SELECT * FROM chat_ai_leases WHERE run_id = ?", [run_id])
+    return get_store()._fetch_one(sa.select(tables.chat_ai_leases).where(_c.run_id == run_id))
 
 
 def get_by_token_id(token_id):
     if _memory_mode():
         with _lock:
             return next((dict(r) for r in _memory.values() if r.get("token_id") == token_id), None)
-    return get_store()._fetch_one("SELECT * FROM chat_ai_leases WHERE token_id = ?", [token_id])
+    if token_id is None:   # "== None" would find the leases that have no token yet
+        return None
+    return get_store()._fetch_one(sa.select(tables.chat_ai_leases).where(_c.token_id == token_id))
 
 
 def get_active(doc_id):
@@ -52,13 +61,13 @@ def get_active(doc_id):
                 return None
             return dict(row) if row else None
     store = get_store()
-    row = store._fetch_one("SELECT * FROM chat_ai_leases WHERE doc_id = ?", [doc_id])
+    row = store._fetch_one(sa.select(tables.chat_ai_leases).where(_c.doc_id == doc_id))
     # An active chat can be unlimited. A TTL alone is not evidence that its
     # provider stopped. Terminal cleanup or startup recovery (with remote-job
     # fencing) owns release; only abandoned pre-worker acquisition expires.
     if row and row["state"] == "acquiring" and groups._expired(row):
-        store._execute("DELETE FROM chat_ai_leases WHERE doc_id = ? AND run_id = ? AND expires_at = ?",
-                       [doc_id, row["run_id"], row["expires_at"]])
+        store._execute(sa.delete(tables.chat_ai_leases)
+                       .where(_c.doc_id == doc_id, _c.run_id == row["run_id"], _c.expires_at == row["expires_at"]))
         return None
     return row
 
@@ -101,9 +110,10 @@ def activate(group_id, run_id, token_id, action_scope, worker_identity, ttl_seco
                 return None
             row.update(token_id=token_id, state="active", heartbeat_at=stamp, expires_at=expires, updated_at=stamp)
             return dict(row)
-    get_store()._execute("UPDATE chat_ai_leases SET token_id = ?, state = 'active', heartbeat_at = ?, "
-                         "expires_at = ?, updated_at = ? WHERE group_id = ? AND run_id = ? AND state = 'acquiring'",
-                         [token_id, stamp, expires, stamp, group_id, run_id])
+    get_store()._execute(sa.update(tables.chat_ai_leases)
+                         .where(_c.group_id == group_id, _c.run_id == run_id, _c.state == "acquiring")
+                         .values(token_id=token_id, state="active", heartbeat_at=stamp, expires_at=expires,
+                                 updated_at=stamp))
     row = get_by_run_id(run_id)
     return row if row and row["group_id"] == group_id and row["state"] == "active" else None
 
@@ -117,8 +127,9 @@ def heartbeat(group_id, run_id, ttl_seconds=groups.ACTIVE_HEARTBEAT_TTL_SEC):
                     row.update(heartbeat_at=stamp, expires_at=expires, updated_at=stamp)
                     return True
             return False
-    get_store()._execute("UPDATE chat_ai_leases SET heartbeat_at = ?, expires_at = ?, updated_at = ? "
-                         "WHERE group_id = ? AND run_id = ?", [stamp, expires, stamp, group_id, run_id])
+    get_store()._execute(sa.update(tables.chat_ai_leases)
+                         .where(_c.group_id == group_id, _c.run_id == run_id)
+                         .values(heartbeat_at=stamp, expires_at=expires, updated_at=stamp))
     row = get_by_run_id(run_id)
     return bool(row and row["group_id"] == group_id)
 
@@ -130,8 +141,8 @@ def update_token(group_id, run_id, token_id, action_scope=None):
                 if row["run_id"] == run_id and row["group_id"] == group_id:
                     row["token_id"] = token_id
         return
-    get_store()._execute("UPDATE chat_ai_leases SET token_id = ? WHERE group_id = ? AND run_id = ?",
-                         [token_id, group_id, run_id])
+    get_store()._execute(sa.update(tables.chat_ai_leases)
+                         .where(_c.group_id == group_id, _c.run_id == run_id).values(token_id=token_id))
 
 
 def release(group_id, run_id, reason="released"):
@@ -145,7 +156,7 @@ def release(group_id, run_id, reason="released"):
     row = get_by_run_id(run_id)
     if not row or row["group_id"] != group_id:
         return False
-    get_store()._execute("DELETE FROM chat_ai_leases WHERE group_id = ? AND run_id = ?", [group_id, run_id])
+    get_store()._execute(sa.delete(tables.chat_ai_leases).where(_c.group_id == group_id, _c.run_id == run_id))
     return get_by_run_id(run_id) is None
 
 
@@ -154,7 +165,7 @@ def reclaim_orphaned(before, keep_run_ids=frozenset(), owns_run_id=None):
         with _lock:
             rows = [dict(r) for r in _memory.values()]
     else:
-        rows = get_store()._fetch_all("SELECT * FROM chat_ai_leases WHERE acquired_at < ?", [before])
+        rows = get_store()._fetch_all(sa.select(tables.chat_ai_leases).where(_c.acquired_at < before))
     victims = [r for r in rows if r["acquired_at"] < before and r["run_id"] not in keep_run_ids
                and (owns_run_id is None or owns_run_id(r["run_id"]))]
     for row in victims:
@@ -179,5 +190,5 @@ def observation(run_id, doc_id=None):
         with _lock:
             row = _observations.get(run_id)
     else:
-        row = get_store()._fetch_one("SELECT * FROM chat_run_observations WHERE run_id = ?", [run_id])
+        row = get_store()._fetch_one(sa.select(tables.chat_run_observations).where(_o.run_id == run_id))
     return bool(row and (doc_id is None or row["doc_id"] == doc_id) and row["observed_during_card_run"])

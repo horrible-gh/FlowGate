@@ -357,10 +357,14 @@ export function scenarioEvidenceRow(kind: string): TestEvidenceKind {
   return kind === 'input' ? 'input' : kind === 'log' || kind === 'manual_note' ? 'log' : 'output'
 }
 
-/** 실시 of a case from its run state: 완료 → 실시, 깨짐 → 불량, 건너뜀 → 안함, 실행 중 → running, anything else → 미실시. */
-export function scenarioExecution(item: TestScenarioCase | null | undefined): TestCaseExecution | 'running' {
+/** The recorded run of a case from its run state: 완료 → 실시, 깨짐 → 불량, 건너뜀 → 안함, 실행 중 → running, anything else → 미실시. */
+export function scenarioRecordedExecution(item: TestScenarioCase | null | undefined): TestCaseExecution | 'running' {
   const state = item?.current?.runState
   return state === 'done' || state === 'broken' || state === 'skipped' || state === 'running' ? state : 'not_run'
+}
+/** 실시 of a case as its windows show it: 불량 for one the server says is left broken (a fail too), else its recorded run. */
+export function scenarioExecution(item: TestScenarioCase | null | undefined): TestCaseExecution | 'running' {
+  return item?.current?.leftBroken ? 'broken' : scenarioRecordedExecution(item)
 }
 /** 결과 of a case from its review: 합격 · 불합격 (a 「no run」 fail too), anything else → 미실시. */
 export function scenarioReviewResult(item: TestScenarioCase | null | undefined): TestCaseReviewResult {
@@ -398,17 +402,17 @@ const liveEvidence = (run: TestScenarioRun | null) => (run?.evidence ?? []).filt
  * and the remark counts.
  */
 export function scenarioListRow(item: TestScenarioCase, runs: readonly TestScenarioRun[], remarks: readonly TestScenarioRemark[]): TestScenarioRow {
-  const execution = scenarioExecution(item), run = scenarioShownRun(item, runs), files = liveEvidence(run)
-  const finished = execution === 'done' || execution === 'broken' || execution === 'skipped'
+  const execution = scenarioExecution(item), recorded = scenarioRecordedExecution(item), run = scenarioShownRun(item, runs), files = liveEvidence(run)
+  const finished = recorded === 'done' || recorded === 'broken' || recorded === 'skipped'
   const count = (kind: TestEvidenceKind) => files.filter(row => scenarioEvidenceRow(row.kind) === kind).length
   const review = item.current?.review ?? null
   return {
     caseId: item.caseLabel, title: item.title, check: item.checkMethod, checker: item.checker,
-    result: execution === 'skipped' ? 'skip' : execution === 'done' && run?.outcome ? run.outcome : 'not_run',
+    result: recorded === 'skipped' ? 'skip' : recorded === 'done' && run?.outcome ? run.outcome : 'not_run',
     resultBy: finished && run ? { kind: run.actorKind === 'human' ? 'human' : 'ai', name: run.actorName ?? '' } : null,
-    resultAt: finished ? run?.finishedAt ?? null : null, skipReason: execution === 'skipped' ? run?.skipReason ?? null : null,
-    brokenReason: execution === 'broken' ? scenarioBrokenReason(item, run) : null,
-    execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item), passedAfterFix: !!item.current?.passedAfterFix,
+    resultAt: finished ? run?.finishedAt ?? null : null, skipReason: recorded === 'skipped' ? run?.skipReason ?? null : null,
+    brokenReason: recorded === 'broken' ? scenarioBrokenReason(item, run) : null,
+    execution: execution === 'running' ? 'not_run' : execution, reviewResult: scenarioReviewResult(item), passedAfterFix: !!item.current?.passedAfterFix, retested: !!item.current?.retested,
     reviewNote: review?.note ?? null, reviewedBy: review?.reviewerName ?? null, reviewedAt: review?.createdAt ?? null,
     openRemarks: remarks.filter(remark => remark.state === 'open').length, resolvedRemarks: remarks.filter(remark => remark.state === 'resolved').length,
     evidence: { input: count('input'), log: count('log'), output: count('output'), total: files.length }, stale: false,
@@ -552,6 +556,11 @@ export function useScenarioCases(target: () => InspectorTarget): ScenarioCases {
   mine.join(target)
   if (getCurrentScope()) onScopeDispose(() => { if (mine.leave() === 0 && scenarioStores.get(key) === mine) scenarioStores.delete(key) })
   return mine
+}
+/** Reads again every scenario of the Flow a window shows (its cases were changed outside these windows). */
+export async function reloadFlowScenarios(flowId: string): Promise<void> {
+  const prefix = scenarioCountKey({ flowId, nodeId: '' })
+  await Promise.all([...scenarioStores].filter(([key]) => key.startsWith(prefix)).map(([, store]) => store.load()))
 }
 
 /**

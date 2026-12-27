@@ -6,7 +6,7 @@
 // confirmed), failed (error + retry), ready, or gone (the server already cleaned up a draft image after 24 hours).
 // Only `ready` images go out; anything else holds the send.
 import { computed, ref } from 'vue'
-import { draftKey, loadDraftImages, saveDraftImages, type DraftOwner } from './drafts'
+import { draftKey, dropDraftImages, loadDraftImages, saveDraftImages, type DraftOwner } from './drafts'
 import { deleteMessageImage, fetchMessageImageBlob, messageImageUrl, uploadMessageImage } from './api'
 import { prepareImage } from './imageResize'
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, imageErrorKey, type ImageErrorKey } from './messageImages'
@@ -86,12 +86,12 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
   const blocked = computed(() => images.value.some((image) => image.status !== 'ready'))
   const readyIds = computed(() => images.value.flatMap((image) => image.status === 'ready' && image.imageId ? [image.imageId] : []))
 
-  /** Reads the owner's image ids from its draft the first time that owner is shown. */
+  /** Reads the owner's image ids from its draft when that owner is shown and this window holds none of its images. */
   function restore(owner: DraftOwner | null): void {
     if (!owner || disposed) return
     const key = keyOf(owner)
     owners.set(key, owner)
-    if (lists.value[key]) return
+    if (listOf(key).length) return
     const ids = loadDraftImages(owner)
     if (!ids.length) return
     const entries: ComposerImage[] = ids.map((imageId) => ({ localId: newLocalId(), name: imageId, previewUrl: null, status: 'checking', imageId, error: null }))
@@ -225,20 +225,24 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
     persist(key)
   }
 
-  /** A first message's draft becomes the chat it created: the same images, shown under the chat's key. */
+  /** A first message's draft becomes the chat it created: its images move there and leave the new-chat draft. */
   function transfer(from: DraftOwner, to: DraftOwner): void {
     const fromKey = keyOf(from)
     const toKey = keyOf(to)
     owners.set(toKey, to)
     if (fromKey === toKey || !lists.value[fromKey] || lists.value[toKey]) return
-    setList(toKey, [...listOf(fromKey)])
+    const moved = listOf(fromKey)
+    setList(toKey, [...moved])
     persist(toKey)
+    setList(fromKey, [])
+    dropDraftImages(from, moved.flatMap((image) => image.imageId ? [image.imageId] : []))
   }
 
   /** The server accepted a message with these images: they are linked now, so they leave the composer (not deleted). */
   function sent(targets: readonly DraftOwner[], ids: readonly string[]): void {
     for (const owner of targets) {
       const key = keyOf(owner)
+      dropDraftImages(owner, ids)
       if (!lists.value[key]) continue
       const keep: ComposerImage[] = []
       for (const image of listOf(key)) {
@@ -247,7 +251,6 @@ export function createComposerImages(visibleOwner: () => DraftOwner | null) {
       }
       setList(key, keep)
       owners.set(key, owner)
-      persist(key)
     }
   }
 

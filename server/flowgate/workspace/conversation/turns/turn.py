@@ -13,10 +13,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+import sqlalchemy as sa
+
 from flowgate.workspace.conversation.turns import wire_format as legacy_conversation
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.ai.providers.repository import ai_providers
 from flowgate.workspace.conversation.repository import conversation_turns as turn_store
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.conversation.media import image as message_image_service
@@ -55,6 +58,9 @@ FULL_BODY_EDIT_MESSAGE_TEMPLATE = (
     "This conversation no longer accepts a full-body edit. "
     "Append one turn: POST /api/v1/conversation/{doc_id}/turn"
 )
+
+_t = tables.conversation_turns.c
+_l = tables.message_image_links.c
 
 _log = logging.getLogger(__name__)
 
@@ -282,11 +288,10 @@ def _replay_or_conflict(
 def _is_unique_violation(exc: BaseException) -> bool:
     if isinstance(exc, sqlite3.IntegrityError):
         return "unique" in str(exc).lower()
-    code = getattr(exc, "pgcode", None) or getattr(exc, "sqlstate", None)
+    code = (exc.pgcode if hasattr(exc, "pgcode") else None) or (exc.sqlstate if hasattr(exc, "sqlstate") else None)
     if code == "23505":
         return True
-    args = getattr(exc, "args", ())
-    return bool(args and (args[0] == 1062 or "duplicate" in str(exc).lower()))
+    return bool(exc.args and (exc.args[0] == 1062 or "duplicate" in str(exc).lower()))
 
 
 def _document_path(doc: dict) -> Optional[Path]:
@@ -743,16 +748,17 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
                 _validate_attachment_links(doc, body)
             now = now_iso()
             affected = get_store()._execute_affected(
-                "UPDATE conversation_turns SET body = ?, body_hash = ?, edited_at = ?, deleted_at = ?, "
-                "message_version = message_version + 1 WHERE doc_id = ? AND seq = ? "
-                "AND participant_key = ? AND speaker = 'user' AND message_version = ? AND deleted_at IS NULL",
-                [body, _sha256(body), now, now if delete else None, doc_id, seq,
-                 resolved["participant_key"], expected_version],
+                sa.update(tables.conversation_turns)
+                .where(_t.doc_id == doc_id, _t.seq == seq, _t.participant_key == resolved["participant_key"],
+                       _t.speaker == 'user', _t.message_version == expected_version, _t.deleted_at.is_(None))
+                .values(body=body, body_hash=_sha256(body), edited_at=now, deleted_at=now if delete else None,
+                        message_version=_t.message_version + 1)
             )
             if affected != 1:
                 raise ConversationTurnError(409, "The message changed. Reload it before retrying.")
             if delete:
-                get_store()._execute("DELETE FROM message_image_links WHERE conversation_id = ? AND seq = ?", [doc_id, seq])
+                get_store()._execute(
+                    sa.delete(tables.message_image_links).where(_l.conversation_id == doc_id, _l.seq == seq))
             row = turn_store.get_turn(doc_id, seq)
     result = {"ok": True, "doc_id": doc_id, "head_seq": turn_store.current_head_seq(doc_id), "turn": turn_wire(row)}
     from flowgate.workspace.conversation.turns.events import broadcast_turn_appended

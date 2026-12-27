@@ -33,6 +33,8 @@ function nameOf(card: InspectorExhaustedCard): string {
 }
 
 function detailOf(card: InspectorExhaustedCard): string {
+  // a test card that went on with broken cases says so, in the Canvas card's words: its last revision may well be reviewed.
+  if (card.leftBroken) return t('gui.designer.center.card_states.unreviewed_approved_broken', { n: card.leftBroken })
   if (card.reviewCount !== null && card.revisionNo !== null) return t(k('detail'), { count: card.reviewCount, revision: card.revisionNo })
   if (card.reviewCount !== null) return t(k('detail_count'), { count: card.reviewCount })
   return t(k('detail_unknown'))

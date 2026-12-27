@@ -3,12 +3,15 @@ import json
 
 import pytest
 
+from flowgate.ai.invoke import service as ai_invoke_service
 from flowgate.ai.providers import engine_recipe as recipes
 from flowgate.delivery.verify.repository import ts_runs
+from flowgate.delivery.verify.runs import service as runs
 from flowgate.flow.workflow.decision import rework, service as decision
-from flowgate.flow.workflow.repository import workflow_sequences as sequences
+from flowgate.flow.workflow.repository import workflow_events, workflow_sequences as sequences
 from flowgate.workspace.document.core.mutation_policy import system_principal
 from flowgate.workspace.document.repository import documents
+from testkit import seed, wait
 from testkit.seed import ai_providers as provider_seed
 
 RED = [{"kind": "case", "cmd": "false", "output_tail": "AssertionError: expected 2 got 3", "exit_code": 1}]
@@ -23,8 +26,14 @@ def build(storage_root, admin_user):
     return make
 
 
-def failed_run(ids):
-    return provider_seed.finished_test_run(ids["TS"], status="failed", failed=1, cases=RED)
+def failed_run(ids, **fields):
+    return provider_seed.finished_test_run(ids["TS"], status="failed", failed=1, cases=RED, **fields)
+
+
+def reopen_actors(ids):
+    """Who the stored reopen events of the project name."""
+    return [row["actor_user_id"] for row in workflow_events.list_by_project(ids["project_id"])
+            if row["event_type"] == "workflow_reopen"]
 
 
 def reopen(ids, run, instruction=None):
@@ -74,6 +83,61 @@ def test_a_second_completion_of_the_same_run_changes_nothing(build):
     duplicate = reopen(ids, run)
 
     assert duplicate["auto_reopened"] is False and duplicate["auto_reopen_skipped"] == "duplicate_completion"
+
+
+@pytest.mark.parametrize("runner_id", ["system", "u-system"])
+def test_a_classified_run_nobody_known_started_reopens_its_ts_in_the_name_of_the_owner(build, runner_id):
+    ids = build(provider_seed.plain_reopen_docs())
+    run = failed_run(ids, runner_id=runner_id)
+    ts_runs.store_failure_origin(run_id=run["run_id"], reviewer_id=ids["user_id"], classification="test_defect",
+                                 findings_json="[]", comment=None, reviewed_at="2026-12-25T00:00:00")
+
+    outcome = runs.resume_failure_origin_branch(documents.get_by_id(ids["TS"]), ts_runs.get_run(run["run_id"]))
+
+    assert (outcome["continued"], outcome["auto_reopened"]) == (True, True)
+    assert provider_seed.review_status(ids["TS"]) == "pending_review"
+    assert reopen_actors(ids) == [ids["user_id"]]
+    history = json.loads(documents.get_by_id(ids["TS"])["rejection_history"])
+    assert history[-1]["rejected_by"] == ids["user_id"]
+
+
+def test_a_classified_run_reopens_its_ts_in_the_name_of_the_user_who_started_it(build):
+    ids = build(provider_seed.plain_reopen_docs())
+    starter = seed.users.create_user()
+    run = failed_run(ids, runner_id=starter["user_id"])
+
+    outcome = runs._auto_reopen_failed_scenario(documents.get_by_id(ids["TS"]), run, "test_run_code_failure")
+
+    assert outcome["auto_reopened"] is True and reopen_actors(ids) == [starter["user_id"]]
+
+
+@pytest.mark.parametrize("actor", [None, "system", "no-such-user"])
+def test_a_reopen_by_no_stored_user_is_recorded_under_the_reserved_account_once(build, actor):
+    ids = build(provider_seed.plain_reopen_docs())
+    run = failed_run(ids)
+    request = dict(ts_doc_id=ids["TS"], target_seq=ids["TS_seq"], actor_user_id=actor, reason="test_run_code_failure",
+                   run_id=run["run_id"])
+
+    assert rework.auto_reopen_failed_ts(**request)["auto_reopened"] is True
+
+    assert rework.auto_reopen_failed_ts(**request)["auto_reopen_skipped"] == "duplicate_completion"
+    assert reopen_actors(ids) == ["u-system"]
+
+
+def test_the_failure_review_of_a_run_nobody_known_started_is_issued_to_the_owner(build, provider, provider_process):
+    ids = build(provider_seed.plain_reopen_docs())
+    run = failed_run(ids, runner_id="system")
+    ts_runs.set_failure_origin_pending(run["run_id"])
+    reviews = []
+    provider_process.exits(0, work=lambda started: reviews.append((started["run_id"], started["issued_to"])))
+
+    runs._resume_failure_origin_after_restart()
+
+    wait.until(lambda: reviews, timeout=10, message="the failure review did not start")
+    wait.until(lambda: not ai_invoke_service.is_run_live(reviews[0][0]), timeout=15,
+               message="the failure review did not end")
+    assert [issued_to for _run_id, issued_to in reviews] == [ids["user_id"]]
+    assert ts_runs.get_run(run["run_id"])["error"] == "failure_origin_pending"
 
 
 def test_a_run_of_an_earlier_revision_leaves_the_approval_alone(build):

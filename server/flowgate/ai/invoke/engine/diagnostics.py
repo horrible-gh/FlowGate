@@ -20,6 +20,7 @@ import time
 from typing import Optional
 
 from fastapi import HTTPException
+from flowgate.account.identity.tokens import chat_mode
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import projects as db_projects
 
@@ -229,8 +230,9 @@ def get_run_detail(run_id: str) -> dict:
     project_id = str(payload.get("project_id") or payload.get("group_id") or "").split(".", 1)[0]
     payload["project_id"] = project_id
     payload["succeeded"] = ai_run_succeeded(payload)
-    payload["source_access"] = chat_source_access(token_id)
-    payload["command_access"] = chat_command_access(token_id)
+    answering = record is not None and record.get("status") != "finished"
+    payload["source_access"] = chat_source_access(token_id, now=answering)
+    payload["command_access"] = chat_command_access(token_id, now=answering)
     # Read-only marker of a run that was sent to a remote Agent (it carried a
     # `remote_job`, live or persisted). A server-local CLI run and an API run never have one,
     # so the chat shows the dying-message box for the remote CLI path only.
@@ -248,27 +250,33 @@ def get_run_detail(run_id: str) -> dict:
     return payload
 
 
-def chat_source_access(token_id: Optional[str]) -> Optional[str]:
+def chat_source_access(token_id: Optional[str], *, now: bool = False) -> Optional[str]:
     """D: the read/edit access a chat run actually got.
 
     ``tokens.source_access`` is fixed when the run's token is issued from the user's stored
     mode (an edit_once that lost its claim is ``read``), so it is the applied value, not the
-    button state. ``read`` / ``read_write`` for a chat token; None for any other run, for a
-    token row that is gone, or when the lookup fails -- never a guess.
+    button state. ``now`` (a run still answering) tells what the run may do at this moment
+    instead: ``read`` once the user narrowed the mode. ``read`` / ``read_write`` for a chat
+    token; None for any other run, for a token row that is gone, or when the lookup fails --
+    never a guess.
     """
     token = _chat_token(token_id)
-    value = token.get("source_access") if token else None
+    value = None
+    if token:
+        value = chat_mode.source_access(token) if now else token.get("source_access")
     return value if value in ("read", "read_write") else None
 
 
-def chat_command_access(token_id: Optional[str]) -> Optional[str]:
+def chat_command_access(token_id: Optional[str], *, now: bool = False) -> Optional[str]:
     """(CH): ``execute`` when a chat run got the execute mode, else None.
 
     An execute-mode token keeps ``source_access="read"`` and carries ``command_access="execute"``
     (token_service), so ``source_access`` alone made the run line say "read". Any other token,
-    a token row that is gone or a failed lookup is None -- never a guess.
+    a token row that is gone or a failed lookup is None -- never a guess. ``now`` as above.
     """
     token = _chat_token(token_id)
+    if token and now:
+        return chat_mode.command_access(token)
     if not token or token.get("source_access") != "read":
         return None
     return "execute" if token.get("command_access") == "execute" else None

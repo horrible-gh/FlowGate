@@ -35,18 +35,22 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
+import sqlalchemy as sa
+
+from flowgate.infra.db import tables
+from flowgate.infra.db.connection import after_commit
 from flowgate.infra.process import command_limits, memory_limit
 from flowgate.infra.process import command_runs as db
 from flowgate.infra.process.command_status import (  # noqa: F401 -- re-exported from here
     QUEUE_LINES,
-    _SC_ACTIVE,
     _SC_COLUMNS,
     _SC_ORDER,
     _host,
     _item,
     _reserved_mb,
+    _sc_active,
     _selfcheck_item,
     _selfcheck_items,
     _selfcheck_reserved_mb,
@@ -58,12 +62,14 @@ from flowgate.infra.process.command_status import (  # noqa: F401 -- re-exported
 )
 
 _log = logging.getLogger(__name__)
+_r = tables.tr_self_check_runs.c
 
 LOCK_ID = "command_queue"
 LEASE_SEC = 60
 POLL_SEC = 1.0
 MAINTAIN_SEC = 15.0
 WAIT_POLL_SEC = 0.5
+CANCEL_POLL_SEC = 2.0      # how soon a worker sees a cancel asked on another server (only its row tells it)
 
 # error codes
 DISABLED = "command_disabled"
@@ -121,7 +127,7 @@ def enqueue(line: str, argv: list[str], cwd: str | Path, *, env_ref: str | None 
                     timeout_seconds=max(0, int(timeout_seconds or 0)), source_ref=source_ref,
                     requested_by=requested_by, status=db.FAILED if refused else db.QUEUED,
                     error_code=DISABLED if refused else None)
-    if not refused:
+    if not refused and not after_commit(wake):      # inside a transaction the controller sees the row once committed
         wake()
     return row
 
@@ -286,8 +292,8 @@ def _lock(store) -> None:
 def _selfcheck_admitted(host: str, exclude: str | None = None) -> int:
     """Active Self-check runs of this host admitted by ``selfcheck_slot`` (``command_ram_mb`` set)."""
     row = _store()._fetch_one(
-        f"SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE {_SC_ACTIVE} AND command_ram_mb IS NOT NULL"
-        " AND self_check_run_id <> ?", [host, exclude or ""]) or {}
+        sa.select(sa.func.count().label("n")).select_from(tables.tr_self_check_runs)
+        .where(_sc_active(host), _r.command_ram_mb.is_not(None), _r.self_check_run_id != (exclude or ""))) or {}
     return int(row.get("n") or 0)
 
 
@@ -360,8 +366,8 @@ class Refused(Exception):
 
 
 def _set_selfcheck_ram(run_id: str, ram_mb: int | None) -> None:
-    _store()._execute("UPDATE tr_self_check_runs SET command_ram_mb = ? WHERE self_check_run_id = ?",
-                      [ram_mb, run_id])
+    named = sa.null() if run_id is None else _r.self_check_run_id == run_id    # ``== None`` would be IS NULL
+    _store()._execute(sa.update(tables.tr_self_check_runs).where(named).values(command_ram_mb=ram_mb))
 
 
 def selfcheck_slot(run_id: str, *, wait_sec: float,
@@ -421,7 +427,11 @@ def spawn_selfcheck(slot, argv: list[str], cwd: Path, env: dict[str, str], timeo
                     run_id: str, **spawn_kwargs):
     """Start the Self-check run admitted by ``selfcheck_slot`` under that slot (its worker keeps
     its own records, proof and recovery). Returns ``executor.spawn``'s answer."""
-    if getattr(slot, "selfcheck_run", None) != run_id:
+    try:
+        admitted = slot.selfcheck_run
+    except AttributeError:                   # only ``selfcheck_slot`` sets it
+        admitted = None
+    if admitted != run_id:
         raise QueueError(f"selfcheck run not admitted: {run_id}")
     from flowgate.delivery.report.self_check import executor
     return executor.spawn(list(argv), cwd, env, timeout_seconds, run_id, slot=slot, **spawn_kwargs)
@@ -469,6 +479,26 @@ def _record_spawn(run_id: str, owner: str):
     return record
 
 
+def _start_claimed(run_id: str, owner: str):
+    """``executor.spawn``'s ``start``: the command starts while its row is locked (``command_runs.hold_claim``), so a
+    cancel committed before it keeps the command from running at all, and a later one finds it started."""
+    def start(go: Callable[[], None]) -> None:
+        with _store().transaction():
+            if not db.hold_claim(run_id, owner):
+                raise _ClaimLost(run_id)
+            go()
+
+    return start
+
+
+def _failed_spawn_end(run_id: str, owner: str, detail: str) -> tuple[str, str, str | None]:
+    """``(status, error code, stderr)`` of a run whose spawn failed: cancelled when a cancel was asked."""
+    state = db.claim_state(run_id, owner)
+    if state is not None and state["cancel_requested"]:
+        return db.CANCELLED, CANCELLED, None
+    return db.FAILED, SPAWN_FAILED, detail
+
+
 def _proof_row(row: dict, ownership: dict | None = None) -> dict:
     """The run as ``self_check.proof`` reads it (its marker scan keys on the run id)."""
     record = {
@@ -499,7 +529,7 @@ def _settle_tree(record: dict) -> bool:
 
 
 def _unsettled_end(rid: str, owner: str, ownership: dict | None, error_code: str,
-                   detail: str | None) -> dict | None:
+                   detail: str | None, status: str = db.FAILED) -> dict | None:
     """The worker failed after its spawn began: end the run only when its tree is proved empty.
     Otherwise the run stays running under its claim, which lapses when this worker stops renewing;
     recovery then proves the tree again (this server, worker gone)."""
@@ -511,7 +541,7 @@ def _unsettled_end(rid: str, owner: str, ownership: dict | None, error_code: str
     if not record.get("owner_marker"):
         record["owner_marker"] = proof.owner_marker(rid)
     if _settle_tree(record):
-        return db.finish(rid, owner, db.FAILED, error_code=error_code, stderr_tail=detail)
+        return db.finish(rid, owner, status, error_code=error_code, stderr_tail=detail)
     try:
         if ownership:
             db.record_process(rid, owner, ownership)
@@ -535,12 +565,26 @@ def _execute(row: dict, slot) -> dict | None:
     control_box: list = []
 
     def keep() -> None:
-        while not stop.wait(max(1.0, LEASE_SEC / 3.0)):
+        beat = max(1.0, LEASE_SEC / 3.0)
+        left = beat                              # until the next renewal
+        while True:
+            # A cancel asked on this server wakes it at once, and so does the end. One asked on another server is
+            # only in the row, read every CANCEL_POLL_SEC. Once cancelled, it only renews until the end.
+            cancelling = cancel_event.is_set()
+            step = left if cancelling else min(left, CANCEL_POLL_SEC)
+            (stop if cancelling else cancel_event).wait(step)
+            if stop.is_set():
+                return
+            left -= step
+            state = {"cancel_requested": False}
             try:
-                state = db.renew(rid, owner, db.stamp(LEASE_SEC))
+                if left <= 0:
+                    left = beat
+                    state = db.renew(rid, owner, db.stamp(LEASE_SEC))
+                else:
+                    state = db.claim_state(rid, owner)
             except Exception:  # noqa: BLE001 -- retried on the next beat
-                _log.warning("command %s: lease renewal failed", rid, exc_info=True)
-                continue
+                _log.warning("command %s: lease renewal or cancel check failed", rid, exc_info=True)
             if state is None or state["cancel_requested"]:
                 cancel_event.set()
             if cancel_event.is_set() and control_box:
@@ -560,14 +604,16 @@ def _execute(row: dict, slot) -> dict | None:
             control, _ownership = executor.spawn(list(row["argv"]), Path(row["cwd"]), env,
                                                  int(row["timeout_seconds"] or 0), rid,
                                                  job_name=proof.job_name(rid),
-                                                 record=_record_spawn(rid, owner), slot=slot)
+                                                 record=_record_spawn(rid, owner), slot=slot,
+                                                 start=_start_claimed(rid, owner))
         except executor.OwnershipError as exc:
             detail = f"{type(exc).__name__}: {exc}"
             _log.warning("command %s: spawn failed: %s", rid, detail)
+            status, code, stderr = _failed_spawn_end(rid, owner, detail)
             if not exc.created:              # no process was made (fenced: a lost claim writes nothing)
-                final = db.finish(rid, owner, db.FAILED, error_code=SPAWN_FAILED, stderr_tail=detail)
+                final = db.finish(rid, owner, status, error_code=code, stderr_tail=stderr)
             else:
-                final = _unsettled_end(rid, owner, exc.ownership, SPAWN_FAILED, detail)
+                final = _unsettled_end(rid, owner, exc.ownership, code, stderr, status)
             return final
         except Exception as exc:  # noqa: BLE001
             detail = f"{type(exc).__name__}: {exc}"
@@ -598,9 +644,9 @@ def _execute(row: dict, slot) -> dict | None:
                           # Measured where the target starts, from its start to its exit (the
                           # queue wait, the spawn handshake and the cleanup after the exit are not in it),
                           # and its output lines as written
-                          duration_ms=getattr(result, "duration_ms", None),
-                          stdout_raw=getattr(result, "stdout_raw", None),
-                          stderr_raw=getattr(result, "stderr_raw", None))
+                          duration_ms=result.duration_ms,
+                          stdout_raw=result.stdout_raw,
+                          stderr_raw=result.stderr_raw)
         return final
     except Exception as exc:  # noqa: BLE001
         _log.warning("command %s: run failed", rid, exc_info=True)
@@ -611,6 +657,7 @@ def _execute(row: dict, slot) -> dict | None:
         return final
     finally:
         stop.set()
+        cancel_event.set()                      # wakes the keeper, which returns
         slot.release()
         with _local_lock:
             _local_cancel.pop(rid, None)
@@ -734,6 +781,20 @@ def cancel_source(source_ref: str) -> list[dict]:
     any more). A running one whose owning server is proved dead is recovered at once instead of
     after its lease, so it frees its line now. Returns the rows as they ended up."""
     return _cancel_rows(db.by_source(source_ref))
+
+
+def ask_cancel_source(source_ref: str) -> list[str]:
+    """The rows' half of ``cancel_source``, for a caller's transaction: once it commits, no waiting request of
+    ``source_ref`` starts and no claimed one begins to run (``command_runs.hold_claim``; the commit waits for one being
+    started). Returns the requests asked now; ``cancel_requests`` tells their workers after the commit."""
+    return [row["run_id"] for row in db.by_source(source_ref) if not row["cancel_requested"]
+            and (db.end_queued(row["run_id"], db.CANCELLED, CANCELLED, cancel=True) is not None
+                 or db.request_cancel(row["run_id"]))]
+
+
+def cancel_requests(run_ids: Iterable[str]) -> list[dict]:
+    """``cancel_source`` for the requests ``run_ids``."""
+    return _cancel_rows([row for row in map(db.get, run_ids) if row is not None])
 
 
 def cancel_where(wanted: Callable[[dict], object]) -> list[dict]:

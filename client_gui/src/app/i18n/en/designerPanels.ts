@@ -335,9 +335,7 @@ export default {
     run_completed_ack: 'The run is already completed, so the command did nothing. Confirm a new definition to run it again.',
     run_requested: 'Requested {n}',
     run_waiting_cards: '{n} next card(s) waiting',
-    // the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
-    run_qa_responding: 'Running · Answering Q',
-    run_qa_responders: 'Q answer: {cards}',
+    // the bell's progress mark.
     bell_ai_running: 'AI running in a Flow',
     // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '+{n} more',

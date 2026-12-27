@@ -6,8 +6,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from flowgate.infra.db.connection import get_store
-from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.store import attempt_store, run_store
 from flowgate.flow.graph.http.graph_messages import SOURCE_MESSAGES
 from flowgate.flow.graph.ports.graph_execution_hooks import ExecutionLeaseLost
 
@@ -57,11 +56,7 @@ def binding(token):
     token = token or {}
     if token.get("_is_user_jwt") or not token.get("token_id"):
         return None
-    if not get_store().table_exists("graph_node_attempts"):
-        return None
-    row = run_store._one(
-        "SELECT attempt_id FROM graph_run_token_map WHERE token_id = ?", [token["token_id"]])
-    return row["attempt_id"] if row and row.get("attempt_id") else None
+    return attempt_store.attempt_of_token(token["token_id"])
 
 
 def source_root(token, *, project_id=None, group_id=None):
@@ -112,16 +107,8 @@ def judged_source(token, *, project_id=None, group_id=None, ended_only=False):
     return root
 
 
-def _attempts_kept() -> bool:
-    store = get_store()
-    return store.table_exists("graph_node_attempts") and store.table_exists("graph_runs")
-
-
 def _recorded_status(attempt_id):
-    if not attempt_id or not _attempts_kept():
-        return None
-    row = run_store._one("SELECT status FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
-    return row["status"] if row else None
+    return attempt_store.recorded_status(attempt_id)
 
 
 def attempt_status(attempt_id):
@@ -143,36 +130,14 @@ def succeeding_attempt(attempt_id):
     stopped or rewound and started again): ``{"attempt_id", "status", "prepared"}``, ``prepared`` once it has a source
     of its own. The card's open attempt, else its last one that ended after this one was opened; None while the card
     was not started again."""
-    if not attempt_id or not _attempts_kept():
-        return None
-    old = run_store._one(
-        "SELECT a.node_key, a.created_at, r.group_id FROM graph_node_attempts a JOIN graph_runs r "
-        "ON r.run_id = a.run_id WHERE a.attempt_id = ?", [attempt_id])
-    if not old:
-        return None
-    rows = run_store._all(
-        "SELECT a.attempt_id, a.status, a.input_commit FROM graph_node_attempts a JOIN graph_runs r "
-        "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ? AND a.attempt_id <> ? "
-        "AND (a.status = ? OR (a.status = ? AND a.created_at >= ?)) ORDER BY a.created_at DESC, a.attempt_id DESC",
-        [old["group_id"], old["node_key"], attempt_id, run_store.ATTEMPT_ACTIVE, run_store.ATTEMPT_ENDED,
-         old["created_at"]])
-    found = next((row for row in rows if row["status"] == run_store.ATTEMPT_ACTIVE), rows[0] if rows else None)
-    return found and {"attempt_id": found["attempt_id"], "status": found["status"],
-                      "prepared": bool(found.get("input_commit"))}
+    return attempt_store.succeeding_attempt(attempt_id)
 
 
 def card_status(flow_id, node_key):
     """Read only, from the records: the status of the card ``node_key`` of the Flow -- ``active`` while one of its
     attempts is open, else the status of its last attempt (``ended``: the card is done) -- None for a card never
     opened. No source is resolved or checked (``attempt_status``)."""
-    if not flow_id or not node_key or not _attempts_kept():
-        return None
-    rows = run_store._all(
-        "SELECT a.status FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE r.group_id = ? AND a.node_key = ? ORDER BY a.created_at DESC, a.attempt_id DESC", [flow_id, node_key])
-    if any(row["status"] == run_store.ATTEMPT_ACTIVE for row in rows):
-        return run_store.ATTEMPT_ACTIVE
-    return rows[0]["status"] if rows else None
+    return attempt_store.card_status(flow_id, node_key)
 
 
 def moment(value):
@@ -191,12 +156,8 @@ def moment(value):
 def card_ended_at(flow_id, node_key, at):
     """Read only, from the records: whether the card had ended at the time ``at`` (an aware ``datetime``) -- one of its
     attempts had ended by then and none was open. False for a card never opened."""
-    if not flow_id or not node_key or not _attempts_kept():
-        return False
     ended = False
-    for row in run_store._all(
-            "SELECT a.status, a.created_at, a.ended_at FROM graph_node_attempts a JOIN graph_runs r "
-            "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ?", [flow_id, node_key]):
+    for row in attempt_store.card_attempt_times(flow_id, node_key):
         opened, closed = moment(row["created_at"]), moment(row["ended_at"])
         if opened is not None and opened > at + timedelta(seconds=1):      # a verdict's time has whole seconds only
             continue
@@ -209,24 +170,18 @@ def card_ended_at(flow_id, node_key, at):
 def card_line(flow_id, node_key):
     """Read only: the branch of the line the card's last attempt is on (line 2 or later); None on the Flow's own branch
     and for a card never opened."""
-    if _line_handler is None or not flow_id or not node_key or not _attempts_kept():
+    if _line_handler is None:
         return None
-    row = run_store._one(
-        "SELECT a.node_key, a.revision_no, r.group_id FROM graph_node_attempts a JOIN graph_runs r "
-        "ON r.run_id = a.run_id WHERE r.group_id = ? AND a.node_key = ? ORDER BY a.created_at DESC, a.attempt_id DESC",
-        [flow_id, node_key])
+    row = attempt_store.last_attempt_node(flow_id, node_key)
     return _line_handler(row) if row else None
 
 
 def open_card_source(flow_id, node_key, *, project_id):
     """Read only: the tree of the card's open attempt; None when none is open or it has no tree yet. Raises as
     ``judged_source``."""
-    if _judged_handler is None or not flow_id or not node_key or not _attempts_kept():
+    if _judged_handler is None:
         return None
-    row = run_store._one(
-        "SELECT a.attempt_id, a.input_commit FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
-        "WHERE r.group_id = ? AND a.node_key = ? AND a.status = ? ORDER BY a.created_at DESC, a.attempt_id DESC",
-        [flow_id, node_key, run_store.ATTEMPT_ACTIVE])
+    row = attempt_store.open_attempt(flow_id, node_key)
     if not row or not row["input_commit"]:
         return None
     return _judged_handler(row["attempt_id"], project_id=project_id, group_id=flow_id, locale="ko", ended_only=False)
@@ -242,8 +197,7 @@ def attempt_scope(token, *, project_id=None, group_id=None):
     if not attempt_id:
         return None
     root = source_root(token, project_id=project_id, group_id=group_id)
-    row = run_store._one(
-        "SELECT input_commit, input_source FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id])
+    row = attempt_store.attempt_input(attempt_id)
     if not row or not row.get("input_commit"):
         raise GraphSourceError("graph_worktree_unavailable", attempt_id=attempt_id, reason="input_missing")
     return {"attempt_id": attempt_id, "root": root, "input_commit": row["input_commit"],
@@ -268,12 +222,20 @@ def mutation(token):
     return _mutation_handler(attempt_id, project_id=token.get("project"), group_id=token.get("group_id"))
 
 
+def _held_stack():
+    """The stack of this thread's open ``write_session``, None outside one."""
+    try:
+        return _session.stack
+    except AttributeError:
+        return None
+
+
 @contextlib.contextmanager
 def write_session():
     """The span of an attempt token's side effects (a document registration and its commit, a chat
     command's creation or spawn). A ``require_writable`` inside it keeps the Stop gate's shared hold it was judged
     under until the span ends, so no ``stopping`` commits between the judgement and the side effects."""
-    previous = getattr(_session, "stack", None)
+    previous = _held_stack()
     with contextlib.ExitStack() as stack:
         _session.stack = stack
         try:
@@ -293,7 +255,7 @@ def require_writable(token, operation, *, report=False):
                                locale=token.get("continuation_locale") or "ko")
     if _fence_handler is None or not binding(token):
         return
-    _fence_handler(token, operation, report=report, keep=getattr(_session, "stack", None))
+    _fence_handler(token, operation, report=report, keep=_held_stack())
 
 
 def reject_group_source(token, operation):

@@ -7,16 +7,18 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any
+
+import sqlalchemy as sa
 
 from flowgate.infra.db import dialect as _dialect
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.report.repository.tr_self_check_rows import (  # noqa: F401 (re-exported)
     _MAX_TAIL_BYTES, _MAX_DIAGNOSTIC_CHARS, SelfCheckAlreadyRunningError, DraftOwnerClosedError,
     SelfCheckHostCapacityError, CAPACITY_LOCK_ID, _lock_host_capacity, host_reservations, decide_reservation,
     _require_open_owner, compute_active_key, _validate_hash64, _is_active_key_unique_violation, _truncate_tail,
     _truncate_diagnostic, _normalize_row, get_run, _claim_fence, SelfCheckQuotaExhausted, verify_used,
-    _progress_stamp,
+    _progress_stamp, _equals, _below,
 )
 from flowgate.delivery.report.repository.tr_self_check_scopes import (  # noqa: F401 (re-exported)
     _PROGRESS_RANK, record_effective_progress, observe_effective_progress, _OWNER_KEYS,
@@ -32,6 +34,8 @@ from flowgate.delivery.report.repository.tr_self_check_queue_rows import (  # no
     count_queued, claim_next_queued, renew_lease, _UNSPAWNED, release_expired_claims, queued_waiting_since,
     requeue_waited, requeue_recovered, group_open_runs, snapshot_cleanup_pending,
 )
+
+_r = tables.tr_self_check_runs.c
 
 
 def create_pending(
@@ -135,55 +139,43 @@ def create_pending(
             lock_first = store.dialect != _dialect.SQLITE
             if draft and lock_first:
                 _require_open_owner(store, owner_token_id)
-            store._execute(
-            "INSERT INTO tr_self_check_runs ("
-            " self_check_run_id, project_id, group_id, tr_doc_id, owner_token_id, draft_doc_ref, requested_by,"
-            " policy_version, program, args_json, resolved_executable_path,"
-            " resolved_executable_name, executable_origin, cwd_relative, timeout_seconds,"
-            " env_keys_json, status, active_key, exit_code, timed_out, cancel_requested,"
-            " source_changed_during_run, worktree_state_changed, recovery_state,"
-            " cleanup_pending, created_at, updated_at, owner_instance_id, owner_marker"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, 0, 0, 0, 0, 'none', 0, ?, ?, ?, ?)",
-            [
-                rid, project_id, group_id, tr_doc_id, owner_token_id, draft_doc_ref, requested_by,
-                policy_version, program, args_json, resolved_executable_path,
-                resolved_executable_name, executable_origin, cwd_relative, timeout_seconds,
-                env_keys_json, active_key, now, now, owner_instance_id, owner_marker,
-            ],
-        )
+            store._execute(sa.insert(tables.tr_self_check_runs).values(
+                self_check_run_id=rid, project_id=project_id, group_id=group_id, tr_doc_id=tr_doc_id,
+                owner_token_id=owner_token_id, draft_doc_ref=draft_doc_ref, requested_by=requested_by,
+                policy_version=policy_version, program=program, args_json=args_json,
+                resolved_executable_path=resolved_executable_path,
+                resolved_executable_name=resolved_executable_name, executable_origin=executable_origin,
+                cwd_relative=cwd_relative, timeout_seconds=timeout_seconds, env_keys_json=env_keys_json,
+                status="pending", active_key=active_key, exit_code=None, timed_out=0, cancel_requested=0,
+                source_changed_during_run=0, worktree_state_changed=0, recovery_state="none",
+                cleanup_pending=0, created_at=now, updated_at=now, owner_instance_id=owner_instance_id,
+                owner_marker=owner_marker))
             if progress_owner is not None:
                 keys = ("scope_id", "ai_run_id", "hop_id", "provider_attempt_id",
                         "owner_token_id", "project_id", "group_id")
                 if progress_owner["project_id"] != project_id or progress_owner["group_id"] != group_id:
                     raise ValueError("self-check progress owner leaves project/group")
-                store._execute(
-                    "INSERT INTO tr_self_check_run_progress (self_check_run_id, "
-                    + ", ".join(keys) + ", progress_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [rid, *(progress_owner[k] for k in keys), _progress_stamp()],
-                )
+                store._execute(sa.insert(tables.tr_self_check_run_progress).values(
+                    {"self_check_run_id": rid, **{k: progress_owner[k] for k in keys},
+                     "progress_at": _progress_stamp()}))
             if draft and not lock_first:
                 _require_open_owner(store, owner_token_id)
             if source_lock_holder is not None:
                 store._execute(
-                    "UPDATE tr_self_check_runs SET source_lock_holder = ? WHERE self_check_run_id = ?",
-                    [source_lock_holder, rid],
-                )
+                    sa.update(tables.tr_self_check_runs).where(_r.self_check_run_id == rid)
+                    .values(source_lock_holder=source_lock_holder))
             if attempt_id is not None:
                 store._execute(
-                    "UPDATE tr_self_check_runs SET attempt_id = ?, input_commit = ? WHERE self_check_run_id = ?",
-                    [attempt_id, input_commit, rid],
-                )
+                    sa.update(tables.tr_self_check_runs).where(_r.self_check_run_id == rid)
+                    .values(attempt_id=attempt_id, input_commit=input_commit))
             if host_node_key is not None:
                 store._execute(
-                    "UPDATE tr_self_check_runs SET host_node_key = ? WHERE self_check_run_id = ?",
-                    [host_node_key, rid],
-                )
+                    sa.update(tables.tr_self_check_runs).where(_r.self_check_run_id == rid)
+                    .values(host_node_key=host_node_key))
             if reservation is not None:
                 store._execute(
-                    "UPDATE tr_self_check_runs SET cpu_reservation = ?, cpu_share_requested = ?"
-                    " WHERE self_check_run_id = ?",
-                    [reservation, cpu_share_requested, rid],
-                )
+                    sa.update(tables.tr_self_check_runs).where(_r.self_check_run_id == rid)
+                    .values(cpu_reservation=reservation, cpu_share_requested=cpu_share_requested))
     except Exception as exc:
         if _is_active_key_unique_violation(exc):
             conflict = get_active(project_id, group_id)
@@ -200,9 +192,8 @@ def create_pending(
 def get_run_for_doc(run_id: str, tr_doc_id: str) -> dict | None:
     """Lookup run ensuring it belongs to the given TR document."""
     row = get_store()._fetch_one(
-        "SELECT * FROM tr_self_check_runs WHERE self_check_run_id = ? AND tr_doc_id = ?",
-        [run_id, tr_doc_id],
-    )
+        sa.select(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _equals(_r.tr_doc_id, tr_doc_id)))
     return _normalize_row(row)
 
 
@@ -212,49 +203,43 @@ def list_by_doc(
     cursor: tuple[str, str] | None = None,
 ) -> list[dict]:
     """List runs for a document ordered by created_at DESC, self_check_run_id DESC."""
-    store = get_store()
-    params: list[Any] = [tr_doc_id]
-    query = "SELECT * FROM tr_self_check_runs WHERE tr_doc_id = ?"
+    query = sa.select(tables.tr_self_check_runs).where(_equals(_r.tr_doc_id, tr_doc_id))
 
     if cursor is not None:
         cursor_created_at, cursor_run_id = cursor
-        query += " AND (created_at < ? OR (created_at = ? AND self_check_run_id < ?))"
-        params.extend([cursor_created_at, cursor_created_at, cursor_run_id])
+        query = query.where(sa.or_(
+            _below(_r.created_at, cursor_created_at),
+            sa.and_(_equals(_r.created_at, cursor_created_at), _below(_r.self_check_run_id, cursor_run_id))))
 
-    query += " ORDER BY created_at DESC, self_check_run_id DESC LIMIT ?"
-    params.append(limit)
-
-    rows = store._fetch_all(query, params)
+    rows = get_store()._fetch_all(
+        query.order_by(_r.created_at.desc(), _r.self_check_run_id.desc()).limit(limit))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
 def get_run_for_owner(run_id: str, owner_token_id: str) -> dict | None:
     """Lookup a draft run ensuring it belongs to the given TR(new) token and is still unlinked."""
     row = get_store()._fetch_one(
-        "SELECT * FROM tr_self_check_runs WHERE self_check_run_id = ? AND owner_token_id = ?"
-        " AND tr_doc_id IS NULL",
-        [run_id, owner_token_id],
-    )
+        sa.select(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _equals(_r.owner_token_id, owner_token_id),
+               _r.tr_doc_id.is_(None)))
     return _normalize_row(row)
 
 
 def list_by_owner(owner_token_id: str, limit: int = 20) -> list[dict]:
     """List a TR(new) token's unlinked draft runs, created_at DESC, self_check_run_id DESC."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE owner_token_id = ? AND tr_doc_id IS NULL"
-        " ORDER BY created_at DESC, self_check_run_id DESC LIMIT ?",
-        [owner_token_id, limit],
-    )
+        sa.select(tables.tr_self_check_runs)
+        .where(_equals(_r.owner_token_id, owner_token_id), _r.tr_doc_id.is_(None))
+        .order_by(_r.created_at.desc(), _r.self_check_run_id.desc()).limit(limit))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
 def list_drafts_by_group(project_id: str, group_id: str, limit: int = 20) -> list[dict]:
     """List a group's unlinked draft runs, created_at DESC, self_check_run_id DESC."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE project_id = ? AND group_id = ? AND tr_doc_id IS NULL"
-        " ORDER BY created_at DESC, self_check_run_id DESC LIMIT ?",
-        [project_id, group_id, limit],
-    )
+        sa.select(tables.tr_self_check_runs)
+        .where(_equals(_r.project_id, project_id), _equals(_r.group_id, group_id), _r.tr_doc_id.is_(None))
+        .order_by(_r.created_at.desc(), _r.self_check_run_id.desc()).limit(limit))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
@@ -266,27 +251,27 @@ def link_owner_runs(owner_token_id: str, tr_doc_id: str, project_id: str, group_
     """
     now = now_iso()
     return get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET tr_doc_id = ?, linked_at = ?, updated_at = ?"
-        " WHERE owner_token_id = ? AND tr_doc_id IS NULL AND project_id = ? AND group_id = ?",
-        [tr_doc_id, now, now, owner_token_id, project_id, group_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.owner_token_id, owner_token_id), _r.tr_doc_id.is_(None),
+               _equals(_r.project_id, project_id), _equals(_r.group_id, group_id))
+        .values(tr_doc_id=tr_doc_id, linked_at=now, updated_at=now))
 
 
 def get_active(project_id: str, group_id: str) -> dict | None:
     """Return currently active run for (project_id, group_id) if any."""
     key = compute_active_key(project_id, group_id)
     row = get_store()._fetch_one(
-        "SELECT * FROM tr_self_check_runs WHERE active_key = ? AND status IN ('pending', 'running')",
-        [key],
-    )
+        sa.select(tables.tr_self_check_runs)
+        .where(_r.active_key == key, _r.status.in_(["pending", "running"])))
     return _normalize_row(row)
 
 
 def claim_held(run_id: str, claim: str) -> bool:
     """Whether ``claim`` is still the run's current queue claim (``queue_lease_owner``)."""
     row = get_store()._fetch_one(
-        "SELECT self_check_run_id FROM tr_self_check_runs WHERE self_check_run_id = ?"
-        " AND queue_lease_owner = ? AND status IN ('pending', 'running')", [run_id, claim])
+        sa.select(_r.self_check_run_id)
+        .where(_equals(_r.self_check_run_id, run_id), _equals(_r.queue_lease_owner, claim),
+               _r.status.in_(["pending", "running"])))
     return row is not None
 
 
@@ -391,19 +376,21 @@ def record_spawn_ownership(
     """what a spawn learnt about the run's processes, stored as soon as it is
     known (right after each Popen, and again when a failed spawn is held) so a later
     reaper proves the tree from it. Only adds: a recorded value is never cleared.
-    ``claim``: a queue worker's claim fence (``_claim_fence``)."""
-    fence, fence_params = _claim_fence(claim)
-    return get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET"
-        " process_owner_kind = COALESCE(?, process_owner_kind),"
-        " target_pid = COALESCE(?, target_pid),"
-        " target_start_identity = COALESCE(?, target_start_identity),"
-        " supervisor_pid = COALESCE(?, supervisor_pid),"
-        " supervisor_start_identity = COALESCE(?, supervisor_start_identity)"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running')" + fence,
-        [process_owner_kind, target_pid, target_start_identity, supervisor_pid,
-         supervisor_start_identity, run_id, *fence_params],
-    ) > 0
+    ``claim``: a queue worker's claim fence (``_claim_fence``). A repeated record writes what
+    the row already holds, so the run is matched, not counted. False = the run ended or is
+    another claim's."""
+    held = [_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"])]
+    if claim is not None:
+        held.append(_r.queue_lease_owner == claim)
+    coalesce = sa.func.coalesce
+    return get_store()._execute_matched(
+        sa.update(tables.tr_self_check_runs).where(*held).values(
+            process_owner_kind=coalesce(process_owner_kind, _r.process_owner_kind),
+            target_pid=coalesce(target_pid, _r.target_pid),
+            target_start_identity=coalesce(target_start_identity, _r.target_start_identity),
+            supervisor_pid=coalesce(supervisor_pid, _r.supervisor_pid),
+            supervisor_start_identity=coalesce(supervisor_start_identity, _r.supervisor_start_identity)),
+        sa.select(_r.self_check_run_id).where(*held)) > 0
 
 
 def clear_spawn_started(run_id: str, claim: str | None = None) -> bool:
@@ -425,10 +412,10 @@ def request_cancel(run_id: str) -> bool:
     store = get_store()
     now = now_iso()
     affected = store._execute_affected(
-        "UPDATE tr_self_check_runs SET cancel_requested = 1, updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('queued', 'pending', 'running') AND cancel_requested = 0",
-        [now, run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["queued", "pending", "running"]),
+               _r.cancel_requested == 0)
+        .values(cancel_requested=1, updated_at=now))
     return affected > 0
 
 
@@ -457,10 +444,10 @@ def claim_recovering(run_id: str) -> str | None:
     holds a fence it does not know of unless the store itself failed after committing."""
     now = now_iso()
     affected = get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET recovery_state = 'recovering', updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running') AND recovery_state = 'none'",
-        [now, run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "none")
+        .values(recovery_state="recovering", updated_at=now))
     return now if affected else None
 
 
@@ -469,11 +456,10 @@ def abandon_recovering(run_id: str, claimed_at: str) -> int:
     recovering -> none, only while the row is still active, still ``recovering`` and not
     written since the claim (``updated_at`` as the claim left it). 0 = not undone."""
     return get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET recovery_state = 'none', updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running')"
-        " AND recovery_state = 'recovering' AND updated_at = ?",
-        [now_iso(), run_id, claimed_at],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "recovering", _equals(_r.updated_at, claimed_at))
+        .values(recovery_state="none", updated_at=now_iso()))
 
 
 def mark_recovery_incomplete(run_id: str, reason: str) -> dict | None:
@@ -481,13 +467,10 @@ def mark_recovery_incomplete(run_id: str, reason: str) -> dict | None:
     store = get_store()
     now = now_iso()
     affected = store._execute_affected(
-        "UPDATE tr_self_check_runs SET"
-        " recovery_state = 'incomplete',"
-        " recovery_reason = ?,"
-        " updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running') AND recovery_state = 'recovering'",
-        [_truncate_diagnostic(reason), now, run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "recovering")
+        .values(recovery_state="incomplete", recovery_reason=_truncate_diagnostic(reason), updated_at=now))
     if affected == 0:
         return None
     return get_run(run_id)
@@ -497,11 +480,10 @@ def retry_recovery_incomplete(run_id: str) -> dict | None:
     """CAS incomplete -> recovering for an explicit recovery retry."""
     store = get_store()
     affected = store._execute_affected(
-        "UPDATE tr_self_check_runs SET recovery_state = 'recovering', updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running')"
-        " AND recovery_state = 'incomplete'",
-        [now_iso(), run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "incomplete")
+        .values(recovery_state="recovering", updated_at=now_iso()))
     return get_run(run_id) if affected else None
 
 
@@ -515,21 +497,12 @@ def finish_recovered_interrupted(
     store = get_store()
     now = now_iso()
     affected = store._execute_affected(
-        "UPDATE tr_self_check_runs SET"
-        " status = 'failed',"
-        " error_code = 'interrupted_by_restart',"
-        " recovery_state = 'recovered',"
-        " active_key = NULL,"
-        " cleanup_pending = ?,"
-        " cleanup_error = ?,"
-        " finished_at = ?,"
-        " updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running') AND recovery_state = 'recovering'",
-        [
-            1 if cleanup_pending else 0, _truncate_diagnostic(cleanup_error),
-            now, now, run_id,
-        ],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "recovering")
+        .values(status="failed", error_code="interrupted_by_restart", recovery_state="recovered",
+                active_key=None, cleanup_pending=1 if cleanup_pending else 0,
+                cleanup_error=_truncate_diagnostic(cleanup_error), finished_at=now, updated_at=now))
     if affected == 0:
         return None
     return get_run(run_id)
@@ -544,15 +517,11 @@ def finish_recovered_cancelled(run_id: str) -> dict | None:
     store = get_store()
     now = now_iso()
     affected = store._execute_affected(
-        "UPDATE tr_self_check_runs SET"
-        " status = 'cancelled',"
-        " recovery_state = 'recovered',"
-        " active_key = NULL,"
-        " finished_at = ?,"
-        " updated_at = ?"
-        " WHERE self_check_run_id = ? AND status IN ('pending', 'running') AND recovery_state = 'recovering'",
-        [now, now, run_id],
-    )
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.recovery_state == "recovering")
+        .values(status="cancelled", recovery_state="recovered", active_key=None, finished_at=now,
+                updated_at=now))
     if affected == 0:
         return None
     return get_run(run_id)
@@ -561,16 +530,18 @@ def finish_recovered_cancelled(run_id: str) -> dict | None:
 def list_orphan_active_runs() -> list[dict]:
     """Return pending/running rows that may need startup recovery."""
     rows = get_store()._fetch_all(
-        "SELECT * FROM tr_self_check_runs WHERE status IN ('pending', 'running') AND recovery_state IN ('none', 'recovering', 'incomplete') ORDER BY created_at ASC"
-    )
+        sa.select(tables.tr_self_check_runs)
+        .where(_r.status.in_(["pending", "running"]),
+               _r.recovery_state.in_(["none", "recovering", "incomplete"]))
+        .order_by(_r.created_at.asc()))
     return [_normalize_row(r) for r in rows if r is not None]  # type: ignore[misc]
 
 
 def list_recovery_incomplete_project_ids() -> list[str]:
     """Return project IDs that have active runs in recovery_incomplete state."""
     rows = get_store()._fetch_all(
-        "SELECT DISTINCT project_id FROM tr_self_check_runs WHERE recovery_state = 'incomplete' AND status IN ('pending', 'running')"
-    )
+        sa.select(_r.project_id).distinct()
+        .where(_r.recovery_state == "incomplete", _r.status.in_(["pending", "running"])))
     return [r["project_id"] for r in rows if r and "project_id" in r]
 
 
@@ -582,9 +553,11 @@ def has_group_recovery_incomplete(project_id: str, group_id: str) -> bool:
     own snapshot and holds no G: an unproved one keeps its execution slot (its reservation stays
     in :func:`host_reservations`), never the Group."""
     row = get_store()._fetch_one(
-        "SELECT 1 FROM tr_self_check_runs WHERE project_id = ? AND group_id = ? AND recovery_state = 'incomplete' AND status IN ('pending', 'running') AND enqueued_at IS NULL LIMIT 1",
-        [project_id, group_id],
-    )
+        sa.select(_r.self_check_run_id)
+        .where(_equals(_r.project_id, project_id), _equals(_r.group_id, group_id),
+               _r.recovery_state == "incomplete", _r.status.in_(["pending", "running"]),
+               _r.enqueued_at.is_(None))
+        .limit(1))
     return row is not None
 
 
@@ -598,9 +571,9 @@ def set_cleanup_result(
     store = get_store()
     now = now_iso()
     affected = store._execute_affected(
-        "UPDATE tr_self_check_runs SET cleanup_pending = ?, cleanup_error = ?, updated_at = ? WHERE self_check_run_id = ?",
-        [1 if cleanup_pending else 0, _truncate_diagnostic(cleanup_error), now, run_id],
-    )
+        sa.update(tables.tr_self_check_runs).where(_equals(_r.self_check_run_id, run_id))
+        .values(cleanup_pending=1 if cleanup_pending else 0,
+                cleanup_error=_truncate_diagnostic(cleanup_error), updated_at=now))
     if affected == 0:
         return None
     return get_run(run_id)
@@ -610,36 +583,28 @@ def purge_old_terminal(cutoff_iso: str, batch_size: int = 500) -> int:
     """Purge terminal rows older than cutoff. Protects active/recovering/incomplete rows."""
     store = get_store()
     candidates = store._fetch_all(
-        "SELECT self_check_run_id FROM tr_self_check_runs"
-        " WHERE status IN ('completed', 'failed', 'cancelled')"
-        " AND finished_at < ?"
-        " AND cleanup_pending = 0"
-        " AND recovery_state NOT IN ('recovering', 'incomplete')"
-        " AND active_key IS NULL"
-        " ORDER BY finished_at ASC LIMIT ?",
-        [cutoff_iso, batch_size],
-    )
+        sa.select(_r.self_check_run_id)
+        .where(_r.status.in_(["completed", "failed", "cancelled"]), _below(_r.finished_at, cutoff_iso),
+               _r.cleanup_pending == 0, _r.recovery_state.not_in(["recovering", "incomplete"]),
+               _r.active_key.is_(None))
+        .order_by(_r.finished_at.asc()).limit(batch_size))
     if not candidates:
         return 0
 
     ids = [r["self_check_run_id"] for r in candidates]
-    placeholders = ", ".join("?" for _ in ids)
     return store._execute_affected(
-        f"DELETE FROM tr_self_check_runs WHERE self_check_run_id IN ({placeholders})"
-        " AND status IN ('completed', 'failed', 'cancelled')"
-        " AND finished_at < ?"
-        " AND cleanup_pending = 0"
-        " AND recovery_state NOT IN ('recovering', 'incomplete')"
-        " AND active_key IS NULL",
-        [*ids, cutoff_iso],
-    )
+        sa.delete(tables.tr_self_check_runs)
+        .where(_r.self_check_run_id.in_(ids), _r.status.in_(["completed", "failed", "cancelled"]),
+               _below(_r.finished_at, cutoff_iso), _r.cleanup_pending == 0,
+               _r.recovery_state.not_in(["recovering", "incomplete"]), _r.active_key.is_(None)))
 
 
 def record_stop_reason(run_id: str, reason: str | None) -> None:
     get_store()._execute_affected(
-        "UPDATE tr_self_check_runs SET recovery_reason = ? WHERE self_check_run_id = ?"
-        " AND status IN ('pending', 'running') AND cancel_requested = 1",
-        [reason, run_id])
+        sa.update(tables.tr_self_check_runs)
+        .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]),
+               _r.cancel_requested == 1)
+        .values(recovery_reason=reason))
 
 
 def mark_ended_by_user(row: dict, actor_user_id: str) -> dict | None:
@@ -649,12 +614,11 @@ def mark_ended_by_user(row: dict, actor_user_id: str) -> dict | None:
     rid, now = row["self_check_run_id"], now_iso()
     with store.transaction():
         changed = store._execute_affected(
-            "UPDATE tr_self_check_runs SET status = 'cancelled', recovery_state = 'recovered',"
-            " recovery_reason = 'marked_ended_by_user', error_code = 'selfcheck_marked_ended',"
-            " active_key = NULL, finished_at = ?, updated_at = ?"
-            " WHERE self_check_run_id = ? AND status IN ('pending', 'running')"
-            " AND cancel_requested = 1 AND updated_at = ?",
-            [now, now, rid, row["updated_at"]])
+            sa.update(tables.tr_self_check_runs)
+            .where(_equals(_r.self_check_run_id, rid), _r.status.in_(["pending", "running"]),
+                   _r.cancel_requested == 1, _equals(_r.updated_at, row["updated_at"]))
+            .values(status="cancelled", recovery_state="recovered", recovery_reason="marked_ended_by_user",
+                    error_code="selfcheck_marked_ended", active_key=None, finished_at=now, updated_at=now))
         if not changed:
             return None
         workflow_events.create({"event_type": "selfcheck_mark_ended", "project_id": row["project_id"],
@@ -677,11 +641,11 @@ def force_end_by_user(run_id: str, actor_user_id: str | None) -> dict | None:
     now = now_iso()
     with store.transaction():
         changed = store._execute_affected(
-            "UPDATE tr_self_check_runs SET status = 'cancelled', recovery_state = 'recovered',"
-            " recovery_reason = 'force_ended_by_user', error_code = 'selfcheck_force_ended',"
-            " cancel_requested = 1, active_key = NULL, finished_at = ?, updated_at = ?"
-            " WHERE self_check_run_id = ? AND status IN ('pending', 'running')",
-            [now, now, run_id])
+            sa.update(tables.tr_self_check_runs)
+            .where(_equals(_r.self_check_run_id, run_id), _r.status.in_(["pending", "running"]))
+            .values(status="cancelled", recovery_state="recovered", recovery_reason="force_ended_by_user",
+                    error_code="selfcheck_force_ended", cancel_requested=1, active_key=None, finished_at=now,
+                    updated_at=now))
         if not changed:
             return None
         workflow_events.create({"event_type": "selfcheck_force_end", "project_id": row["project_id"],

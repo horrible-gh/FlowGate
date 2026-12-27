@@ -208,6 +208,10 @@ def card_attempt(flow: dict, node_key: str) -> str:
     graph_run = store._fetch_one("SELECT run_id FROM graph_runs WHERE group_id = ?", [flow["group_id"]])
     if graph_run is None:
         run_id = f"gr_{uuid.uuid4().hex[:12]}"
+        if store._fetch_one("SELECT revision_no FROM graph_revisions WHERE group_id = ? AND revision_no = 1",
+                            [flow["group_id"]]) is None:
+            store._execute("INSERT INTO graph_revisions (group_id, revision_no, source_draft_version, confirmed_at)"
+                           " VALUES (?, 1, 1, ?)", [flow["group_id"], now])
         store._execute(
             "INSERT INTO graph_runs (run_id, group_id, revision_no, status, started_at, policy_source,"
             " policy_set_id, policy_set_version, policy_digest, updated_at)"

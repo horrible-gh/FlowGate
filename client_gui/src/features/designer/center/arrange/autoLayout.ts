@@ -28,7 +28,7 @@ export const FREE_DOC_ROW_Y_SEQUENCE = 180
 export const DRAFT_ROW_Y_DOCUMENTS = 320
 export const FREE_DOC_ROW_GAP_GRAPH = 200
 export const COLLISION_BOX_W = 200
-export const COLLISION_BOX_H = 100
+export const COLLISION_BOX_H = 108
 export const COLLISION_DY = 120
 export const COLLISION_MAX_TRIES = 20
 

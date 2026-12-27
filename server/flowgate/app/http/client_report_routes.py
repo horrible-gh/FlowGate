@@ -3,14 +3,17 @@ trouble. No URL, message or response text is accepted."""
 import hashlib
 from datetime import datetime
 from typing import Literal, Optional, Union
+import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, constr
+from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.infra.process import server_logs
 from util.credential_redaction import redact_text
 
 router = APIRouter()
+_l = tables.server_logs.c
 
 class TreeReadFailure(BaseModel):
     id: constr(pattern=r"^[A-Za-z0-9.:-]{8,200}$")
@@ -70,8 +73,8 @@ def _store(body, user: dict, kind: str, logger_name: str, location: str) -> dict
         raise HTTPException(503, "report persistence pending")
     try:
         stored = get_store()._fetch_one(
-            "SELECT id FROM server_logs WHERE source = ? AND logger_name = ? AND message = ? LIMIT 1",
-            ["browser", logger_name, message],
+            sa.select(_l.id).where(_l.source == "browser", _l.logger_name == logger_name,
+                                   _l.message == message).limit(1)
         )
     except Exception:
         raise HTTPException(503, "report persistence unavailable")

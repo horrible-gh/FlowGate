@@ -68,6 +68,22 @@ def test_the_card_after_the_subflow_starts_from_the_results_inside(begin, folder
     assert {"x.txt", "y.txt"} <= files_of(folder, work.attempt("b")["input_commit"])
 
 
+@pytest.mark.parametrize("main, inside, later", [(["r a b s"], (), "b"), (["r a s b"], ["start x end"], "x")])
+def test_a_card_starts_from_what_reached_the_flow_branch_after_its_predecessor(begin, folder, main, inside, later):
+    work = begin(main, inside)
+    work.finish("a", {"a.txt": "a\n"})
+    (folder / "chat.txt").write_text("chat\n", encoding="utf-8")
+    git.run(["add", "-A"], folder)
+    git.run(["commit", "-m", "chat fix"], folder)
+    head = git.run(["rev-parse", "HEAD"], folder)
+
+    work.finish(later, {"later.txt": "later\n"})
+
+    assert work.attempt(later)["input_commit"] == head != work.attempt("a")["result_commit"]
+    assert {"a.txt", "chat.txt"} <= files_of(folder, head)
+    assert {"a.txt", "chat.txt", "later.txt"} <= files_of(folder, "HEAD")
+
+
 def test_a_conflict_at_the_end_opens_a_merge_session_and_its_resolution_goes_on(begin, flow, folder):
     work = begin(["r s b"], TWO_ENDS)
     work.finish("x", {"shared.txt": "x\n"})
