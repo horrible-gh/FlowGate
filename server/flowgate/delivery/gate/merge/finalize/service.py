@@ -360,10 +360,13 @@ def _work_base_view(group_id: str, state: dict) -> dict:
 
 
 def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_path,
-                             *, lock_ctx=None, require_clean=False, reconstruct=False, before_update=None) -> dict:
+                             *, lock_ctx=None, require_clean=False, reconstruct=False, before_update=None,
+                             actor=None) -> dict:
     """Run the existing update while the Group's G and group lease are held. The base
     checkout's part (gate, dirty check, fetch, fast-forward, start point) runs under B
-    and R on ``lock_ctx`` (0669 unit 9a), released before the Group merge."""
+    and R on ``lock_ctx`` (0669 unit 9a), released before the Group merge.
+    A pull that moved the branch is recorded together with the job of its card, asked for by ``actor``."""
+    from flowgate.delivery.gate.jobs import store as job_store
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.locks import manager as locks
     if lock_ctx is None:
@@ -513,10 +516,15 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
     after = _gs._run_git(["rev-parse", "HEAD"], cwd=wt_path)
     before_sha = (before.stdout or "").strip()
     changed = before_sha != (after.stdout or "").strip()
+
+    def ask_card(head: str) -> None:
+        job_store.insert_pull_card(project_id, group_id, start_head=before_sha, result_head=head, requested_by=actor)
+
     try:
         recorded = scope_base.record_update(
             project_id, group_id, wt_path, source_ref=source_ref, source_sha=source_sha,
             floor_before=floor_before, path="clean" if changed else "no_change", config=cfg,
+            recorded_with=ask_card if changed else None,
         )
     except Exception:
         # An update is never reported successful with a floor that does not match
