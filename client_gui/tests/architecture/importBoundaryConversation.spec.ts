@@ -43,7 +43,7 @@ const PART_FILES = [
   // The image of a file preview, pressed to open it large (linked files, file requests, attachment requests).
   'PreviewImage.vue',
   // The card kind choice marker and its button row under the latest AI answer.
-  'kindChoice.ts', 'TimelineMessage.vue',
+  'kindChoice.ts', 'edgeAllow.ts', 'TimelineMessage.vue',
   // The hidden comments taken out of an AI answer before it is drawn.
   'hiddenMarkers.ts',
   // A message's menu (context checkpoint: from this message, from the next, clear).

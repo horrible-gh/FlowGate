@@ -32,6 +32,7 @@ export default {
       load_failed: 'Could not load the conversation.',
       load_older: '↑ Earlier messages',
       loading_older: 'Loading earlier messages...',
+      edge_fallback: 'Could not read the {name} setting, so it answered as "Default"',
       read_boundary: 'Read up to here',
       empty: 'No messages yet. Start the conversation below.',
       no_flow: 'Open a flow to see its conversations here.',
@@ -100,6 +101,18 @@ export default {
         bug: 'Bug',
         keep: 'Keep as is',
         suggested: 'The kind the AI judged',
+      },
+      // the work the strong edge level blocked under an answer, and the press that allows it once.
+      edge: {
+        allow_once: 'Allow this time',
+        allowed: '✓ Allowed this time',
+        source_change: 'Edit the source',
+        source_change_without: 'Edit the source without {steps}',
+        card_run: 'Run work cards',
+        card_run_without: 'Run work cards without {steps}',
+        step_requirement: 'Requirement/Bug',
+        step_investigation: 'Investigation',
+        step_design: 'Design',
       },
     },
     case_self_check: {
@@ -354,6 +367,15 @@ export default {
       command_policy_user_approval: 'Ask me',
       command_policy_always_approve: 'Always approve',
       command_policy_reject: 'Refuse all',
+      // the edge level (mine for every chat); its name comes from the server, the same in every language.
+      edge_base: 'Default',
+      edge_base_title: 'Answers as it does now',
+      edge_low: 'Low',
+      edge_low_title: 'Does what you ask as asked',
+      edge_mid: 'Medium',
+      edge_mid_title: 'Explains why, offers an alternative and agrees with you',
+      edge_high: 'High',
+      edge_high_title: 'Does not do it until you allow it',
       // card follow-up (Chat tab): [3][times ▾ / off].
       card_followup: 'Card follow-up',
       card_followup_times: 'times',

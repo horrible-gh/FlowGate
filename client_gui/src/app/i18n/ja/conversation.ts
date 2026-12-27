@@ -32,6 +32,7 @@ export default {
       load_failed: '会話を読み込めませんでした。',
       load_older: '↑ 以前の会話',
       loading_older: '以前の会話を読み込み中...',
+      edge_fallback: '{name}の設定を読めなかったため「基本」で答えました',
       read_boundary: 'ここまで既読',
       empty: 'まだメッセージがありません。下から会話を始めてください。',
       no_flow: 'フローを開くと、そのフローの会話がここに表示されます。',
@@ -100,6 +101,18 @@ export default {
         bug: 'バグ',
         keep: 'そのまま',
         suggested: 'AI が判断した種類',
+      },
+      // the work the strong edge level blocked under an answer, and the press that allows it once.
+      edge: {
+        allow_once: '今回だけ許可',
+        allowed: '✓ 今回だけ許可しました',
+        source_change: 'ソースを修正',
+        source_change_without: '{steps}なしでソースを修正',
+        card_run: '作業カードを実行',
+        card_run_without: '{steps}なしで作業カードを実行',
+        step_requirement: '要件/バグ',
+        step_investigation: '調査',
+        step_design: '設計',
       },
     },
     case_self_check: {
@@ -354,6 +367,15 @@ export default {
       command_policy_user_approval: 'ユーザー承認',
       command_policy_always_approve: '常に承認',
       command_policy_reject: 'すべて拒否',
+      // the edge level (mine for every chat); its name comes from the server, the same in every language.
+      edge_base: '基本',
+      edge_base_title: '今までどおり答えます',
+      edge_low: '弱',
+      edge_low_title: '頼まれたことをそのまま行います',
+      edge_mid: '中',
+      edge_mid_title: '理由と代案を伝えて合意します',
+      edge_high: '強',
+      edge_high_title: '許可するまで行いません',
       // カード後続処理 (会話タブ): [3][回まで ▾ / しない].
       card_followup: 'カード後続処理',
       card_followup_times: '回まで',
