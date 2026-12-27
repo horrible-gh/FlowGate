@@ -1,4 +1,5 @@
 // Auto-generated Phosphor icon path data — Phosphor Icons, MIT License (https://phosphoricons.com).
+// Copyright (c) 2023 Phosphor Icons. Full text: third_party/licenses/phosphor-LICENSE.txt (repository root).
 // Each value is the inner SVG markup for a viewBox="0 0 256 256" icon using fill="currentColor".
 // Generated for FlowGate group 0195 (icon-font removal). Do not edit by hand.
 export type IconWeight = 'regular' | 'fill'

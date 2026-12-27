@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { defineConfig } from 'vite'
 import type { ViteDevServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import thirdPartyNotices from './scripts/third-party-notices'
 
 const multiPageHistoryFallback = () => ({
   name: 'flowgate-multi-page-history-fallback',
@@ -31,7 +32,7 @@ const multiPageHistoryFallback = () => ({
 })
 
 export default defineConfig({
-  plugins: [vue(), multiPageHistoryFallback()],
+  plugins: [vue(), multiPageHistoryFallback(), thirdPartyNotices(resolve(__dirname, '..'))],
   resolve: {
     // Windows: the source tree can live on a drive letter mapped to a UNC share.
     // Vite's realpath pass rewrites resolved ids onto whichever drive letter
