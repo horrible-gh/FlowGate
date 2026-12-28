@@ -3,7 +3,7 @@ name: FlowGate CI
 on:
   push:
     branches:
-      - feature/v0.2.1
+      - 'feature/v*'
   pull_request:
     branches:
       - main
@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   server-tests:
