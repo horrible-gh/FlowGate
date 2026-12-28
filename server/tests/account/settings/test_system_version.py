@@ -75,7 +75,7 @@ def test_a_build_id_that_git_cannot_tell_is_unknown(monkeypatch, set_env, tmp_pa
 
 
 def test_a_user_without_system_rights_reads_only_the_version_and_the_build_id(user_client):
-    response = user_client.get(VERSION_URL)
+    response = user_client.get("/api/v1/system/version")
 
     assert response.status_code == 200
     assert set(response.json()) == {"app_version", "build_id"}
