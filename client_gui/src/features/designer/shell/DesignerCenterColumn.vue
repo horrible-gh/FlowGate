@@ -250,10 +250,10 @@ function onSelectGateNode(event: Event): void {
   goToCard(flowId, nodeKey)
 }
 
-// the Git station's [Open in Designer] and a question's [Open Flow] — show the Flow (opened when it is not); no card is
-// selected. A question may be of any project, so its event names the Flow's (`projectId`); without one it is the current one's.
+// the Git station's [Open in Designer] — show the Flow (opened when it is not); no card is selected. The station names
+// its own project, which may be another one than the Designer shows.
 function onOpenFlow(event: Event): void {
-  const detail = (event as CustomEvent<{ projectId?: unknown; flowId?: unknown; flowName?: unknown }>).detail ?? {}
+  const detail = (event as CustomEvent<{ flowId?: unknown; flowName?: unknown; projectId?: unknown }>).detail ?? {}
   const flowId = typeof detail.flowId === 'string' && detail.flowId ? detail.flowId : null
   const projectId = typeof detail.projectId === 'string' && detail.projectId ? detail.projectId : props.center.state.projectId
   if (!flowId || projectId === null) return
