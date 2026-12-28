@@ -190,8 +190,41 @@ def get_documents_by_ids(doc_ids: list) -> dict[str, dict]:
     return result
 
 
+def current_roots(docs: list) -> list[dict]:
+    """The roots (R/B) among a group's ``docs`` that a lookup of "the group's root" may take, in the given order.
+
+    A group no R↔B conversion touched keeps all of them, cancelled ones included. After a conversion the root it
+    handed over is history, and only live roots are left.
+    """
+    from flowgate.workspace.document.core.roots.live import conversion_mark, is_root_type, live_roots
+
+    roots = [doc for doc in docs if is_root_type(doc)]
+    if any(conversion_mark(root, "converted_to") for root in roots):
+        return live_roots(roots)
+    return roots
+
+
+def list_current_roots(group_id: Optional[str]) -> list[dict]:
+    """:func:`current_roots` of a group, in creation order. Every root is read, however many documents it has."""
+    return current_roots(get_store()._fetch_all(
+        sa.select(tables.documents).where(_equals(_d.group_id, group_id), _d.type_code.in_(["R", "B"]))
+        .order_by(_d.created_at, _d.id)
+    ))
+
+
+def _groups_with_done_root(condition) -> set:
+    """The groups with a root in final approval, without the roots an R↔B conversion handed over."""
+    from flowgate.workspace.document.core.roots.live import conversion_mark
+
+    rows = get_store()._fetch_all(
+        sa.select(_d.group_id, _d.meta)
+        .where(condition, _d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")
+    )
+    return {row["group_id"] for row in rows if conversion_mark(row, "converted_to") is None}
+
+
 def group_root_wf_done(group_id: str) -> bool:
-    """True when the group's workflow root (R/B) reached final approval.
+    """True when the group's workflow root (R/B) reached final approval; a converted root is history.
 
     The single DB reading of "this group is over". git_service's finalize state and the
     ai-invoke stale-card cleanup both need it, and a service reaching into another
@@ -200,11 +233,7 @@ def group_root_wf_done(group_id: str) -> bool:
     """
     if not group_id:
         return False
-    row = get_store()._fetch_one(
-        sa.select(_d.doc_id)
-        .where(_d.group_id == group_id, _d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")
-    )
-    return row is not None
+    return bool(_groups_with_done_root(_d.group_id == group_id))
 
 
 def groups_root_wf_done(group_ids: list) -> set:
@@ -212,11 +241,7 @@ def groups_root_wf_done(group_ids: list) -> set:
     instead of one probe per group, for callers that judge a whole screen of groups."""
     if not group_ids:
         return set()
-    rows = get_store()._fetch_all(
-        sa.select(_d.group_id).distinct()
-        .where(_d.group_id.in_(list(group_ids)), _d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")
-    )
-    return {r["group_id"] for r in rows}
+    return _groups_with_done_root(_d.group_id.in_(list(group_ids)))
 
 
 def has_open_result_for_target(target_id: str) -> tuple:
