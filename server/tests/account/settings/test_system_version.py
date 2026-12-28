@@ -6,6 +6,7 @@ import pytest
 
 SERVER_DIR = Path(__file__).resolve().parents[3]
 CLIENT_DIR = SERVER_DIR.parent / "client_gui"
+MANUAL_DIR = SERVER_DIR.parent / "manual"
 VERSION_URL = "/api/v1/system/version"
 
 
@@ -91,9 +92,10 @@ def test_reading_the_version_requires_signing_in(anon_client, api_client):
     assert api_client(token="not-a-token").get(VERSION_URL).status_code == 401
 
 
-def test_the_server_and_the_client_carry_the_same_version():
-    package = json.loads((CLIENT_DIR / "package.json").read_text(encoding="utf-8"))
-    lock = json.loads((CLIENT_DIR / "package-lock.json").read_text(encoding="utf-8"))
+@pytest.mark.parametrize("package_dir", [CLIENT_DIR, MANUAL_DIR], ids=["client", "manual"])
+def test_the_server_and_its_node_packages_carry_the_same_version(package_dir):
+    package = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
+    lock = json.loads((package_dir / "package-lock.json").read_text(encoding="utf-8"))
     version = (SERVER_DIR / "VERSION").read_text(encoding="utf-8").strip()
 
     assert version
