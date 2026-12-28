@@ -31,6 +31,7 @@ from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import commands
 from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import run_changes
+from flowgate.shared import ai_run_ports
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +52,12 @@ def on_chat_run_start(run: dict) -> None:
 def on_chat_run_prepare(run: dict) -> None:
     """On the worker thread before any provider starts: begin recording the run's own
     source writes (``run_changes`` / ``run_source_ledger``). Nothing can change files for
-    the run before its provider starts. No worktree-wide snapshot is taken any more."""
+    the run before its provider starts. No worktree-wide snapshot is taken any more. An edit-once call of the edge
+    level high also gets the mark its blocked answer is judged by (``edge.calls.mark_start``)."""
+    from flowgate.interaction.chat.edge import calls as edge_calls
+
     run_changes.start_snapshot(run)
+    edge_calls.mark_start(run.get("token_id"))
 
 
 def provide_chat_tools(run) -> list[dict]:
@@ -150,9 +155,12 @@ def on_chat_run_finalize(run: dict) -> None:
     Before both, the card document edit gate closes with ``finished`` (0127 L#3 §2.7, W4);
     a gate already closed by a cancel keeps ``cancelled``. That step never raises."""
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
+    from flowgate.interaction.chat.edge import allowance as edge_allowance
+    from flowgate.interaction.chat.edge import calls as edge_calls
 
     chat_gate.close_on_finalize(run)
     _end_grant(run)
+    edge_allowance.run_ended(run)
     if run.get("post_process_recovered"):
         _end_self_checks(run)
         return
@@ -162,6 +170,7 @@ def on_chat_run_finalize(run: dict) -> None:
     except Exception:
         logger.warning("chat command cleanup failed for %s", run.get("run_id"), exc_info=True)
     _end_self_checks(run)
+    edge_calls.mark_end(run.get("token_id"))      # nothing of the run writes any more, and nothing is committed yet
     run_changes.finalize_run(run)
     # the chat commit point -- after the run change was stored. Never raises.
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
@@ -214,6 +223,28 @@ HANDLERS = {
 }
 
 
+def _edge_handlers() -> dict:
+    """The edge level of a chat call, for token issue, the prompts and the conversation turns."""
+    from flowgate.interaction.chat.edge import allowance, calls, guard, marker, section, turn_view
+    from flowgate.interaction.chat.runtime import settings
+    return {
+        ai_run_ports.CHAT_EDGE_LEVEL: settings.edge_level_for_call,
+        ai_run_ports.CHAT_EDGE_ISSUED: calls.issued,
+        ai_run_ports.CHAT_EDGE_PROMPT: section.with_section,
+        ai_run_ports.CHAT_EDGE_ANSWERED: calls.answered,
+        ai_run_ports.CHAT_EDGE_TURNS: turn_view.for_screen,
+        ai_run_ports.CHAT_EDGE_AI_BODY: marker.without_marker,
+        ai_run_ports.CHAT_EDGE_SOURCE_REFUSAL: guard.source_refusal,
+        ai_run_ports.CHAT_EDGE_SOURCE_CHANGED: guard.source_changed,
+        ai_run_ports.CHAT_EDGE_EDIT_ONCE_COMMITTED: calls.edit_once_committed,
+        ai_run_ports.CHAT_EDGE_HANDED_OVER: calls.mark_start,
+        ai_run_ports.CHAT_EDGE_ALLOWANCE_CHECK: allowance.check_start,
+        ai_run_ports.CHAT_EDGE_ALLOWANCE_CARRIES: allowance.carries,
+        ai_run_ports.CHAT_EDGE_ALLOWANCE_HOLD: allowance.hold,
+        ai_run_ports.CHAT_EDGE_ALLOWANCE_START_FAILED: allowance.start_failed,
+    }
+
+
 def register() -> None:
     """Connect every Conversation handler to its port (idempotent)."""
     from flowgate.flow.graph.ports import first_names_hooks
@@ -226,6 +257,8 @@ def register() -> None:
     card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
+    for name, handler in _edge_handlers().items():
+        ai_run_ports.register(name, handler)
 
 
 def unregister() -> None:
@@ -237,14 +270,21 @@ def unregister() -> None:
     card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
+    for name in _edge_handlers():
+        ai_run_ports.unregister(name)
 
 
 def recover_on_startup() -> dict:
     """Startup recovery: open commands of a dead process are cancelled (never resumed), its self-check requests end,
-    and activity anchors left behind are repaired."""
+    activity anchors left behind are repaired, and allowances its calls held are settled."""
+    from flowgate.interaction.chat.edge import allowance as edge_allowance
     from flowgate.interaction.chat.runtime import case_self_check
 
     closed = commands.recover()
     case_self_check.end_for_run()
     moved = activity.reconcile()
+    try:
+        edge_allowance.recover_all()
+    except Exception:
+        logger.warning("chat edge allowances were not recovered", exc_info=True)
     return {"commands_closed": closed, "anchors_moved": moved}

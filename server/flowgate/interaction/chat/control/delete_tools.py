@@ -55,6 +55,7 @@ from flowgate.flow.graph.run import discard, editing, hold
 from flowgate.flow.graph.store import run_store
 
 from flowgate.interaction.chat.control import asked, card_role_store, discard_tools, placement, service
+from flowgate.interaction.chat.edge import card_guard
 
 STARTED = deletable.REFUSAL_CODE
 AMBIGUOUS = deletable.AMBIGUOUS_CODE
@@ -248,6 +249,8 @@ def change(caller, node_key: str, locale: Optional[str] = None, body: Any = None
     flow_id = group["group_id"]
     if _is_subflow(flow_id, node_key):          # a card never becomes one or stops being one
         return remove_subflow(caller, node_key, locale, words)
+    if node_key not in discard.discarded(flow_id):
+        card_guard.require_discard(caller.token, flow_id, node_key)
     registered = registered_doc_types(group.get("project_id"))
     out: dict = {}
 
