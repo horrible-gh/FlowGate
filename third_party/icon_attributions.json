@@ -2,6 +2,7 @@
   "Phosphor": {
     "files": [
       "client_gui/src/features/conversation/CommandIconButton.vue",
+      "client_gui/src/features/designer/inspector/features/taskCard/ReflectionLine.vue",
       "client_gui/src/features/designer/inspector/parts/InspectorAiButton.vue",
       "client_gui/src/features/documentWindow/DocumentIoButtons.vue"
     ],
@@ -10,7 +11,8 @@
   "Lucide": {
     "files": [
       "client_gui/src/components/ui/LineIcon.vue",
-      "client_gui/src/features/conversation/ConversationComposer.vue"
+      "client_gui/src/features/conversation/ConversationComposer.vue",
+      "client_gui/src/features/conversation/TextChip.vue"
     ],
     "license_file": "third_party/licenses/lucide-LICENSE.txt"
   },

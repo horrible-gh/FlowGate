@@ -1,3 +1,4 @@
+<!-- @third-party Lucide `file-text` outline: https://github.com/lucide-icons/lucide; ISC (including upstream inherited notices). Full text: third_party/licenses/lucide-LICENSE.txt at repository root. -->
 <template>
   <!-- a pasted long text as a file: its first line and size; pressing it opens the full text. In the composer it is taller
        and has its state, the way back into the input and ✕; on a sent message it only opens. -->
