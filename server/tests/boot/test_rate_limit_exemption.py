@@ -1,13 +1,14 @@
-"""Agent (machine) routes and the follow reads of the settings screen: the rate limit must not refuse them.
+"""Agent (machine) routes, the follow reads of the settings screen and the help site: never refused by the rate limit.
 
 A claim answered 429 for a whole window while heartbeats kept the Agent online, so the queued job timed
 out unclaimed. Machine routes are authenticated before the limiter; public and user routes stay limited.
 A tool install or login is read once a second, which used up the hourly limit before the person was done.
+Every help page loads the same files, so people sharing one address would use up the limit of those files.
 
 The suite runs the assembled app with a very high default limit (one address issues every request), so the
 behaviour is observed on a small app that mounts the real route handlers behind a limiter allowing two
-requests a minute and exempted by the server's own ``exempt_machine_routes``. The follow reads are marked by the
-access boundary, so they are observed behind it, with every route of the server mounted.
+requests a minute and exempted by the server's own ``exempt_machine_routes``. The follow reads and the help site are
+marked by the access boundary, so they are observed behind it, with every route of the server mounted.
 """
 import pytest
 from fastapi import FastAPI
@@ -21,6 +22,7 @@ from starlette.testclient import TestClient
 from config import settings
 from flowgate.account.identity.auth.access_boundary import (
     FOLLOW_ROUTES,
+    HELP_ROUTES,
     AccessBoundaryMiddleware,
     exempt_machine_routes,
 )
@@ -112,11 +114,29 @@ def test_follow_read_without_sign_in_is_refused(app):
     assert statuses(server, "GET", FOLLOWED[0], ALLOWED * 2) == [401] * (ALLOWED * 2)
 
 
-def test_every_follow_route_is_a_route_of_the_server(app):
-    served = {f"{method} {route.path.removeprefix(CONTEXT)}" for route in app.routes if isinstance(route, APIRoute)
-              for method in route.methods}
+@pytest.mark.parametrize("path", ["/help", "/help/", "/help/assets/site.css"])
+def test_help_site_is_never_refused_by_the_rate_limit(app, store, path):
+    server = paced_server(app, "")
 
-    assert FOLLOW_ROUTES <= served
+    codes = {server.get(path, follow_redirects=False).status_code for _ in range(ALLOWED * 4)}
+
+    assert codes <= {200, 302, 404}
+
+
+def test_other_public_pages_stay_rate_limited(app, store):
+    server = paced_server(app, "")
+
+    codes = [server.get("/login", follow_redirects=False).status_code for _ in range(ALLOWED + 1)]
+
+    assert 429 not in codes[:ALLOWED]
+    assert codes[ALLOWED:] == [429]
+
+
+def test_every_unlimited_route_is_a_route_of_the_server(app):
+    served = {f"{method} {route.path_format.removeprefix(CONTEXT)}" for route in app.routes
+              if isinstance(route, APIRoute) for method in route.methods}
+
+    assert FOLLOW_ROUTES | HELP_ROUTES <= served
 
 
 def test_exempt_handlers_are_exactly_the_five_machine_handlers(app):

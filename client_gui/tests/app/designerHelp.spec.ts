@@ -54,4 +54,21 @@ describe('the Help menu of the Designer', () => {
     inPage('[data-test="about-close"]')!.click()
     await waitUntil(() => inPage('[data-test="about-dialog"]') === null)
   })
+
+  it('shows no earlier version when the window opens again and the version cannot be read', async () => {
+    const second = apiFake.hold()
+    apiFake.on('GET /api/v1/system/version', apiFake.ok({ app_version: '0.2.1', build_id: 'abc1234' }), second.reply)
+    const wrapper = await openDesigner()
+    await choose(wrapper, 'help.about')
+    await waitUntil(() => inPage('[data-test="about-version"]')?.textContent === 'v0.2.1')
+    inPage('[data-test="about-close"]')!.click()
+    await waitUntil(() => inPage('[data-test="about-dialog"]') === null)
+
+    await choose(wrapper, 'help.about')
+    await waitUntil(() => inPage('[data-test="about-version"]')?.textContent === '')
+    expect(inPage('[data-test="about-build"]')!.textContent).toBe('')
+    second.release(apiFake.ok(undefined, 500))
+    await waitUntil(() => (inPage('.ui-toast-host')?.textContent ?? '').includes('버전을 불러오지 못했습니다'))
+    expect(inPage('[data-test="about-version"]')!.textContent).toBe('')
+  })
 })

@@ -33,6 +33,7 @@ const version = ref<ServerVersion | null>(null)
 
 watch(() => props.open, async (open) => {
   if (!open) return
+  version.value = null
   try {
     version.value = await readServerVersion()
   } catch {
