@@ -9,7 +9,7 @@
        the display text of the server value (an unknown value shows as sent). The meta / actions
        slots take the parts the Frame lays out from the registry.
        the rest of the v7 header line, on every card (insp.js render):
-       the Read-only tag from the target, the ✎ Note button (no memo API yet: shown disabled, 0051-R
+       the ✎ Note button (no memo API yet: shown disabled, 0051-R
        §2.3), the ● dot on the state pill, and the ⋯ menu at the end with its one common item,
        ID Copy (the document id, v7 took it out of the header line). Card-specific menu items come
        through the `menu` slot.
@@ -36,7 +36,7 @@
        (R: title, state and the real actions stay visible on a narrow
        Inspector) — one line cannot hold them below about 560px (measured: the title went to 0 and the
        pill / actions were cut up to a 504px Inspector), so there the header becomes two lines: the
-       title line (icon, kind, title, meta, ✎, ⋯) and the state line (Read-only, ● pill, actions), the
+       title line (icon, kind, title, meta, ✎, ⋯) and the state line (● pill, actions), the
        actions wrapping instead of scrolling. The frame around the header is the size container the
        header itself is laid out by. Wider Inspectors keep the v7 single 40px line unchanged.
        (B1, moved here from the Canvas card): the card's own title is edited in its title area. A
@@ -371,7 +371,7 @@ onScopeDispose(() => {
 }
 
 /* Narrow Inspector (264px up to 560px), two lines. The title line keeps the icon, kind,
-   title, meta, ✎ and ⋯ (DOM order); the line break (::after) and the state line (Read-only, the
+   title, meta, ✎ and ⋯ (DOM order); the line break (::after) and the state line (the
    pill, the actions) follow by `order`. The title takes the free room of its line (so the ✎ and ⋯
    stay at its end) and never goes below a few letters; the meta part shares what is left. The pill
    shows its whole label; the actions keep every button whole and wrap.
@@ -411,7 +411,6 @@ onScopeDispose(() => {
     max-width: max-content;
   }
 
-  .inspector-header-read-only,
   .inspector-header-pill,
   .inspector-header-actions {
     order: 2;
