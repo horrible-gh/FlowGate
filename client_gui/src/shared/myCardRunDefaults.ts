@@ -197,6 +197,7 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
   async function load(): Promise<void> {
     if (!prefs.value) state.value = 'loading'
     const savesAtStart = saves
+    const savingAtStart = saving.value
     try {
       const data = toMyCardRunDefaults(await options.fetch())
       if (disposed) return
@@ -205,8 +206,8 @@ export function useMyCardRunDefaults(options: MyCardRunDefaultsOptions): MyCardR
       // A save is out: its answer may predate this read (e.g. the choices before my limit changed), so this read is
       // not dropped for good: it is made again once the save is answered.
       if (saving.value) { reloadAfterSave = true; return }
-      // A save started and was answered while this read was out: the read may predate it, read again.
-      if (saves !== savesAtStart) { void load(); return }
+      // A save was out when this read started, or started and was answered meanwhile: the read may predate it, read again.
+      if (savingAtStart || saves !== savesAtStart) { void load(); return }
       prefs.value = data
     } catch {
       if (!disposed && !prefs.value) state.value = 'error'

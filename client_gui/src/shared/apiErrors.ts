@@ -134,11 +134,11 @@ function resolveRegisteredApiErrorMessage(input: unknown, t: Translate): string 
   }
 
   if (error.code === 'TR_HISTORY_RECOVERY_REQUIRED') {
-    return t('main.tr2_body.code.TR_HISTORY_RECOVERY_REQUIRED')
+    return t('main.tr2_body.readiness.code.TR_HISTORY_RECOVERY_REQUIRED')
   }
 
   if (error.code === 'TR2_ACTIVE_SOURCE_EFFECT') {
-    return t('main.tr2_body.code.TR2_ACTIVE_SOURCE_EFFECT')
+    return t('main.tr2_body.readiness.code.TR2_ACTIVE_SOURCE_EFFECT')
   }
 
   // TR2 is retired; an existing TR2 document is read-only.
