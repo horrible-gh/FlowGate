@@ -1,8 +1,10 @@
 // Work cards the project's chat or a pull made, and join cards: their marks, the button that opens their reflection, their
 // panel line, the reflection window, the rewind item of their menu, and what a copy of one is.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
+import cardStyles from '@/features/designer/center/canvas/flowNodeCard.css?inline'
 import { toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
+import { setGitTabActivity } from '@/features/designer/center/gitTabActivity'
 import type { FlowGraph, FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import type { FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
 import { flowCardMenu, type FlowCardMenuInput } from '@/features/designer/center/run/flowCardMenu'
@@ -78,6 +80,27 @@ describe('the Canvas card', () => {
       const button = (await drawn('gn_join', graphWith(status))).get('[data-test="designer-canvas-node-reflection"]')
       expect([button.classes('is-empty'), button.attributes('disabled')]).toEqual([true, undefined])
     }
+  })
+
+  it('keeps the dashed frame of that button in the default theme, and of no other empty button', async () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = cardStyles
+    document.head.append(sheet)
+    document.documentElement.setAttribute('data-flowgate-theme', '')
+    onTestFinished(() => {
+      sheet.remove()
+      document.documentElement.removeAttribute('data-flowgate-theme')
+    })
+    const graph = graphWith('pending')
+    const unwritten = made('gn_empty', 5, 'task', { cardDocuments: [{ slot: 'report', docType: 'TR', author: 'run', docId: 'p.m.f1.0005-TR', title: 'Report 5', status: 'open', docReviewStatus: null, hasBody: false }] as unknown as FlowGraphNode['cardDocuments'] })
+    const frameOf = async (id: string, test: string) => {
+      const { wrapper } = await mountApp(FlowNodeCard, { props: { id, data: toVueFlowNodes({ ...graph, nodes: [...graph.nodes, unwritten] }, null).find((node) => node.id === id)!.data }, stubs: commonStubs })
+      const button = wrapper.get(`[data-test="${test}"]`)
+      expect(button.classes('is-empty')).toBe(true)
+      return getComputedStyle(button.element).getPropertyValue('border-top-style')
+    }
+    expect(await frameOf('gn_join', 'designer-canvas-node-reflection')).toBe('dashed')
+    expect(await frameOf('gn_empty', 'designer-canvas-node-document')).toBe('solid')
   })
 
   it('leaves an ordinary work card with its documents alone', async () => {
@@ -200,11 +223,15 @@ describe('the card menu and a copy', () => {
     answerReadsNotFound()
     const drawnGraph = draftGraph('f1')
     const nodes = graphWith().nodes.map((node) => ({ ...node, movable: true, structureEditable: true }))
+    const server = { published: ['gn_pull'], reads: 0 }
     const source: Partial<FlowGraphSource> = {
       loadGraph: async () => ({ ...drawnGraph, ownership: 'graph', nodes, edges: [] }),
-      loadRun: async () => ({ runId: 'r1', status: 'idle', openNodeKeys: [], nodeRuns: nodes.map((node) => ({ nodeKey: node.id, status: 'done', alreadyPublished: node.id === 'gn_pull' })) }),
+      loadRun: async () => {
+        server.reads += 1
+        return { runId: 'r1', status: 'idle', openNodeKeys: [], nodeRuns: nodes.map((node) => ({ nodeKey: node.id, status: 'done', alreadyPublished: server.published.includes(node.id) })) }
+      },
     }
-    return mountHarness({ server: true, source })
+    return { ...(await mountHarness({ server: true, source })), server }
   }
 
   it('offers the rewind on a chat and a join card, and says under it why a merged pull has none', async () => {
@@ -216,6 +243,27 @@ describe('the card menu and a copy', () => {
       const entry = item('node.run.timeMachine')
       expect([entry.getAttribute('aria-disabled'), ...Array.from(entry.querySelectorAll('.designer-context-label, .designer-context-hint')).map((cell) => cell.textContent)]).toEqual([disabled, ...texts])
     }
+  })
+
+  it.each(['merge', 'push'] as const)('turns the rewind off without a reload once the %s of the open Flow ends', async (step) => {
+    const { w, server } = await mountMarked()
+    const rewindOf = async (id: string) => {
+      rightClick(card(w, id))
+      await settle(2)
+      return item('node.run.timeMachine').getAttribute('aria-disabled')
+    }
+    expect(await rewindOf('gn_chat')).toBe('false')
+    const reads = server.reads
+    setGitTabActivity('f1', { state: 'running', step, code: null })
+    await settle(2)
+    expect(server.reads).toBe(reads)
+
+    server.published = ['gn_chat', 'gn_pull', 'gn_task', 'gn_join']
+    setGitTabActivity('f1', { state: 'done', step, code: null })
+    await settle(3)
+
+    expect(server.reads).toBe(reads + 1)
+    expect(await rewindOf('gn_chat')).toBe('true')
   })
 
   it('pastes a copied chat or pull card as an ordinary work card', async () => {

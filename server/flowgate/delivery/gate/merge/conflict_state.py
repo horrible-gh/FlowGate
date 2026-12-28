@@ -38,6 +38,18 @@ GRAPH_ATTEMPT_ABORT_TRIGGER = "graph_attempt_abort"
 # the context key of a conflict session the Graph Time Machine parked (= ``git_revert.CONTEXT_KEY``)
 GRAPH_TIME_MACHINE_KEY = "graph_time_machine"
 
+# ``details.reason`` of an abort refused with nothing changed: the branch holds a commit made since the work began
+BRANCH_MOVED = "branch_moved"
+# in the context of a ``group_update`` session that is given up only back to where its pull started: that commit
+UPDATE_START_KEY = "update_start_head"
+
+
+def update_moved(context: dict, root: Path) -> bool:
+    """The branch left the commit the session's pull started from. Never for a session that names none."""
+    from flowgate.delivery.gate.merge import review as _gs
+    start = context.get(UPDATE_START_KEY)
+    return bool(start) and _gs._rev_parse(root, "HEAD") != start
+
 
 def _revert_in_flight(wt_path: Path) -> bool:
     """Is a `revert --no-commit` still open in this worktree?

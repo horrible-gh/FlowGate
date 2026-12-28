@@ -302,6 +302,9 @@ def start_ai_invoke(job: dict) -> dict:
             # no revision, no review feedback, and it keeps the document's own header (``first_write``).
             **({"first_write": True} if scope == "edit" and (job.get("stage") == "instruction"
                                                           or job.get("result_first_write")) else {}),
+            # A rewind took the card's work out of the source: its rerun does the work again. A write continued
+            # after its questions were answered (``result_retry``) is no rerun and keeps the revision text.
+            **({"redo": True} if scope == "edit" and job.get("result_redo") and not job.get("result_retry") else {}),
             # A test card's scenario that already has a body (a description, a legacy scenario of an earlier
             # attempt) is rewritten as a specification -- the mention says so instead of "no body yet".
             **({"spec_rewrite": True} if _scenario_rewrite(scope, job, parent) else {}),

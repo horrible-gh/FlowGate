@@ -8,18 +8,29 @@ an ancestor). So a run cut off by a server stop goes on with what is left, and n
 The change of a commit is laid on the branch in memory first. What fits is committed with the original's message, author
 and times. A change that does not fit is parked for the conflict window as a rewind parks one (``branch_moves.put_down``):
 the unmerged index entries only, the files keep their content. The window's commit is that piece of work.
+
+What an attempt put in is recorded once all of the card's work is in. A conflict that is given up takes it out of the
+branch again (``take_out``), so nothing on the branch and nothing in the records tells of a run that came to nothing.
 """
 from __future__ import annotations
 
+import base64
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
 from flowgate.delivery.gate.merge import conflict, review as git
+from flowgate.delivery.gate.merge.conflict_state import BRANCH_MOVED
 from flowgate.delivery.report.reflection import history, record as reflection, service as reflections
 from flowgate.delivery.report.reflection import store as reflection_store
 from flowgate.flow.graph.time_machine import branch_moves, git_revert, replay
-from flowgate.flow.graph.time_machine.git_revert_state import GitReadError, _head, _parents, _read, _settled, _subject
+from flowgate.flow.graph.time_machine.git_revert_state import (
+    GitReadError, _head, _lines, _parents, _read, _settled, _subject,
+)
+from flowgate.infra.git.credentials import GitServiceError
+
+log = logging.getLogger(__name__)
 
 SOURCE = "FlowGate-Source-Commit"       # of a commit put in again: the commit whose work it is
 WORK = "work"
@@ -89,27 +100,88 @@ def _record(row: dict, project_id: str, root: Path, sha: str, attempt_id: Option
 
 
 def catch_up(row: dict, project_id: str, root: Path) -> None:
-    """What a stopped server committed without recording it."""
+    """What an earlier attempt committed without recording it. This attempt's own is recorded by ``put``."""
     known = {r["commit_sha"] for r in reflection_store.card_rows(row["group_id"], row["node_key"])}
     if not known:
         return
     for sha, told in _messages(root, ["--reverse", "--first-parent", "--fixed-strings", f"--grep={SOURCE}: ", "HEAD"]):
-        if sha not in known and told.get(SOURCE) in known:
+        if sha not in known and told.get(SOURCE) in known and told.get(history.ATTEMPT) != row["attempt_id"]:
             _record(row, project_id, root, sha, told.get(history.ATTEMPT))
             known.add(sha)
 
 
+def _own(root: Path, attempt_id: str) -> list[tuple[str, str]]:
+    """``(commit, the commit whose work it is)`` of what the attempt put on the branch, oldest first."""
+    return [(sha, told[SOURCE]) for sha, told in _messages(root, [
+        "--reverse", "--first-parent", "--fixed-strings", f"--grep={history.ATTEMPT}: {attempt_id}", "HEAD"])
+        if told.get(history.ATTEMPT) == attempt_id and told.get(SOURCE)]
+
+
+def _keep(row: dict, project_id: str, root: Path) -> None:
+    """What the attempt put on the branch is recorded."""
+    known = {r["commit_sha"] for r in reflection_store.card_rows(row["group_id"], row["node_key"])}
+    for sha, _source in _own(root, row["attempt_id"]):
+        if sha not in known:
+            _record(row, project_id, root, sha)
+
+
+def _in_the_way(what: str) -> GitServiceError:
+    return GitServiceError(409, "invalid_state", f"the work put in cannot be taken out again: {what}",
+                           details={"reason": BRANCH_MOVED})
+
+
+def take_out(root: Path, attempt_id: str, step: dict) -> None:
+    """The parked conflict ``step`` is given up: its files and every commit the attempt made before it leave the branch,
+    which then holds what it held before the attempt. Only what this attempt put in goes: another commit on top of it or
+    between, and a file of it changed since, refuse (409) before anything is written. Repeated after a server stop."""
+    head = step["head"]
+    gone = step.get("taken_out")
+    if gone and _head(root) == gone and (gone != head or _settled(root, head)):
+        return
+    if _head(root) != head:
+        raise _in_the_way("the branch moved")
+    own = [sha for sha, _source in _own(root, attempt_id)]
+    before = parent_of(root, own[0]) if own else head
+    if own and set(_lines(root, ["rev-list", f"{before}..{head}"])) != set(own):
+        raise _in_the_way("another commit is among it")
+    parked = {base64.b64decode(item["path"]): item for item in step.get("pre") or ()}
+    changes = git_revert._changes(root, head, before) if own else []
+    for raw, *entries in changes:
+        known = {entry[1] if entry else None for entry in entries}
+        if raw in parked:
+            index, content = parked[raw].get("index") or [], parked[raw].get("wt")
+        else:
+            index, content = git_revert._index_entries(root, raw), branch_moves._content(root, raw)
+        if len(index) > 1 or not {index[0][1] if index else None, content[1] if content else None} <= known:
+            raise _in_the_way("a file of it was changed")
+    git_revert._mark(root, attempt_id, {**step, "taken_out": before})
+    git_revert._restore_pre(root, step.get("pre") or [])
+    for raw, _now, then in changes:
+        if then:
+            git_revert._put(root, raw, *then)
+        else:
+            git_revert._delete(root, raw)
+    if own:
+        git_revert._raw(root, ["update-ref", "-m", branch_moves.REF_LOG, "HEAD", before, head])
+
+
 def take_parked(row: dict, project_id: str, root: Path) -> Optional[str]:
-    """The conflict this attempt parked, its window closed (or never opened): ``RESOLVED``, its commit is on the branch
-    and recorded, or ``GIVEN_UP``, the files are as they were. None: nothing is parked."""
+    """The conflict this attempt parked, its window closed (or never opened): ``RESOLVED``, its commit is on the branch,
+    or ``GIVEN_UP``, the source is as it was before the attempt; work that cannot be taken out any more stays and is
+    recorded. None: nothing is parked."""
     step = git_revert._marker(root, row["attempt_id"])
     if step is None:
         return None
     if step.get("resolved"):
         branch_moves._finish_resolution(root, step)
-        _record(row, project_id, root, step["resolved"])
-    elif _head(root) == step.get("head") and not _settled(root, step["head"]):
-        git_revert._restore_pre(root, step.get("pre") or [])
+    else:
+        try:
+            take_out(root, row["attempt_id"], step)
+        except GitServiceError:
+            log.warning("source card work stays in the source attempt=%s", row["attempt_id"], exc_info=True)
+            if _head(root) == step["head"] and not _settled(root, step["head"]):
+                git_revert._restore_pre(root, step.get("pre") or [])
+            _keep(row, project_id, root)
     git_revert._unmark(root, row["attempt_id"])
     return RESOLVED if step.get("resolved") else GIVEN_UP
 
@@ -123,9 +195,22 @@ def _message(root: Path, sha: str, attempt_id: str) -> str:
 def put(row: dict, project_id: str, root: Path) -> Optional[int]:
     """All that is left of the card's work goes on the branch. None when done; the conflict window's session when a
     piece of it does not fit. Raises ``Unusable``."""
-    head = _head(root)
-    onto, made, stuck = head, [], None
+    try:
+        merge_id = _put(row, project_id, root)
+    except Unusable:
+        _keep(row, project_id, root)                    # it stays on the branch until the card is asked for again
+        raise
+    if merge_id is None:
+        _keep(row, project_id, root)
+    return merge_id
+
+
+def _put(row: dict, project_id: str, root: Path) -> Optional[int]:
+    onto, made, stuck = _head(root), [], None
+    there = {source for _sha, source in _own(root, row["attempt_id"])}
     for sha in work(row["group_id"], row["node_key"], root).left:
+        if sha in there:
+            continue                                    # put in before a conflict or a server stop, not recorded yet
         parents = _parents(root, sha)
         if not parents:
             raise Unusable("commit_without_parent")
@@ -141,8 +226,6 @@ def put(row: dict, project_id: str, root: Path) -> Optional[int]:
         proc = git._run_git([*git._GIT_IDENT, "merge", "--ff-only", onto], cwd=root)
         if proc.returncode != 0 or _head(root) != onto:
             raise Unusable("group_untracked_conflict")   # a file Git does not know is where the work belongs
-        for sha in made:
-            _record(row, project_id, root, sha)
     return _park(row, project_id, root, stuck) if stuck else None
 
 

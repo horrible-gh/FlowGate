@@ -25,6 +25,7 @@ _WORDS = {
     'new': ('이 단계의 새 카드 결과물을 작성한다', 'Write the new result for this card stage', 'この段階の新しいカード成果物を書く'),
     'first_write': ('기존 빈 카드의 본문을 처음 작성한다', 'Write the first body of the existing empty card', '既存の空カードの本文を初めて書く'),
     'edit': ('현재 카드 문서를 요청대로 수정한다', 'Revise the current card document as requested', '現在のカード文書を依頼どおり修正する'),
+    'redo': ('지시서의 작업을 소스에 다시 하고, 그 결과로 레포트를 새로 쓴다', "Do the instruction's work in the source again, then write the report anew from its result", '指示書の作業をソースにもう一度行い、その結果でレポートを新しく書く'),
     'rework': ('반려 지적을 반영해 카드 문서를 수정한다', 'Rework the card document from the rejection findings', '差し戻し指摘を反映してカード文書を修正する'),
     'review': ('이 카드 결과물을 검수한다', 'Review this card result', 'このカード成果物をレビューする'),
     # A test card's scenario: its review AI judges the cases and tells the end (``test_cycle.review_end``)
@@ -48,6 +49,7 @@ _WORDS = {
     'next_step': ('위에 지정된 다음 단계의 결과물을 만든다', 'Produce the next-stage result specified above', '上記で指定された次の段階の成果物を作る'),
     'generic': ('위에서 지정한 현재 작업을 수행한다', 'Perform the current task specified above', '上記で指定された現在の作業を行う'),
     'references': ('필요한 참조와 실제 근거 확인', 'Check required references and actual evidence', '必要な参照と実際の根拠を確認'),
+    'taken_back': ('앞 작업은 되돌려져 소스에 없음(레포트만 고치면 안 됨)', 'The earlier work was taken back and is not in the source (changing only the report is not enough)', '以前の作業は取り消されソースにない(レポートの修正だけでは不可)'),
     'body': ('전체 본문 준비와 저장 내용 확인', 'Prepare the complete body and verify what will be saved', '完全な本文を準備し保存内容を確認'),
     'header_keep': ('기존 문서 헤더 유지', 'Preserve the existing document header', '既存の文書ヘッダーを維持'),
     'rejection': ('반려 항목별 응답', 'Address each rejection finding', '差し戻し項目への応答'),
@@ -86,6 +88,7 @@ _TASKS = {
     'new': (('references', 'body'), ('new_format',)),
     'first_write': (('header_keep', 'body'), ('edit_format',)),
     'edit': (('references', 'body'), ('edit_format',)),
+    'redo': (('taken_back', 'references', 'body'), ('edit_format',)),
     'rework': (('rejection', 'body'), ('rework_format',)),
     'review': (('review_basis',), ('review_format',)),
     'review_cases': (('review_basis',), ('review_end_format',)),

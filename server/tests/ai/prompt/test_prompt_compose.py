@@ -55,7 +55,7 @@ def test_a_second_composition_over_a_composed_prompt_keeps_the_text_and_takes_th
 
 EDIT = dict(action_scope="edit", parent_revision_no=3, parent_content_state="readable")
 MENTION_EXTRAS = {"new": {}, "edit": EDIT, "first_write": dict(EDIT, first_write=True),
-                  "rework": dict(EDIT, edit_reason="rejected"),
+                  "redo": dict(EDIT, redo=True), "rework": dict(EDIT, edit_reason="rejected"),
                   "preflight": dict(continuous=True, continuous_review_mode=True)}
 
 
@@ -71,7 +71,7 @@ def build(kind, locale, mention_args, token_rec, target_doc):
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
-@pytest.mark.parametrize("kind", ["new", "edit", "first_write", "rework", "preflight", "review", "workflow",
+@pytest.mark.parametrize("kind", ["new", "edit", "first_write", "redo", "rework", "preflight", "review", "workflow",
                                   "sequence"])
 def test_delivered_prompt_ends_with_one_block_after_everything_carried_over(
         kind, locale, mention_args, token_rec, target_doc):

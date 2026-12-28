@@ -365,7 +365,8 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
     """Run the existing update while the Group's G and group lease are held. The base
     checkout's part (gate, dirty check, fetch, fast-forward, start point) runs under B
     and R on ``lock_ctx`` (0669 unit 9a), released before the Group merge.
-    A pull that moved the branch is recorded together with the job of its card, asked for by ``actor``."""
+    A pull that moved the branch is recorded together with the job of its card, asked for by ``actor``.
+    ``before_update`` is told where the pull starts; what it answers is kept in the context of a conflict session."""
     from flowgate.delivery.gate.jobs import store as job_store
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.locks import manager as locks
@@ -449,9 +450,10 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
             _author_env_from_cfg(cfg),
         )
     before = _gs._run_git(["rev-parse", "HEAD"], cwd=wt_path)
+    kept = None
     if before_update is not None:
-        before_update({"head": (before.stdout or "").strip(), "source_sha": source_sha,
-                       "source_ref": source_ref, "floor_before": floor_before})
+        kept = before_update({"head": (before.stdout or "").strip(), "source_sha": source_sha,
+                              "source_ref": source_ref, "floor_before": floor_before})
     # zdiff3, like the finalize merge. Without the base block the update
     # conflict had no "both sides changed" evidence at all: the one-side-dropped check never ran on
     # it and the resolver could not see what each side had changed.
@@ -485,7 +487,7 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
                          "branch": state.get("branch"),
                          # recorded only when the resolution commits.
                          "source_ref": source_ref, "source_sha": source_sha,
-                         "floor_before": floor_before},
+                         "floor_before": floor_before, **(kept or {})},
             )
             # conflict kinds + line-ending-only separation; nothing left -> committed now,
             # so the run does not wait on the session. A failed commit undoes the merge, closes

@@ -84,6 +84,10 @@ def build_mention(
     # body is there and must be rewritten as a specification, and that declaring the contract in the header is
     # required -- "no body yet / keep the header as it is" made the writer keep the legacy form.
     spec_rewrite: bool = False,
+    # An edit of a report whose work a rewind took out of the source: Section 2 and the task block tell the worker to
+    # do the instruction's work in the source again and to write the report anew. ``first_write`` and a rejection
+    # keep their own text.
+    redo: bool = False,
     # Display locale for human-readable doc-type names (ko/ja/en). Codes stay bare
     # for machine round-trip; the localized name is emitted alongside as *_detail.
     locale: str = "ko",
@@ -132,6 +136,7 @@ def build_mention(
     base = _api_base(api_base_url)
 
     is_edit = action_scope == "edit"
+    redo = redo and is_edit and not first_write and edit_reason != "rejected"
     # Review phase: a continuous run with AI review mode
     # ON is the pre-flight Q-registration phase, not "go". All "create the next document"
     # guidance (the new-document section) is removed so the worker only registers Qs.
@@ -241,6 +246,19 @@ def build_mention(
             "Keep the document's existing header (front matter) as it is; there is no "
             "next-document header to add.\n"
             "Submit the complete document content."
+        )
+    elif redo:
+        target_doc_id = parent_canonical_doc_id or parent_doc_id
+        s2_header = "Work instructions"
+        s2_body = (
+            "This card's earlier work was taken back and is not in the source any more.\n"
+            "Do the work of the instruction in the source again. Changing only the document does not complete the "
+            "card.\n"
+            f"Then write the report anew, from the result of this work, into the existing document {target_doc_id}.\n"
+            f"Current revision: {parent_revision_no}\n"
+            "The text now in the document reports the work that was taken back: never take it as the state of the "
+            "source.\n"
+            "Preserve the document identity and submit the complete document content."
         )
     elif is_edit:
         target_doc_id = parent_canonical_doc_id or parent_doc_id
@@ -636,6 +654,7 @@ def build_mention(
     task_kind = (
         "first_write" if is_edit and first_write and not spec_rewrite else
         "rework" if is_edit and edit_reason == "rejected" else
+        "redo" if redo else
         "edit" if is_edit else "preflight" if review_continuous else "new"
     )
     from flowgate.flow.graph.ports import first_names_hooks

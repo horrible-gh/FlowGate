@@ -36,11 +36,12 @@ function harness(init: { flows?: string[]; rows?: Row[]; ai?: Record<string, Flo
     loadAiActivity: vi.fn(async (gid: string) => { if (server.aiFails) throw new Error('down'); return server.ai[gid] ?? IDLE }),
     subscribe: vi.fn((_pid: string, sub: ProjectEventSubscription) => { subscription = sub; return stop }),
   }
+  const published = vi.fn()
   const scope: EffectScope = effectScope()
   const marks = scope.run(() => useFlowTabConflicts({
-    projectId: () => world.projectId, flows: () => world.flows, graphConflicts: () => world.graph, source }))!
+    projectId: () => world.projectId, flows: () => world.flows, graphConflicts: () => world.graph, published, source }))!
   const emit = (type: string, groupId: string) => subscription!.event({ type, groupId, docId: null, payload: { group_id: groupId } })
-  return { world, server, source, marks, scope, stop, emit, resync: () => subscription!.resync?.() }
+  return { world, server, source, published, marks, scope, stop, emit, resync: () => subscription!.resync?.() }
 }
 
 /** Lets the reads in flight, and the reads they start, settle. */
@@ -174,6 +175,17 @@ describe('useFlowTabConflicts', () => {
     h.emit('git_finalize_done', 'c')
     await flush()
     expect(h.marks.value).toEqual({})
+  })
+
+  it('tells of a merge or push of an open tab only', async () => {
+    const h = start()
+    await flush()
+    h.emit('git_pending_changed', 'a')
+    h.emit('git_finalize_done', 'zz')
+    expect(h.published).not.toHaveBeenCalled()
+    h.emit('git_finalize_done', 'a')
+    h.emit('gate_publish_job_changed', 'b')
+    expect(h.published.mock.calls).toEqual([['a'], ['b']])
   })
 
   it('coalesces a burst of events into at most one more read', async () => {
