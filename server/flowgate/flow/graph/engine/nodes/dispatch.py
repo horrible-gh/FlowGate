@@ -319,12 +319,19 @@ def start_ai(job: dict) -> None:
             job = started
         _ai_starter(job)
     except Exception as exc:  # noqa: BLE001
-        _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
-        if not graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+        busy = _refused_as_busy(exc)
+        if not busy:
+            _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
+        if graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+            if busy:                                        # the kept request starts once the running AI ends
+                _log.debug("graph AI start waits run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
+        else:
             if _attempt_already_running(job, exc):
                 _log.info("graph AI start of run=%s node=%s overlapped its attempt's running execution: not a failure",
                           job["run_id"], job["node_key"])
                 return
+            if busy:
+                _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
             failure = {"start_failure": _start_failure(exc)}
             info = _start_failure_info(exc)
             if info:
@@ -339,14 +346,19 @@ def _detail_of(exc: BaseException) -> Any:
         return None
 
 
+def _refused_as_busy(exc: BaseException) -> bool:
+    """The start was refused ``run_in_progress``: another AI run of the Flow is still going."""
+    detail = _detail_of(exc)
+    return isinstance(detail, dict) and detail.get("code") == "run_in_progress"
+
+
 def _attempt_already_running(job: dict, exc: BaseException) -> bool:
     """A start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
     (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
     end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
     card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
     no live execution of the attempt -- is recorded as before. A read that fails records it too."""
-    detail = _detail_of(exc)
-    if not isinstance(detail, dict) or detail.get("code") != "run_in_progress":
+    if not _refused_as_busy(exc):
         return False
     try:
         attempt = job.get("graph_attempt_id") or run_store.active_attempt_id(job["run_id"], job["node_key"])
