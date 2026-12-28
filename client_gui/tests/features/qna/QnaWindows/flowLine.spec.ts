@@ -7,7 +7,7 @@ import { pointerFake } from '@testkit/browser/pointerFake'
 import { viewportSize } from '@testkit/browser/viewportSize'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
-import { httpError, serverError } from '@testkit/network/httpErrors'
+import { forbidden, httpError, serverError } from '@testkit/network/httpErrors'
 import { projectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 import { qnaFlow, qnaServer } from '@testkit/seed/features/qna/qnaServer'
 import { qnaTarget } from '@testkit/seed/features/qna/qnaTargets'
@@ -93,7 +93,7 @@ describe('the Flow line of a question window', () => {
 
   it.each([
     ['deleted', httpError(404, { ok: false, error: { code: 'flow_not_found', message: 'm' } }), '삭제된 플로우라 열 수 없습니다.'],
-    ['not permitted', httpError(403, { ok: false, error: { code: 'flow_access_denied', message: 'm' } }), '이 플로우를 볼 권한이 없어 열 수 없습니다.'],
+    ['not permitted', forbidden('Forbidden'), '이 플로우를 볼 권한이 없어 열 수 없습니다.'],
     ['not answered for', serverError(), '플로우를 열지 못했습니다. 다시 시도해 주세요.'],
   ])('says in the window why a Flow that is %s does not open', async (_name, reply, text) => {
     const opened: FlowOpenRequest[] = []

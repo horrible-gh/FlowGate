@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { loadRouteLocation } from 'vue-router'
 import { scrollIntoViewCapture } from '@testkit/browser/scrollIntoViewCapture'
 import { apiFake } from '@testkit/network/apiFake'
-import { httpError } from '@testkit/network/httpErrors'
+import { forbidden } from '@testkit/network/httpErrors'
 import { signedIn } from '@testkit/network/signedIn'
 import { rawProject } from '@testkit/seed/app/projectEntryReplies'
 import { openShellAt, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
@@ -66,7 +66,7 @@ describe('Open Flow of a question of another project', () => {
   })
 
   it('stays where the person is and raises no common box when the Flow may not be seen', async () => {
-    apiFake.on('GET /api/v1/flows/:id/archive', httpError(403, { ok: false, error: { code: 'flow_access_denied', message: 'm' } }))
+    apiFake.on('GET /api/v1/flows/:id/archive', forbidden('Forbidden'))
     const { wrapper, router } = await openQuestionOutsideDesigner()
 
     await pressOpenFlow()

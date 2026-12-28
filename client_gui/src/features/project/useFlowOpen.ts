@@ -11,8 +11,10 @@ async function refusalOf(flowId: string): Promise<FlowOpenFailure | null> {
     await readFlowArchive(flowId, { ownRefusal: true })
     return null
   } catch (error) {
-    const code = error instanceof FlowGraphApiError ? error.code : null
-    return code === 'flow_not_found' ? 'deleted' : code === 'flow_access_denied' ? 'forbidden' : 'other'
+    if (!(error instanceof FlowGraphApiError)) return 'other'
+    // The common permission check answers 403 without an error code, so the status decides.
+    if (error.status === 403) return 'forbidden'
+    return error.code === 'flow_not_found' ? 'deleted' : 'other'
   }
 }
 

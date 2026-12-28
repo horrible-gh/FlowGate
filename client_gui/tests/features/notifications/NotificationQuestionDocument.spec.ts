@@ -7,7 +7,7 @@ import { closeAllQnaWindows, qnaWindowDocuments } from '@/features/qna/useQnaWin
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
-import { httpError, serverError } from '@testkit/network/httpErrors'
+import { forbidden, httpError, serverError } from '@testkit/network/httpErrors'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import {
@@ -156,7 +156,7 @@ describe('question notification row', () => {
 
   it.each([
     ['deleted', httpError(404, { ok: false, error: { code: 'flow_not_found', message: 'm' } }), '삭제된 플로우라 열 수 없습니다.'],
-    ['not permitted', httpError(403, { ok: false, error: { code: 'flow_access_denied', message: 'm' } }), '이 플로우를 볼 권한이 없어 열 수 없습니다.'],
+    ['not permitted', forbidden('Forbidden'), '이 플로우를 볼 권한이 없어 열 수 없습니다.'],
     ['not answered for', serverError(), '플로우를 열지 못했습니다. 다시 시도해 주세요.'],
   ])('says on the row why a Flow that is %s does not open, and opens it on a later press', async (_name, reply, text) => {
     serveQuestionDocument()
