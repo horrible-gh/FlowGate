@@ -18,7 +18,8 @@ actions the state offers now (else 409 ``merge_state_changed``):
     ai_resolve     the existing resolve_conflict AI run on the card's session (default AI: the card's work AI)
     pick           per file: ``card`` (the card's result) / ``latest`` (the group branch) written as is, ``ai`` left
                    to one AI run. In the group session the group is ``ours`` (HEAD) and the result ``theirs``
-                   (MERGE_HEAD); a person's whole-side pick is recorded as a supersede of that side (no AI check:
+                   (MERGE_HEAD; REVERT_HEAD while the work of a chat card is put into the source again); a person's
+                   whole-side pick is recorded as a supersede of that side (no AI check:
                    it is a person's explicit choice). A side that deleted the file cannot be picked (422). With no file
                    left to the AI, the merge goes on at once ([Match these choices and merge]).
     merge          every file resolved: the existing session commit (``tr_commit_service.commit_conflict_resolution``);
@@ -26,6 +27,8 @@ actions the state offers now (else 409 ``merge_state_changed``):
     retry          ``failed``: the merge is asked again as is (``pending`` / ``retry``, the Flow's drain)
     discard_rerun  an open session is aborted first (``abort_conflict_resolution``), then the card is retried on the
                    latest code (``graph_run.recovery.retry``, a new attempt; the old result stays in its history)
+    give_up        only a chat or pull card run again after a rewind (``source_card.rerun``): its open session is
+                   aborted, the source and the card are as before that run and the Flow stands still
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.run.result import merge as rm
+from flowgate.flow.graph.run.source_card import put_back, rerun as source_rerun
 from flowgate.flow.graph.run.execution import workspace
 from flowgate.infra.db import tables
 
@@ -49,11 +53,13 @@ _g = tables.graph_runs.c
 
 HIDDEN, WAITING, CATCHING_UP, NEEDS_CHOICE, FAILED = "hidden", "waiting", "catching_up", "needs_choice", "failed"
 AI_RESOLVE, PICK, MERGE, DISCARD_RERUN, RETRY = "ai_resolve", "pick", "merge", "discard_rerun", "retry"
-ACTIONS = (AI_RESOLVE, PICK, MERGE, DISCARD_RERUN, RETRY)
+GIVE_UP = "give_up"
+ACTIONS = (AI_RESOLVE, PICK, MERGE, DISCARD_RERUN, RETRY, GIVE_UP)
 SIDE_AI, SIDE_CARD, SIDE_LATEST = "ai", "card", "latest"
 SIDES = (SIDE_AI, SIDE_CARD, SIDE_LATEST)
-# The group session merges the result (MERGE_HEAD) into the group branch (HEAD): the group is ours.
-SESSION_SIDES = {SIDE_CARD: ("theirs", "MERGE_HEAD"), SIDE_LATEST: ("ours", "HEAD")}
+# The group session brings the card's work into the group branch (HEAD): the group is ours. The card's commit is the one
+# being merged, or the one a chat card's work is put into the source again from (a conflict with no merge in progress).
+SESSION_SIDES = {SIDE_CARD: ("theirs", ("MERGE_HEAD", "REVERT_HEAD")), SIDE_LATEST: ("ours", ("HEAD",))}
 PICK_REASON = "person_pick_on_card"
 RESOLVE_SCOPE = "resolve_conflict"
 STATE_CHANGED = "merge_state_changed"
@@ -191,7 +197,8 @@ def view(flow_id: str, node_key: str) -> dict:
             else:
                 ready = review_state == "resolved" and not any(not f["resolved"] for f in files)
                 out.update(state=NEEDS_CHOICE,
-                           actions=[AI_RESOLVE, PICK] + ([MERGE] if ready else []) + [DISCARD_RERUN])
+                           actions=[AI_RESOLVE, PICK] + ([MERGE] if ready else []) + [DISCARD_RERUN]
+                           + ([GIVE_UP] if source_rerun.is_source_card(row) else []))
         elif reason == rm.CONFLICT_DEFERRED:
             paths, kinds = rm.deferred_conflict(row["attempt_id"])
             out.update(state=NEEDS_CHOICE, actions=[AI_RESOLVE, PICK, DISCARD_RERUN],
@@ -324,7 +331,7 @@ def _apply_picks(flow_id: str, merge_id: int, picks: list[dict]) -> None:
     from flowgate.infra.git.credentials import GitServiceError
     from flowgate.infra.storage.safe_path import resolve_in_root
     try:
-        _session, _cfg, project_id, root = gs._session_context(flow_id, merge_id)
+        session, _cfg, project_id, root = gs._session_context(flow_id, merge_id)
     except GitServiceError as exc:
         raise _git_error(exc) from exc
     paths = {f["path"] for f in db_git.session_files(merge_id)}
@@ -332,17 +339,14 @@ def _apply_picks(flow_id: str, merge_id: int, picks: list[dict]) -> None:
     for pick in picks:
         if pick["path"] not in paths:
             raise _changed(path=pick["path"])
-        side, rev = SESSION_SIDES[pick["side"]]
-        content = _side_content(root, rev, pick["path"])
+        side, revs = SESSION_SIDES[pick["side"]]
+        rev = next((name for name in revs if gs._rev_parse(root, name) is not None), None)
+        content = _side_content(root, rev, pick["path"]) if rev else None
         target = resolve_in_root(root, pick["path"])
         if content is None or target is None:
             unavailable.append(pick["path"])
             continue
-        try:
-            original = target.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            original = ""
-        staged.append((pick["path"], target, content, original))
+        staged.append((pick["path"], target, content, conflict._conflict_text(root, pick["path"], session)))
         supersedes.append({"path": pick["path"], "side": side, "reason": PICK_REASON, "chunks": []})
     if unavailable:
         raise GraphApiError(422, "pick_unavailable", {"files": unavailable},
@@ -390,6 +394,8 @@ def act(flow_id: str, node_key: str, user_id: str, body: Any, *, request=None,
         auto_resolve.stop_by_person(int(state["session"]["merge_id"]))
     if action == DISCARD_RERUN:
         _discard_rerun(flow_id, node_key, user_id, row, state, recheck)
+    elif action == GIVE_UP:
+        _abort_source_card(flow_id, node_key, int(state["session"]["merge_id"]))
     elif action == RETRY:
         # a failed merge asked again as is (the drain merges it on the latest group code)
         if not rm._set(row["attempt_id"], rm.PENDING, "retry", (rm.FAILED,)):
@@ -426,13 +432,36 @@ def _commit(flow_id: str, merge_id: int) -> None:
         raise _git_error(exc) from exc
 
 
+def _abort_source_card(flow_id: str, node_key: str, merge_id: int, *, anew: bool = False) -> None:
+    """The open session of a source card is given up, through the abort every screen uses. ``anew``: the card is run
+    again at once, so it is not put back to pending. Refused with nothing changed when its work cannot be taken out."""
+    from flowgate.delivery.gate.merge import conflict_abort
+    from flowgate.infra.git.credentials import GitServiceError
+    context = db_git.session_context(db_git.get_session(merge_id))
+    if anew:
+        db_git.set_session_context(merge_id, {**context, source_rerun.RERUN: True})
+    try:
+        conflict_abort.abort_merge(flow_id, merge_id)
+    except GitServiceError as exc:
+        if anew:
+            db_git.set_session_context(merge_id, context)
+        if exc.details.get("reason") == put_back.BRANCH_MOVED:
+            raise GraphApiError(409, "give_up_refused", {}, message="The source changed since this card put its work "
+                                                                     "in; nothing was given up.") from exc
+        raise _git_error(exc) from exc
+    if view(flow_id, node_key)["session"] is not None:
+        raise _changed(state=view(flow_id, node_key))
+
+
 def _discard_rerun(flow_id: str, node_key: str, user_id: str, row: dict, state: dict,
                    recheck: Optional[Callable[[], None]]) -> None:
     from flowgate.workspace.project.repository import groups as db_groups
     from flowgate.delivery.report.commit import commit as tr_commit_service
     from flowgate.infra.git.credentials import GitServiceError
     from flowgate.flow.graph.run.recovery import service as recovery, basis as recovery_basis
-    if state["session"] is not None:
+    if state["session"] is not None and source_rerun.is_source_card(row):
+        _abort_source_card(flow_id, node_key, int(state["session"]["merge_id"]), anew=True)
+    elif state["session"] is not None:
         try:
             tr_commit_service.abort_conflict_resolution(flow_id, int(state["session"]["merge_id"]))
         except GitServiceError as exc:

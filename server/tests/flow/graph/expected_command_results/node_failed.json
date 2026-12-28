@@ -1,0 +1,104 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": false,
+    "counts": {
+      "done": 0,
+      "failed": 1,
+      "waiting": 0
+    },
+    "end_seq": 5,
+    "ended": true,
+    "ended_at": "<t3>",
+    "failure": {
+      "at": "<t3>",
+      "code": "node_failed",
+      "detail": "token_issue_failed",
+      "doc_type": null,
+      "node_key": "gn_00000000000000000000000000000002",
+      "role": null,
+      "title": "Card a"
+    },
+    "failures": [
+      {
+        "at": "<t3>",
+        "code": "node_failed",
+        "detail": "token_issue_failed",
+        "doc_type": null,
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a"
+      }
+    ],
+    "flow_id": "<flow>",
+    "idle_reason": "needs_intervention",
+    "latest": true,
+    "message_count": 2,
+    "messages": [
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      },
+      {
+        "at": "<t3>",
+        "code": "node_failed",
+        "detail": "token_issue_failed",
+        "doc_type": null,
+        "error": true,
+        "event": "failure",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a"
+      }
+    ],
+    "next_state": "needs_intervention",
+    "nodes": [
+      {
+        "detail": "token_issue_failed",
+        "doc_type": null,
+        "done_in_command": false,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "failed",
+        "reason": "node_failed",
+        "stage": "instruction",
+        "status": "open",
+        "title": "Card a"
+      }
+    ],
+    "roles": {
+      "execution": [],
+      "instruction": [
+        {
+          "ai_id": null,
+          "ai_name": null,
+          "kind": "person"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "idle",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "failed"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}

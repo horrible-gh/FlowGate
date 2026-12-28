@@ -146,6 +146,8 @@ export interface MergeWindowState {
   pick(files: readonly { path: string; side: CardMergeSide }[], providerId: string | null): Promise<void>
   merge(): Promise<void>
   discardRerun(): Promise<void>
+  /** Gives the open conflict of a chat or pull card up; true when it is given up (the window is then to be closed). */
+  giveUp(): Promise<boolean>
   retry(): Promise<void>
   loadProviders(): Promise<void>
 }
@@ -244,7 +246,9 @@ export function useMerge(target: () => InspectorTarget | null, refresh?: () => v
     if (picking.value && current?.state === 'catching_up' && mergeAutoRunning(current.autoResolve)
       && current.actions.includes('pick')) return 'pick'
     // A merge an AI resolved shows ④ even when the window opened after it (from the merge row or a notification).
-    return mergeScreenOf(current?.state ?? null, hadWork.value || aiResolved.value, picking.value)
+    // A card back to pending merged nothing: its conflict was given up.
+    const worked = hadWork.value && target()?.nodeRun?.status !== 'pending'
+    return mergeScreenOf(current?.state ?? null, worked || aiResolved.value, picking.value)
   })
 
   // Progress is read again while the server works on its own: a merge in progress, a waiting one, or an automatic resolution.
@@ -266,32 +270,41 @@ export function useMerge(target: () => InspectorTarget | null, refresh?: () => v
     currentKey = null
   })
 
-  async function act(build: (attemptId: string) => CardMergeRequest): Promise<void> {
+  /** Sends one action; true when the server took it. */
+  async function send(build: (attemptId: string) => CardMergeRequest): Promise<boolean> {
     const current = target()
     const key = keyOf(current)
     const attemptId = state.value?.attemptId
-    if (!current || !key || !attemptId || busy.value) return
+    if (!current || !key || !attemptId || busy.value) return false
     busy.value = true
     error.value = null
     // Not sent unless the Flow's archive answer is "open" (waited for while it is read again).
     const allowed = writable(current.flowId)
     if (allowed !== true && !(await allowed)) {
       busy.value = false
-      return
+      return false
     }
     try {
-      const next = await cardMergeAct(current.flowId, current.nodeId, build(attemptId))
+      const request = build(attemptId)
+      const next = await cardMergeAct(current.flowId, current.nodeId, request)
       picking.value = false
-      take(key, next)
+      // A conflict given up leaves no merge to show: the window closes on it.
+      if (request.action !== 'give_up') take(key, next)
+      return true
     } catch (thrown) {
       const failure = cardMergeErrorOf(thrown)
       if (key === currentKey) error.value = failure
       if (failure.code === 'merge_state_changed') await reload()
+      return false
     } finally {
       busy.value = false
       if (refresh) refresh()
       else host?.request({ kind: 'refresh-flow', flowId: current.flowId })
     }
+  }
+
+  async function act(build: (attemptId: string) => CardMergeRequest): Promise<void> {
+    await send(build)
   }
 
   async function loadProviders(): Promise<void> {
@@ -328,6 +341,7 @@ export function useMerge(target: () => InspectorTarget | null, refresh?: () => v
     },
     merge: () => act((expectedAttemptId) => ({ action: 'merge', expectedAttemptId })),
     discardRerun: () => act((expectedAttemptId) => ({ action: 'discard_rerun', expectedAttemptId })),
+    giveUp: () => send((expectedAttemptId) => ({ action: 'give_up', expectedAttemptId })),
     retry: () => act((expectedAttemptId) => ({ action: 'retry', expectedAttemptId })),
     loadProviders,
   }

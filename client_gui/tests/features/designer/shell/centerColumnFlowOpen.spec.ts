@@ -73,5 +73,9 @@ describe('the Center column opens the Flow another part asks for', () => {
     expect(center.state.tabs.map((tab) => tab.name)).toEqual(['One', 'Two'])
     expect(center.state.activeFlowId).toBe('f1')
     expect(center.state.views.f1?.selectedNodeIds ?? []).toEqual([])
+    // A request that names its project opens the Flow there.
+    request({ flowId: 'f3', flowName: 'Three', projectId: 'other' })
+    await settle()
+    expect(center.state.tabs.map((tab) => [tab.flowId, tab.projectId])).toEqual([['f1', 'flowgate'], ['f2', 'flowgate'], ['f3', 'other']])
   })
 })

@@ -122,19 +122,19 @@ describe('the screen where a person must choose', () => {
     expect(server.actions()).toEqual([{ action: 'retry', expected_attempt_id: 'att_4' }])
   })
 
-  it('shows a refusal with its code, and reads the state again when it has moved', async () => {
+  it('shows a refusal in words without its code, and reads the state again when it has moved', async () => {
     const card = mergeCard()
     const server = mergeServer(card, [mergeReply()], [mergeRefusal('group_busy', 'busy'), mergeRefusal('merge_state_changed', 'moved')])
     const wrapper = await mountMergeWindow(card)
     await mergeQ(wrapper, 'merge-ai').trigger('click')
     await waitUntil(() => mergeQ(wrapper, 'merge-error').exists())
-    expect(mergeQ(wrapper, 'merge-error').text()).toBe('group_busy: 다른 병합이 그룹을 쓰고 있습니다. 잠시 뒤 다시 눌러 주세요.')
+    expect(mergeQ(wrapper, 'merge-error').text()).toBe('다른 병합이 그룹을 쓰고 있습니다. 잠시 뒤 다시 눌러 주세요.')
     const reads = server.reads().length
     await mergeQ(wrapper, 'merge-pick-open').trigger('click')
     await mergeQ(wrapper, 'merge-pick-submit').trigger('click')
     await waitUntil(() => server.actions().length === 2 && server.reads().length === reads + 1)
     expect(server.reads()).toHaveLength(reads + 1)
-    expect(mergeQ(wrapper, 'merge-error').text()).toContain('merge_state_changed')
+    expect(mergeQ(wrapper, 'merge-error').text()).toBe('상태가 바뀌었습니다. 최신 상태를 다시 읽었습니다.')
   })
 
   it('says a failed read failed and reads again on request', async () => {

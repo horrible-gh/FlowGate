@@ -210,6 +210,8 @@ def rewind(ctx, plan: dict, reverts: list[dict]) -> dict:
                else tr_commit_ledger.by_attempt(r["attempt_id"]))
         if not row or row.get("state") != "live":
             continue
+        if r.get("kind") == "direct_commit" and row.get("commit_sha") != r["commit_sha"]:
+            continue                    # the attempt's row is of another commit
         if r.get("revert_commit"):
             done = tr_commit_ledger.mark_canceled(int(row["id"]), cancel_commit=r["revert_commit"])
         else:

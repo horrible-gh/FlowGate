@@ -390,6 +390,19 @@ def gate_publish_reopen(job_id: str, now: str) -> int:
                 updated_at=now, touch_seq=_j.touch_seq + 1))
 
 
+def source_card_reopen(job_id: str, now: str) -> int:
+    """A waiting ``source_card_create`` job (parked for recovery, between two tries, or behind a lock) may be claimed
+    now, with its tries counted from the start. No other kind, and never a job someone holds a live lease of."""
+    return get_store()._execute_affected(
+        sa.update(tables.operation_job)
+        .where(_j.job_id == job_id, _j.kind == "source_card_create",
+               _j.status.in_(["recovery_required", "retry_wait", "blocked"]),
+               sa.or_(_j.lease_until.is_(None), _before(_j.lease_until, now)))
+        .values(status="pending", available_at=now, phase_note=None, retryable=1, recovery_since=None,
+                attempt_count=0, lease_owner=None, lease_token=None, lease_until=None, updated_at=now,
+                touch_seq=_j.touch_seq + 1))
+
+
 def gate_publish_close(job_id: str, now: str, status: str, result: str, note: Optional[str],
                        from_statuses: Iterable[str]) -> int:
     """end a ``gate_publish`` job that no writer holds (no live lease):

@@ -15,6 +15,7 @@ from db_migration.runner import apply_revisions
 from db_migration.state import State
 from db_migration.target import Target
 from testkit import wait
+from testkit.fakes.migration_backup import THEIRS, taken_after_removal, taken_after_rename  # noqa: F401 -- fixtures
 
 SERVER = Path(__file__).resolve().parents[3]
 FAIL = "raise RuntimeError('stopped on purpose')"
@@ -111,6 +112,22 @@ def test_backups_made_at_the_same_moment_all_remain(database, folder, judged):
     assert len(set(saved)) == 8
     assert backup_files(database) == set(saved)
     assert {judged(Target("sqlite", path=str(path)), folder).version for path in saved} == {"items"}
+
+
+def test_cleanup_leaves_a_journal_made_once_the_name_is_free(database, first_name, taken_after_removal):
+    journal = taken_after_removal(Path(f"{first_name}.partial"))
+
+    back_up(database, "goal", MOMENT)
+
+    assert journal.read_text(encoding="utf-8") == THEIRS
+
+
+def test_cleanup_leaves_the_files_under_a_name_given_away_by_a_rename(database, first_name, taken_after_rename):
+    theirs = taken_after_rename(Path(f"{first_name}.partial"))
+
+    back_up(database, "goal", MOMENT)
+
+    assert [file.read_text(encoding="utf-8") for file in theirs] == [THEIRS] * 2
 
 
 def test_unfinished_copy_of_another_call_is_left_alone(database, first_name):

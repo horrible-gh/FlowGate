@@ -56,6 +56,44 @@ describe('where the Git station is shown', () => {
     expect([station.windowOpen.value, station.pick.value, station.base.value]).toEqual([false, null, null])
   })
 
+  it('shows another project without changing the Designer, until it is closed or the Designer goes to a third one', async () => {
+    const { station } = await open()
+    await station.open()
+    station.pick.value = PICK
+    station.base.value = 'main'
+    station.choose('other')
+    expect([station.projectId.value, designerTaskbarPort.projectId, station.windowOpen.value]).toEqual(['other', 'p', true])
+    expect([station.pick.value, station.base.value]).toEqual([null, null])
+    station.closeWindow()
+    expect(station.projectId.value).toBe('p')
+
+    await station.open()
+    station.choose('other')
+    designerTaskbarPort.projectId = 'third'
+    expect([station.projectId.value, station.windowOpen.value]).toEqual(['third', false])
+  })
+
+  it('stays open when the Designer goes to the project chosen in it', async () => {
+    const { station } = await open()
+    await station.open()
+    station.choose('other')
+    station.pick.value = PICK
+    designerTaskbarPort.projectId = 'other'
+    expect([station.projectId.value, station.windowOpen.value, station.pick.value]).toEqual(['other', true, PICK])
+  })
+
+  it('takes the chosen project from the tab into the window, and forgets it with the tab', async () => {
+    const { router, workspace, station } = await open()
+    await router.push('/git')
+    station.choose('other')
+    await station.toWindow()
+    expect([station.projectId.value, station.windowOpen.value]).toEqual(['other', true])
+    await workspace.openTab('git')
+    expect(station.projectId.value).toBe('other')
+    await workspace.closeTab('git')
+    expect(station.projectId.value).toBe('p')
+  })
+
   it('needs a project, and closes the window with it', async () => {
     const { station } = await open()
     await station.open()

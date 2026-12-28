@@ -180,6 +180,11 @@ def check_fields(body: AiInvokeStartRequest, auth: dict) -> JSONResponse | Start
         elif not chat_start_requests.valid(body.client_request_id):
             errors.append({"loc": chat_start_requests.FIELD,
                            "msg": "must be 8..200 letters, digits, '.', '_', ':' or '-'"})
+    if body.edge_allowance_id is not None:
+        if body.action_scope != "chat":
+            errors.append({"loc": "edge_allowance_id", "msg": "only available for action_scope=chat"})
+        elif body.client_request_id is None:
+            errors.append({"loc": "edge_allowance_id", "msg": "requires client_request_id"})
     if body.client_provider_origin is not None:
         if body.action_scope != "chat":
             errors.append({"loc": "client_provider_origin", "msg": "only available for action_scope=chat"})

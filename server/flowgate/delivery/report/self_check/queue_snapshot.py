@@ -404,7 +404,8 @@ def snapshot_exists(row: dict) -> bool:
 
 def cleanup_snapshot(row: dict | None) -> bool:
     """Remove an ended run's capture and run folder; a failure is recorded as ``cleanup_pending``
-    for the next maintenance pass. True = removed (or nothing to remove). The test copy stays."""
+    for the next maintenance pass, and logged when it is not the error recorded before (every pass tries
+    again). True = removed (or nothing to remove). The test copy stays."""
     if not row or not row.get("snapshot_path"):
         return True
     rid = row["self_check_run_id"]
@@ -412,11 +413,13 @@ def cleanup_snapshot(row: dict | None) -> bool:
         remove_snapshot_dir(row["snapshot_path"])
     except Exception as exc:
         error = "snapshot_cleanup_failed %s: %s" % (type(exc).__name__, exc)
-        _log.warning("selfcheck %s: %s", rid, error)
+        stored = None
         try:
-            db_runs.set_cleanup_result(rid, cleanup_pending=True, cleanup_error=error)
+            stored = db_runs.set_cleanup_result(rid, cleanup_pending=True, cleanup_error=error)
         except Exception:
             _log.warning("selfcheck %s: recording snapshot cleanup failure failed", rid, exc_info=True)
+        if stored is None or stored["cleanup_error"] != row.get("cleanup_error"):
+            _log.warning("selfcheck %s: %s", rid, error)
         return False
     if row.get("cleanup_pending"):
         db_runs.set_cleanup_result(rid, cleanup_pending=False, cleanup_error=None)

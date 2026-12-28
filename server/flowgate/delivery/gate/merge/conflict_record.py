@@ -59,13 +59,22 @@ def _record_group_update_resolution(
     source SHA the session pinned when it opened.  A session opened before that pin
     existed records nothing (the floor stays at the older, over-inclusive value).  A
     failed record undoes the merge commit and closes the session as aborted, so an
-    update is never reported successful with a mismatched floor."""
+    update is never reported successful with a mismatched floor.  The job of the
+    pull's card is stored with the record; a Flow built again has none."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.infra.git.base import scope as scope_base
     source_sha = context.get("source_sha")
     if not group_id or not source_sha:
         return {}
     project_id = _gs._project_of_group(group_id)
+
+    def ask_card(result_head: str) -> None:
+        from flowgate.delivery.gate.jobs import store as job_store
+        before = scope_base.rev_commit(root, "HEAD^1")
+        if not before:
+            raise GitServiceError(500, "git_error", "the commit before the resolved update is unreadable")
+        job_store.insert_pull_card(project_id, group_id, start_head=before, result_head=result_head)
+
     try:
         from flowgate.infra.db.connection import get_store
         with get_store().transaction():
@@ -73,6 +82,7 @@ def _record_group_update_resolution(
                 project_id, group_id, root, source_ref=context.get("source_ref") or source_sha,
                 source_sha=source_sha, floor_before=context.get("floor_before") or "",
                 path="conflict", merge_id=merge_id, config=cfg,
+                recorded_with=None if context.get("reconstruct_head") else ask_card,
             )
             if context.get("reconstruct_head"):
                 _gs.db_git.close_session(merge_id, "done")

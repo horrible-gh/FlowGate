@@ -53,7 +53,7 @@ import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { openMergeWindow, type MergeUndoHost } from '../inspector/features/merge/mergeWindows'
 import { useMergeAutoOpen, type MergeAutoCandidate } from '../inspector/features/merge/useMergeAutoOpen'
 import { OPEN_CARD_EVENT } from '../inspector/features/verification/verificationModel'
-import { openDocument } from '../inspector/openDocument'
+import { openCardReflection, openDocument } from '../inspector/openDocument'
 import { requestTestCardBrief, requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
 import { cardDocumentButtons, type CardDocumentOpen } from '../center/canvas/cardDocumentButtons'
 import type { CanvasViewport } from '../center/canvasView'
@@ -344,6 +344,12 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (load?.status !== 'ready') return
   const node = load.graph.nodes.find(item => item.id === requested.nodeId)
   if (!node) return
+  // a chat, pull or join card's reflection: no document stands behind it.
+  if (requested.reflection) {
+    const target = toInspectorTarget({ projectId: props.center.state.projectId!, graph: load.graph as FlowGraph, node: node as FlowGraphNode })
+    if (target) openCardReflection(target)
+    return
+  }
   const doc = cardDocumentButtons(node, flowId).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario && !!item.brief === !!requested.brief)
   if (!doc) return
   // the test card's Instruction opens as the Inspector's Instruction line does (written: the document, blank: ✎'s window).

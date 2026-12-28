@@ -1,0 +1,164 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": false,
+    "counts": {
+      "done": 0,
+      "failed": 1,
+      "waiting": 0
+    },
+    "end_seq": null,
+    "ended": false,
+    "ended_at": null,
+    "failure": null,
+    "failures": [
+      {
+        "at": "<t3>",
+        "cause": {
+          "owner_name": null,
+          "provider_id": "<ai>",
+          "provider_name": "Expected AI",
+          "reason": "owner_no_project_access"
+        },
+        "code": "stage_failed",
+        "detail": "start_failed: owner_no_project_access",
+        "doc_type": null,
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": "execution",
+        "title": "Card a"
+      },
+      {
+        "at": "<t4>",
+        "code": "admission_refused",
+        "detail": "ai_disabled",
+        "doc_type": null,
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": "execution",
+        "title": "Card a"
+      }
+    ],
+    "flow_id": "<flow>",
+    "idle_reason": null,
+    "latest": true,
+    "message_count": 3,
+    "messages": [
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      },
+      {
+        "at": "<t3>",
+        "cause": {
+          "owner_name": null,
+          "provider_id": "<ai>",
+          "provider_name": "Expected AI",
+          "reason": "owner_no_project_access"
+        },
+        "code": "stage_failed",
+        "detail": "start_failed: owner_no_project_access",
+        "doc_type": null,
+        "error": true,
+        "event": "failure",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": "execution",
+        "title": "Card a"
+      },
+      {
+        "ai_run_id": null,
+        "at": "<t4>",
+        "attribution": "time",
+        "body": "",
+        "body_source": "none",
+        "cause": {
+          "owner_name": null,
+          "provider_id": "<ai>",
+          "provider_name": "Expected AI",
+          "reason": "owner_no_project_access"
+        },
+        "confirmed": {
+          "ai_id": null,
+          "ai_name": null,
+          "models": [],
+          "reason": "no_result",
+          "state": "unverifiable"
+        },
+        "doc_type": null,
+        "ended_at": "<t4>",
+        "error": true,
+        "error_text": "result: admission_refused (ai_disabled)\nreason: owner_no_project_access",
+        "inv_id": "refused",
+        "kind": "invocation",
+        "launch_no": null,
+        "node_key": "gn_00000000000000000000000000000002",
+        "purpose": "result_write",
+        "requested": {
+          "ai_id": "<ai>",
+          "model": null,
+          "reason": "not_launched",
+          "state": "not_parsed"
+        },
+        "result": "admission_refused",
+        "result_detail": "ai_disabled",
+        "role": "execution",
+        "round_no": null,
+        "stage": "result",
+        "title": "Card a"
+      }
+    ],
+    "next_state": "running",
+    "nodes": [
+      {
+        "detail": "start_failed: owner_no_project_access",
+        "doc_type": null,
+        "done_in_command": false,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "failed",
+        "reason": "stage_failed",
+        "stage": "instruction",
+        "status": "open",
+        "title": "Card a"
+      }
+    ],
+    "roles": {
+      "execution": [
+        {
+          "ai_id": "<ai>",
+          "ai_name": null,
+          "kind": "ai"
+        }
+      ],
+      "instruction": [
+        {
+          "ai_id": "<ai>",
+          "ai_name": "Expected AI",
+          "kind": "ai"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "running",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "running"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}

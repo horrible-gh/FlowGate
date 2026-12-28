@@ -450,6 +450,8 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       if (entry.key === 'delete') return []
       const label = t(`gui.designer.center.card_menu.${entry.key}`)
       const reasonKey = entry.reason ? `gui.designer.center.card_menu.reasons.${entry.reason}` : ''
+      // a reason that never passes stands under the label; one that only waits stays in it.
+      if (entry.reason === 'already_published') return [{ command: RUN_COMMANDS[entry.key], label, hint: t(reasonKey), disabled: entry.disabled, danger: entry.danger }]
       return [{
         command: RUN_COMMANDS[entry.key],
         label: reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label,

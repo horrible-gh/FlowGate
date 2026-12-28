@@ -48,7 +48,8 @@ export function mergeReasonKey(reason: string | null): string {
   if (!reason) return 'other'
   if (reason.startsWith('merge_session:')) return 'merge_session'
   const known = ['conflict_deferred', 'session_busy', 'git_busy', 'gate_snapshot_reserved', 'resolve_requested',
-    'verification_failed', 'conflict_aborted', 'approved', 'retry', 'recovered']
+    'verification_failed', 'conflict_aborted', 'approved', 'retry', 'recovered', 'no_group_worktree', 'group_worktree_dirty',
+    'group_untracked_conflict', 'source_unreadable', 'commit_without_parent', 'conflict_not_parked']
   return known.includes(reason) ? reason : 'other'
 }
 

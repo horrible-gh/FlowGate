@@ -80,6 +80,15 @@ def copy_draft_to_revision(flow_id: str, revision_no: int) -> None:
             [revision_no, flow_id])
 
 
+def write_revision(flow_id: str, revision_no: int, nodes: Iterable[dict]) -> None:
+    """After a revision's nodes are written from ``nodes`` themselves (not copied from the draft)."""
+    store = get_store()
+    for n in nodes:
+        if n.get("subflow_key") is not None:
+            store._execute(sa.insert(tables.graph_revision_subflow_members).values(
+                group_id=flow_id, revision_no=revision_no, node_key=n["node_key"], subflow_key=n["subflow_key"]))
+
+
 def subflow_of(flow_id: str, revision_no: int, node_key: str) -> Optional[str]:
     """The subflow card ``node_key`` is inside of in a revision, or None."""
     if not available():

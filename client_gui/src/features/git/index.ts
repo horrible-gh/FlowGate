@@ -14,6 +14,8 @@ export { default as DesignerGitPanel } from './DesignerGitPanel.vue'
 // The Git station: the part itself (the workspace's Git tab, a phone's screen) and its small window.
 export { default as GitStation } from './GitStation.vue'
 export { default as GitStationWindow } from './GitStationWindow.vue'
+// `Git settings`: a button with the connection window behind it, for the project's Git settings and the Git station.
+export { default as GitSettingsButton } from './GitSettingsButton.vue'
 export type { StationPick } from './stationGraph'
 export type { GitSource, GitWorktreeSource } from './gitSource'
 export type {

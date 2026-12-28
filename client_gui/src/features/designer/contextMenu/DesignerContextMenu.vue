@@ -83,7 +83,7 @@ const panels = computed(() => [
   ...(activeSubmenu.value ? [{ level: 1, generation: session.value?.generation, items: activeSubmenu.value.children, style: styleAt(subPosition.value) }] : []),
 ])
 const label = (item: MenuAction | MenuSubmenu) => item.label ?? t(item.labelKey ?? '')
-const hint = (item: MenuAction | MenuSubmenu) => (item.hint ? t(item.hint.key, { ...(item.hint.params ?? {}) }) : '')
+const hint = (item: MenuAction | MenuSubmenu) => (!item.hint ? '' : 'text' in item.hint ? item.hint.text : t(item.hint.key, { ...(item.hint.params ?? {}) }))
 // a disabled item without a `disabledReason` may still carry its own ready text (`tooltip`).
 const reason = (item: MenuAction | MenuSubmenu) => (item.disabledReason ? t('reasons.' + item.disabledReason)
   : item.disabled && item.tooltip ? item.tooltip : undefined)

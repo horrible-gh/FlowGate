@@ -60,6 +60,8 @@ export interface FlowRunNode extends RoleRunFields {
   uncarriedChanges?: UncarriedChanges | null
   /** abandoned gate recovery waits for the existing Time Machine. */
   gateRecoveryResetRequired?: boolean
+  /** the card's result is merged into the target branch or pushed: a rewind cannot take it back. Absent when not sent. */
+  alreadyPublished?: boolean
 }
 
 /** A Graph run (P0008 S5-4). */

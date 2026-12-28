@@ -6,11 +6,21 @@ import { documentErrorOf } from '@/features/document'
 import type { ReflectionChangeType } from './reflectionApi'
 import { reflectionErrorKey, type ReflectionErrorKey } from './reflectionModel'
 
+/** A card named by its kind (a message key) and its number in the Flow (`#3`). */
+export interface ReflectionCardName {
+  readonly labelKey: string
+  readonly local: string
+}
+
 /** The card behind a window: the Flow and the card key the API addresses, and its title for the window's heading. */
 export interface ReflectionCard {
   readonly flowId: string
   readonly nodeKey: string
   readonly title: string
+  /** The heading in place of the title (a join is named by its number). */
+  readonly heading?: ReflectionCardName | null
+  /** The Flow's cards by their key, to name the line a join's merge brought in. */
+  readonly sources?: Readonly<Record<string, ReflectionCardName>>
 }
 
 interface WindowBase {

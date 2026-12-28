@@ -368,7 +368,7 @@ export interface CreateFlowInput {
   projectId: string
   moduleName: string
   title: string
-  /** Explicit selection for Git-enabled creation; omitted only for non-Git/legacy callers. */
+  /** Explicit selection for Git-enabled creation; omitted for non-Git, or when there is no branch to pick (the server takes the project base). */
   workBaseRef?: string
   /**
    * true = the server also makes the Flow's requirement (R) start card in the same create (`with_requirement`).

@@ -183,6 +183,41 @@ def observe(run_id, doc_id, group_id, card_running):
                          "VALUES (?, ?, ?, ?) ON CONFLICT(run_id) DO NOTHING", list(row.values()))
 
 
+def note_start_head(run_id, doc_id, group_id, sha):
+    """Where the Flow branch stood when the chat run started; the first value stays."""
+    if not run_id or not sha:
+        return
+    observe(run_id, doc_id, group_id, False)
+    if _memory_mode():
+        with _lock:
+            _observations[run_id].setdefault("start_head", sha)
+        return
+    get_store()._execute(sa.update(tables.chat_run_observations)
+                         .where(_o.run_id == run_id, _o.start_head.is_(None)).values(start_head=sha))
+
+
+def start_head(run_id):
+    if not run_id:
+        return None
+    if _memory_mode():
+        with _lock:
+            row = _observations.get(run_id)
+    else:
+        row = get_store()._fetch_one(sa.select(_o.start_head).where(_o.run_id == run_id))
+    return (row or {}).get("start_head") or None
+
+
+def started_runs(group_id):
+    """The chat runs of the Flow whose start position is kept: ``[{run_id, doc_id, start_head}]``."""
+    if _memory_mode():
+        with _lock:
+            rows = [dict(r) for r in _observations.values() if r["group_id"] == group_id and r.get("start_head")]
+    else:
+        rows = get_store()._fetch_all(sa.select(_o.run_id, _o.doc_id, _o.start_head)
+                                      .where(_o.group_id == group_id, _o.start_head.is_not(None)))
+    return [{name: r[name] for name in ("run_id", "doc_id", "start_head")} for r in rows]
+
+
 def observation(run_id, doc_id=None):
     if not run_id:
         return False
