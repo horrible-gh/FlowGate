@@ -24,6 +24,7 @@ from flowgate.ai.invoke.engine.runtime import (
 )
 from flowgate.ai.invoke.engine.worker_register import _run_register_context
 from flowgate.ai.invoke.engine.worker_attempt import _retry_remaining_sec
+from flowgate.shared import ai_run_ports
 
 
 @dataclass(frozen=True)
@@ -280,6 +281,10 @@ def prepare_loop(
         conversation, locale=run.get("continuation_locale") or run.get("locale"),
         fallback_kind=effective_action_scope(run),
     )
+    if is_chat:
+        # last of all, at the end of everything the model is sent: nothing settles the text again after it
+        conversation[-1]["content"] = ai_run_ports.chat_edge_prompt(
+            conversation[-1]["content"], run, terminal_spec.get("locale"))
     # A chat that can neither write source (no `commit` in its block) nor run commands is
     # read-only: its re-request must not invite it to "change" anything.
     read_only_chat = bool(is_chat and not run_command_offered

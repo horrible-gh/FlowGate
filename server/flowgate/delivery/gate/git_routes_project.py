@@ -39,6 +39,7 @@ class GitConfigPut(BaseModel):
     # None (or omitted) = keep the stored secret, "" = clear it.
     secret: str | None = None
     base_branch: str | None = None
+    # Omitted = keep stored (exclude_unset); null or "" = wait.
     default_finalize_action: str | None = None
     enabled: bool = False
     # LibreTranslate base URL for commit-subject translation.

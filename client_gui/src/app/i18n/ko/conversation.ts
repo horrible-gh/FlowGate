@@ -32,6 +32,7 @@ export default {
       load_failed: '대화를 불러오지 못했습니다.',
       load_older: '↑ 이전 대화',
       loading_older: '이전 대화를 불러오는 중...',
+      edge_fallback: '{name} 설정을 읽지 못해 「기본」으로 답했습니다',
       read_boundary: '여기까지 읽음',
       empty: '아직 메시지가 없습니다. 아래에서 대화를 시작하세요.',
       no_flow: '플로우를 열면 그 플로우의 대화가 여기에 표시됩니다.',
@@ -102,6 +103,18 @@ export default {
         bug: '버그',
         keep: '그대로',
         suggested: 'AI가 판단한 종류',
+      },
+      // the work the strong edge level blocked under an answer, and the press that allows it once.
+      edge: {
+        allow_once: '이번만 허용',
+        allowed: '✓ 이번만 허용함',
+        source_change: '소스 수정',
+        source_change_without: '{steps} 없이 소스 수정',
+        card_run: '작업 카드 실행',
+        card_run_without: '{steps} 없이 작업 카드 실행',
+        step_requirement: '요구사항/버그',
+        step_investigation: '조사',
+        step_design: '설계',
       },
     },
     case_self_check: {
@@ -370,6 +383,15 @@ export default {
       command_policy_user_approval: '사용자 승인',
       command_policy_always_approve: '항상 승인',
       command_policy_reject: '모두 거절',
+      // the edge level (mine for every chat); its name comes from the server, the same in every language.
+      edge_base: '기본',
+      edge_base_title: '지금처럼 답합니다',
+      edge_low: '약',
+      edge_low_title: '시킨 일은 그대로 합니다',
+      edge_mid: '중',
+      edge_mid_title: '이유와 대안을 말하고 합의합니다',
+      edge_high: '강',
+      edge_high_title: '허용하기 전에는 하지 않습니다',
       // 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
       card_followup: '카드 후속 처리',
       card_followup_times: '회까지',

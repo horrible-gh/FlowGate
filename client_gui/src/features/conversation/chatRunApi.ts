@@ -39,9 +39,10 @@ function clientDevice(): 'mobile' | 'desktop' | undefined {
  * got no answer, and the server answers that resend with the run the first request admitted (running or finished)
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
  * `sourceAccessMode` is the mode the screen shows for this call (`client_source_access_mode`).
+ * `edgeAllowanceId` is the [Allow this time] permission this call uses (registerEdgeAllowance).
  */
 export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
-  sourceAccessMode?: SourceAccessMode): Promise<string | null> {
+  sourceAccessMode?: SourceAccessMode, edgeAllowanceId?: string): Promise<string | null> {
   const parts = splitGroupId(chatId)
   if (!parts) throw clientCheckFailure()
   // A CH id is `project.module.group.seq-TYPE`; the group is the third segment.
@@ -62,6 +63,7 @@ export async function startChatRun(chatId: string, providerId: string | null, cl
       ...(providerOrigin ? { client_provider_origin: providerOrigin } : {}),
       ...(clientDevice() ? { client_device: clientDevice() } : {}),
       ...(sourceAccessMode ? { client_source_access_mode: sourceAccessMode } : {}),
+      ...(edgeAllowanceId ? { edge_allowance_id: edgeAllowanceId } : {}),
     }),
   )
   return data?.run_id ?? null

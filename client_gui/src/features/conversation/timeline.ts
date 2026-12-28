@@ -104,11 +104,22 @@ function timeOf(iso: string | null | undefined): number | null {
   return Number.isNaN(ms) ? null : ms
 }
 
-/** Insert in seq order, ignoring a seq already present. Returns a new array. */
+/**
+ * Insert in seq order, ignoring a seq already present unless its message is newer. The edge context changes without a
+ * new message version (a permission is taken, used or given back), so the newest read of it is kept. Returns a new array.
+ */
 export function mergeTurns(current: readonly ConversationTurn[], incoming: readonly ConversationTurn[]): ConversationTurn[] {
   const bySeq = new Map<number, ConversationTurn>()
   for (const turn of current) if (turn.seq > 0) bySeq.set(turn.seq, turn)
-  for (const turn of incoming) if (turn.seq > 0 && (!bySeq.has(turn.seq) || (turn.messageVersion ?? 1) > (bySeq.get(turn.seq)?.messageVersion ?? 1))) bySeq.set(turn.seq, turn)
+  for (const turn of incoming) {
+    if (turn.seq <= 0) continue
+    const shown = bySeq.get(turn.seq)
+    const newer = (turn.messageVersion ?? 1) - (shown?.messageVersion ?? 1)
+    if (!shown || newer > 0) bySeq.set(turn.seq, turn)
+    else if (newer === 0 && JSON.stringify(shown.edgeContext ?? null) !== JSON.stringify(turn.edgeContext ?? null)) {
+      bySeq.set(turn.seq, { ...shown, edgeContext: turn.edgeContext ?? null })
+    }
+  }
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
 }
 

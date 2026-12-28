@@ -15,6 +15,7 @@ from flowgate.workspace.conversation.turns.turn import turn_wire
 from flowgate.workspace.conversation.repository import conversation_turns as turn_store
 from flowgate.workspace.document.core import service as document_service
 from flowgate.ai.prompt.mention.section_helpers import _section
+from flowgate.shared import ai_run_ports
 from flowgate.ai.prompt.mention.card_materials import (
     _CARD_MATERIAL_HEADERS, _card_review_materials, _first_card_names,
 )
@@ -87,7 +88,8 @@ def _reference_doc_lines(doc_dot_dash_path: str, base: str, locale: str = "ko",
         wire = turn_wire(row)
         speaker = wire.get("display_name") or wire.get("speaker") or "?"
         lines.append(f"--- turn {wire['seq']} [{speaker}] {wire.get('created_at') or ''} ---")
-        lines.append(str(wire.get("body") or ""))
+        body = str(wire.get("body") or "")
+        lines.append(ai_run_ports.chat_edge_ai_body(body) if wire.get("speaker") == "ai" else body)
     return lines
 
 

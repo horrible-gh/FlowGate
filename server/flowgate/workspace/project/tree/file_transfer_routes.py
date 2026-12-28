@@ -18,7 +18,8 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from flowgate.account.identity.rbac.permission import has_permission
-from flowgate.ai.source.auth_outbound import verify_bearer
+from flowgate.ai.source.auth_outbound import chat_edge_refusal, is_chat_token, verify_bearer
+from flowgate.shared import ai_run_ports
 
 router = APIRouter(prefix="/api/v1", tags=["FileTransfer"])
 
@@ -127,6 +128,30 @@ def _save_file(full_path_str: str, data: bytes) -> None:
             fh.write(data)
 
 
+def _save_all(auth: dict, files) -> None:
+    """Save the uploaded ``(path, data)`` in order. A chat AI changed the source once one of them is saved, unless every
+    file already held the same bytes; the files saved before a failure count."""
+    changed = False
+    try:
+        for path, data in files:
+            same = is_chat_token(auth) and _holds(path, data)
+            _save_file(path, data)
+            changed = changed or not same
+    finally:
+        if changed:
+            ai_run_ports.chat_edge_source_changed(auth)
+
+
+def _holds(path: str, data: bytes) -> bool:
+    try:
+        if os.path.getsize(path) != len(data):
+            return False
+        with open(path, "rb") as file:
+            return file.read() == data
+    except OSError:
+        return False
+
+
 def _err(status: int, code: str, message: str) -> JSONResponse:
     """Structured error response."""
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
@@ -226,24 +251,24 @@ async def upload_files(request: Request, project_id: str):
             )
         pending.append((combined_rel, data, file_size))
 
+    refused = await anyio.to_thread.run_sync(chat_edge_refusal, auth_result, True)
+    if refused is not None:
+        return refused
     if group_id:
         from flowgate.delivery.report.tr2 import file_policy as tr2_policy
 
         def save_group_batch():
-            results = []
             with tr2_policy.general_source_mutation(
                 project_id,
                 group_id,
                 exact_paths=[rel for rel, _data, _size in pending],
                 allow_missing_leaf=True,
             ) as mutation:
+                saves = list(zip(mutation.exact_targets, pending))
                 with document_write_ports.write_paths([target for _canonical, target in mutation.exact_targets]):
-                    for (canonical, target), (_rel, data, file_size) in zip(
-                        mutation.exact_targets, pending
-                    ):
-                        _save_file(str(target), data)
-                        results.append({"path": canonical, "size": file_size})
-            return results
+                    _save_all(auth_result, [(str(target), data) for (_canonical, target), (_rel, data, _size) in saves])
+            return [{"path": canonical, "size": file_size}
+                    for (canonical, _target), (_rel, _data, file_size) in saves]
 
         try:
             uploaded.extend(await anyio.to_thread.run_sync(save_group_batch))
@@ -278,13 +303,10 @@ async def upload_files(request: Request, project_id: str):
         targets.append((full_path_str, data, file_size))
 
     def save_batch():
-        results = []
         with document_write_ports.write_paths([target for target, _data, _size in targets]):
-            for full_path_str, data, file_size in targets:
-                _save_file(full_path_str, data)
-                saved_rel = os.path.relpath(full_path_str, root_str).replace("\\", "/")
-                results.append({"path": saved_rel, "size": file_size})
-        return results
+            _save_all(auth_result, [(target, data) for target, data, _size in targets])
+        return [{"path": os.path.relpath(target, root_str).replace("\\", "/"), "size": file_size}
+                for target, _data, file_size in targets]
 
     uploaded.extend(await anyio.to_thread.run_sync(save_batch))
 

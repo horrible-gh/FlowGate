@@ -41,6 +41,16 @@ def test_omitted_secret_is_kept_and_empty_secret_clears_it(client, project, remo
     assert cleared.json()["config"]["has_secret"] is False
 
 
+def test_omitted_finalize_action_is_kept(client, project, remote):
+    url = f"/api/v1/projects/{project['project_id']}/git/config"
+    assert client.put(url, json=config_body(remote, default_finalize_action="merge")).status_code == 200
+
+    kept = client.put(url, json=config_body(remote, username="other"))
+
+    assert kept.status_code == 200
+    assert kept.json()["config"]["default_finalize_action"] == "merge"
+
+
 @pytest.mark.parametrize("fields", [
     {"repo_url": "not a url"},
     {"repo_url": "https://user:pw@example.test/repo.git"},

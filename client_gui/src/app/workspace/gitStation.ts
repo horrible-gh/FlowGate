@@ -1,5 +1,6 @@
 // Where the workspace shows the Git station: in a small window over the Designer or in the Git tab, never in both. What is
-// picked in it and the base chosen on its bar go along from one to the other. It follows the project the Designer shows.
+// picked in it and the base chosen on its bar go along from one to the other. It follows the project the Designer shows
+// until another one is chosen in the station; that choice never changes what the Designer shows.
 import { computed, ref, shallowRef, watch, type Ref, type ShallowRef } from 'vue'
 import { DESIGNER_PANE } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
@@ -13,6 +14,10 @@ export const stationConflicts = ref(0)
 
 export interface GitStationPlace {
   readonly windowOpen: Readonly<Ref<boolean>>
+  /** The project the station shows. */
+  readonly projectId: Readonly<Ref<string | null>>
+  /** Shows another project in the station, up to its closing or another project in the Designer. */
+  choose: (projectId: string) => void
   readonly pick: ShallowRef<StationPick | null>
   /** The base chosen on the bar; null for the first one of the server. */
   readonly base: Ref<string | null>
@@ -28,6 +33,9 @@ export function useGitStation(workspace: Workspace): GitStationPlace {
   const windowOpen = ref(false)
   const pick = shallowRef<StationPick | null>(null)
   const base = ref<string | null>(null)
+  /** Null while the station follows the Designer. */
+  const chosen = ref<string | null>(null)
+  const projectId = computed(() => (designerTaskbarPort.projectId === null ? null : chosen.value ?? designerTaskbarPort.projectId))
   const tabOpen = computed(() => workspace.tabs.value.some((tab) => tab.key === GIT_TAB))
   let moving = false
 
@@ -36,17 +44,28 @@ export function useGitStation(workspace: Workspace): GitStationPlace {
     base.value = null
   }
 
+  function choose(id: string): void {
+    if (id === projectId.value) return
+    chosen.value = id === designerTaskbarPort.projectId ? null : id
+    forget()
+  }
+
   // The tab may also be opened by an address, Back or the menu.
   watch(tabOpen, (open) => {
     if (open) windowOpen.value = false
-    else if (!moving) forget()
+    else if (!moving) { chosen.value = null; forget() }
   }, { flush: 'sync' })
 
   function closeWindow(): void {
     windowOpen.value = false
+    chosen.value = null
     forget()
   }
-  watch(() => designerTaskbarPort.projectId, closeWindow, { flush: 'sync' })
+  watch(() => designerTaskbarPort.projectId, (now) => {
+    // The Designer went to the project the station already shows (a Flow opened from it): nothing changes here.
+    if (now !== null && chosen.value === now) chosen.value = null
+    else closeWindow()
+  }, { flush: 'sync' })
 
   async function open(): Promise<boolean> {
     if (tabOpen.value) { await workspace.openTab(GIT_TAB); return false }
@@ -62,5 +81,5 @@ export function useGitStation(workspace: Workspace): GitStationPlace {
     } finally { moving = false }
   }
 
-  return { windowOpen, pick, base, open, closeWindow, toWindow }
+  return { windowOpen, projectId, choose, pick, base, open, closeWindow, toWindow }
 }

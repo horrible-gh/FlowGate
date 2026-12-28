@@ -74,10 +74,17 @@ export async function fetchWorkBaseOptions(projectId: string): Promise<WorkBaseO
   }
 }
 
+/** A refused branch read still names the project's base branch when the server knows it. */
+function refusedBaseBranch(error: unknown): string | null {
+  const response = (error as { response?: { data?: { error?: { details?: { base_branch?: unknown } | null } } } } | null)?.response
+  const name = response?.data?.error?.details?.base_branch
+  return typeof name === 'string' && name ? name : null
+}
+
 /** Keep HTTP status/code even for string 403 responses; each screen owns its localized message. */
-function workBaseFailure(error: unknown): Error & { status: number | null; code: string | null } {
+function workBaseFailure(error: unknown): Error & { status: number | null; code: string | null; baseBranch: string | null } {
   const { status, code } = refusalParts(error)
-  return Object.assign(new Error(serverDetailOf(error)), { status, code })
+  return Object.assign(new Error(serverDetailOf(error)), { status, code, baseBranch: refusedBaseBranch(error) })
 }
 
 /** Always a new GET, independent of shared path-only request coalescing. */

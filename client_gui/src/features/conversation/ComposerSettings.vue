@@ -128,6 +128,22 @@
                 @update:model-value="onCardFollowup"
               />
             </div>
+            <!-- How firmly the AI holds out against an unreasonable request. Mine for every chat, named by the server. -->
+            <div v-if="settings.edgeContextName" class="csx-row" data-test="conv-setting-edge-row">
+              <span class="csx-label">{{ settings.edgeContextName }}</span>
+              <div class="csx-seg" role="group" :aria-label="settings.edgeContextName" data-test="conv-setting-edge">
+                <button
+                  v-for="level in edgeLevels"
+                  :key="level.value"
+                  type="button"
+                  :class="{ 'is-on': draftEdgeLevel === level.value }"
+                  :aria-pressed="draftEdgeLevel === level.value"
+                  :title="level.title"
+                  :data-level="level.value"
+                  @click="onEdgeLevel(level.value)"
+                >{{ level.label }}</button>
+              </div>
+            </div>
           </div>
           <ComposerVoiceSettings v-else-if="tab === 'voice'" />
           <ComposerAiSettings v-else :providers="providers">
@@ -175,7 +191,7 @@ import ComposerCountInput from './ComposerCountInput.vue'
 import ComposerVoiceSettings from './ComposerVoiceSettings.vue'
 import { useFloatingWindow } from './floatingWindow'
 import { trackFontScale, zoomOf } from '@/core/display/fontScale'
-import type { ChatProvider, ChatSettings, ChatSettingsPatch, CommandPolicy, SendAction } from './types'
+import type { ChatProvider, ChatSettings, ChatSettingsPatch, CommandPolicy, EdgeLevel, SendAction } from './types'
 
 type SettingsTab = 'chat' | 'voice' | 'ai'
 const TAB_KEYS: readonly SettingsTab[] = ['chat', 'voice', 'ai']
@@ -299,6 +315,18 @@ function onSelfCheckAuto(on: boolean): void {
 }
 const draftSendAction = ref<SendAction>('none')
 const draftCommandPolicy = ref<CommandPolicy>('user_approval')
+const draftEdgeLevel = ref<EdgeLevel>('base')
+const edgeLevels = computed<{ value: EdgeLevel; label: string; title: string }[]>(() => [
+  { value: 'base', label: t('gui.conversation.settings.edge_base'), title: t('gui.conversation.settings.edge_base_title') },
+  { value: 'low', label: t('gui.conversation.settings.edge_low'), title: t('gui.conversation.settings.edge_low_title') },
+  { value: 'mid', label: t('gui.conversation.settings.edge_mid'), title: t('gui.conversation.settings.edge_mid_title') },
+  { value: 'high', label: t('gui.conversation.settings.edge_high'), title: t('gui.conversation.settings.edge_high_title') },
+])
+
+function onEdgeLevel(level: EdgeLevel): void {
+  draftEdgeLevel.value = level
+  commit()
+}
 // A preset's number as text, 'custom' ("사용자 입력"), 'all' or 'checkpoint' ("체크포인트 사용").
 const draftRange = ref('20')
 // The typed "last N turns", used only while 'custom' is selected. It is raw text on
@@ -338,6 +366,7 @@ function resetDrafts(): void {
   draftCardFollowup.value = props.settings.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT
   draftSendAction.value = props.settings.sendAction
   draftCommandPolicy.value = props.settings.commandPolicy ?? 'user_approval'
+  draftEdgeLevel.value = props.settings.edgeContextLevel ?? 'base'
   draftSelfCheckAuto.value = props.settings.caseSelfCheckAutoApprove
   // A saved number that is not a preset reopens as "사용자 입력" with that number filled in.
   draftRange.value =
@@ -385,6 +414,7 @@ function buildChatPatch(): ChatSettingsPatch | null {
     if (draftCommandLimit.value !== (s.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT)) times.command_timeout_seconds = draftCommandLimit.value
     if (draftCardFollowup.value !== (s.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT)) times.card_followup_limit = draftCardFollowup.value
     if (draftCommandPolicy.value !== (s.commandPolicy ?? 'user_approval')) times.command_policy = draftCommandPolicy.value
+    if (draftEdgeLevel.value !== (s.edgeContextLevel ?? 'base')) times.edge_context_level = draftEdgeLevel.value
     return Object.keys(times).length ? times : null
   }
   const patch: ChatSettingsPatch = { send_action: draftSendAction.value }
@@ -405,8 +435,9 @@ function buildChatPatch(): ChatSettingsPatch | null {
   if (draftCommandLimit.value !== (s.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT)) patch.command_timeout_seconds = draftCommandLimit.value
   if (draftCardFollowup.value !== (s.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT)) patch.card_followup_limit = draftCardFollowup.value
   if (draftCommandPolicy.value !== (s.commandPolicy ?? 'user_approval')) patch.command_policy = draftCommandPolicy.value
+  if (draftEdgeLevel.value !== (s.edgeContextLevel ?? 'base')) patch.edge_context_level = draftEdgeLevel.value
   const unchanged = sameContext && patch.send_action === s.sendAction && !('timeout_seconds' in patch) && !('command_timeout_seconds' in patch)
-    && !('card_followup_limit' in patch) && !('command_policy' in patch)
+    && !('card_followup_limit' in patch) && !('command_policy' in patch) && !('edge_context_level' in patch)
   return unchanged ? null : patch
 }
 
@@ -580,6 +611,7 @@ function commit(): void {
 .csx-rows {
   display: grid;
   gap: var(--csx-row-gap);
+  container-type: inline-size;
 }
 
 /* Label left, value right, on one line; the label column is the same width in every tab. */
@@ -620,6 +652,59 @@ function commit(): void {
   color: var(--fg2-text);
   font: inherit;
   padding: 0 5px;
+}
+
+/* Four equal buttons in one frame, one of them chosen. */
+.csx-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: var(--csx-control-height);
+  box-sizing: border-box;
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
+  border-radius: var(--fg2-control-radius-sm);
+  overflow: hidden;
+}
+
+.csx-seg button {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--fg2-line-strong);
+  background: var(--fg2-field, var(--fg2-bg));
+  color: var(--fg2-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.csx-seg button:last-child {
+  border-right: 0;
+}
+
+.csx-seg button:hover {
+  color: var(--fg2-text);
+}
+
+.csx-seg button.is-on {
+  background: var(--fg2-selected);
+  color: var(--fg2-text);
+  font-weight: 700;
+}
+
+.csx-seg button:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+/* The window narrower than 320px (its padding and border off): the label goes above the value. */
+@container (max-width: 293.98px) {
+  .csx-rows .csx-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .csx-sub > span:empty {
+    display: none;
+  }
 }
 
 .csx-num {
