@@ -151,6 +151,16 @@
       "http_status": 422,
       "code": "invalid_request",
       "when": "原文の値を '***' に置き換えた行がある(reason=masked_substitution_suspect, details.lines)、またはディスクになかったU+FFFDが新たに入った(reason=replacement_char_introduced)。行の内容は応答に含めない。"
+    },
+    {
+      "http_status": 409,
+      "code": "chat_edge_step_missing",
+      "when": "「強」で抜けている段階があるため、チャットAIのソース変更を拒否した(details.missing_steps)。同じ要求を繰り返さず、抜けている段階と[今回だけ許可]ボタンをユーザーに伝える。"
+    },
+    {
+      "http_status": 409,
+      "code": "chat_edge_check_failed",
+      "when": "「強」で抜けている段階があるか確認できず拒否した。同じ要求を繰り返さず、確認できなかったことと[今回だけ許可]ボタンをユーザーに伝える。"
     }
   ]
 }

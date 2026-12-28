@@ -139,6 +139,9 @@ class AiInvokeStartRequest(BaseModel):
     # The mode the chat screen showed for this call (read_only / execute / edit_once / edit). The call is
     # taken with the narrower of it and the stored mode; it never widens the grant. Omitted: the stored mode. Chat only.
     client_source_access_mode: Optional[str] = None
+    # The [allow this time] the user pressed on a blocked answer: this one call may do what was blocked. Chat only, and
+    # only together with client_request_id.
+    edge_allowance_id: Optional[str] = None
 
 
 # the values client_provider_origin may take.

@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from flowgate.infra.process import route_logging
-from flowgate.ai.source.auth_outbound import verify_bearer
+from flowgate.ai.source.auth_outbound import chat_edge_refusal, verify_bearer
 from flowgate.flow.workflow.decision.service import (
     advance_workflow, get_workflow_sequence, normalize_continuation_instruction_mode,
     normalize_continuation_auto_approve_item_seqs, validate_continuation_auto_approve_item_seqs,
@@ -23,6 +23,7 @@ from flowgate.workspace.document.repository import documents as _db_documents
 from flowgate.flow.graph.http import v01_contact as _graph_contact
 from flowgate.workspace.document.workflow import process as _process_service
 from flowgate.account.identity.rbac.permission import has_permission
+from flowgate.shared import ai_run_ports
 from config import settings
 
 # The logger of ``routes``: the advance trail written from here keeps its logger name.
@@ -346,6 +347,10 @@ def _advance_after_auth(
             "invalid_auto_approve_item_seq",
             {"error": "invalid_auto_approve_item_seq", "detail": str(exc)},
         )
+    _edge = chat_edge_refusal(auth, needs_write=True)
+    if _edge is not None:
+        log("refused", status=_edge.status_code, code="chat_edge_refused")
+        return _edge
 
     try:
         result = advance_workflow(
@@ -423,6 +428,7 @@ def _advance_after_auth(
             return _refused(410, "work_plan_retired", {"error": "work_plan_retired", "doc_id": msg.split(":", 1)[1]})
         return _refused(400, msg.split(":", 1)[0], {"error": msg})
 
+    ai_run_ports.chat_edge_source_changed(auth)
     log("advanced", status=201)
     return JSONResponse(status_code=201, content=result)
 

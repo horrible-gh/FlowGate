@@ -40,6 +40,7 @@ class ChatSettingsPatch(BaseModel):
     command_timeout_seconds: Any = None
     card_followup_limit: Any = None
     provider_id: Any = None
+    edge_context_level: Any = None
 
 
 def _invalid_request(exc: chat_settings_service.ChatSettingsError) -> JSONResponse:
