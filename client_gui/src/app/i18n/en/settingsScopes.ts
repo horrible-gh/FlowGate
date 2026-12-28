@@ -266,7 +266,6 @@ export default {
       secret: 'Secret',
       secret_set: 'Registered',
       secret_unset: 'Not registered',
-      readonly_hint: 'Git settings are shown only. No secret input, author save, finalize change, disconnect or connection test on this screen.',
     },
     errors: {
       bad_response: 'The server answer is missing required values.',

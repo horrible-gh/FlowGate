@@ -19,6 +19,7 @@ from flowgate.workspace.conversation.media import text as message_text_service
 from flowgate.workspace.conversation.turns import wire_format as legacy_conversation
 from flowgate.workspace.conversation.repository import conversation_turns as turn_store
 from flowgate.workspace.document.core import service as document_service
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.conversation.turns.turn import (
     CONVERSATION_TYPE_CODES,
     ConversationTurnError,
@@ -363,6 +364,8 @@ def list_turns(
         from config import settings
         base = str(settings.CONTEXT or "").rstrip("/") + "/api/v1"
         for turn in response["turns"]:
+            if turn["speaker"] == "ai":
+                turn["body"] = ai_run_ports.chat_edge_ai_body(turn["body"])
             if turn.get("images"):
                 turn["images"] = [dict(image, url=message_image_service.conversation_image_url(
                     base, doc_id, image["image_id"])) for image in turn["images"]]
@@ -372,6 +375,7 @@ def list_turns(
         # An AI reads the page without the reader's own participant rows, read
         # boundary and null / empty fields. A session reader (the screen) gets the page above as is.
         return ai_response_slim.slim_turn_page(response)
+    response["turns"] = ai_run_ports.chat_edge_turns(doc_id, response["turns"])
     return response
 
 

@@ -77,6 +77,16 @@
       "http_status": 503,
       "code": "unavailable",
       "when": "`atomic_move_unavailable`"
+    },
+    {
+      "http_status": 409,
+      "code": "chat_edge_step_missing",
+      "when": "「강」에서 빠진 단계가 있어 채팅 AI의 소스 수정을 거부했다(details.missing_steps). 다시 요청하지 말고, 빠진 단계와 [이번만 허용] 버튼을 사용자에게 알린다."
+    },
+    {
+      "http_status": 409,
+      "code": "chat_edge_check_failed",
+      "when": "「강」에서 빠진 단계가 있는지 확인하지 못해 거부했다. 다시 요청하지 말고, 확인하지 못한 것과 [이번만 허용] 버튼을 사용자에게 알린다."
     }
   ]
 }

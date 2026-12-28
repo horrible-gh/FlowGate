@@ -59,6 +59,9 @@ EXEMPT: dict = {
     "flowgate/flow/card/scenario/routes.py::post_scenario_runs": "starts runs; stores ids and flags only",
     "flowgate/flow/card/scenario/routes.py::post_run_cancel": "cancels one run; stores no text",
     "flowgate/flow/card/scenario/routes.py::post_evidence_delete_request": "a person's session only; no text",
+    # Open to every token before and after: the disposal reason it stores is not checked for its encoding.
+    "flowgate/workspace/project/tree/routes.py::group_dispose":
+        "reads the token only to refuse a chat AI at the edge level high; the reason text is as unguarded as before",
 }
 
 

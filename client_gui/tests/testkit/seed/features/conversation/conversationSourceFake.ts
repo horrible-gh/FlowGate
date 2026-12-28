@@ -21,6 +21,8 @@ export interface ConversationFakeData {
   /** Run id to every stored command of the run, for a chat whose `activities` hold only its newest ones. */
   runCommands: Record<string, CommandRequestActivity[]>
   participants: ConversationParticipant[]
+  /** The signed-in person's key, given with the turns when set. */
+  myParticipantKey?: string
   settings: ChatSettings
   /** Run id to the statuses that successive `fetchRun` calls return (the last one repeats). */
   runs: Record<string, Array<'running' | 'finished'>>
@@ -68,6 +70,7 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
     activities: init.activities ?? {},
     runCommands: init.runCommands ?? {},
     participants: init.participants ?? [],
+    myParticipantKey: init.myParticipantKey,
     settings: init.settings ?? { ...DEFAULT_CHAT_SETTINGS },
     runs: init.runs ?? {},
     replies: init.replies ?? {},
@@ -123,7 +126,8 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
       if (query.afterSeq != null) list = all.filter((t) => t.seq > query.afterSeq!)
       if (query.beforeSeq != null) list = all.filter((t) => t.seq < query.beforeSeq!)
       const head = all.reduce((m, t) => Math.max(m, t.seq), 0)
-      return { turns: list.map((t) => ({ ...t })), participants: data.participants, myReadSeq: null, headSeq: head, nextAfterSeq: null, prevBeforeSeq: null }
+      return { turns: list.map((t) => ({ ...t })), participants: data.participants, myReadSeq: null, headSeq: head, nextAfterSeq: null, prevBeforeSeq: null,
+        ...(data.myParticipantKey ? { myParticipantKey: data.myParticipantKey } : {}) }
     },
     postTurn: async (chatId, input) => {
       nextSeq += 1
@@ -210,6 +214,7 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
       if ('command_timeout_seconds' in patch) data.settings.commandTimeoutSeconds = patch.command_timeout_seconds as number | null
       if ('card_followup_limit' in patch) data.settings.cardFollowupLimit = patch.card_followup_limit as number | null
       if ('case_self_check_auto_approve' in patch) data.settings.caseSelfCheckAutoApprove = patch.case_self_check_auto_approve as boolean
+      if (patch.edge_context_level) data.settings.edgeContextLevel = patch.edge_context_level as ChatSettings['edgeContextLevel']
       return { ...data.settings, sourceAccessScope: scope ?? null }
     },
     issueChatMention: async (chatId) => `@mention ${chatId}`,

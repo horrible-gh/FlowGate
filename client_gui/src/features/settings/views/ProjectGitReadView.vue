@@ -10,6 +10,7 @@
         <button type="button" class="fgs-btn sm" :disabled="loading" data-testid="git-refresh" @click="load">
           <SettingsIcon name="reset" size="sm" />{{ t('gui.settings.projects.refresh') }}
         </button>
+        <GitSettingsButton size="sm" :project-id="project.project_id" :read-only="!canEdit" data-testid="git-settings-open" @changed="onSaved" />
       </div>
     </div>
 
@@ -70,9 +71,6 @@
               <span class="fgs-pill" :class="view.config.has_secret ? 'ok' : 'off'">{{ t(view.config.has_secret ? 'gui.settings.projects.git.secret_set' : 'gui.settings.projects.git.secret_unset') }}</span>
             </div>
           </div>
-          <div class="fgs-line">
-            <span class="fgs-muted">{{ t('gui.settings.projects.git.readonly_hint') }}</span>
-          </div>
         </div>
       </template>
     </div>
@@ -80,23 +78,25 @@
 </template>
 
 <script setup lang="ts">
-// Project › Git: GET /projects/{project_id}/git/config only.
+// Project › Git: the saved values, read with GET /projects/{project_id}/git/config, and `Git settings`, which opens the
+// connection window of features/git. The button stays with an unconfigured or unreadable project, so it can be set here.
 // configured=false with config=null is Not configured — shown apart from a failed read (401 / 403 / 500 …),
 // which is never shown as Not configured. For a configured project: repository, provider, enabled, base
 // branch, default finalize action, author name / email and whether a secret is registered. The
-// secret itself (or its masked form) is never shown, restored or edited; there is no secret input,
-// author save, merge / push / wait edit, disconnect or connection test, and the Designer's
-// GitConnectWindow / DesignerGitPanel are not copied here. Git PUT / DELETE / test-connection /
-// provision / reconnect / finalize are never sent. Answers of an earlier project or an ended
-// session are dropped (the layout remounts this view per project).
-import { onMounted, ref } from 'vue'
+// secret itself (or its masked form) is never shown or restored; the panel itself has no input and
+// sends no change — the connection test, the save and the repository preparation are the window's.
+// Answers of an earlier project or an ended session are dropped (the layout remounts this view per project).
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
+import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
+import { GitSettingsButton } from '@/features/git'
 import SettingsIcon from '../SettingsIcon.vue'
 import { getProjectGitConfig } from '../api'
+import { refusalReason, useAccessLists } from '../capabilities'
 import { readErrorOf, type ReadError } from '../components/useProjectList'
 import { STALE, useLiveRequests } from '../components/useLiveRequests'
 import type { ProjectGitConfig, ProjectGitConfigView, ProjectRow } from '../types'
@@ -106,6 +106,12 @@ const props = defineProps<{ project: ProjectRow }>()
 const FINALIZE_ACTIONS: readonly string[] = ['merge', 'push', 'wait']
 
 const { t, te } = useI18n()
+// The answer the project list came with; the button is off only on a refusal, and the server checks the save again.
+const { projects } = useAccessLists()
+const canEdit = computed(() => {
+  const row = projects.value.find((item) => item.project_id === props.project.project_id)
+  return refusalReason(row?.capabilities, 'project.settings.edit') === null
+})
 const view = ref<ProjectGitConfigView | null>(null)
 const loading = ref(false)
 const error = ref<ReadError | null>(null)
@@ -152,7 +158,13 @@ function finalizeLabel(action: string): string {
   return FINALIZE_ACTIONS.includes(action) && te(key) ? `${t(key)} (${action})` : action
 }
 
-/** The GET (first load, Reload, Retry). It never calls another path. */
+/** Saved in the window: this screen and the Designer's Git tab read it again. */
+function onSaved(): void {
+  void load()
+  designerTaskbarPort.gitChanged?.()
+}
+
+/** The GET (first load, Reload, Retry, after a save). It never calls another path. */
 async function load() {
   // No token or no administrator access any more: nothing is sent, and every project view is ended.
   const at = requests.begin()

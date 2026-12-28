@@ -267,7 +267,7 @@ export default {
   },
   system_groups: {
     server: 'サーバー',
-    ai: 'AI · コマンド実行',
+    runtime: '実行環境',
   },
   page_sub: {
     me_account: 'ログイン情報とこのアカウントの画面表示',

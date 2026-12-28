@@ -765,6 +765,22 @@ user_chat_command_policy = table("user_chat_command_policy", *map(column, (
 user_chat_case_self_check = table("user_chat_case_self_check", *map(column, (
     "user_id", "auto_approve", "created_at", "updated_at")))
 
+user_chat_edge_level = table("user_chat_edge_level", *map(column, (
+    "user_id", "level", "created_at", "updated_at")))
+
+chat_edge_lines = table("chat_edge_lines", *map(column, (
+    "line_key", "sort_order", "text_ko", "text_en", "text_ja", "for_low", "for_mid", "for_high",
+    "only_when_step_missing", "enabled", "created_at", "updated_at")))
+
+chat_edge_calls = table("chat_edge_calls", *map(column, (
+    "token_id", "user_id", "project_id", "group_id", "doc_id", "ai_run_id", "level", "fallback", "turn_seq",
+    "allowance_id", "blocked_action", "missing_steps", "allow_text", "request_seq", "changed_source",
+    "source_before", "source_same", "edit_once_carry", "created_at", "updated_at")))
+
+chat_edge_allowances = table("chat_edge_allowances", *map(column, (
+    "allowance_id", "doc_id", "turn_seq", "blocked_token_id", "user_id", "state", "held_token_id", "held_run_id",
+    "created_at", "updated_at")))
+
 user_chat_execution_limits = table("user_chat_execution_limits", *map(column, (
     "user_id", "timeout_seconds", "command_timeout_seconds", "card_followup_limit", "created_at", "updated_at")))
 

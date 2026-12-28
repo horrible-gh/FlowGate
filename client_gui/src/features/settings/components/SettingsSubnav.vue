@@ -10,7 +10,7 @@
       <h3>{{ title }}</h3>
     </div>
     <slot name="head" />
-    <div class="subnav-list">
+    <div class="subnav-list" :class="{ grouped }">
       <template v-for="item in shown" :key="item.key">
         <div v-if="item.group" class="subnav-group">{{ item.group }}</div>
         <component
@@ -39,8 +39,9 @@
 // The pages of one settings scope, drawn under that scope in the settings navigation
 // (SettingsNav; mockup ⑩). An item with `to` is a route link, an item without
 // one emits `select` (in-page tabs), a disabled item is a scope that is not part of this step
-// ("준비 중"), a `group` item is a small heading. `title` (with the `mark` slot) and `back` are only
-// used by the retired Workspace views; the `head` slot holds a picker above the items.
+// ("coming soon"), a `group` item is a small heading with a line after it, and the items of such a
+// list are indented under it. `title` (with the `mark` slot) and `back` are only used by the retired
+// Workspace views; the `head` slot holds a picker above the items.
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -78,6 +79,7 @@ const RouterLinkComp = RouterLink
 // The phone opens the pages from its own list and has its own way back: only the tabs inside a page are left here.
 const phone = usePhoneFrame() !== null
 const shown = computed(() => (phone ? props.items.filter((item) => !item.to && !item.group && !item.disabled) : props.items))
+const grouped = computed(() => shown.value.some((item) => item.group))
 const notReady = computed(() => t('gui.settings.not_ready'))
 </script>
 
@@ -113,11 +115,24 @@ const notReady = computed(() => t('gui.settings.not_ready'))
 }
 
 .subnav-group {
-  padding: 10px 10px 4px;
-  color: var(--fg2-theme-muted, #647e99);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0 6px 2px;
+  color: color-mix(in srgb, var(--fg2-theme-muted, #91a4bb) 88%, var(--fg2-side, #0a1a2c));
   font-size: var(--fg2-theme-fs-xs, 10.5px);
-  font-weight: 800;
-  letter-spacing: 0.5px;
+  font-weight: 500;
+}
+
+.subnav-group::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--fg2-theme-line-strong, #22405f);
+}
+
+.subitem + .subnav-group {
+  margin-top: 14px;
 }
 
 .subitem {
@@ -185,6 +200,25 @@ const notReady = computed(() => t('gui.settings.not_ready'))
   width: auto;
   min-height: 36px;
   border-color: var(--fg2-theme-line-strong, #22405f);
+}
+
+/* Narrower screens hide the headings and wrap the items, so nothing is indented there. */
+@media (min-width: 781px) {
+  .subnav-list.grouped .subitem {
+    width: calc(100% - 12px);
+    margin-left: 12px;
+  }
+}
+
+/* The settings navigation is at its narrowest here: the indented labels get their width back from the space around them. */
+@media (min-width: 781px) and (max-width: 1080px) {
+  .subnav-list.grouped {
+    margin-left: -10px;
+  }
+
+  .subnav-list.grouped .subitem {
+    padding-right: 4px;
+  }
 }
 
 @media (max-width: 780px) {

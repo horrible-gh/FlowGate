@@ -13,7 +13,9 @@ from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
 from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 from flowgate.delivery.verify.runs import service as test_run_service
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.source.auth_outbound import _reader_user, is_chat_token, verify_bearer, worker_text_gate
+from flowgate.ai.source.auth_outbound import (
+    _reader_user, chat_edge_refusal, is_chat_token, verify_bearer, worker_text_gate,
+)
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.shared import ai_run_ports
@@ -684,9 +686,12 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
     api_only = _scenario_api_only(db_docs.get_by_id(ts_id))
     if api_only is not None:
         return JSONResponse(status_code=409, content=api_only)
+    refused = chat_edge_refusal(auth)
+    if refused is not None:
+        return refused
     from flowgate.delivery.verify.runs import asset as test_asset_service
     try:
-        return test_asset_service.update(
+        updated = test_asset_service.update(
             ts_id, path, expected_hash=body.expected_hash, content=body.content,
             actor_id=auth["issued_to"], locale=request.headers.get("x-locale") or "ko",
         )
@@ -694,6 +699,8 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
         if hasattr(exc, "status_code"):
             return _err(exc)
         raise
+    ai_run_ports.chat_edge_source_changed(auth)
+    return updated
 
 
 def _review_reads_evidence(auth, doc) -> bool:
