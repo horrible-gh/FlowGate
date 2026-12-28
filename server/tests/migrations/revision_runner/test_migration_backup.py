@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from db_migration import backup
 from db_migration.backup import back_up, list_backups, prune_backups
 from db_migration.errors import BackupError, RevisionFailed
 from db_migration.runner import apply_revisions
@@ -111,6 +112,39 @@ def test_backups_made_at_the_same_moment_all_remain(database, folder, judged):
     assert len(set(saved)) == 8
     assert backup_files(database) == set(saved)
     assert {judged(Target("sqlite", path=str(path)), folder).version for path in saved} == {"items"}
+
+
+def test_cleanup_leaves_a_journal_made_once_the_name_is_free(database, first_name, monkeypatch):
+    partial = Path(f"{first_name}.partial")
+    journal = Path(f"{partial}-journal")
+    unlink = Path.unlink
+
+    def taken_at_once(self, *args, **kwargs):
+        unlink(self, *args, **kwargs)
+        if self == partial:
+            journal.write_text("made by another", encoding="utf-8")
+
+    monkeypatch.setattr(backup, "_MOVES", False, raising=False)
+    monkeypatch.setattr(Path, "unlink", taken_at_once)
+    back_up(database, "goal", MOMENT)
+
+    assert journal.read_text(encoding="utf-8") == "made by another"
+
+
+def test_cleanup_leaves_the_files_under_a_name_given_away_by_a_rename(database, first_name, monkeypatch):
+    partial = Path(f"{first_name}.partial")
+    theirs = [partial, Path(f"{partial}-journal")]
+
+    def renamed_and_taken(own, saved):
+        os.rename(own, saved)
+        for file in theirs:
+            file.write_text("made by another", encoding="utf-8")
+
+    monkeypatch.setattr(backup, "_MOVES", True, raising=False)
+    monkeypatch.setattr(backup, "_publish", renamed_and_taken)
+    back_up(database, "goal", MOMENT)
+
+    assert [file.read_text(encoding="utf-8") for file in theirs] == ["made by another"] * 2
 
 
 def test_unfinished_copy_of_another_call_is_left_alone(database, first_name):
