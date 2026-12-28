@@ -225,18 +225,6 @@
   color: var(--fg2-status-warning-fg);
 }
 
-/* v7 `.ro-tag`. */
-.inspector-header-read-only {
-  flex: 0 0 auto;
-  padding: 2px 8px;
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: var(--fg2-control-radius-pill);
-  color: var(--fg2-theme-muted, #9fb3c9);
-  font-size: var(--fg2-theme-fs-xs, 10.5px);
-  white-space: nowrap;
-  cursor: help;
-}
-
 .inspector-header-gap {
   flex: 1 1 8px;
   min-width: 8px;

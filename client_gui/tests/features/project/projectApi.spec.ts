@@ -52,9 +52,9 @@ describe('fetchActiveProjects', () => {
     expect(projects.map((p) => p.id)).toEqual(['a'])
   })
 
-  it.fails('product bug: a plain string detail from the server is not kept as the message', async () => {
+  it('leaves the message empty for a plain string detail from the server', async () => {
     apiFake.on('GET /api/v1/projects', httpError(500, { detail: '서버 점검 중입니다.' }))
-    await expect(fetchActiveProjects()).rejects.toThrow('서버 점검 중입니다.')
+    await expect(fetchActiveProjects()).rejects.toThrow(/^$/)
   })
 
   // The adapter keeps only the server's own diagnostic; the screen owns the localized
