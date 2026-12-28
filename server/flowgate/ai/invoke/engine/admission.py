@@ -347,6 +347,9 @@ def start_run(
     # True only for the call interaction.chat.runtime.card_followup makes when a card run stops: while a card
     # holds the Flow it is refused (and retried) instead of being taken as a read chat. Internal only.
     chat_followup: bool = False,
+    # The [allow this time] of a blocked answer the user starts this chat call with (validated by the route); the
+    # token takes it. Chat only.
+    edge_allowance_id: Optional[str] = None,
 ) -> dict:
     """Admit and launch a run. mention_builder(raw_token, scratch_dir) builds the
     worker mention through the exact token_routes path so the prompt the AI reads
@@ -531,7 +534,8 @@ def start_run(
         "action_scope": action_scope,
         # The settings marker is cleared before the worker starts. Keep the winning
         # token's identity so Graph reads can report the mode after that commit.
-        "chat_edit_once_token_id": issue["token_id"] if issue.get("one_shot_claimed") else None,
+        "chat_edit_once_token_id": (
+            issue["token_id"] if issue.get("one_shot_claimed") or issue.get("edit_once_carried") else None),
         # Top-level review provenance while the run is live. Finished review provenance
         # remains append-only in document_reviews via review_run_id and row ordering.
         "review_intent": review_intent,

@@ -17,6 +17,7 @@ from flowgate.ai.invoke.routes_support import (
 )
 from flowgate.ai.invoke.start_checks import StartPlan
 from flowgate.ai.invoke.start_fields import chat_start_requests
+from flowgate.shared import ai_run_ports
 
 logger = logging.getLogger("flowgate.ai.invoke.routes")
 
@@ -39,9 +40,9 @@ def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
                 with chat_start_requests.admitting(user_id, doc_ref, request_id, claim.token):
                     result = start(**kwargs)
             except BaseException:
+                ai_run_ports.chat_edge_allowance_start_failed(body.edge_allowance_id)
                 if chat_start_requests.release(user_id, doc_ref, request_id, claim.token):
-                    chat_start_requests.spend_stopped_edit_once(
-                        user_id, kwargs["project_id"], kwargs["group_id"], body.client_source_access_mode)
+                    _spend_stopped_edit_once(user_id, kwargs["project_id"], kwargs["group_id"], body)
                 raise
             run_id = str((result or {}).get("run_id") or "")
             if run_id:
@@ -60,6 +61,14 @@ def _settling_start_claim(claim, user_id: str, body: "AiInvokeStartRequest"):
             return result
         return run
     return wrap
+
+
+def _spend_stopped_edit_once(user_id: str, project_id: str, group_id: str, body: "AiInvokeStartRequest") -> None:
+    """The user stopped this press before it started: its edit-once is over. One that would have gone on with the
+    edit-once of a blocked call spends nothing: the allowance is ready again, and so is that edit-once."""
+    if not ai_run_ports.chat_edge_allowance_carries(body.edge_allowance_id):
+        chat_start_requests.spend_stopped_edit_once(
+            user_id, project_id, group_id, body.client_source_access_mode)
 
 
 def prepare_launch(plan: StartPlan, continuous_first_hop: bool):
@@ -141,12 +150,20 @@ def prepare_launch(plan: StartPlan, continuous_first_hop: bool):
             })
         if start_claim.kind == chat_start_requests.CANCELLED:
             # B: the user stopped this press before it reached admission.
-            chat_start_requests.spend_stopped_edit_once(
-                user_id, body.project, group_id, body.client_source_access_mode)
+            _spend_stopped_edit_once(user_id, body.project, group_id, body)
             return JSONResponse(status_code=409, content={
                 "code": "start_cancelled",
                 "message": "This AI call was stopped before it started.",
             })
+        # after the resend check: a resend of the press that took the allowance is told its run above.
+        if body.edge_allowance_id is not None:
+            try:
+                ai_run_ports.chat_edge_allowance_check(body.edge_allowance_id, body.doc_ref, user_id)
+            except BaseException as exc:
+                chat_start_requests.release(user_id, body.doc_ref or "", body.client_request_id, start_claim.token)
+                if isinstance(exc, HTTPException):
+                    return _err(exc)
+                raise
     return project_lease_owner, start_claim
 
 
@@ -211,6 +228,7 @@ def launch(plan: StartPlan, mention_builder, issue_builder, project_lease_owner,
             client_provider_origin=body.client_provider_origin,
             client_device=body.client_device,
             client_source_access_mode=body.client_source_access_mode,
+            **({"edge_allowance_id": body.edge_allowance_id} if body.edge_allowance_id is not None else {}),
         )
     except HTTPException as exc:
         if recovery_exec_id:

@@ -545,6 +545,53 @@
   opacity: var(--fg2-control-disabled-opacity);
 }
 
+/* The work the strong edge level blocked and its one button (edgeAllow.ts). */
+.tl-edge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fg2-line-strong);
+  font-size: 11px;
+}
+
+.tl-edge-text {
+  width: 100%;
+  margin: 0;
+  color: var(--fg2-text);
+  overflow-wrap: anywhere;
+}
+
+.tl-edge-btn {
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--fg2-blue);
+  border-radius: var(--fg2-control-radius-pill);
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-status-info-fg);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tl-edge-btn:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 1px;
+}
+
+.tl-edge-btn:disabled {
+  cursor: not-allowed;
+  opacity: var(--fg2-control-disabled-opacity);
+}
+
+.tl-edge-done {
+  color: var(--fg2-status-success-fg);
+  font-weight: 600;
+}
+
 .tl-note {
   margin: 5px 0 0;
   font-size: var(--fg2-theme-fs-xs, 10px);

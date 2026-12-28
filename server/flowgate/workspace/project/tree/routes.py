@@ -25,7 +25,8 @@ from starlette.requests import Request
 
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.account.identity.rbac.permission import has_permission
-from flowgate.ai.source.auth_outbound import verify_bearer
+from flowgate.ai.source.auth_outbound import chat_edge_refusal, is_chat_token, verify_bearer
+from flowgate.shared import ai_run_ports
 
 router = APIRouter(prefix="/api/v1", tags=["Tree"])
 
@@ -168,6 +169,24 @@ def _seal_under_root(root, path: str):
     return candidate
 
 
+def _entries(path) -> int:
+    """How many files and folders are there at ``path``, itself included."""
+    return 1 + sum(1 for _ in path.rglob("*")) if path.exists() else 0
+
+
+def _delete(auth: dict, path, is_folder: bool) -> None:
+    """Delete the file or folder. A chat AI changed the source when something is gone, also when the rest of a folder
+    could not be deleted."""
+    before = _entries(path) if is_chat_token(auth) else 0
+    try:
+        document_write_ports.write_gate(
+            "paths", [] if is_folder else [path], lambda: shutil.rmtree(path) if is_folder else path.unlink(),
+            trees=[path] if is_folder else [])
+    finally:
+        if before and _entries(path) < before:
+            ai_run_ports.chat_edge_source_changed(auth)
+
+
 @router.delete("/projects/{project_id}/files", response_class=JSONResponse)
 def delete_src_path(request: Request, project_id: str, body: SrcDeleteRequest):
     """Delete one file or directory from the base checkout, or from a group's worktree."""
@@ -183,6 +202,9 @@ def delete_src_path(request: Request, project_id: str, body: SrcDeleteRequest):
         return _err(400, "INVALID_PATH", "project root cannot be deleted")
     if body.type not in ("file", "folder"):
         return _err(400, "TYPE_MISMATCH", "type must be file or folder")
+    refused = chat_edge_refusal(auth, needs_write=True)
+    if refused is not None:
+        return refused
 
     if group_id:
         from flowgate.delivery.report.tr2 import file_policy as tr2_policy
@@ -206,7 +228,7 @@ def delete_src_path(request: Request, project_id: str, body: SrcDeleteRequest):
                 if actual_type != body.type:
                     return _err(409, "TYPE_MISMATCH", "path type does not match request")
                 try:
-                    document_write_ports.write_gate("paths", [] if actual_type == "folder" else [full_path], lambda: shutil.rmtree(full_path) if actual_type == "folder" else full_path.unlink(), trees=[full_path] if actual_type == "folder" else [])
+                    _delete(auth, full_path, actual_type == "folder")
                 except OSError:
                     return _err(500, "DELETE_FAILED", "failed to delete path")
         except tr2_policy.Tr2FilePolicyError as exc:
@@ -223,7 +245,7 @@ def delete_src_path(request: Request, project_id: str, body: SrcDeleteRequest):
         if not full_path.exists(): return _err(404, "NOT_FOUND", "path does not exist")
         actual_type = "folder" if full_path.is_dir() else "file" if full_path.is_file() else ""
         if actual_type != body.type: return _err(409, "TYPE_MISMATCH", "path type does not match request")
-        try: document_write_ports.write_gate("paths", [] if actual_type == "folder" else [full_path], lambda: shutil.rmtree(full_path) if actual_type == "folder" else full_path.unlink(), trees=[full_path] if actual_type == "folder" else [])
+        try: _delete(auth, full_path, actual_type == "folder")
         except OSError: return _err(500, "DELETE_FAILED", "failed to delete path")
 
     from flowgate.delivery.gate.merge import review as git_service
@@ -491,6 +513,10 @@ async def group_dispose(request: Request, group_id: str):
         body = {}
     reason_option = str(body.get("reason_option", "")).strip()
     reason_detail = str(body.get("reason_detail", "")).strip()
+    auth = await anyio.to_thread.run_sync(lambda: verify_bearer(request))
+    refused = await anyio.to_thread.run_sync(chat_edge_refusal, auth, True)
+    if refused is not None:
+        return refused
     def dispose():
         from flowgate.flow.graph.engine.errors import GraphApiError
         from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -501,9 +527,12 @@ async def group_dispose(request: Request, group_id: str):
             return process_service.dispose_group(
                 group_id, reason_option=reason_option, reason_detail=reason_detail)
         try:
-            return with_flow_guard(group_id, write)
+            disposed = with_flow_guard(group_id, write)
         except GraphApiError as exc:
             raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+        if isinstance(auth, dict) and disposed.get("status") == "success":
+            ai_run_ports.chat_edge_source_changed(auth)
+        return disposed
 
     result = await anyio.to_thread.run_sync(dispose)
     # (rework): a group disposal must propagate over SSE so already-open

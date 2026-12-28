@@ -18,9 +18,32 @@ ON_TEST_CARD = "on_test_card"
 API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 SOURCE_CHANGES = "source_changes"
+# the edge level of a chat call (interaction/chat/edge)
+CHAT_EDGE_LEVEL = "chat_edge_level"
+CHAT_EDGE_ISSUED = "chat_edge_issued"
+CHAT_EDGE_PROMPT = "chat_edge_prompt"
+CHAT_EDGE_ANSWERED = "chat_edge_answered"
+CHAT_EDGE_TURNS = "chat_edge_turns"
+CHAT_EDGE_AI_BODY = "chat_edge_ai_body"
+CHAT_EDGE_SOURCE_REFUSAL = "chat_edge_source_refusal"
+CHAT_EDGE_SOURCE_CHANGED = "chat_edge_source_changed"
+CHAT_EDGE_EDIT_ONCE_COMMITTED = "chat_edge_edit_once_committed"
+CHAT_EDGE_HANDED_OVER = "chat_edge_handed_over"
+# the allowance ([allow this time]) a chat call is started with
+CHAT_EDGE_ALLOWANCE_CHECK = "chat_edge_allowance_check"
+CHAT_EDGE_ALLOWANCE_CARRIES = "chat_edge_allowance_carries"
+CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
+CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
-              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES)
+              ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES,
+              CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
+              CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
+              CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED)
+
+# the level of a chat that has none
+CHAT_EDGE_BASE = "base"
 
 # the error code of an ``api_only_refusal`` / ``new_scenario_refusal`` answer: a test card's TS goes through the
 # scenario API only
@@ -137,3 +160,93 @@ def source_changes(scenario: dict) -> dict:
     the cases whose pass stands with the files changed since their runs, by the commit the runs were made on:
     ``{"cases", "source_commit", "paths" (None: not told), "partial"}``."""
     return _call(SOURCE_CHANGES, scenario)
+
+
+# The edge level of a chat call. With no handler registered every chat is one without a level.
+
+def chat_edge_level(user_id: Optional[str]) -> tuple[str, bool]:
+    """``(level, fallback)`` a chat token of the user is issued with; ``fallback``: the level could not be read."""
+    return _call(CHAT_EDGE_LEVEL, user_id) if registered(CHAT_EDGE_LEVEL) else (CHAT_EDGE_BASE, False)
+
+
+def chat_edge_issued(token: dict, level: str, fallback: bool, **call) -> None:
+    """The chat token ``token`` (the values of its row) was issued with this level. ``call``: ``followup`` (FlowGate
+    called the chat again on its own), ``allowance_id`` and ``carried`` (what the call was started with)."""
+    if registered(CHAT_EDGE_ISSUED):
+        _call(CHAT_EDGE_ISSUED, token, level, fallback, **call)
+
+
+def chat_edge_prompt(prompt: str, call: dict, locale: Optional[str]) -> str:
+    """``prompt``, settled for the AI, with the lines of the level of the chat call ``call`` at its end."""
+    return _call(CHAT_EDGE_PROMPT, prompt, call, locale) if registered(CHAT_EDGE_PROMPT) else prompt
+
+
+def chat_edge_answered(token_id: str, seq: int, body: str, based_on_seq: int) -> None:
+    """The chat call of ``token_id`` wrote the turn ``seq`` with this body, having read up to ``based_on_seq``."""
+    if registered(CHAT_EDGE_ANSWERED):
+        _call(CHAT_EDGE_ANSWERED, token_id, seq, body, based_on_seq)
+
+
+def chat_edge_turns(doc_id: str, turns: list[dict]) -> list[dict]:
+    """The turns of a conversation as a signed-in screen gets them (``edge_context``); never for an AI."""
+    return _call(CHAT_EDGE_TURNS, doc_id, turns) if registered(CHAT_EDGE_TURNS) else turns
+
+
+def chat_edge_ai_body(body: str) -> str:
+    """The body of an AI's turn as another AI reads it: without the marker line of a blocked answer."""
+    return _call(CHAT_EDGE_AI_BODY, body) if registered(CHAT_EDGE_AI_BODY) else body
+
+
+def chat_edge_source_refusal(auth: Optional[dict], needs_write: bool = False) -> Optional[dict]:
+    """Why the chat AI behind the token ``auth`` may not change the source now (``status``, ``code``, ``message``,
+    ``missing_steps``), or None; anyone else always may. Asked right before the change; ``chat_edge_source_changed``
+    tells that it was made. ``needs_write``: the path does not judge the chat's mode itself."""
+    return (_call(CHAT_EDGE_SOURCE_REFUSAL, auth, needs_write)
+            if registered(CHAT_EDGE_SOURCE_REFUSAL) else None)
+
+
+def chat_edge_source_changed(auth: Optional[dict]) -> None:
+    """The caller behind ``auth`` changed the source, and the change is there; recorded for a chat AI only. Never for a
+    request that failed or left the source as it was."""
+    if registered(CHAT_EDGE_SOURCE_CHANGED):
+        _call(CHAT_EDGE_SOURCE_CHANGED, auth)
+
+
+def chat_edge_refusal_detail(refusal: dict) -> dict:
+    """The ``detail`` of an HTTP answer that tells ``refusal``."""
+    return {key: refusal[key] for key in ("code", "message", "missing_steps")}
+
+
+def chat_edge_edit_once_committed(token_id: str) -> None:
+    """The chat call has the edit-once for good; runs in the transaction that commits it."""
+    if registered(CHAT_EDGE_EDIT_ONCE_COMMITTED):
+        _call(CHAT_EDGE_EDIT_ONCE_COMMITTED, token_id)
+
+
+def chat_edge_handed_over(token_id: str) -> None:
+    """The copied mention of the chat call is about to leave: no run of its own marks where it starts."""
+    if registered(CHAT_EDGE_HANDED_OVER):
+        _call(CHAT_EDGE_HANDED_OVER, token_id)
+
+
+def chat_edge_allowance_check(allowance_id: str, doc_id: Optional[str], user_id: str) -> None:
+    """The user's chat call may be started with this allowance now, else an HTTPException."""
+    _call(CHAT_EDGE_ALLOWANCE_CHECK, allowance_id, doc_id, user_id)
+
+
+def chat_edge_allowance_carries(allowance_id: Optional[str]) -> bool:
+    """The call this allowance starts goes on with the edit-once of the blocked call."""
+    return bool(allowance_id and registered(CHAT_EDGE_ALLOWANCE_CARRIES)
+                and _call(CHAT_EDGE_ALLOWANCE_CARRIES, allowance_id))
+
+
+def chat_edge_allowance_hold(allowance_id: str, token: dict, carried: bool) -> None:
+    """The chat token ``token`` takes the allowance, in the transaction that stores it; an HTTPException when another
+    call was first."""
+    _call(CHAT_EDGE_ALLOWANCE_HOLD, allowance_id, token, carried)
+
+
+def chat_edge_allowance_start_failed(allowance_id: Optional[str]) -> None:
+    """The start request with this allowance failed: its call gives back what it took."""
+    if allowance_id and registered(CHAT_EDGE_ALLOWANCE_START_FAILED):
+        _call(CHAT_EDGE_ALLOWANCE_START_FAILED, allowance_id)
