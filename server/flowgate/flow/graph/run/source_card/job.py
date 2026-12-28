@@ -2,7 +2,10 @@
 and one for each edit-mode chat run, which asks for the jobs of its cards.
 
 A chat run's job (``_split``) is stored before anything of the run's commits is read, so whatever fails afterwards is
-tried again from there. It ends only when the job of every card is stored.
+tried again from there. It ends only when the job of every card is stored. A run whose end was never told ended where the
+next chat run started, or where the branch stood when its job was stored: a chat that gets no cards (one called from the
+mobile screen) has that done before its AI starts (``request_unasked``), so its commits stay out of the earlier chat's card.
+Where the branch stood is read at once; when it cannot be, the job reads it later for the time it was stored (``_stood_at``).
 
 A card's job holds the Group's Git lock, so the branch does not move while it judges and writes. What it asks for is in
 its payload and never judged again; only whether the card is still to be made is: a card made before a crash is found by
@@ -79,11 +82,26 @@ def request_chat(group_id: str, run_id: str, *, doc_id: Optional[str], start_hea
 
 
 def request_unasked(group_id: str, wake: bool = False) -> None:
-    """The chat runs that ended without their job, whose end was never told or could not be stored, get it now."""
+    """The chat runs that ended without their job, whose end was never told or could not be stored, get it now. Where
+    each of them ended is settled here too, so no commit made later is taken for its work."""
     from flowgate.ai.invoke.repository import ai_invoke_runs
     for run in pending.unasked(group_id):
-        request_chat(group_id, run["run_id"], doc_id=run["doc_id"], start_head=run["start_head"], end_head=None,
+        request_chat(group_id, run["run_id"], doc_id=run["doc_id"], start_head=run["start_head"],
+                     end_head=_end_by_now(group_id, run),
                      requested_by=(ai_invoke_runs.get(run["run_id"]) or {}).get("issued_to"), wake=wake)
+
+
+def _end_by_now(group_id: str, run: dict) -> Optional[str]:
+    """``_end_untold`` of a chat run without a job. None: it cannot be told now, and the job settles it for this moment
+    when it runs."""
+    try:
+        _project, root, branch = reflection.flow_source(group_id)
+        if root is None or not branch or not _exists(root, run["start_head"]):
+            return None
+        return _end_untold(group_id, root, run["run_id"], run["start_head"], f"refs/heads/{branch}")
+    except Exception:
+        _log.warning("where chat run %s left %s cannot be told now", run["run_id"], group_id, exc_info=True)
+        return None
 
 
 # ── running ──────────────────────────────────────────────────────────────────
@@ -240,7 +258,7 @@ def _split(ctx: store.JobContext, group: dict) -> str:
     if not all(_exists(root, sha) for sha in (start, end or head, head)):
         return "commits_gone"
     if end is None:
-        end = _end_untold(group_id, root, asked["origin_id"], start, head)
+        end = _end_untold(group_id, root, asked["origin_id"], start, head, asked_at=str(ctx.job["created_at"]))
         store.job_write(ctx, payload={**asked, "end_head": end})        # another try means the same commits
     attached = reflection.node_of_document(group_id, asked.get("doc_id"))
     cards = 0
@@ -248,10 +266,7 @@ def _split(ctx: store.JobContext, group: dict) -> str:
                                   run_store.committed_attempts(group_id)):
         store.ensure_lease(ctx)
         if attached and segment.card != BASE_PULL_PALETTE_ID:
-            for sha in segment.commits:
-                if split.is_ancestor(root, sha, head):
-                    reflection.record_direct_commit(group_id=group_id, node_key=attached, commit_sha=sha, root=root,
-                                                    project_id=project_id)
+            _work_of(group_id, project_id, root, attached, segment.commits, head)
             continue
         if not request(project_id, group_id, origin=CHAT, origin_id=asked["origin_id"], start_head=segment.start_head,
                        end_head=segment.end_head, card=segment.card, requested_by=ctx.job.get("requested_by"),
@@ -261,15 +276,53 @@ def _split(ctx: store.JobContext, group: dict) -> str:
     return f"cards:{cards}"
 
 
-def _end_untold(group_id: str, root: Path, run_id: str, start: str, head: str) -> str:
-    """Where the branch stood when a chat run ended nobody told about: where the next chat run started, else now. What
-    cards made in between is left out in any case (``split.segments``)."""
+def _work_of(group_id: str, project_id: str, root: Path, node_key: str, commits: tuple, head: str) -> None:
+    """The commits the branch still has are told as work of the card ``node_key``."""
+    for sha in commits:
+        if split.is_ancestor(root, sha, head):
+            reflection.record_direct_commit(group_id=group_id, node_key=node_key, commit_sha=sha, root=root,
+                                            project_id=project_id)
+
+
+def keep_on_card(group_id: str, *, doc_id: Optional[str], start_head: Optional[str]) -> None:
+    """A chat that gets no cards ended. When it belongs to a card's document its work since ``start_head`` goes to that
+    card, as any chat's does; what it pulled is told nowhere. No job stands for it, so no next card waits. Never raises."""
+    try:
+        node_key = reflection.node_of_document(group_id, doc_id) if start_head else None
+        if node_key is None or read_ownership(group_id).state in ("v01", "conflict"):
+            return
+        project_id, root, branch = reflection.flow_source(group_id)
+        if root is None or not branch:
+            raise _Later("no_worktree")
+        head = f"refs/heads/{branch}"
+        for segment in split.segments(root, start_head, head, upstream_name(project_id, group_id),
+                                      run_store.committed_attempts(group_id)):
+            if segment.card != BASE_PULL_PALETTE_ID:
+                _work_of(group_id, project_id, root, node_key, segment.commits, head)
+    except Exception:
+        _log.warning("work of the chat %s in %s not told on its card", doc_id, group_id, exc_info=True)
+
+
+def _end_untold(group_id: str, root: Path, run_id: str, start: str, head: str, asked_at: Optional[str] = None) -> str:
+    """Where the branch stood when a chat run ended nobody told about: where the next chat run started, else where it
+    stood at ``asked_at``, when the run's job was stored (None: now). What cards made in between is left out in any case
+    (``split.segments``)."""
     from flowgate.ai.invoke.repository import chat_ai_leases
     later = {run["start_head"] for run in chat_ai_leases.started_runs(group_id)
              if run["run_id"] != run_id and run["start_head"] != start and _exists(root, run["start_head"])
              and split.is_ancestor(root, start, run["start_head"]) and split.is_ancestor(root, run["start_head"], head)}
-    return min(later, key=lambda sha: int(split.git(root, "rev-list", "--count", sha)), default=None) \
-        or split.git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip()
+    then = _stood_at(root, head, asked_at) if asked_at else \
+        split.git(root, "rev-parse", "--verify", f"{head}^{{commit}}").strip()
+    return min(later | {then}, key=lambda sha: int(split.git(root, "rev-list", "--count", sha)))
+
+
+def _stood_at(root: Path, head: str, at: str) -> str:
+    """Where the branch stood at ``at``, as far as it still holds that. Its own log tells, to the second; a branch
+    without one is read by the times of its commits."""
+    moment = int(_time(at).timestamp())
+    stood = split.git(root, "rev-parse", "--verify", f"{head}@{{{moment}}}", ok=(0, 128)).strip() \
+        or split.git(root, "rev-list", "-1", "--first-parent", f"--before={moment}", head).strip()
+    return split.git(root, "merge-base", stood, head).strip()
 
 
 # ── one card ─────────────────────────────────────────────────────────────────
@@ -394,9 +447,14 @@ def _locale(chat_doc_id: Optional[str]) -> str:
     return found if found in ("ko", "en", "ja") else "ko"
 
 
+def _time(stamp: str) -> datetime:
+    told = datetime.fromisoformat(stamp)
+    return told if told.tzinfo else told.replace(tzinfo=_JST)
+
+
 def _label(kind: str, job: dict, locale: str, group: dict) -> str:
-    asked_at = datetime.fromisoformat(str(store._payload_of(job).get("asked_at") or job["created_at"]))
-    at = (asked_at if asked_at.tzinfo else asked_at.replace(tzinfo=_JST)).astimezone(_JST).strftime("%m/%d %H:%M")
+    asked_at = _time(str(store._payload_of(job).get("asked_at") or job["created_at"]))
+    at = asked_at.astimezone(_JST).strftime("%m/%d %H:%M")
     branch = upstream_name(job["project_id"], group["group_id"]) or ""
     return LABELS[kind][locale].format(at=at, branch=branch).strip()[:LABEL_MAX_LEN]
 

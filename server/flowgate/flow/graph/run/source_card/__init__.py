@@ -1,6 +1,6 @@
 """The cards the server makes for source changes no card made: what an edit-mode chat committed, and a pull of the
 upstream branch into the Flow branch. They are done from the moment they are put in, and no AI runs in them. Taken back
-by a rewind, they are run again by the server, without an AI as well.
+by a rewind, they are run again by the server, without an AI as well. A chat called from the mobile screen gets none.
 
     split       the commits between two positions of the Flow branch, taken apart into cards
     placement   where a card goes on the first line, and a definition with it put in (pure)
