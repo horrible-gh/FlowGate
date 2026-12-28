@@ -59,8 +59,7 @@ describe('draft editor saves', () => {
     expect(editor.status()).toBe('idle')
   })
 
-  // Product bug: a refused save stays 'pending' because the retry schedule overwrites the 'error' status.
-  it.fails('product bug: a failed save shows error, and the next edit is sent after the normal save delay', async () => {
+  it('a failed save shows error, and the next edit is sent after the normal save delay', async () => {
     const { editor, saves } = editorFake()
     editor.apply({ type: 'add_node', node: draftNode('tmp_b') })
     await clock.advance(DRAFT_DELAY_MS)
