@@ -452,9 +452,14 @@ export default {
   },
   sidebar: {
     help: '도움말',
-    help_unavailable: '도움말은 아직 준비 중입니다.',
     version: `${PRODUCT_NAME} v0.2`,
     build: 'Build {build}',
+  },
+  help: {
+    open_failed: '도움말을 열지 못했습니다',
+    version: '버전',
+    build: '빌드',
+    version_failed: '버전을 불러오지 못했습니다',
   },
   dashboard: {
     greeting_line1: '좋은 하루입니다.',

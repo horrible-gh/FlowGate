@@ -227,7 +227,8 @@ export type DesignerMenuKey = 'file' | 'edit' | 'run' | 'view' | 'window' | 'hel
 
 /** One row of a menu. `label` is an i18n key under `gui.designer.top.items`. */
 export type DesignerMenuEntry =
-  | { kind: 'command'; command: DesignerTopCommand; label: string }
+  /** `external`: the command opens a new browser tab (the row shows the mark for it). */
+  | { kind: 'command'; command: DesignerTopCommand; label: string; external?: true }
   | { kind: 'recent'; recent: DesignerRecentKind; label: string }
   | { kind: 'density'; label: string }
   /** the alignment / layout submenu (DESIGNER_ARRANGE_GROUPS). */
@@ -242,6 +243,7 @@ export interface DesignerMenu {
 }
 
 const item = (cmd: DesignerTopCommand, label: string): DesignerMenuEntry => ({ kind: 'command', command: cmd, label })
+const externalItem = (cmd: DesignerTopCommand, label: string): DesignerMenuEntry => ({ kind: 'command', command: cmd, label, external: true })
 const separator: DesignerMenuEntry = { kind: 'separator' }
 
 /** The six menus in display order. No AI menu, no Save / Save As. */
@@ -321,7 +323,7 @@ export const DESIGNER_MENUS: readonly DesignerMenu[] = [
   },
   {
     key: 'help',
-    entries: [item('help.shortcuts', 'shortcuts'), item('help.guide', 'guide'), separator, item('help.about', 'about')],
+    entries: [externalItem('help.shortcuts', 'shortcuts'), externalItem('help.guide', 'guide'), separator, item('help.about', 'about')],
   },
 ]
 

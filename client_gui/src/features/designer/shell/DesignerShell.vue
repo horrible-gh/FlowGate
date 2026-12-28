@@ -198,7 +198,7 @@
 // target already exists: the Window menu shows / hides the left and right Docks and moves to
 // their tabs through the same layout fields the Docks use, and the run buttons switch to
 // ■ Stop and back. Edit, run execution, Canvas zoom, search, Inspector / Minimap display,
-// help, notifications, AI, settings, user are left to later Feature groups.
+// notifications, AI, settings, user are left to later Feature groups. The Help menu is emitted to the workspace.
 //
 // work target. The Project context (the current Project id) is not a
 // selection, so entering the Designer leaves it without a work target: the
@@ -315,6 +315,8 @@ const emit = defineEmits<{
   'close-designer': []
   /** The Git tool asked for the Git station, which the workspace shows as a window or a tab. */
   'git-station': []
+  /** The Help menu: a page of the help site, or the version window. The workspace opens both (this Shell calls no API). */
+  'open-help': [item: 'shortcuts' | 'tutorial' | 'about']
 }>()
 
 const projectStore = useProjectStore()
@@ -652,6 +654,15 @@ function onTopCommand(command: DesignerTopCommand) {
       restore.close()
       projectStore.clearDesignerSession()
       emit('close-designer')
+      return
+    case 'help.shortcuts':
+      emit('open-help', 'shortcuts')
+      return
+    case 'help.guide':
+      emit('open-help', 'tutorial')
+      return
+    case 'help.about':
+      emit('open-help', 'about')
       return
     // Revert / verification act on the open Flow's edited structure, and
     // Run takes that structure — it is confirmed first and the run starts only if that succeeds.
