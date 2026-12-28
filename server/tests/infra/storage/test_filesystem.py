@@ -143,6 +143,40 @@ def test_managed_tree_refuses_a_linked_parent_directory(store, work):
     assert (real / "inner").is_dir()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+def test_managed_tree_with_read_only_directories_is_removed_and_a_linked_one_is_left_alone(store, work):
+    outside = work / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("x")
+    target = work / "scratch" / "run1"
+    module = target / "home" / "go" / "pkg" / "mod" / "text@v1"
+    (module / "cases").mkdir(parents=True)
+    (module / "go.mod").write_text("x")
+    (module / "cases" / "cases.go").write_text("x")
+    (module / "link").symlink_to(outside, target_is_directory=True)
+    for folder in (module / "cases", module, module.parent, outside):
+        folder.chmod(0o555)
+    filesystem.remove_managed_tree(target, work)
+    assert not target.exists()
+    assert (outside / "keep.txt").read_text() == "x"
+    assert outside.stat().st_mode & 0o777 == 0o555
+    outside.chmod(0o755)
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="POSIX directory permissions, which root ignores")
+def test_managed_tree_does_not_open_the_read_only_directory_it_stands_in(store, work):
+    parent = work / "scratch"
+    (parent / "run1").mkdir(parents=True)
+    parent.chmod(0o555)
+    try:
+        with pytest.raises(PermissionError):
+            filesystem.remove_managed_tree(parent / "run1", work)
+        assert parent.stat().st_mode & 0o777 == 0o555
+        assert (parent / "run1").is_dir()
+    finally:
+        parent.chmod(0o755)
+
+
 def test_path_presence_is_answered_by_lstat(work):
     (work / "f.txt").write_text("x")
     assert filesystem.path_present(work / "f.txt") is True

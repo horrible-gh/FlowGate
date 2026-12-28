@@ -7,6 +7,7 @@ and snapshot scratch owners.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
+from flowgate.infra.storage.readonly_dirs import make_parent_writable
 
 import errno
 import hashlib
@@ -158,10 +159,11 @@ def move_subtree(
 # ── Managed recursive delete ───────────
 #
 # Only for service-managed scratch paths whose owner already proved ownership.
-# The single repair is a Windows ReadOnly regular file (Git loose objects,
-# ): its write bit is added and the same unlink retried exactly once.
-# Sharing violations, ACL denials, scandir failures and every non-Windows
-# permission error propagate untouched.
+# Two repairs, each followed by exactly one retry of the same delete: on Windows
+# a ReadOnly regular file (Git loose objects) gets its write bit; elsewhere a
+# directory of the tree without owner write access (a Go module cache) gets it.
+# Sharing violations, ACL denials, scandir failures and every other permission
+# error propagate untouched.
 
 _FILE_ATTRIBUTE_READONLY = getattr(stat, "FILE_ATTRIBUTE_READONLY", 0x1)
 _FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
@@ -249,7 +251,14 @@ def _plain_chain(path: Path, top: Path) -> bool:
 
 def _readonly_retry(target: Path):
     def handle(func, path, exc):
-        if (os.name != "nt" or not isinstance(exc, PermissionError)
+        if os.name != "nt":
+            if (not isinstance(exc, PermissionError)
+                    or func not in (os.unlink, os.remove, os.rmdir)
+                    or not make_parent_writable(path, target)):
+                raise exc
+            func(path)  # the one retry; its failure propagates
+            return
+        if (not isinstance(exc, PermissionError)
                 or func not in (os.unlink, os.remove)
                 or getattr(exc, "winerror", None) in _WINERROR_IN_USE):
             raise exc

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from flowgate.infra.storage.paths import get_storage_root
+from flowgate.infra.storage.readonly_dirs import make_parent_writable
 
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.worktree.branch_names import line_branch_no, line_branch_pattern
@@ -33,13 +34,16 @@ GIT_WORKTREE_RM_TIMEOUT_SEC = 300
 def _force_rmtree(path: Path) -> bool:
     """Delete a directory tree that git could not, best-effort. True when gone.
 
-    Used for orphan slots only (a path git refuses to own). Read-only files are a
-    normal Windows leftover — clear the attribute and retry rather than aborting
-    the whole sweep on one file, which is exactly how the corpse trees were born."""
+    Used for paths git does not own (orphan slots, the Flow's work folder). Read-only
+    files are a normal Windows leftover — clear the attribute and retry rather than
+    aborting the whole sweep on one file, which is exactly how the corpse trees were
+    born. Elsewhere it is the directory holding the entry that must be writable (a Go
+    module cache is not), so that one is opened first."""
 
     def _retry(func, target, _exc):
         try:
-            os.chmod(target, stat.S_IWRITE)
+            if not make_parent_writable(target, path):
+                os.chmod(target, stat.S_IWRITE)
             func(target)
         except Exception:
             _log.debug("rmtree could not remove %s", target, exc_info=True)

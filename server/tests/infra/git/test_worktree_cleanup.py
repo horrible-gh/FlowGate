@@ -192,6 +192,20 @@ def end_the_flow(slot, how: str) -> None:
     seed_git.assert_slot_gone(slot)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+@pytest.mark.parametrize("how", CLEAN_PATHS)
+def test_a_work_folder_with_read_only_directories_goes_with_the_slot(provisioned, how):
+    slot = provisioned
+    work = fill_work(slot)
+    module = work / "test" / "run" / "r1" / "home" / "go" / "pkg" / "mod" / "text@v1"
+    (module / "cases").mkdir(parents=True)
+    (module / "cases" / "cases.go").write_text("x\n", encoding="utf-8")
+    for folder in (module / "cases", module):
+        folder.chmod(0o555)
+    end_the_flow(slot, how)
+    assert not work.exists()
+
+
 def flow_ids(slot) -> tuple:
     """The project name, module and number the flow_work_dir variables are filled from."""
     from flowgate.infra.storage.paths import flow_of_branch
