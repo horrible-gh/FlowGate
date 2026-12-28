@@ -8,7 +8,7 @@ export default {
     // The Git station window (GitStation*.vue).
     station: {
       title: 'Git station', fill: 'Full screen', unfill: 'Original size', to_tab: 'Open as tab', to_window: 'Open in small window',
-      find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'Name', import: 'Import locally',
+      project: 'Project', find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'Name', import: 'Import locally',
       merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', base_branch: 'Base branch', old_branches: 'Older branches', swap: 'Swap', no_remote: 'No remote',
       to_remote: '{name} → remote', push_count: 'Push commits: {n}', conflicts: 'Merge conflicts: {n}', conflicts_unknown: 'Merge conflict', resize_left: 'Resize the left column', resize_right: 'Resize the right column',
       delete_title: 'Delete branch', merge_running: 'Merge in progress',
@@ -346,6 +346,7 @@ export default {
     },
     connect: {
       title: 'Connect Git',
+      settings: 'Git settings',
       restore: 'Restore Connect Git window',
       remote: 'Repository URL',
       remote_placeholder: 'https://github.com/org/repo.git',

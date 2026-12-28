@@ -1,5 +1,6 @@
 <template>
-  <!-- Group/tree and work-base reads run independently; only server-confirmed options allow creation. -->
+  <!-- Group/tree and work-base reads run independently. Creation needs a branch of the server's list, or, where the
+       server has no branch to list (repository not fetched, broken or empty), the project base it names. -->
   <ModalShell :open="open" size="md" surface-class="dfm-create-dialog"
     :aria-describedby="submitError ? errorId : undefined" @close="emit('close')">
     <template #header="{ titleId }">
@@ -58,7 +59,7 @@
                always-present [Import] beside the field that turns on for a remote branch. -->
           <div class="dfm-branch-row">
             <div class="dfm-control dfm-branch-control"
-              :class="{ 'is-disabled': baseTriggerDisabled, 'has-error': baseState === 'error' }"
+              :class="{ 'is-disabled': baseTriggerDisabled && baseState !== 'ready-default', 'has-error': baseState === 'error' }"
               :aria-busy="baseBusy || undefined">
               <svg class="dfm-branch-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <circle cx="5.5" cy="4.5" r="2" stroke="currentColor" stroke-width="1.5" />
@@ -69,7 +70,7 @@
               <button id="dfc-base" ref="baseTrigger" type="button" class="dfm-base-trigger" role="combobox"
                 aria-haspopup="listbox" :aria-expanded="listOpen ? 'true' : 'false'" aria-controls="dfc-base-list"
                 :aria-activedescendant="listOpen && activeIndex >= 0 ? `dfc-base-opt-${activeIndex}` : undefined"
-                :value="baseState === 'ready-enabled' ? workBaseRef : ''" :disabled="baseTriggerDisabled"
+                :value="baseState === 'ready-enabled' ? workBaseRef : baseState === 'ready-default' ? defaultBase : ''" :disabled="baseTriggerDisabled"
                 :aria-invalid="baseState === 'error' || undefined"
                 :aria-describedby="baseHint ? 'dfc-base-hint' : undefined"
                 data-test="designer-flow-create-base" @click="toggleList" @keydown="onTriggerKeydown" @blur="closeList">
@@ -77,7 +78,7 @@
               </button>
               <span v-if="baseBusy" class="dfm-spinner" role="status"
                 :aria-label="t('gui.designer.file_menu.base_branch_loading')" data-test="designer-flow-create-base-loading" />
-              <button v-else-if="baseState === 'error'" type="button" class="dfm-retry" :disabled="submitting"
+              <button v-else-if="baseState === 'error' || baseState === 'ready-default'" type="button" class="dfm-retry" :disabled="submitting"
                 :aria-label="t('gui.designer.file_menu.base_branch_retry')" :title="t('gui.designer.file_menu.base_branch_retry')"
                 data-test="designer-flow-create-base-retry" @click="retryOptions">
                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -109,7 +110,7 @@
                 </li>
               </ul>
             </div>
-            <span class="dfm-import-wrap" :class="{ 'is-denied': importDenied }">
+            <span v-if="baseState !== 'ready-default'" class="dfm-import-wrap" :class="{ 'is-denied': importDenied }">
               <button type="button" class="dfm-import" :class="{ 'is-on': importReady, 'is-busy': importing }"
                 :disabled="!importReady" :aria-describedby="importDenied ? 'dfc-import-tip' : undefined"
                 data-test="designer-flow-import-branch" @click="importBranch">
@@ -218,8 +219,10 @@ function failureOf(err: unknown, key: string): SubmitError {
 }
 const attemptedSubmit = ref(false)
 const { user, status: userStatus } = useCurrentUser()
-type BaseState = 'unknown' | 'loading' | 'ready-enabled' | 'ready-disabled' | 'error'
+// `ready-default`: Git is on with no branch to pick; the Flow starts from the project base (`defaultBase`).
+type BaseState = 'unknown' | 'loading' | 'ready-enabled' | 'ready-default' | 'ready-disabled' | 'error'
 const baseState = ref<BaseState>('unknown')
+const defaultBase = ref('')
 const branchOptions = ref<SelectOption[]>([])
 const workBaseRef = ref('')
 const remoteNames = ref<string[]>([])
@@ -278,6 +281,7 @@ const basePlaceholder = computed(() => t(baseBusy.value
   ? 'gui.designer.file_menu.loading'
   : baseState.value === 'error' ? 'gui.designer.file_menu.base_branch_unavailable' : 'gui.designer.file_menu.base_branch_required'))
 const baseDisplay = computed<{ text: string; tone: 'placeholder' | 'dim' | 'value' }>(() => {
+  if (baseState.value === 'ready-default') return { text: defaultBase.value, tone: 'value' }
   const name = baseState.value === 'ready-enabled' ? workBaseRef.value : ''
   if (!name) return { text: basePlaceholder.value, tone: 'placeholder' }
   if (remoteSelected.value) {
@@ -299,7 +303,8 @@ const baseHintState = computed<{ text: string; tone: 'error' | 'info' | 'ok' }>(
 const baseHint = computed(() => baseHintState.value.text)
 const baseHintTone = computed(() => baseHintState.value.tone)
 const branchValid = computed(() => !remoteSelected.value && workBaseRef.value !== '' && branchOptions.value.some((o) => o.value === workBaseRef.value))
-const baseReady = computed(() => baseState.value === 'ready-disabled' || (baseState.value === 'ready-enabled' && branchValid.value))
+const baseReady = computed(() => baseState.value === 'ready-disabled' || baseState.value === 'ready-default'
+  || (baseState.value === 'ready-enabled' && branchValid.value))
 
 const baseTrigger = ref<HTMLButtonElement | null>(null)
 const listOpen = ref(false)
@@ -371,11 +376,19 @@ async function loadOptions(retry = false) {
       workBaseRef.value = options.baseBranch && branchOptions.value.some((b) => b.value === options.baseBranch) ? options.baseBranch : ''
     }
     selectedOnce = true
-    baseState.value = options.gitEnabled ? 'ready-enabled' : 'ready-disabled'
-  } catch {
+    if (options.gitEnabled && !options.branches.length && options.baseBranch) startFromBase(options.baseBranch)
+    else baseState.value = options.gitEnabled ? 'ready-enabled' : 'ready-disabled'
+  } catch (error) {
     if (session !== generation || request !== optionsGeneration) return
-    baseState.value = 'error'
+    const base = (error as { baseBranch?: string | null } | null)?.baseBranch
+    if (base) startFromBase(base)
+    else baseState.value = 'error'
   }
+}
+
+function startFromBase(name: string): void {
+  defaultBase.value = name
+  baseState.value = 'ready-default'
 }
 
 async function retryOptions(event: MouseEvent) {
@@ -387,7 +400,7 @@ async function retryOptions(event: MouseEvent) {
   // if the user has not moved elsewhere, and never into a newer/closed session.
   if (!restoreFocus || !props.open || session !== generation || document.activeElement !== document.body) return
   const target = formElement.value?.querySelector<HTMLElement>(
-    baseState.value === 'error' ? '.dfm-retry' : baseState.value === 'ready-disabled' ? '#dfc-title' : '#dfc-base',
+    baseState.value === 'error' || baseState.value === 'ready-default' ? '.dfm-retry' : baseState.value === 'ready-disabled' ? '#dfc-title' : '#dfc-base',
   )
   if (target && !target.hasAttribute('disabled')) target.focus()
 }
@@ -434,6 +447,7 @@ watch(
     generation += 1
     optionsGeneration += 1
     baseState.value = 'unknown'
+    defaultBase.value = ''
     submitting.value = false
     importing.value = false
     importError.value = ''

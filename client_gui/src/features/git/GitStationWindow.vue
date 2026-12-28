@@ -2,10 +2,11 @@
   <ModelessShell ref="shell" :open="open" :close-on-escape="!station?.asking" :minimized="minimized" :fill-screen="filled" :initial-x="place.x" :initial-y="place.y" :initial-width="place.width" :initial-height="place.height" :min-width="360" :min-height="280" kind-color="#52b788" @update:minimized="minimized = $event" @close="emit('close')">
     <template #header>{{ word('title') }}</template>
     <template #actions>
+      <slot v-if="!minimized" name="project" />
       <IconButton v-if="canTab && !minimized" :label="word('to_tab')" :title="word('to_tab')" size="sm" data-modeless-action="to-tab" data-test="station-to-tab" @mousedown.stop @click="emit('to-tab')"><GitIcon name="tab" /></IconButton>
       <IconButton v-if="!minimized" class="station-fill" :label="word(filled ? 'unfill' : 'fill')" :title="word(filled ? 'unfill' : 'fill')" size="sm" data-modeless-action="fill" data-test="station-fill" @mousedown.stop @click="filled = !filled"><GitIcon :name="filled ? 'shrink' : 'grow'" /></IconButton>
     </template>
-    <GitStation v-if="open && projectId" ref="station" :project-id="projectId" :read-only="readOnly" :start="start" :start-base="startBase" :changed="changed" @pick="emit('pick', $event)" @base="emit('base', $event)" @open-flow="openFlow" />
+    <GitStation v-if="open && projectId" :key="reload" ref="station" :project-id="projectId" :read-only="readOnly" :start="start" :start-base="startBase" :changed="changed" @pick="emit('pick', $event)" @base="emit('base', $event)" @open-flow="openFlow" />
   </ModelessShell>
 </template>
 
@@ -27,6 +28,8 @@ const props = defineProps<{
   start?: StationPick | null
   startBase?: string | null
   changed?: () => void
+  /** Another number reads the station from the start (its Git settings were saved). */
+  reload?: number
 }>()
 const emit = defineEmits<{ close: []; 'to-tab': []; pick: [pick: StationPick | null]; base: [name: string | null] }>()
 const { t } = useI18n({ useScope: 'global' })
@@ -60,14 +63,14 @@ function keepInside(): void {
 watch(filled, keepInside)
 window.addEventListener('resize', keepInside)
 onBeforeUnmount(() => window.removeEventListener('resize', keepInside))
-watch(() => [props.open, props.projectId], () => {
+watch(() => props.open, () => {
   minimized.value = false; filled.value = false
   if (props.open) { fitOnOpen(); keepInside() }
 }, { immediate: true })
 
 /** Show the Flow in the Designer; the window steps aside to the title bar, or it would cover it. */
 function openFlow(flow: { flowId: string; flowName: string }): void {
-  window.dispatchEvent(new CustomEvent('fg:open_flow', { detail: flow }))
+  window.dispatchEvent(new CustomEvent('fg:open_flow', { detail: { ...flow, projectId: props.projectId } }))
   minimized.value = true
 }
 function restore(): void { minimized.value = false; shell.value?.bringToFront() }

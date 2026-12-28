@@ -240,12 +240,34 @@ def list_group_work_base_options(project_id: str) -> dict:
     that no FlowGate group worktree owns -- plus the project base used as the
     default selection.  A disabled or absent integration answers
     ``git_enabled: False`` with no branches (the legacy, UI-hidden path).
+
+    When Git cannot list the branches (no checkout, a failed Git call) the refusal names
+    the project base in ``details.base_branch``: a new Flow can still be created on it,
+    because an omitted ref pins that name without reading the repository.
     """
     from flowgate.delivery.gate.merge import review as _gs
 
     cfg = _gs.db_git.get_config(project_id)
     if cfg is None or not cfg.get("enabled"):
         return {"ok": True, "git_enabled": False, "base_branch": None, "branches": []}
+    base_branch = _project_base_branch(cfg)
+    try:
+        branches = _work_base_option_rows(project_id, base_branch)
+    except GitServiceError as exc:
+        exc.details.setdefault("base_branch", base_branch)
+        raise
+    return {
+        "ok": True,
+        "git_enabled": True,
+        "base_branch": base_branch,
+        "branches": branches,
+    }
+
+
+def _work_base_option_rows(project_id: str, base_branch: str) -> list[dict]:
+    """The ``branches`` of :func:`list_group_work_base_options`, read from the base checkout."""
+    from flowgate.delivery.gate.merge import review as _gs
+
     base_root = _gs._base_root_of(project_id)
     if base_root is None or not (base_root / ".git").exists():
         raise GitServiceError(
@@ -264,7 +286,6 @@ def list_group_work_base_options(project_id: str) -> dict:
         if ref.startswith("refs/remotes/origin/") and not symbolic and ref != "refs/remotes/origin/HEAD":
             remote.add(ref[len("refs/remotes/origin/"):])
     names = sorted(set(local) | remote)
-    base_branch = _project_base_branch(cfg)
     # Include historical/unregistered failure rows, just like get_state_by_branch.
     ledger = _gs.db_git.list_states_of_project_any(project_id)
     # Read the worktree registry and attempt names once for every name.
@@ -274,7 +295,7 @@ def list_group_work_base_options(project_id: str) -> dict:
     worktrees = catalog._registered_worktrees_for_delete(base_root)
     attempt_names = (catalog._attempt_branch_names(project_id)
                      if any(n.startswith(GRAPH_ATTEMPT_BRANCH_PREFIX) for n in names) else set())
-    branches = [
+    return [
         {"name": name, "is_project_base": name == base_branch, "remote_only": name not in local}
         for name in names
         if _flowgate_owner(
@@ -282,12 +303,6 @@ def list_group_work_base_options(project_id: str) -> dict:
             base_branch=base_branch, attempt_names=attempt_names, worktrees=worktrees,
         ) is None
     ]
-    return {
-        "ok": True,
-        "git_enabled": True,
-        "base_branch": base_branch,
-        "branches": branches,
-    }
 
 
 def groups_pinning_work_base(project_id: str, branch: str) -> list[str]:
