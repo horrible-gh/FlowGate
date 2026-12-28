@@ -252,7 +252,7 @@ def list_group_work_base_options(project_id: str) -> dict:
         return {"ok": True, "git_enabled": False, "base_branch": None, "branches": []}
     base_branch = _project_base_branch(cfg)
     try:
-        branches = _work_base_option_rows(project_id, base_branch)
+        branches = _work_base_option_rows(_gs, project_id, base_branch)
     except GitServiceError as exc:
         exc.details.setdefault("base_branch", base_branch)
         raise
@@ -264,10 +264,11 @@ def list_group_work_base_options(project_id: str) -> dict:
     }
 
 
-def _work_base_option_rows(project_id: str, base_branch: str) -> list[dict]:
-    """The ``branches`` of :func:`list_group_work_base_options`, read from the base checkout."""
-    from flowgate.delivery.gate.merge import review as _gs
+def _work_base_option_rows(_gs, project_id: str, base_branch: str) -> list[dict]:
+    """The ``branches`` of :func:`list_group_work_base_options`, read from the base checkout.
 
+    ``_gs`` is the merge review module the caller imported.
+    """
     base_root = _gs._base_root_of(project_id)
     if base_root is None or not (base_root / ".git").exists():
         raise GitServiceError(

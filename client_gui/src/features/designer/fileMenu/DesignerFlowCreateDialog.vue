@@ -375,7 +375,8 @@ async function loadOptions(retry = false) {
     } else {
       workBaseRef.value = options.baseBranch && branchOptions.value.some((b) => b.value === options.baseBranch) ? options.baseBranch : ''
     }
-    selectedOnce = true
+    // An empty list chose nothing: the first list with branches still starts from its default.
+    selectedOnce = options.branches.length > 0
     if (options.gitEnabled && !options.branches.length && options.baseBranch) startFromBase(options.baseBranch)
     else baseState.value = options.gitEnabled ? 'ready-enabled' : 'ready-disabled'
   } catch (error) {

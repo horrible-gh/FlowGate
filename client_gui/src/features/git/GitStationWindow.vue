@@ -2,7 +2,7 @@
   <ModelessShell ref="shell" :open="open" :close-on-escape="!station?.asking" :minimized="minimized" :fill-screen="filled" :initial-x="place.x" :initial-y="place.y" :initial-width="place.width" :initial-height="place.height" :min-width="360" :min-height="280" kind-color="#52b788" @update:minimized="minimized = $event" @close="emit('close')">
     <template #header>{{ word('title') }}</template>
     <template #actions>
-      <slot v-if="!minimized" name="project" />
+      <component :is="$slots.project" v-if="$slots.project && !minimized" />
       <IconButton v-if="canTab && !minimized" :label="word('to_tab')" :title="word('to_tab')" size="sm" data-modeless-action="to-tab" data-test="station-to-tab" @mousedown.stop @click="emit('to-tab')"><GitIcon name="tab" /></IconButton>
       <IconButton v-if="!minimized" class="station-fill" :label="word(filled ? 'unfill' : 'fill')" :title="word(filled ? 'unfill' : 'fill')" size="sm" data-modeless-action="fill" data-test="station-fill" @mousedown.stop @click="filled = !filled"><GitIcon :name="filled ? 'shrink' : 'grow'" /></IconButton>
     </template>
@@ -32,6 +32,8 @@ const props = defineProps<{
   reload?: number
 }>()
 const emit = defineEmits<{ close: []; 'to-tab': []; pick: [pick: StationPick | null]; base: [name: string | null] }>()
+/** The project's part of the title bar. Drawn as a component: a slot passed on to the shell draws the shell again at every update of this window. */
+defineSlots<{ project?: () => unknown }>()
 const { t } = useI18n({ useScope: 'global' })
 const word = (key: string): string => t(`gui.git.station.${key}`)
 const station = ref<InstanceType<typeof GitStation> | null>(null)
