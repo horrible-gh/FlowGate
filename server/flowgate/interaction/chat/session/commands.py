@@ -127,7 +127,7 @@ def token_allows_commands(run: Optional[dict]) -> bool:
 
 
 def _require_edge_steps(token_id: Optional[str], command: object) -> None:
-    """At the level 「강」 with a step missing, no command that may change files (``edge.guard``)."""
+    """At the level high with a step missing, no command that may change files (``edge.guard``)."""
     from flowgate.account.identity.repository import tokens as db_tokens
     from flowgate.interaction.chat.edge import guard
     if isinstance(command, dict):
@@ -147,7 +147,7 @@ def _authorize_run(run: Optional[dict], token_id: Optional[str] = None, command:
     ``token_id`` is the token the request belongs to; omitted, the run's current token
     (the API transport, whose requests always use it). ``command`` (a validated command or
     the stored row) is judged against an execute-mode token's command scope and, with
-    ``edge``, against the missing steps of the level 「강」.
+    ``edge``, against the missing steps of the level high.
     """
     if run:
         from flowgate.account.identity.repository import tokens as db_tokens

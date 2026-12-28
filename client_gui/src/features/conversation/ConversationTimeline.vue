@@ -18,6 +18,7 @@
         :pending="item.pending"
         :failed="item.failed"
         :failure="item.failure ?? null"
+        :resend-at="item.resendAt"
         :read-only="true"
       />
     </template>
@@ -58,6 +59,7 @@
           :pending="item.pending"
           :failed="item.failed"
           :failure="item.failure ?? null"
+          :resend-at="item.resendAt"
           :waiting="item.waiting === true"
           :read-only="readOnly"
           :can-checkpoint="canCheckpoint"

@@ -91,7 +91,8 @@ def test_only_the_person_who_called_the_ai_presses_and_a_second_press_is_the_sam
         client, api_client, member_client, talk, blocked, admin_user):
     worker = api_client(token=chat_edge.issue(talk, admin_user, "edit")["raw_token"])
 
-    first, second = chat_edge.press(client, talk, blocked), chat_edge.press(client, talk, blocked)
+    first = client.post(f"/api/v1/documents/{talk['doc_id']}/conversation/turns/{blocked}/edge-allowance", json={})
+    second = chat_edge.press(client, talk, blocked)
     by_ai, by_other = chat_edge.press(worker, talk, blocked), chat_edge.press(member_client, talk, blocked)
     on_message, on_nothing = chat_edge.press(client, talk, 1), chat_edge.press(client, talk, 99)
 

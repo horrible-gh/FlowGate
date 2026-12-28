@@ -22,13 +22,14 @@ import { beginChatActivity } from './flowChatActivity'
 import { isDefaultChatTitle } from '@/app/i18n/defaultTitles'
 import { subscribeProjectEvents } from '../project/projectEvents'
 import { computed, reactive, readonly, ref, watch, getCurrentScope, onScopeDispose, type ComputedRef, type Ref } from 'vue'
-import { draftIntent, draftCreateIntent, draftKey, draftStamp, draftUserId, dropDraftImages, hasStoredDraft, loadDraft, openDraftIntent, saveDraft, spendCreateIntent, spentCreateIntents, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { draftIntent, draftCreateIntent, draftKey, draftStamp, draftUserId, dropDraftImages, dropDraftTexts, hasStoredDraft, loadDraft, openDraftIntent, saveDraft, spendCreateIntent, spentCreateIntents, type DraftOwner, type DraftSendSnapshot } from './drafts'
 import { ConversationRequestError } from './api'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ConversationSession, SendTarget, StartStopState } from './conversationSession'
 import type { ConversationSource } from './conversationSource'
+import { textIds } from './messageTexts'
 import { typedTextOf } from './quickMessages/quickMarkup'
-import { sameAudio, sameImageIds } from './sessionHelpers'
+import { sameAudio, sameImageIds, sameTexts } from './sessionHelpers'
 import { readStoredSends } from './sessionOutbox'
 import { knownSendAction } from './sessionProviders'
 import type { SendAction } from './types'
@@ -200,7 +201,7 @@ export function createChatStart({ session, source, defaultTitle, seenDraftStamp 
       const pins = chatId && state.scope && !action ? holdStop(chatId, { stopAi: false }) : undefined
       try { return settle(chatId, await session.send(text, pins, trace, snapshot)) } finally { finish() }
     }
-    if (starting.value || !text.trim() || !state.scope || !draftIntentId.value) return false
+    if (starting.value || (!text.trim() && !snapshot?.images?.length && !snapshot?.texts?.length) || !state.scope || !draftIntentId.value) return false
     // The draft's AI is its Flow's stored AI: nothing is sent (or stored as the Flow's AI) before it is known.
     if (state.chatProviderStatus !== 'ready') return false
     const origin: DraftSendSnapshot = snapshot ?? { owner: { ...state.scope, userId: draftUserId(), intentId: draftIntentId.value, chatId: null }, body: text, revision: 0 }
@@ -220,14 +221,14 @@ export function createChatStart({ session, source, defaultTitle, seenDraftStamp 
     const spentIntents = spentCreateIntents(owner)
     const tried = readStoredSends(owner.userId, owner.projectId).find((e) => e.groupId === owner.groupId && e.intentId === owner.intentId &&
       e.chatId === null && !spentIntents.includes(e.createIntentId ?? '') &&
-      e.body === text.trim() && sameImageIds(e.images, origin.images) && sameAudio(e.audio, origin.audio))
+      e.body === text.trim() && sameImageIds(e.images, origin.images) && sameTexts(e.texts, origin.texts) && sameAudio(e.audio, origin.audio))
     const createIntentId = tried?.createIntentId ?? draftCreateIntent(owner)
     // the bubble shows now (Sending), before the create; a held try of this text keeps its intent (a spent one only
     // when the bubble itself is tried again).
     const held = session.holdFirstSend({ intentId: owner.intentId, createIntentId, spentIntents, ...(retryOf ? { retryOf } : {}),
       // an undecided action stays absent on the held message (its PendingTurn.sendAction is optional).
       body: text, providerId, providerOrigin, sendAction: sendAction as SendAction, ...(origin.images?.length ? { images: origin.images } : {}),
-      ...(origin.audio ? { audio: origin.audio } : {}) })
+      ...(origin.texts?.length ? { texts: origin.texts } : {}), ...(origin.audio ? { audio: origin.audio } : {}) })
     origin.createIntentId = held?.createIntentId ?? createIntentId
     const heldSendId = held?.localId
     const typed = draftTitle.value
@@ -249,6 +250,7 @@ export function createChatStart({ session, source, defaultTitle, seenDraftStamp 
       spendCreateIntent(owner, origin.createIntentId!)
       if (!origin.audio && draftStamp(owner) === seen && loadDraft(owner).trim() === typedTextOf(origin.body)) saveDraft(owner, '')
       if (origin.images?.length) dropDraftImages(owner, origin.images)
+      if (origin.texts?.length) dropDraftTexts(owner, textIds(origin.texts))
     }
     firstSends.add(draftKey(owner))
     try {
@@ -309,9 +311,10 @@ export function createChatStart({ session, source, defaultTitle, seenDraftStamp 
       const item = state.pending.find((p) => p.localId === localId && p.failed)
       if (!item || !state.scope || !draftIntentId.value) return false
       const owner: DraftOwner = { ...state.scope, userId: draftUserId(), intentId: draftIntentId.value, chatId: null }
-      // the failed message is tried again with the images it was written with.
-      const retrySnapshot: DraftSendSnapshot | undefined = item.images?.length || item.audio
-        ? { owner, body: item.body, revision: 0, ...(item.images?.length ? { images: [...item.images] } : {}), ...(item.audio ? { audio: item.audio } : {}) }
+      // the failed message is tried again with the images and text files it was written with.
+      const retrySnapshot: DraftSendSnapshot | undefined = item.images?.length || item.texts?.length || item.audio
+        ? { owner, body: item.body, revision: 0, ...(item.images?.length ? { images: [...item.images] } : {}),
+          ...(item.texts?.length ? { texts: [...item.texts] } : {}), ...(item.audio ? { audio: item.audio } : {}) }
         : undefined
       return send(item.body, retrySnapshot, undefined, item.localId)
     }

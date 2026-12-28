@@ -41,6 +41,7 @@
       :targets="targets"
       :run-refused="runRefused"
       :run-refused-reason="runRefusedReason"
+      :test-cases-open="testCasesOpen" :test-cases-busy="testCasesBusy"
       @command="emit('command', $event)"
       @update:density="emit('update:density', $event)"
       @update:zoom="emit('update:zoom', $event)"
@@ -93,6 +94,10 @@ withDefaults(
     /** 0090: the server refused this person `project.run`; the Toolbar's run buttons are off. */
     runRefused?: boolean
     runRefusedReason?: string
+    /** The open Flow's test case window is open (the Toolbar's [테스트] is lit). */
+    testCasesOpen?: boolean
+    /** That window is saving a case: its button is off until it is done. */
+    testCasesBusy?: boolean
   }>(),
   { recent: () => EMPTY_RECENT_LISTS, flowActivity: () => NO_FLOW_AI_ACTIVITY, canValidate: false, selectMode: false, runRefused: false, runRefusedReason: '' },
 )

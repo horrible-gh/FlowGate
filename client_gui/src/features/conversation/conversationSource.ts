@@ -11,7 +11,6 @@
 // server events still do not carry state through this source; the panel
 // hears them from the container's project stream (conversationEvents.ts) as signals and the
 // session reads through this source again (session.recover).
-import type { BackgroundReadOption } from '@shared/api'
 import * as api from './api'
 import type { ChatErrorRecord } from './chatErrors'
 import type {
@@ -51,7 +50,7 @@ export interface ConversationSource {
   /** True when this source can list activities and take command decisions. */
   readonly supportsActivities: boolean
   /** The command requests, their counts per run and the run changes of the chat — the full server list, not a delta. */
-  listActivities(chatId: string, options?: BackgroundReadOption): Promise<ConversationActivity[]>
+  listActivities(chatId: string, options?: api.BackgroundReadOption): Promise<ConversationActivity[]>
   /** The commands of one AI run, oldest first, also the ones `listActivities` leaves out. Optional. */
   listRunCommands?(chatId: string, runId: string): Promise<CommandRequestActivity[]>
   decideCommand(chatId: string, commandId: string, decision: CommandDecision): Promise<CommandRequestActivity>

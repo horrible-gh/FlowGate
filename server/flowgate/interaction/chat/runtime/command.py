@@ -206,7 +206,7 @@ def _may_change_files(command: object) -> bool:
 
 
 def _require_edge_steps(token_id: Optional[str], command: object) -> None:
-    """At the level 「강」 with a step missing, no command that may change files (``edge.guard``)."""
+    """At the level high with a step missing, no command that may change files (``edge.guard``)."""
     from flowgate.interaction.chat.edge import guard
     if not token_id or not _may_change_files(command):
         return

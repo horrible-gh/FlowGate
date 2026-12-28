@@ -23,6 +23,7 @@
 //   per-chat       GET/PATCH /api/v1/documents/{doc_id}/conversation/settings  { context_checkpoint_seq, context_checkpoint_kind }
 //   mention copy   POST  /api/v1/token/issue                        (action_scope chat)
 
+export type { BackgroundReadOption } from '@shared/api'
 export { ConversationRequestError, splitGroupId } from './apiRequest'
 export { autoTitleChat, createChat, fetchChats, issueChatMention, renameChat } from './chatsApi'
 export type { CreateChatOptions } from './chatsApi'
@@ -45,13 +46,16 @@ export {
 export type { RawCommand, RawRunChange } from './chatActivityApi'
 export {
   deleteMessageImage,
+  deleteMessageText,
   fetchFlowAttachment,
   fetchFlowAttachmentsZip,
   fetchMessageImageBlob,
+  fetchMessageText,
   fetchTurns,
   markRead,
   messageImageRequestPath,
   messageImageUrl,
+  messageTextUrl,
   mutateTurn,
   newIdempotencyKey,
   postTurn,
@@ -60,7 +64,9 @@ export {
   toTurn,
   toTurnAttachmentLinks,
   toTurnImages,
+  toTurnTexts,
   uploadMessageImage,
+  uploadMessageText,
 } from './turnsApi'
 export type { PostTurnInput, RawTurnImage, TurnsQuery } from './turnsApi'
 export {

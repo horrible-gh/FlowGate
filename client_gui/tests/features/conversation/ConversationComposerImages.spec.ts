@@ -216,8 +216,26 @@ describe('upload state and the send', () => {
     expect(thumbs(w)).toHaveLength(1)
   })
 
-  it('images without text hold the send (the server refuses an empty message)', async () => {
+  it('images without text are sent; neither text nor image holds the send', async () => {
     serveMessageImages()
+    const onSend = vi.fn(async () => true)
+    const w = await mountComposer({ onSend })
+    expect(send(w).attributes('disabled')).toBeDefined()
+    await submit(w)
+    expect(onSend).not.toHaveBeenCalled()
+    paste(w, [file()])
+    await settle()
+    expect(send(w).attributes('disabled')).toBeUndefined()
+    await submit(w)
+    const [text, snapshot] = sentWith(onSend)
+    expect(text).toBe('')
+    expect(snapshot.images).toEqual([imageIdOf(1)])
+    expect(thumbs(w)).toHaveLength(0)
+  })
+
+  it('an image alone waits for its upload like one with text', async () => {
+    const pending = apiFake.hold()
+    serveMessageImages({ uploads: [pending.reply] })
     const onSend = vi.fn(async () => true)
     const w = await mountComposer({ onSend })
     paste(w, [file()])
@@ -225,6 +243,22 @@ describe('upload state and the send', () => {
     expect(send(w).attributes('disabled')).toBeDefined()
     await submit(w)
     expect(onSend).not.toHaveBeenCalled()
+    pending.release(apiFake.ok({ ok: true, image: rawImage(1) }))
+    await settle()
+    expect(send(w).attributes('disabled')).toBeUndefined()
+  })
+
+  it('an image alone can be sent while the AI answers, with the stop beside the send', async () => {
+    serveMessageImages()
+    const onSend = vi.fn(async () => true)
+    const w = await mountComposer({ onSend, running: true, stopState: 'available' })
+    expect(send(w).classes()).toContain('is-stop')
+    paste(w, [file()])
+    await settle()
+    expect(send(w).classes()).not.toContain('is-stop')
+    expect(w.find('[data-test="conv-stop"]').exists()).toBe(true)
+    await submit(w)
+    expect(sentWith(onSend)[1].images).toEqual([imageIdOf(1)])
   })
 
   it('a failed upload shows the reason and a retry; the send waits for the retry or the remove button', async () => {

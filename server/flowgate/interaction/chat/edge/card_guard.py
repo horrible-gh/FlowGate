@@ -1,4 +1,4 @@
-"""The card runs of the level 「강」 (high): with a step missing a chat AI starts no work card, unless the cards of
+"""The card runs of the level high: with a step missing a chat AI starts no work card, unless the cards of
 that step run before it in the same command.
 
 A work card is a T or a TS: the AI of a test card may change the source too. Every way a chat AI starts one passes

@@ -1,4 +1,4 @@
-"""The server side of the level 「강」 (high): with a step missing, the chat AI changes no source and runs no work card.
+"""The server side of the level high: with a step missing, the chat AI changes no source and runs no work card.
 
 Every path on which a chat AI changes the source asks ``source_refusal`` after its own mode and permission checks; the
 card runs ask ``card_guard``. Only a call whose level is high is judged, on the Flow of its token: a signed-in person,

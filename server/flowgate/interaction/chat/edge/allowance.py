@@ -1,4 +1,4 @@
-"""[Allow this time]: one press lets the one call it starts do what the level 「강」 (high) blocked.
+"""[Allow this time]: one press lets the one call it starts do what the level high blocked.
 
 ``register`` stores the press on the blocked answer (``ready``). The call it starts takes it together with its token
 (``held``) and uses it up by passing the guard, by answering, or by having started at all (``used``). A call that never

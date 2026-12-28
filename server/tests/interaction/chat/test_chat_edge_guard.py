@@ -197,7 +197,8 @@ def test_only_commands_that_read_run_and_an_approval_is_judged_again(
     assert (refused.status_code, refused.json()["error"]["code"]) == (409, CODE), refused.text
     assert (earlier.value.status, earlier.value.code) == (409, CODE)
     assert read.json()["request"]["status"] == "pending_approval", read.text
-    assert [row["status"] for row in commands_of(worktree_chat["doc_id"])] == ["cancelled", "pending_approval"]
+    assert {row["request_id"]: row["status"] for row in commands_of(worktree_chat["doc_id"])} == {
+        asked.json()["request"]["request_id"]: "cancelled", read.json()["request"]["request_id"]: "pending_approval"}
 
 
 @pytest.mark.parametrize("tried", [False, True], ids=["no-request", "after-a-failed-patch"])

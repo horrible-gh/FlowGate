@@ -156,6 +156,9 @@
       :submission="start.phase.value"
       :running="session.running.value"
       :run-starting="state.runId === 'starting'"
+      :unsent-image-ids="unsentImageIds"
+      :unsent-text-ids="unsentTextIds"
+      :turns="state.turns"
       :cancelling="state.cancelling"
       :stop-state="stopState"
       :copying-mention="state.copyingMention"
@@ -287,6 +290,8 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
 const edgeFallbackName = computed(() =>
   state.turnsStatus === 'ready' && latestAnswerFellBack(state.turns) ? state.settings.edgeContextName ?? null : null)
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
+const unsentImageIds = computed(() => state.pending.flatMap((item) => item.images ?? []))
+const unsentTextIds = computed(() => state.pending.flatMap((item) => (item.texts ?? []).map((text) => text.textId)))
 const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title'),
   seenDraftStamp: (owner) => composerEl.value?.draftStampOf(owner) ?? null,
   draftSent: (sent) => composerEl.value?.draftSent(sent) })
@@ -412,9 +417,13 @@ useSelfHeal({
 })
 
 // 0060: a message whose send was cut off (no answer, 5xx) goes out again by itself once the server answers: when the
-// connection is back and whenever the open chat has been read again. Same idempotency key — never stored twice.
+// connection is back and whenever the open chat has been read again. Same idempotency key — never stored twice. The
+// session decides when each message may go (its own wait and limit); the browser coming online again does not wait.
 function resendInterrupted(): void {
   void session.resendInterrupted()
+}
+function resendOnline(): void {
+  void session.resendInterrupted(true)
 }
 watch(() => state.turnsStatus, (status, before) => {
   if (status === 'ready' && before !== 'ready') resendInterrupted()
@@ -542,14 +551,14 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('focus', onRevisit)
   window.addEventListener('fg:connection_recovered', resendInterrupted)
-  window.addEventListener('online', resendInterrupted)
+  window.addEventListener('online', resendOnline)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('focus', onRevisit)
   window.removeEventListener('fg:connection_recovered', resendInterrupted)
-  window.removeEventListener('online', resendInterrupted)
+  window.removeEventListener('online', resendOnline)
 })
 
 onBeforeUnmount(() => session.dispose())

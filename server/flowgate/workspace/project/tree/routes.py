@@ -513,7 +513,7 @@ async def group_dispose(request: Request, group_id: str):
         body = {}
     reason_option = str(body.get("reason_option", "")).strip()
     reason_detail = str(body.get("reason_detail", "")).strip()
-    auth = await anyio.to_thread.run_sync(verify_bearer, request)
+    auth = await anyio.to_thread.run_sync(lambda: verify_bearer(request))
     refused = await anyio.to_thread.run_sync(chat_edge_refusal, auth, True)
     if refused is not None:
         return refused

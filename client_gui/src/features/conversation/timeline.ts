@@ -14,6 +14,7 @@ import type {
   WorkChangeActivity,
   ProviderOrigin,
   SendAction,
+  TurnText,
   WorkChangeFile,
 } from './types'
 
@@ -63,6 +64,8 @@ export interface PendingTurn {
   sendAction?: SendAction
   /** A: why the last attempt failed (set with `failed`, cleared when a retry starts). */
   failure?: SendFailure | null
+  /** When a failed message is sent again by itself (ms since the epoch). Absent = only its retry sends it. */
+  resendAt?: number | undefined
   /**
    * the first message of a new chat, shown from the press of send on (before its chat exists):
    * the create intent its chat is made with, kept so a try after a failure or an F5 asks for the same chat.
@@ -73,6 +76,8 @@ export interface PendingTurn {
    * and an F5 send the same images under the same idempotency key).
    */
   images?: string[]
+  /** the pasted text files this message carries, kept with it like the images. */
+  texts?: TurnText[]
   /** Id of the uploaded voice recording this message carries (sent again with the same key on retry and after F5). */
   audio?: string
 }
@@ -80,6 +85,8 @@ export interface PendingTurn {
 export type TimelineItem =
   | {
       kind: 'message'; key: string; turn: ConversationTurn; pending: boolean; failed: boolean; localId: string | null; failure?: SendFailure | null
+      /** When the failed message is sent again by itself (see PendingTurn). */
+      resendAt?: number
       /** sent while the AI answered; the AI answers it once the current answer ends (waiting). */
       waiting?: boolean
     }
@@ -189,12 +196,15 @@ function isAboveLoadedTurns(activity: GroupedActivity, turns: readonly Conversat
  * it. The place is the seq, never `createdAt` (client and server clocks differ). Failed messages at one place keep
  * their outbox order. A message still on its way, and a failed one sent after the last loaded turn, stays last in
  * outbox order: the newest thing this client knows. A retry is a new send — it goes last, then to its server seq.
+ *
+ * `imageUrl`: the content address of an uploaded image, so a message not stored yet shows the images it carries.
  */
 export function buildTimeline(
   turns: readonly ConversationTurn[],
   listed: readonly ConversationActivity[],
   pending: readonly PendingTurn[],
   readSeq = 0,
+  imageUrl?: (imageId: string) => string,
 ): TimelineItem[] {
   const activities = groupCommands(listed).filter((activity) => !isAboveLoadedTurns(activity, turns))
   // Runs that have an entry of their own on screen: their result lines follow that entry (placed after the pass).
@@ -257,7 +267,7 @@ export function buildTimeline(
         out.push(activityItem(statuses[nextStatus].activity))
         nextStatus += 1
       }
-      out.push(pendingItem(placedFailed[nextFailed]))
+      out.push(pendingItem(placedFailed[nextFailed], imageUrl))
       nextFailed += 1
     }
     while (nextAnchored < anchored.length) {
@@ -281,7 +291,7 @@ export function buildTimeline(
   for (; nextAnchored < anchored.length; nextAnchored++) pushActivity(anchored[nextAnchored].activity)
   for (const activity of unplaced) pushActivity(activity)
   for (; nextStatus < statuses.length; nextStatus++) out.push(activityItem(statuses[nextStatus].activity))
-  for (const p of trailing) out.push(pendingItem(p))
+  for (const p of trailing) out.push(pendingItem(p, imageUrl))
   return runLines.size > 0 ? withRunLines(out, runLines) : out
 }
 
@@ -302,15 +312,20 @@ function withRunLines(items: readonly TimelineItem[], runLines: ReadonlyMap<stri
   return out
 }
 
-function pendingItem(p: PendingTurn): TimelineItem {
+function pendingItem(p: PendingTurn, imageUrl?: (imageId: string) => string): TimelineItem {
+  // Only the ids are kept with the message; the size and type are not needed to show the image.
+  const images = imageUrl && p.images?.length
+    ? p.images.map((imageId) => ({ imageId, mediaType: '', size: 0, width: 0, height: 0, url: imageUrl(imageId) }))
+    : null
   return {
     kind: 'message',
     key: `local:${p.localId}`,
-    turn: { seq: 0, speaker: 'user', body: p.body, basedOnSeq: p.basedOnSeq, createdAt: p.createdAt },
+    turn: { seq: 0, speaker: 'user', body: p.body, basedOnSeq: p.basedOnSeq, createdAt: p.createdAt, ...(images ? { images } : {}), ...(p.texts?.length ? { texts: p.texts } : {}) },
     pending: !p.failed,
     failed: p.failed,
     localId: p.localId,
     failure: p.failed ? p.failure ?? null : null,
+    ...(p.failed && p.resendAt !== undefined ? { resendAt: p.resendAt } : {}),
   }
 }
 

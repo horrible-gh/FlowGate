@@ -155,7 +155,7 @@ def is_chat_token(auth: dict) -> bool:
 
 
 def chat_edge_refusal(auth, needs_write: bool = False) -> Optional[JSONResponse]:
-    """The answer to a chat AI that may not change the source now (level 「강」 with a step missing), or None.
+    """The answer to a chat AI that may not change the source now (level high with a step missing), or None.
     ``auth`` is the answer of :func:`verify_bearer`; ``needs_write``: the caller does not judge the chat's mode."""
     refusal = ai_run_ports.chat_edge_source_refusal(auth, needs_write) if isinstance(auth, dict) else None
     if refusal is None:

@@ -2,7 +2,8 @@ import { deleteRequest, downloadBlobRequest, getRequest, patchRequest, postFormR
 import { randomUuid } from '@shared/utils/uuid'
 import { toTurnAudio } from './voice/api'
 import { API, call, clientCheckFailure, doc, textOrNull } from './apiRequest'
-import type { ConversationParticipant, ConversationTurn, EdgeContext, EdgeStep, TurnAttachmentLink, TurnImage, TurnsPage } from './types'
+import { storedTexts } from './messageTexts'
+import type { ConversationParticipant, ConversationTurn, EdgeContext, EdgeStep, TurnAttachmentLink, TurnImage, TurnText, TurnsPage } from './types'
 
 // ── Turns ────────────────────────────────────────────────────────────────────────────
 interface RawTurn {
@@ -20,6 +21,7 @@ interface RawTurn {
   observed_during_card_run?: boolean | null
   created_at?: string | null
   images?: RawTurnImage[] | null
+  texts?: unknown
   audio?: unknown
   /** the state of the body's fg-attachment links (server `conversation_attachment_links.statuses`). */
   attachment_links?: unknown
@@ -59,6 +61,11 @@ export function toTurnImages(raw: readonly RawTurnImage[] | null | undefined): T
     ? [{ imageId: image.image_id, mediaType: image.media_type ?? '', size: Number(image.size) || 0,
       width: Number(image.width) || 0, height: Number(image.height) || 0, url: image.url }]
     : [])
+}
+
+/** a text file entry without an id or a content address cannot be shown, so it is left out. */
+export function toTurnTexts(raw: unknown): TurnText[] {
+  return storedTexts(Array.isArray(raw) ? raw.map((text) => ({ ...text, textId: text?.text_id })) : raw)
 }
 
 /**
@@ -121,6 +128,7 @@ export async function fetchFlowAttachmentsZip(flowId: string, keys: readonly str
 
 export function toTurn(raw: RawTurn): ConversationTurn {
   const images = toTurnImages(raw.images)
+  const texts = toTurnTexts(raw.texts)
   const audio = toTurnAudio(raw.audio)
   const attachmentLinks = raw.deleted_at ? undefined : toTurnAttachmentLinks(raw.attachment_links)
   const edgeContext = toEdgeContext(raw.edge_context)
@@ -133,6 +141,7 @@ export function toTurn(raw: RawTurn): ConversationTurn {
     displayName: raw.display_name ?? null,
     body: raw.body ?? '',
     ...(images.length ? { images } : {}),
+    ...(texts.length ? { texts } : {}),
     ...(audio ? { audio } : {}),
     sourceRunId: textOrNull(raw.source_run_id),
     basedOnSeq: raw.based_on_seq ?? null,
@@ -190,13 +199,15 @@ export interface PostTurnInput {
   traceId?: string
   /** ids of uploaded message images (at most 5) the turn carries; never image bytes. */
   images?: string[]
+  /** ids of uploaded text files the turn carries; never their text. */
+  texts?: string[]
   /** Id of an uploaded voice recording the turn carries (its transcript is the body). */
   audioId?: string
 }
 
 export async function postTurn(chatId: string, input: PostTurnInput): Promise<{ turn: ConversationTurn | null; headSeq: number }> {
   const payload = { body: input.body, idempotency_key: input.idempotencyKey, based_on_seq: input.basedOnSeq,
-    ...(input.images?.length ? { images: input.images } : {}), ...(input.audioId ? { audio_id: input.audioId } : {}) }
+    ...(input.images?.length ? { images: input.images } : {}), ...(input.texts?.length ? { texts: input.texts } : {}), ...(input.audioId ? { audio_id: input.audioId } : {}) }
   type Response = { turn?: RawTurn | null; head_seq?: number }
   const path = `${doc(chatId)}/conversation/turn`
   const data = await call(() => input.traceId
@@ -243,6 +254,39 @@ export async function deleteMessageImage(flowId: string, imageId: string): Promi
 /** The image bytes through the signed-in session (the content endpoint takes no token in its address). */
 export async function fetchMessageImageBlob(url: string): Promise<Blob> {
   return call(() => downloadBlobRequest(messageImageRequestPath(url)))
+}
+
+// ── Pasted text files ────────────────────────────────────────
+// The same three routes as the images, under /message-texts: upload (multipart `file` → { text }), content and remove.
+const messageTextsPath = (flowId: string) => `${API}/flows/${encodeURIComponent(flowId)}/message-texts`
+
+export function messageTextUrl(flowId: string, textId: string): string {
+  return `${messageTextsPath(flowId)}/${encodeURIComponent(textId)}/content`
+}
+
+export async function uploadMessageText(flowId: string, text: string): Promise<TurnText> {
+  const form = new FormData()
+  form.append('file', new Blob([text], { type: 'text/plain;charset=utf-8' }), 'pasted.txt')
+  const data = await call(() => postFormRequest<{ text?: unknown }>(messageTextsPath(flowId), form))
+  const [kept] = toTurnTexts(data?.text ? [data.text] : [])
+  if (!kept) throw clientCheckFailure()
+  return kept
+}
+
+export async function deleteMessageText(flowId: string, textId: string): Promise<void> {
+  await call(() => deleteRequest<unknown>(`${messageTextsPath(flowId)}/${encodeURIComponent(textId)}`))
+}
+
+/** The whole text of a file through the signed-in session, every character kept (a leading BOM too). */
+export async function fetchMessageText(url: string): Promise<string> {
+  const blob = await call(() => downloadBlobRequest(messageImageRequestPath(url)))
+  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(blob)
+  })
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(new Uint8Array(bytes))
 }
 
 export async function markRead(chatId: string, lastReadSeq: number): Promise<number | null> {

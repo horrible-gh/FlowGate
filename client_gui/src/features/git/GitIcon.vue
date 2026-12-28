@@ -42,6 +42,7 @@ export const GIT_ICON_PATHS = {
   grow: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',
   shrink: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7',
   detail: 'M4 5h16v14H4z M14 5v14',
+  file: 'M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6',
   // A screen over a bar with a tab on it: the station goes on in a tab.
   tab: 'M4 4h16v16H4z M4 15h16 M11 15v5',
   // The station's branch groups and actions.
@@ -51,6 +52,7 @@ export const GIT_ICON_PATHS = {
   add: 'M12 5v14 M5 12h14',
   trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+  undo: 'M9 14L4 9l5-5 M4 9h10a5.5 5.5 0 0 1 0 11h-3',
   copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
   designer: 'M3 4.5h8v6H3z M13 13.5h8v6h-8z M7 10.5v6h6',
   swap: 'M8 4v15 M4.5 15.5L8 19l3.5-3.5 M16 20V5 M12.5 8.5L16 5l3.5 3.5',

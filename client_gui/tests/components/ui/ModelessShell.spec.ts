@@ -56,6 +56,18 @@ describe('ModelessShell', () => {
     expect(panelEl().style.left).toBe('100px')
   })
 
+  it('is closed neither by its button nor by Escape while closing is disabled', async () => {
+    const { wrapper } = await mountPanel({ closeDisabled: true })
+    const close = document.querySelector<HTMLButtonElement>('[data-modeless-action="close"]')!
+    expect(close.disabled).toBe(true)
+    panelEl().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(wrapper.emitted('close')).toBeUndefined()
+
+    await wrapper.setProps({ closeDisabled: false })
+    close.click()
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
   it('clamps the position so the panel cannot fully leave the viewport', async () => {
     await mountPanel()
 

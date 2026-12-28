@@ -16,6 +16,9 @@ const TRANSPORT_FILES = [
 const PART_FILES = [
   // Message images: the composer's thumbnails, the message's thumbnails with the original view, the composer's image
   // state, the browser-side shrink and the limits and refusal wording.
+  // Long pasted texts: the limits, the composer's state of them, the chip (composer and message) and the full text window.
+  // The texts the server has no file of are kept in this browser's IndexedDB.
+  'messageTexts.ts', 'composerTexts.ts', 'draftTextStore.ts', 'TextChip.vue', 'TextViewer.vue',
   'ComposerImageStrip.vue', 'ComposerModelPicker.vue', 'ComposerSettings.vue',
   // The settings window's AI tab and the window's place, size and tab memory.
   'ComposerAiSettings.vue',
@@ -65,7 +68,7 @@ const PART_FILES = [
   // The parts the conversation session is built from.
   'sessionActions.ts', 'sessionAiRun.ts', 'sessionChatCreate.ts', 'sessionChatList.ts', 'sessionContext.ts', 'sessionContract.ts',
   'sessionCore.ts', 'sessionFollowUps.ts', 'sessionHelpers.ts', 'sessionOutbox.ts', 'sessionProviders.ts', 'sessionReads.ts',
-  'sessionRunDisplay.ts', 'sessionSend.ts',
+  'sessionResend.ts', 'sessionRunDisplay.ts', 'sessionSend.ts',
   // The styles moved out of the large Vue files.
   'conversationComposer.css', 'timelineActivity.css', 'timelineMessage.css',
   // The flow-wide chat activity marks, the waiting follow-up messages, a run's last message and the run restore checks.
