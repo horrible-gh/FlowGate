@@ -305,7 +305,7 @@ def card_entry(row: dict, docs_by_id: dict, allowed: set, discarded: dict, held:
         "card_ref": card_ref,
         "card_name": display_names.card_name(card_ref, row.get("title")),
         "title": row.get("title"),
-        "doc_type": row.get("doc_type"),
+        "doc_type": row.get("display_doc_type") or row.get("doc_type"),
         "kind": row.get("kind"),
         "node_type": graph_node.get("node_type"),
         "origin_kind": "graph" if graph_node else "document",
