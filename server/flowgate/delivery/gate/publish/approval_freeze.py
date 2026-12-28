@@ -62,6 +62,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from flowgate.infra import log_counts
 from flowgate.infra.db import operation_job as db
 from flowgate.infra.db import request_cache as _request_cache
 from flowgate.infra.db.connection import get_store, in_transaction, now_iso
@@ -654,6 +655,12 @@ def step_orphan_pins() -> int:
     return deleted
 
 
+def _log_awaiting_cleanup(project_id: str, count: int) -> None:
+    """One line for a project's pins past the alert age, only when their number changed since the last sweep."""
+    if log_counts.changed("approval_pin_awaiting_cleanup", project_id, count) and count:
+        _log.warning("approval_pin_awaiting_cleanup: %d pin(s) of %s under %s", count, project_id, PIN_PREFIX)
+
+
 def _sweep_project_pins(project_id: str) -> int:
     repo = _refs_repo(project_id)
     if repo is None:
@@ -662,6 +669,7 @@ def _sweep_project_pins(project_id: str) -> int:
     if proc.returncode != 0:
         return 0
     dels = []
+    awaiting = 0
     for line in (proc.stdout or "").splitlines():
         name, _, sha = line.strip().partition(" ")
         if not name.startswith(PIN_PREFIX) or not sha:
@@ -677,12 +685,13 @@ def _sweep_project_pins(project_id: str) -> int:
         eligible = status in ("failed", "cancelled") or (status == "succeeded" and cleanup_terminal(job))
         if not eligible:
             if status == "succeeded" and _age_sec(job.get("finished_at")) > pin_awaiting_cleanup_alert_sec():
-                _log.warning("approval_pin_awaiting_cleanup: %s %s %s", job_id, name, sha)
+                awaiting += 1
             continue
         if not exp or sha != exp:
             _log.error("approval_pin_mismatch: %s %s observed=%s expected=%s", job_id, name, sha, exp)
             continue
         dels.append((name, exp))
+    _log_awaiting_cleanup(project_id, awaiting)
     deleted = 0
     per_hold = m_max_cmds_per_hold()
     for i in range(0, len(dels), per_hold):

@@ -34,7 +34,7 @@ import {
   type DesignerWindowTab,
 } from '../top/designerTop'
 import { leftFolded, rightFolded, shownLeftMode, shownRightTool, type DesignerLayoutState } from './designerLayout'
-import { DESIGNER_TAB_KEYS, hiddenTabs } from '@/core/display/designerViewSettings'
+import { hiddenTabs } from '@/core/display/designerViewSettings'
 import { flowAiActivity, NO_FLOW_AI_ACTIVITY } from '@/features/notifications/flowAiActivity'
 
 export interface DesignerTopBandDeps {
@@ -80,14 +80,16 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
 
   // Inspector and Minimap have no hide state yet, so the Window menu shows them as displayed.
   // a panel whose tabs are all turned off (Preferences › Show tab) is folded and shows as hidden; the tab shown is
-  // the chosen one unless that one is turned off; the turned-off tabs' rows are unavailable.
+  // the chosen one unless that one is turned off. Only a turned-off Project Explorer's row is unavailable: a closed right
+  // tool's row opens it again.
   const windowState = computed<DesignerWindowState>(() => ({
     panels: { left: !leftFolded(layout), right: !rightFolded(layout), inspector: true, minimap: true },
     activeTabs: [shownLeftMode(layout.activeLeftMode, hiddenTabs), shownRightTool(layout.activeRightTool, hiddenTabs)].filter((tab) => !hiddenTabs[tab]),
-    hiddenTabs: DESIGNER_TAB_KEYS.filter((tab) => hiddenTabs[tab]),
+    hiddenTabs: hiddenTabs.project ? ['project'] : [],
   }))
 
-  // A panel with every tab turned off stays folded: there is nothing to show in it.
+  // A panel with every tab turned off stays folded: there is nothing to show in it (for the right one the Window menu
+  // opens a tool instead, DesignerShell `onMenuPanel`).
   function onTogglePanel(panel: DesignerWindowPanel) {
     if (panel === 'left') {
       if (layout.leftTabsOff !== true) layout.leftCollapsed = !layout.leftCollapsed
@@ -96,8 +98,8 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     }
   }
 
-  // A tab move opens its panel when hidden, then switches to that tab. A tab turned off in the Preferences
-  // window is not moved to (its Window menu row is unavailable; a link that asks for it does nothing).
+  // A tab move opens its panel when hidden, then switches to that tab. A tab turned off is not moved to (a link that asks
+  // for it does nothing); the Window menu turns a closed right tool on first (DesignerShell `onMenuTab`).
   function onShowTab(tab: DesignerWindowTab) {
     if (hiddenTabs[tab]) return
     // the left Dock shows the Project Explorer only, so no tab move puts 'file' into the layout state.

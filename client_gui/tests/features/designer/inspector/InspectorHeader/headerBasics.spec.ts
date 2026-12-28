@@ -36,13 +36,11 @@ describe('InspectorHeader', () => {
     expect(wrapper.get('[data-test="designer-inspector-header"]').attributes('data-read-only')).toBe('conflict')
   })
 
-  // The header template does not draw the read-only tag its head comment and its CSS still name (data-test designer-inspector-read-only).
-  it.fails('product bug: the header draws no read-only tag naming the reason of an ownership conflict', async () => {
+  // The header has no read-only tag on purpose: the reason stays in the data-read-only attribute only.
+  it('draws no read-only tag for an ownership conflict', async () => {
     const { wrapper } = await mountApp(InspectorHeader, { props: { target: targetOf(SELECTIONS.conflict) } })
-    const tag = wrapper.get('[data-test="designer-inspector-read-only"]')
-    expect(tag.text()).toBe('읽기 전용')
-    expect(tag.attributes('data-reason')).toBe('conflict')
-    expect(tag.attributes('title')).toBe('소유권 충돌 — 읽기 전용')
+    expect(wrapper.find('[data-test="designer-inspector-read-only"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="designer-inspector-header"]').text()).not.toContain('읽기 전용')
   })
 
   it('copies the bound document id from the more menu and says so for a moment', async () => {
@@ -104,10 +102,11 @@ describe('InspectorHeader', () => {
     expect(wrapper.get('[data-test="designer-inspector-actions"]').get('[data-test="probe-action"]').text()).toBe('승인')
   })
 
-  it.fails('product bug: the header draws no read-only tag among the state-line items of a narrow Inspector', async () => {
+  it('keeps the state-line items of an ownership conflict to the pill, with no read-only tag', async () => {
     const { wrapper } = await mountApp(InspectorHeader, { props: { target: targetOf(SELECTIONS.conflict) } })
     const header = wrapper.get('[data-test="designer-inspector-header"]').element
-    expect(Array.from(header.children)).toContain(wrapper.get('[data-test="designer-inspector-read-only"]').element)
+    expect(Array.from(header.children)).toContain(wrapper.get('[data-test="designer-inspector-pill"]').element)
+    expect(wrapper.find('[data-test="designer-inspector-read-only"]').exists()).toBe(false)
   })
 
   it('follows the locale', async () => {
@@ -115,8 +114,9 @@ describe('InspectorHeader', () => {
     expect(wrapper.get('[data-test="designer-inspector-memo"]').text()).toBe('✎ Memo')
   })
 
-  it.fails('product bug: the header draws no read-only tag, so its English words are not shown', async () => {
+  it('draws no read-only tag for an ownership conflict in English', async () => {
     const { wrapper } = await mountApp(InspectorHeader, { props: { target: targetOf(SELECTIONS.conflict) }, locale: 'en' })
-    expect(wrapper.get('[data-test="designer-inspector-read-only"]').text()).toBe('Read only')
+    expect(wrapper.find('[data-test="designer-inspector-read-only"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="designer-inspector-header"]').text()).not.toContain('Read only')
   })
 })

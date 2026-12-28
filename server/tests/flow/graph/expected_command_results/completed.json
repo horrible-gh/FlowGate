@@ -1,0 +1,127 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": false,
+    "counts": {
+      "done": 2,
+      "failed": 0,
+      "waiting": 0
+    },
+    "end_seq": 11,
+    "ended": true,
+    "ended_at": "<t5>",
+    "failure": null,
+    "failures": [],
+    "flow_id": "<flow>",
+    "idle_reason": "completed",
+    "latest": true,
+    "message_count": 4,
+    "messages": [
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      },
+      {
+        "at": "<t3>",
+        "code": "review_approved",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "review",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "done"
+      },
+      {
+        "at": "<t4>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000003",
+        "role": null,
+        "title": "Card b",
+        "to": "open"
+      },
+      {
+        "at": "<t5>",
+        "code": "review_approved",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "review",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000003",
+        "role": null,
+        "title": "Card b",
+        "to": "done"
+      }
+    ],
+    "next_state": "completed",
+    "nodes": [
+      {
+        "detail": null,
+        "doc_type": null,
+        "done_in_command": true,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "done",
+        "reason": null,
+        "stage": null,
+        "status": "done",
+        "title": "Card a"
+      },
+      {
+        "detail": null,
+        "doc_type": null,
+        "done_in_command": true,
+        "node_key": "gn_00000000000000000000000000000003",
+        "outcome": "done",
+        "reason": null,
+        "stage": null,
+        "status": "done",
+        "title": "Card b"
+      }
+    ],
+    "roles": {
+      "execution": [],
+      "instruction": [
+        {
+          "ai_id": null,
+          "ai_name": null,
+          "kind": "person"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "idle",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "completed"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}
