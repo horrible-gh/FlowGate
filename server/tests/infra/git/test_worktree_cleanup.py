@@ -192,6 +192,56 @@ def end_the_flow(slot, how: str) -> None:
     seed_git.assert_slot_gone(slot)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+@pytest.mark.parametrize("how", CLEAN_PATHS)
+def test_a_work_folder_with_read_only_directories_goes_with_the_slot(provisioned, how):
+    slot = provisioned
+    work = fill_work(slot)
+    module = work / "test" / "run" / "r1" / "home" / "go" / "pkg" / "mod" / "text@v1"
+    (module / "cases").mkdir(parents=True)
+    (module / "cases" / "cases.go").write_text("x\n", encoding="utf-8")
+    for folder in (module / "cases", module):
+        folder.chmod(0o555)
+    end_the_flow(slot, how)
+    assert not work.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+@pytest.mark.parametrize("how", CLEAN_PATHS)
+@pytest.mark.parametrize("locked", [
+    pytest.param(("test/run/r1/home",), id="one-directory-inside"),
+    pytest.param(("test/run/r1/home", "test/run/r1", "test/run", "test", "."), id="up-to-the-work-folder"),
+])
+def test_a_work_folder_with_directories_without_owner_access_goes_with_the_slot(provisioned, how, locked):
+    slot = provisioned
+    work = fill_work(slot)
+    (work / "test" / "run" / "r1" / "home" / "go").mkdir(parents=True)
+    for name in locked:
+        (work / name).chmod(0o200)
+    end_the_flow(slot, how)
+    assert not work.exists()
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="POSIX directory permissions, which root ignores")
+def test_a_tree_that_cannot_be_deleted_keeps_its_owner_access_and_what_it_links_to(tmp_path):
+    from flowgate.infra.git.worktree import service
+    outside = tmp_path / "outside.txt"
+    outside.write_text("x", encoding="utf-8")
+    outside.chmod(0o644)
+    tree = tmp_path / "holder" / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "link").symlink_to(outside)
+    (tree / "sub").chmod(0o555)
+    tree.parent.chmod(0o555)
+    try:
+        assert service._force_rmtree(tree) is False
+        assert tree.stat().st_mode & 0o700 == 0o700
+    finally:
+        tree.parent.chmod(0o755)
+    assert service._force_rmtree(tree) is True
+    assert outside.stat().st_mode & 0o777 == 0o644
+
+
 def flow_ids(slot) -> tuple:
     """The project name, module and number the flow_work_dir variables are filled from."""
     from flowgate.infra.storage.paths import flow_of_branch

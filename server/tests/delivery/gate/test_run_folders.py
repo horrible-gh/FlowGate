@@ -131,6 +131,31 @@ def test_only_folders_of_the_made_form_are_listed_and_removed(worktree_flow):
     assert all((folder / "left.txt").is_file() for folder in kept) and a_file.is_file() and later.is_dir()
 
 
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="POSIX directory permissions, which root ignores")
+@pytest.mark.parametrize("mode", [0o000, 0o200], ids=oct)
+def test_folders_a_failed_flow_cleanup_left_without_access_are_listed_and_removed(worktree_flow, caplog, mode):
+    work = delivery_gate.work_folder(worktree_flow)
+    left = [filled(work / "test" / "card" / CARD_RUN), filled(work / "tmp" / "chat-ccr_1")]
+    above = work.parent.stat().st_mode
+    for folder in (*left, work / "test" / "card", work / "test", work / "tmp", work):
+        folder.chmod(mode)
+
+    listed = run_folders.left_folders([ids(worktree_flow)])
+
+    assert listed == left and "could not be listed" not in caplog.text
+    assert run_folders.remove_left(listed) == 2 and not any(folder.exists() for folder in left)
+    assert work.parent.stat().st_mode == above
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="POSIX directory permissions, which root ignores")
+def test_a_locked_work_folder_without_run_folders_lists_nothing(worktree_flow, caplog):
+    work = delivery_gate.work_folder(worktree_flow)
+    work.mkdir(parents=True, exist_ok=True)
+    work.chmod(0o200)
+
+    assert run_folders.left_folders([ids(worktree_flow)]) == [] and "could not be listed" not in caplog.text
+
+
 def test_flows_that_share_a_work_folder_list_it_once(project, tmp_path):
     system_settings.set_value("flow_work_dir", str(tmp_path / "shared"))
     flows = [seed.flows.create_flow(project) for _ in range(2)]

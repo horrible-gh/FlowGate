@@ -278,6 +278,7 @@ _stop = threading.Event()
 _threads: list[threading.Thread] = []
 _threads_lock = threading.Lock()
 _last_maintain = [0.0]
+_cleanup_pass = threading.Lock()        # the workers and the sweeper both call ``maintain``
 
 
 def autostart_enabled() -> bool:
@@ -543,9 +544,13 @@ def maintain() -> dict:
                 service._emit(failed)
         except Exception:
             _log.warning("selfcheck %s: queue wait rule failed", rid, exc_info=True)
-    for row in db_runs.snapshot_cleanup_pending():
-        if cleanup_snapshot(row):
-            out["cleaned"] += 1
+    if _cleanup_pass.acquire(blocking=False):       # else the other caller is deleting these folders now
+        try:
+            for row in db_runs.snapshot_cleanup_pending():
+                if cleanup_snapshot(row):
+                    out["cleaned"] += 1
+        finally:
+            _cleanup_pass.release()
     if out["released"]:
         wake()
     return out

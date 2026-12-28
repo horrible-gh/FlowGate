@@ -483,6 +483,17 @@ def start_card_document_integration():
         logger.warning(f"[startup] card document integration registration failed: {exc}")
 
 
+def register_document_write_gate():
+    """Connect the card document edit ports, the document write gate among them.
+
+    Runs before every step that starts a worker, a sweep or a recovery: each of them deletes folders
+    through the gate, and without it a delete is refused (409 ``card_document_edit_required``). It only
+    registers handlers. A failure stops the start: nothing could be written or deleted without the gate."""
+    from flowgate.flow.card.document_edit import integration
+
+    integration.register()
+
+
 def start_card_settings_integration():
     """composition root of the card run settings. Connects
     ``flowgate.flow.card.settings`` to the Graph workflow's card settings port (node dispatch).
@@ -659,6 +670,7 @@ def run_all():
     from flowgate.infra.storage import src_layout_migration  # before any request or background work
     src_layout_migration.run()
     left_run_folders = list_left_run_folders()    # before the test-run worker and the command queue start
+    register_document_write_gate()   # before the workers, sweeps and recoveries below that delete through it
     preload_singletons()
     migrate_rbac_0090()
     start_ai_run_ports()             # before any recovery that can start the resolver continuation loop
@@ -669,9 +681,7 @@ def run_all():
     recover_git_sessions()
     start_conversation_integration()
     start_card_document_integration()
-    from flowgate.flow.card.document_edit import integration as card_document_edit_integration
-    card_document_edit_integration.register()
-    start_left_run_folder_cleanup(left_run_folders)    # after the write gate it deletes through
+    start_left_run_folder_cleanup(left_run_folders)    # after the requests that used the folders are ended
     start_card_settings_integration()
     start_card_completion_integration()
     start_card_memo_integration()
