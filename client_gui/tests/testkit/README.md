@@ -28,7 +28,7 @@ Every spec file is limited to 400 lines, 30 test declarations and 20 seconds (`F
 | `broadcastChannelFake` | `browser/broadcastChannelFake.ts` | `BroadcastChannel`: `posted()`, `receive(name, data)` |
 | `clipboardFake` | `browser/clipboardFake.ts` | `navigator.clipboard`: `writes`, `text`, `rejectNext()` |
 | `webLocksFake` | `browser/webLocksFake.ts` | `navigator.locks` in memory: `held()`, `waiting()`, `requested` |
-| `windowOpenCapture` | `browser/windowOpenCapture.ts` | Records `window.open` calls; `{ blocked: true }` answers null |
+| `windowOpenCapture` | `browser/windowOpenCapture.ts` | Records `window.open` calls and the windows they answered (`location`, `closed`, `opener`); `{ blocked: true }` answers null |
 | `locationFake` | `browser/locationFake.ts` | `window.location` in memory; `navigations` lists the moves, nothing navigates |
 | `downloadCapture` | `browser/downloadCapture.ts` | Records anchor-click downloads and gives `URL.createObjectURL` an in-memory version |
 | `elementSize` | `browser/elementSize.ts` | Gives an element (or all elements) a size and position |

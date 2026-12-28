@@ -52,6 +52,8 @@ export default {
       above_max: '値が大きすぎます',
       not_boolean: 'オンかオフを選んでください',
       not_origin: 'http(s)://ホスト[:ポート] の形式で入力してください',
+      not_http_url: 'http、https のアドレスだけ入力できます',
+      not_choice: '一覧から選んでください',
       unknown_key: 'このサーバーにない設定です',
       port_out_of_range: '1〜65535 の範囲で入力してください',
       port_in_use: 'すでに使われているポートです',
@@ -188,17 +190,35 @@ export default {
   connection: {
     sections: {
       address: '接続先',
+      help: 'ヘルプ',
       logs: 'ログ',
     },
     rows: {
       agent_api_base: 'AI の接続先',
+      help_location: '提供場所',
+      help_url: 'ヘルプのアドレス',
       query_log: 'リクエストごとのクエリ数ログ',
       request_cache: 'リクエストキャッシュ',
       db_log: 'SQL ログ',
     },
     hints: {
       agent_api_base: '空にするとこのサーバーのアドレス。',
+      help_url: '空にすると内部のヘルプ。',
       request_cache: '問題を追跡するときだけオフにします',
+    },
+    help: {
+      internal: `内部 (${PRODUCT_NAME})`,
+      external: '外部アドレス',
+      file: 'ヘルプファイル',
+      download: 'ダウンロード',
+      not_built: 'このサーバーにヘルプファイルがありません',
+      download_failed: 'ダウンロードできませんでした',
+      unzip: 'Web サーバーに展開',
+      nginx: 'nginx の例',
+      copy: 'コピー',
+      copied: 'コピーしました',
+      copy_failed: 'コピー失敗',
+      open: '開く',
     },
   },
   startup: {
@@ -272,7 +292,7 @@ export default {
   page_sub: {
     me_account: 'ログイン情報とこのアカウントの画面表示',
     me_security: 'ログイン中の端末とパスワード',
-    system_connection: 'サーバーのポートと AI の接続先',
+    system_connection: 'サーバーのポート、AI の接続先、ヘルプ',
     system_keys: 'サーバーの秘密鍵。値は再表示されません。',
     system_logs: '診断用のログと検査',
     system_work: '変更はすぐに適用されます。',
