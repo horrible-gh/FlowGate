@@ -267,7 +267,7 @@ export default {
   },
   system_groups: {
     server: 'SERVER',
-    ai: 'AI · COMMANDS',
+    runtime: 'RUNTIME',
   },
   page_sub: {
     me_account: 'Your sign-in details and how this account shows the screen',

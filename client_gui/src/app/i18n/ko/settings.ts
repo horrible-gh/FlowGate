@@ -267,7 +267,7 @@ export default {
   },
   system_groups: {
     server: '서버',
-    ai: 'AI · 명령 실행',
+    runtime: '실행 환경',
   },
   page_sub: {
     me_account: '로그인 정보와 이 계정의 화면 표시',

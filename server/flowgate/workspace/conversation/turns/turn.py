@@ -1,6 +1,7 @@
 """Shared human/AI append service for conversation turns."""
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import re
@@ -26,6 +27,7 @@ from flowgate.workspace.conversation.media import image as message_image_service
 from flowgate.workspace.conversation.media import text as message_text_service
 from flowgate.workspace.conversation.media import audio as message_audio_service
 from flowgate.workspace.conversation.turns import attachment_links as conversation_attachment_links
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.workspace.conversation.turns.turn_encoding import (  # noqa: F401 - re-exported
@@ -273,6 +275,21 @@ def _result(doc_id: str, row: dict, resolved: dict, replayed: bool) -> dict:
     }
 
 
+def _answer(actor: dict, result: dict) -> dict:
+    """``result`` as ``actor`` gets it: the turn of a signed-in screen also carries ``edge_context``, an AI's never."""
+    if actor.get("kind") != "session":
+        return result
+    return {**result, "turn": ai_run_ports.chat_edge_turns(result["doc_id"], [result["turn"]])[0]}
+
+
+def _for_actor(append: Callable[..., dict]) -> Callable[..., dict]:
+    """``append``, its result as its ``actor`` gets it (``_answer``), whichever way it ended."""
+    @functools.wraps(append)
+    def appended(*, actor: dict[str, Any], **turn) -> dict:
+        return _answer(actor, append(actor=actor, **turn))
+    return appended
+
+
 def _replay_or_conflict(
     doc_id: str, existing: dict, body_hash: str, resolved: dict, images=None, audio_id=None, texts=None
 ) -> dict:
@@ -465,6 +482,7 @@ def timing_record(trace_id, doc_id, stage, started, previous, now, status=None):
             "status": status if isinstance(status, int) else None}
 
 
+@_for_actor
 def append_turn(
     *,
     doc_id: str,
@@ -594,6 +612,9 @@ def append_turn(
                     seen_at=row["created_at"],
                 )
                 row["stale_since_seq"] = stale
+                if actor.get("kind") == "worker":
+                    ai_run_ports.chat_edge_answered(
+                        (actor.get("token") or {}).get("token_id"), assigned, body, based)
             if timing is not None:
                 timing.mark("commit")
             result = {
@@ -778,4 +799,4 @@ def mutate_user_turn(*, doc_id: str, seq: int, actor: dict, expected_version: in
     result = {"ok": True, "doc_id": doc_id, "head_seq": turn_store.current_head_seq(doc_id), "turn": turn_wire(row)}
     from flowgate.workspace.conversation.turns.events import broadcast_turn_appended
     broadcast_turn_appended(doc, dict(result, changed=True))
-    return result
+    return _answer(actor, result)

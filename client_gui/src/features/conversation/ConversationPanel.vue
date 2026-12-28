@@ -46,6 +46,10 @@
     >
       {{ noticeText }}
     </Alert>
+    <!-- The latest AI answer was given at the base level because the edge level could not be read. -->
+    <div v-if="edgeFallbackName" class="conv-edge-fallback" role="alert" data-test="conv-edge-fallback">
+      {{ t('gui.conversation.timeline.edge_fallback', { name: edgeFallbackName }) }}
+    </div>
     <ConversationTimeline
       :items="session.timeline.value"
       :status="state.turnsStatus === 'error' && offline ? 'loading' : state.turnsStatus"
@@ -62,8 +66,10 @@
       :checkpoint-busy="state.savingCheckpoint"
       :my-participant-key="state.myParticipantKey"
       :kind-choice-blocked="session.running.value || flowRunning || session.flowRunning.value"
+      :edge-allow-blocked="session.running.value || state.sending || state.edgeAllowing !== null"
       :reply-now="replyNowView"
       @mutate="session.mutateTurn"
+      @edge-allow="session.allowEdgeOnce"
       @reply-now="session.replyNow"
       @cancel-wait="session.cancelFlowWait"
       @load-older="session.loadOlder"
@@ -202,6 +208,7 @@ import RunChangeWindow from './RunChangeWindow.vue'
 import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversationSession'
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
+import { latestAnswerFellBack } from './edgeAllow'
 import { sendFailureOf, type SendFailure } from './timeline'
 import { ConversationRequestError } from './api'
 import { useCommandWindows } from './useCommandWindows'
@@ -279,6 +286,9 @@ provide<KindChoiceContext>(KIND_CHOICE_CONTEXT, {
   host: () => props.kindChoice ?? null,
   failed: (code) => session.notify('danger', 'kind_choice_failed', code),
 })
+/** The server's name of the edge level when the fallback line is to be shown, else null. */
+const edgeFallbackName = computed(() =>
+  state.turnsStatus === 'ready' && latestAnswerFellBack(state.turns) ? state.settings.edgeContextName ?? null : null)
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
 const unsentImageIds = computed(() => state.pending.flatMap((item) => item.images ?? []))
 const unsentTextIds = computed(() => state.pending.flatMap((item) => (item.texts ?? []).map((text) => text.textId)))
@@ -574,5 +584,17 @@ defineExpose({ session })
   flex: 0 0 auto;
   margin: 6px 8px 0;
   font-size: 11px;
+}
+
+.conv-edge-fallback {
+  flex: 0 0 auto;
+  margin: 8px 8px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--fg2-status-warning-border);
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -35,6 +35,7 @@ from fastapi import HTTPException
 from flowgate.ai.source.repository import remote_tool_grants as db_grants
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.infra.storage.paths import src_root
+from flowgate.shared import ai_run_ports
 
 # The pipeline is split by responsibility into the ``remote_tool_*`` modules below. Every name this
 # module used to define is re-exported here, so ``flowgate.ai.source.tools.remote_tool`` keeps its API.
@@ -114,6 +115,7 @@ from flowgate.ai.source.tools.remote_tool_write import (  # noqa: F401
     _exec_write,
     _judge_content,
     _raise_on_base_mismatch,
+    _write_changes_nothing,
 )
 from flowgate.ai.source.tools.remote_tool_delete import (  # noqa: F401
     _clear_readonly_and_retry,
@@ -490,6 +492,7 @@ def handle(operation: str, raw_token: Optional[str], body: Optional[dict]) -> tu
         return 422, _fail_envelope(op, 422, locale)
 
     log_path, log_pattern = _log_targets(op, body)
+    unchanged = False
     try:
         # A document-only attempt always reports the source boundary, even for
         # document kinds without CRUD scopes. This grants no additional scope.
@@ -515,6 +518,15 @@ def handle(operation: str, raw_token: Optional[str], body: Optional[dict]) -> tu
 
         attempt_token = _worker_token_for_grant(grant)
         attempt_bound = graph_source_hooks.binding(attempt_token)
+        refusal = (ai_run_ports.chat_edge_source_refusal(attempt_token)
+                   if op in {"write", "patch", "remove", "move"} else None)
+        if refusal is not None:
+            _log(grant, op, log_path, log_pattern, status=refusal["status"])
+            return refusal["status"], _envelope(False, op, error={
+                "code": refusal["code"], "message": refusal["message"],
+                "details": {"missing_steps": refusal["missing_steps"]}})
+        if op == "write" and attempt_token and attempt_token.get("action_scope") == "chat":
+            unchanged = _write_changes_nothing(body, root)
         guarded_group_mutation = (
             op in {"write", "patch", "remove", "move"} and bool(grant.get("group_id"))
         )
@@ -613,6 +625,8 @@ def handle(operation: str, raw_token: Optional[str], body: Optional[dict]) -> tu
         _log(grant, op, log_path, log_pattern, status=503)
         return 503, _fail_envelope(op, 503, locale)
 
+    if op in _RUN_LEDGER_OPS and not unchanged:
+        ai_run_ports.chat_edge_source_changed(attempt_token)
     _log(grant, op, log_path, log_pattern, status=200, bytes_processed=nbytes)
     if op in _MUTATING_OPS:
         _emit_explorer_refresh(grant, op)

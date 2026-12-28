@@ -77,6 +77,8 @@ def make_mention_builder(plan: StartPlan):
                 source_access=_chat_token_rec.get("source_access"),
                 # "execute" for an execute-mode chat token.
                 command_access=_chat_token_rec.get("command_access"),
+                # an edit-once token is told so whether it took the claim itself or goes on with a blocked call's.
+                one_shot_claimed=True if _chat_token_rec.get("chat_mode") == "edit_once" else None,
                 # the screen the call was made from, as fixed on the token ("mobile": no card surface).
                 client_device=_chat_token_rec.get("client_device"),
                 client_source_access_mode=body.client_source_access_mode,

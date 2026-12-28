@@ -8,7 +8,7 @@ export default {
     // The Git station window (GitStation*.vue).
     station: {
       title: 'Git 스테이션', fill: '꽉 차게', unfill: '원래 크기로', to_tab: '탭으로', to_window: '작은 창으로',
-      find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '이름', import: '로컬로 가져오기',
+      project: '프로젝트', find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '이름', import: '로컬로 가져오기',
       merge_here: '여기로 합치기', create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (기준)', base_branch: '기준 브랜치', old_branches: '예전 브랜치', swap: '서로 바꾸기', no_remote: '원격 없음',
       to_remote: '{name} → 원격', push_count: '커밋 {n}개 푸시', conflicts: '합치기 충돌 {n}', conflicts_unknown: '합치기 충돌', resize_left: '왼쪽 칸 폭 조절', resize_right: '오른쪽 칸 폭 조절',
       delete_title: '브랜치 지우기', merge_running: '합치기 진행 중',
@@ -346,6 +346,7 @@ export default {
     },
     connect: {
       title: 'Git 연결',
+      settings: 'Git 설정',
       restore: 'Git 연결 창 복원',
       remote: '저장소 URL',
       remote_placeholder: 'https://github.com/org/repo.git',
