@@ -82,6 +82,7 @@ export default {
       },
     },
     needs_choice: {
+      give_up: '그만두기',
       title: '병합 충돌',
       title_resolved: '병합 충돌 · 모든 파일을 맞췄습니다',
       both: '자동으로 맞추지 못했습니다 · 남길 쪽을 정해 주세요.',
@@ -165,7 +166,6 @@ export default {
       conflict_not_parked: '충돌을 해결 대기로 넘기지 못해 병합하지 않았습니다.',
       other: '이 카드의 결과를 그룹 코드에 병합하지 못했습니다.',
     },
-    error: '{code}: {message}',
     error_codes: {
       merge_state_changed: '상태가 바뀌었습니다. 최신 상태를 다시 읽었습니다.',
       group_busy: '다른 병합이 그룹을 쓰고 있습니다. 잠시 뒤 다시 눌러 주세요.',
@@ -174,6 +174,9 @@ export default {
       ai_start_refused: 'AI를 지금 시작할 수 없습니다.',
       flow_access_denied: '이 Flow를 바꿀 권한이 없습니다.',
       network: '연결이 끊겨 처리하지 못했습니다.',
+      give_up_refused: '그 사이 소스가 바뀌어 그만둘 수 없습니다.',
+      git_busy: '다른 Git 작업이 진행 중입니다. 잠시 뒤 다시 눌러 주세요.',
+      other: '처리하지 못했습니다.',
     },
   },
   en: {
@@ -257,6 +260,7 @@ export default {
       },
     },
     needs_choice: {
+      give_up: 'Give up',
       title: 'Merge conflict · could not reconcile automatically',
       title_resolved: 'Merge conflict · every file reconciled',
       both: "This card's result and the latest code changed the same lines ({count} file(s)). Decide whose intent to keep.",
@@ -340,7 +344,6 @@ export default {
       conflict_not_parked: 'The conflict could not be set aside for resolution, so nothing was merged.',
       other: "This card's result could not be merged into the group code.",
     },
-    error: '{code}: {message}',
     error_codes: {
       merge_state_changed: 'The state changed. The latest state was read again.',
       group_busy: 'Another merge holds the group. Press again in a moment.',
@@ -349,6 +352,9 @@ export default {
       ai_start_refused: 'The AI cannot start now.',
       flow_access_denied: 'You may not change this Flow.',
       network: 'The connection dropped and nothing was done.',
+      give_up_refused: 'The source changed meanwhile, so it cannot be given up.',
+      git_busy: 'Another Git task is running. Press again in a moment.',
+      other: 'It could not be done.',
     },
   },
   ja: {
@@ -432,6 +438,7 @@ export default {
       },
     },
     needs_choice: {
+      give_up: 'やめる',
       title: 'マージ競合 · 自動で合わせられませんでした',
       title_resolved: 'マージ競合 · すべてのファイルを合わせました',
       both: 'このカードの結果と最新コードが同じ箇所を変更しました (重なったファイル {count} 件)。どちらの意図に従うか決めてください。',
@@ -515,7 +522,6 @@ export default {
       conflict_not_parked: '競合を解決待ちに移せなかったため、マージしませんでした。',
       other: 'このカードの結果をグループのコードにマージできませんでした。',
     },
-    error: '{code}: {message}',
     error_codes: {
       merge_state_changed: '状態が変わりました。最新の状態を読み直しました。',
       group_busy: '他のマージがグループを使っています。少し待ってからもう一度押してください。',
@@ -524,6 +530,9 @@ export default {
       ai_start_refused: 'いまは AI を開始できません。',
       flow_access_denied: 'この Flow を変更する権限がありません。',
       network: '接続が切れたため処理できませんでした。',
+      give_up_refused: 'その間にソースが変わったため、やめられません。',
+      git_busy: '他の Git 作業が進行中です。少し待ってからもう一度押してください。',
+      other: '処理できませんでした。',
     },
   },
 }

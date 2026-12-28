@@ -7,7 +7,8 @@ its own steps in the places the drain asks for them:
 
     integrate       a chat card's commits are put into the Flow branch again (``put_back``), a pull card pulls the
                     upstream branch as it is now (``pull_again``, ``finalize.update_from_base``)
-    settle_closed   its conflict window closed: resolved, it goes on; given up, it failed and the next command asks again
+    settle_closed   its conflict window closed: resolved, it goes on; given up, the source is as it was before this run
+                    of the card and the card waits as right after its rewind, until a person runs the Flow again
     recover         the server stopped in the middle: what is on the branch is taken, the rest is asked for again
     finish          the commits, the ledger row and the end of the card (``source_put_in``) in one Flow guard
 
@@ -24,8 +25,9 @@ from typing import Optional
 
 import sqlalchemy as sa
 
-from flowgate.delivery.gate.merge import commit as git_commit, conflict_abort, review as git
+from flowgate.delivery.gate.merge import commit as git_commit, conflict, conflict_abort, review as git
 from flowgate.delivery.gate.merge.branches import catalog as branches
+from flowgate.delivery.gate.merge.conflict_state import UPDATE_START_KEY
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.delivery.report.reflection import record as reflection
 from flowgate.delivery.report.repository import tr_commit_ledger
@@ -44,6 +46,8 @@ OPENED = "source_card"              # the integration reason of an opened card
 NEXT = "source_card_next"           # its conflict was resolved; the drain goes on with the rest
 AI_WORKING = "group_lease_active"
 GIVEN_UP = "conflict_aborted"
+ENDED = "source_card_given_up"      # why the attempt ended, and the cause of its card's way back to pending
+RERUN = "source_card_rerun"         # in the session's context: given up only to run the card anew at once
 # why ``update_from_base`` refuses for now: an AI, another Git operation or another merge is in the way
 _LATER = frozenset({AI_WORKING, "run_already_active", "git_busy", "merge_conflict_open", "branch_merge_claim_active"})
 _FIRST_WAIT_SEC, _LONGEST_WAIT_SEC = 1.0, 30.0
@@ -214,10 +218,11 @@ def _pull(row: dict, project_id: str, root: Path) -> tuple[str, object]:
     if result_merge._gate_snapshot_reserved(flow_id):
         return PENDING, result_merge.GATE_SNAPSHOT_RESERVED
 
-    def starts_from(told: dict) -> None:
+    def starts_from(told: dict) -> dict:
         # a pull made before the server stopped stays the attempt's: this one then brings nothing more
         if pull_again.made(row, root) is None:
             _update(attempt_id, flow_id, INTEGRATING, input_commit=told["head"])
+        return {UPDATE_START_KEY: told["head"]}         # its conflict is given up only while the branch stands there
 
     try:
         answer = finalize.update_from_base(flow_id, before_update=starts_from,
@@ -307,7 +312,7 @@ def settle_closed(row: dict, expect) -> str:
     if palette(row) == BASE_PULL_PALETTE_ID:
         if pull_again.made(row, root) is not None:
             return finish(attempt_id, _pulled(row, project_id, root), expect)
-        return FAILED if result_merge._set(attempt_id, FAILED, GIVEN_UP, expect) else SKIPPED
+        return _give_up(row, expect)
     lock, _why = _locked(row, project_id, branch, root)
     if lock is None:
         return SKIPPED                              # it stays a conflict: the lock's release asks again
@@ -316,8 +321,55 @@ def settle_closed(row: dict, expect) -> str:
     finally:
         git_commit._release_group_lock(lock)
     if taken == put_back.GIVEN_UP:
-        return FAILED if result_merge._set(attempt_id, FAILED, GIVEN_UP, expect) else SKIPPED
+        return _give_up(row, expect)
     return PENDING if _go_on(row, expect) else SKIPPED
+
+
+def _give_up(row: dict, expect) -> str:
+    """The conflict was given up: the attempt ends and its card is pending as right after the rewind; what the Flow works
+    on now goes on to its end, but no card opens before the next command. While a Stop ends the run, and for a card that
+    is given up only to run anew at once (``RERUN``), the attempt fails as any other does. ``FAILED`` in every case: its
+    integration is over and the drain does not ask for it again."""
+    from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
+    from flowgate.flow.graph.run import stop
+    attempt_id, jobs = row["attempt_id"], []
+    merge_id = result_merge._merge_id(row)
+    session = db_git.get_session(merge_id) if merge_id else None
+    anew = bool(session) and bool(db_git.session_context(session).get(RERUN))
+
+    def body() -> Optional[str]:
+        current = workspace.attempt(attempt_id)
+        if not current or current["status"] != "active" or result_merge._status(current) not in expect:
+            return SKIPPED
+        run, node = run_store.run_by_id(current["run_id"]), result_merge._node(current)
+        if anew or run is None or fencing._status(run["status"]) not in fencing.OPENING or not node:
+            return None
+        ctx = run_apply.load_context(run, workspace._project(current), None, jobs)
+        run_store._affected(sa.update(tables.graph_node_attempts).where(_a.attempt_id == attempt_id)
+                            .values(integration_status=result_merge.NONE, integration_reason=None))
+        stop.invalidate_attempt(attempt_id, ENDED)
+        stop.reset_node(ctx, node, ENDED)
+        _stand_still(ctx)
+        return FAILED
+
+    outcome = result_merge.with_flow_guard(row["group_id"], body)
+    run_service.run_jobs(jobs)
+    if outcome is None:
+        return FAILED if result_merge._set(attempt_id, FAILED, GIVEN_UP, expect) else SKIPPED
+    return outcome
+
+
+def _stand_still(ctx) -> None:
+    """No card opens by itself any more: the command of the run is a step whose cards are open already. A paused run opens
+    none before a person resumes it, with the command it has."""
+    if ctx.run["status"] == run_store.PAUSED:
+        return
+    keys = sorted(n["node_key"] for n in run_store.node_runs(ctx.run_id) if n["status"] in ("open", "review"))
+    run_store._affected(
+        sa.update(tables.graph_runs).where(tables.graph_runs.c.run_id == ctx.run_id)
+        .values(run_mode=run_store.MODE_STEP, updated_at=run_store.utc_now_ms(),
+                step_node_keys=run_store.command_json(keys, ctx.run.get("command_subflow"))))
+    ctx.run.update(run_mode=run_store.MODE_STEP, step_node_keys=keys)
 
 
 def _go_on(row: dict, expect) -> bool:
@@ -378,15 +430,20 @@ def recover(row: dict) -> None:
 def recover_conflict(row: dict) -> None:
     """Server start: a resolution that was committed right before the stop closes its window now."""
     if palette(row) not in (None, BASE_PULL_PALETTE_ID):
-        from flowgate.delivery.gate.merge import conflict
         conflict.settle_time_machine_conflict(row["group_id"], row["attempt_id"])
 
 
 def abort_session(row: dict, merge_id: int) -> bool:
-    """A Stop gives up the update a pull card's conflict window is open on. False: not a pull card's."""
-    if palette(row) != BASE_PULL_PALETTE_ID:
+    """A Stop gives up what a source card's conflict window is open on. Work that cannot be taken out of the source any
+    more stays there: a Stop always comes to its end. False: not a source card's."""
+    if not is_source_card(row):
         return False
-    conflict_abort.abort_merge(row["group_id"], merge_id)
+    try:
+        conflict_abort.abort_merge(row["group_id"], merge_id)
+    except GitServiceError as exc:
+        if exc.details.get("reason") != put_back.BRANCH_MOVED:
+            raise
+        conflict_abort.abort_merge(row["group_id"], merge_id, keep_commits=True)
     return True
 
 

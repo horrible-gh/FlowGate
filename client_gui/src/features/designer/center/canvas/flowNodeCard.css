@@ -602,5 +602,7 @@
 :where(:root[data-flowgate-theme]) .flow-node-document:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty { border-style: solid; border-color: transparent; color: var(--fg2-muted); }
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
+/* The one button of a join that has not run keeps its dashed frame. */
+:where(:root[data-flowgate-theme]) .flow-node-card.is-join .flow-node-document.is-empty { border-style: dashed; border-color: color-mix(in srgb, var(--flow-node-accent) 38%, transparent); }
 :where(:root[data-flowgate-theme]) .flow-node-action { border-radius: 8px; }
 :where(:root[data-flowgate-theme]) .flow-node-card.is-subflow-kind .flow-node-icon { color: var(--flow-node-accent); }

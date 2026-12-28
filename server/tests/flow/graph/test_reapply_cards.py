@@ -75,13 +75,15 @@ def test_chat_work_that_does_not_fit_any_more_waits_for_its_conflict_window(begi
     work, shared = line.work, line.folder / "shared.txt"
     rewind(line, "chat")
     rewinds.chat_commit(line.folder, {"shared.txt": "changed\n"})
+    before = rewinds.head(line.folder)
 
     work.start("full")
 
     assert shared.read_text(encoding="utf-8") == "changed\n"
     assert (work.states()["chat"], work.states()["b"]) == ("open", "pending")
     rewinds.give_up(work.flow_id)
-    assert work.states()["chat"] == "open" and line.texts() == {**A, **TWO, "shared.txt": "changed\n"}
+    assert work.states()["chat"] == "pending" and line.texts() == {**A, "shared.txt": "changed\n"}
+    assert rewinds.head(line.folder) == before
     work.start("full")
     rewinds.resolve(work.flow_id, {"shared.txt": "changed\nchat\n"})
     assert (work.states()["chat"], work.states()["b"]) == ("done", "open")

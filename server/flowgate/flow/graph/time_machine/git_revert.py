@@ -609,13 +609,20 @@ def _apply(session: dict, flow_id: str, operation_id: str, targets: list[dict], 
     return {"status": OK, "reverts": reverts, "pre_head": base}
 
 
-def abort_conflict(wt_path, operation_id: str) -> bool:
+def abort_conflict(wt_path, operation_id: str, *, keep_commits: bool = False) -> bool:
     """A parked conflict given up (the conflict window's abort, its TTL sweep): its files back as the step found
     them (index and worktree, only those paths), ``REVERT_HEAD`` gone. The marker stays: the operation's next run
-    reads it as given up and compensates. True once nothing unmerged or in flight is left."""
+    reads it as given up and compensates. True once nothing unmerged or in flight is left.
+
+    A card whose work was being put into the source again (its step names the ``message`` of the commit) takes out the
+    commits it made before the conflict too, or refuses with nothing changed (``put_back.take_out``); ``keep_commits``
+    leaves them in the source."""
     wt = Path(wt_path)
     step = _marker(wt, operation_id)
-    if step and step.get("kind") in (STEP_CONFLICT, STEP_MOVE) and not step.get("resolved") \
+    if step and step.get("message") and not step.get("resolved") and not keep_commits:
+        from flowgate.flow.graph.run.source_card import put_back
+        put_back.take_out(wt, operation_id, step)
+    elif step and step.get("kind") in (STEP_CONFLICT, STEP_MOVE) and not step.get("resolved") \
             and _head(wt) == step.get("head"):
         _restore_pre(wt, step.get("pre") or [])
     else:
