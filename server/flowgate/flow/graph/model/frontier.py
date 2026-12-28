@@ -45,9 +45,11 @@ from flowgate.flow.graph.model.run_scope_ports import run_scope
 # ``commands_succeeded``: every command of a command card (node type ``exec``) ended with success.
 # ``subflow_entered``: the start card of a subflow opened; it does no work, so it is done in the same step.
 SUBFLOW_ENTERED = "subflow_entered"
+# ``source_put_in``: the server put the work of a source card in again (``run.source_card.rerun``); no approval.
 JOIN_MERGED = "join_merged"
+SOURCE_PUT_IN = "source_put_in"
 NODE_EVENTS = ("result_submitted", "revised", "review_approved", "review_rejected", "gate_confirmed", "gate_rejected",
-               JOIN_MERGED, "commands_succeeded", SUBFLOW_ENTERED)
+               JOIN_MERGED, SOURCE_PUT_IN, "commands_succeeded", SUBFLOW_ENTERED)
 CONTROL_EVENTS = ("start", "resume", "command")
 MODE_STEP, MODE_FULL = "step", "full"
 RUN_MODES = (MODE_STEP, MODE_FULL)
@@ -65,11 +67,12 @@ _TRANSITIONS = {
     ("open", "gate_rejected"): "rejected",
     # A join card is done once its incoming lines are merged into its own line (``run.result.join``)
     ("open", "join_merged"): "done",
+    ("open", SOURCE_PUT_IN): "done",
     ("open", "commands_succeeded"): "done",
     ("open", SUBFLOW_ENTERED): "done",
 }
 _OUTCOME = {"review_approved": "approved", "gate_confirmed": "approved", "join_merged": "approved",
-            "commands_succeeded": "approved", SUBFLOW_ENTERED: "approved",
+            SOURCE_PUT_IN: "approved", "commands_succeeded": "approved", SUBFLOW_ENTERED: "approved",
             "review_rejected": "rejected", "gate_rejected": "rejected"}
 
 
@@ -219,7 +222,8 @@ def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
         if event.doc_id is None or event.doc_id != nr.result_doc_id:
             return "invalid"
         return nr.result_doc_id
-    if event.kind in ("gate_confirmed", "gate_rejected", JOIN_MERGED, "commands_succeeded", SUBFLOW_ENTERED):
+    if event.kind in ("gate_confirmed", "gate_rejected", JOIN_MERGED, SOURCE_PUT_IN, "commands_succeeded",
+                      SUBFLOW_ENTERED):
         return nr.result_doc_id
     return "invalid"
 

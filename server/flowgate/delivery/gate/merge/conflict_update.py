@@ -68,7 +68,7 @@ def _session_context(
     if project_id is not None or session.get("group_id") != group_id:
         raise GitServiceError(404, "not_found", f"merge session {merge_id} not found")
     cfg, _state, project_id, _base_root, wt_path = _gs._finalize_context(group_id)
-    if _gs.db_git.session_kind(session) == _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
+    if _gs.db_git.session_kind(session) in _gs.db_git.TR_SESSION_KINDS:     # a line's merge, or its rewind
         line_root = _line_session_root(session, _state, project_id)
         if line_root is not None:
             return session, cfg, project_id, line_root

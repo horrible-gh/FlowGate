@@ -99,6 +99,11 @@ def integration_waiting(run_id: str, node_key: str) -> bool:
     return _status(_active(run_id, node_key)) in WAITING
 
 
+def integrating(run_id: str, node_key: str) -> bool:
+    """The merge of the node's approved result is requested or going on."""
+    return _status(_active(run_id, node_key)) in IN_PROGRESS
+
+
 def _any(run_id: str, statuses) -> bool:
     return bool(run_store._one(
         sa.select(_a.run_id)

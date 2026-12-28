@@ -1,4 +1,4 @@
-"""Commit reflection storage — insert-only (migration 219).
+"""Commit reflection storage (migration 219).
 
 ``commit_reflections``       one row per (card, commit): the commit kind, ``recorded`` or ``unrecorded``.
 ``commit_reflection_files``  one row per changed file of a recorded commit: M/A/D, the path (display text and
@@ -12,8 +12,9 @@ The unrecorded journal (``journal_unrecorded``) is the last resort of a commit w
 be written at all (no table, the DB write failing): one JSON file per (card, commit) under the storage root,
 written once. The reads list it as ``unrecorded``.
 
-Nothing here updates or deletes a row or a journal entry and no route does either — a reflection is written
-once and then only read.
+What a reflection says of its commit is written once and then only read: nothing here changes that part of a row,
+deletes a row or touches a journal entry, and no route does either. Only what a rewind did to the commit is added later
+(``mark_removed``, ``mark_replaced``).
 """
 from __future__ import annotations
 
@@ -32,6 +33,8 @@ from flowgate.infra.storage import paths as storage_paths
 COMMIT_KINDS = ("work", "merge", "conflict_resolution", "revert")
 STATUSES = ("recorded", "unrecorded")
 CHANGE_TYPES = ("M", "A", "D")
+# The cards whose attempt merges lines instead of handing in a result (``graph_revision_nodes.node_type``).
+MERGING_NODE_TYPES = ("join", "subflow_end")
 TABLE = "commit_reflections"
 FILES_TABLE = "commit_reflection_files"
 CHUNK_BYTES = 1024 * 1024
@@ -43,6 +46,7 @@ _cr = tables.commit_reflections.c
 _f = tables.commit_reflection_files.c
 _a = tables.graph_node_attempts.c
 _gr = tables.graph_runs.c
+_rn = tables.graph_revision_nodes.c
 
 
 def available() -> bool:
@@ -159,11 +163,12 @@ def _journal_roots(project_id: Optional[str]) -> list[Path]:
 
 
 def journal_unrecorded(*, project_id: Optional[str], group_id: str, node_key: str, commit_sha: str,
-                       commit_kind: str, doc_id: Optional[str], attempt_id: Optional[str], error_code: str) -> Path:
+                       commit_kind: str, doc_id: Optional[str], attempt_id: Optional[str], error_code: str,
+                       line_no: Optional[int] = None, source_node_key: Optional[str] = None) -> Path:
     """Write once (an existing entry stays) the commit whose reflection row could not be stored."""
     entry = {"project_id": project_id, "group_id": group_id, "node_key": node_key or "", "commit_sha": commit_sha,
              "commit_kind": commit_kind, "doc_id": doc_id, "attempt_id": attempt_id, "error_code": error_code,
-             "created_at": now_iso()}
+             "line_no": line_no, "source_node_key": source_node_key, "created_at": now_iso()}
     last: Optional[BaseException] = None
     for root in _journal_roots(project_id):
         target = root / _safe(group_id) / _safe(node_key or "") / f"{_safe(commit_sha)}.json"
@@ -212,8 +217,11 @@ def get(group_id: str, node_key: str, commit_sha: str) -> Optional[dict]:
 
 def insert(*, project_id: str, group_id: str, node_key: str, commit_sha: str, parent_sha: Optional[str],
            commit_kind: str, status: str, error_code: Optional[str], subject: Optional[str],
-           doc_id: Optional[str], attempt_id: Optional[str], files: Iterable[dict]) -> Optional[dict]:
-    """One reflection and its files in one transaction. An existing (card, commit) row wins: returns it."""
+           doc_id: Optional[str], attempt_id: Optional[str], files: Iterable[dict], line_no: Optional[int] = None,
+           source_node_key: Optional[str] = None, created_at: Optional[str] = None,
+           removed_operation_id: Optional[str] = None, removed_at: Optional[str] = None) -> Optional[dict]:
+    """One reflection and its files in one transaction. An existing (card, commit) row wins: returns it.
+    ``line_no`` / ``source_node_key``: the line a join's merge brought in and the last card of that line."""
     if commit_kind not in COMMIT_KINDS or status not in STATUSES:
         raise ValueError("invalid commit kind or status")
     files = list(files)
@@ -226,7 +234,8 @@ def insert(*, project_id: str, group_id: str, node_key: str, commit_sha: str, pa
             project_id=project_id, group_id=group_id, node_key=node_key or "", commit_sha=commit_sha,
             parent_sha=parent_sha, commit_kind=commit_kind, status=status, error_code=error_code,
             subject=(subject or "")[:500] or None, doc_id=doc_id, attempt_id=attempt_id, file_count=len(files),
-            created_at=now_iso()))
+            created_at=created_at or now_iso(), line_no=line_no, source_node_key=source_node_key,
+            removed_operation_id=removed_operation_id, removed_at=removed_at))
         row = get(group_id, node_key, commit_sha)
         if row is None:
             raise RuntimeError("commit reflection row not readable after insert")
@@ -246,6 +255,34 @@ def card_rows(group_id: str, node_key: str) -> list[dict]:
     return get_store()._fetch_all(
         sa.select(tables.commit_reflections)
         .where(_cr.group_id == group_id, _cr.node_key == (node_key or "")).order_by(_cr.id.desc()))
+
+
+def group_rows(group_id: str) -> list[dict]:
+    """The reflections of every card of the Flow, newest commit first."""
+    return get_store()._fetch_all(
+        sa.select(tables.commit_reflections).where(_cr.group_id == group_id).order_by(_cr.id.desc()))
+
+
+def replaced_commits(group_id: str) -> dict[str, str]:
+    """``{old commit: new commit}`` of every card's commits that were laid on a moved branch again."""
+    rows = get_store()._fetch_all(
+        sa.select(_cr.commit_sha, _cr.replaced_by_sha)
+        .where(_cr.group_id == group_id, _cr.replaced_by_sha.is_not(None)).order_by(_cr.id))
+    return {row["commit_sha"]: row["replaced_by_sha"] for row in rows}
+
+
+def mark_removed(reflection_id: int, operation_id: str, removed_at: str) -> None:
+    """The commit is no longer in the source: the operation that took it out, and when. The first mark stays."""
+    get_store()._execute(
+        sa.update(tables.commit_reflections).where(_cr.id == reflection_id, _cr.removed_at.is_(None))
+        .values(removed_operation_id=operation_id, removed_at=removed_at))
+
+
+def mark_replaced(reflection_id: int, commit_sha: str, operation_id: str) -> None:
+    """The commit was laid on a moved branch again as ``commit_sha``, which has a row of its own: not removed."""
+    get_store()._execute(
+        sa.update(tables.commit_reflections).where(_cr.id == reflection_id)
+        .values(replaced_by_sha=commit_sha, removed_operation_id=operation_id))
 
 
 def files_of(reflection_ids: list[int]) -> list[dict]:
@@ -269,9 +306,13 @@ def card_file(group_id: str, node_key: str, file_id: int) -> Optional[dict]:
 def card_attempt_commits(group_id: str, node_key: str) -> list[dict]:
     """The card's attempts with the commits the Graph made for them (independent of the reflection rows):
     ``result_commit`` (the card's work commit unless it equals ``input_commit``) and ``integrated_commit``
-    (its merge or conflict resolution in the group branch)."""
+    (its merge or conflict resolution in the group branch). ``node_type``: of a card of ``MERGING_NODE_TYPES`` both
+    name the tip of its line after the merges, whoever committed it."""
     return get_store()._fetch_all(
-        sa.select(_a.attempt_id, _a.input_commit, _a.result_commit, _a.integrated_commit, _a.created_at, _a.ended_at)
+        sa.select(_a.attempt_id, _a.input_commit, _a.result_commit, _a.integrated_commit, _a.created_at, _a.ended_at,
+                  _rn.node_type)
         .select_from(tables.graph_node_attempts)
         .join(tables.graph_runs, _gr.run_id == _a.run_id)
+        .outerjoin(tables.graph_revision_nodes, sa.and_(
+            _rn.group_id == _gr.group_id, _rn.revision_no == _a.revision_no, _rn.node_key == _a.node_key))
         .where(_gr.group_id == group_id, _a.node_key == (node_key or "")).order_by(_a.created_at))

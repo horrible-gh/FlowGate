@@ -39,9 +39,19 @@ const released = new Set<string>()
 /** The Flow whose tab is shown (setActiveGitTab): it keeps a running mark, never a result. */
 let activeFlow: string | null = null
 
+/** Who hears that a Flow's Git run or step ended, whatever its result: a run that stopped may have merged before. */
+const settledListeners = new Set<(flowId: string) => void>()
+
+/** Hears each Git run or step that ends (the panel's or the server's), until the returned stop is called. */
+export function onGitTabSettled(listener: (flowId: string) => void): () => void {
+  settledListeners.add(listener)
+  return () => { settledListeners.delete(listener) }
+}
+
 function put(flowId: string, activity: GitTabActivity): void {
   if (activity.state !== 'running' && flowId === activeFlow) delete store[flowId]
   else store[flowId] = activity
+  if (activity.state !== 'running') for (const listener of [...settledListeners]) listener(flowId)
 }
 
 /** Each Flow's (group's) Git activity by flow id. */

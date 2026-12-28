@@ -48,7 +48,7 @@ from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.model.graph_model import (
-    JOIN_NODE_TYPE, NODE_KEY_PREFIX, SUBFLOW_NODE_TYPE, SUBFLOW_NODE_TYPES)
+    JOIN_NODE_TYPE, NODE_KEY_PREFIX, SOURCE_CARD_PALETTE_IDS, SUBFLOW_NODE_TYPE, SUBFLOW_NODE_TYPES)
 from flowgate.flow.graph.model.root_binding import doc_key, resolve_root
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
 from flowgate.flow.graph.engine import graph_service, root_start, subflow_edit
@@ -787,6 +787,8 @@ def missing_instructions(flow_id: str, record: dict, subflow_key: Optional[str] 
         if (node.get("node_type") != "document" or node.get("doc_type") not in WORK_TYPES
                 or node.get("doc_type") == "TS"):
             continue
+        if node.get("palette_item_id") in SOURCE_CARD_PALETTE_IDS:
+            continue                                    # the server runs it: there is no instruction to write
         if (rows.get(node["node_key"]) or {}).get("status") in PROTECTED:
             continue
         if card_lines.instruction_omitted(flow_id, node["node_key"], cs.INSTRUCTION, node.get("doc_type")):

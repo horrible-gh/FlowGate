@@ -88,6 +88,7 @@ _freeze_releaser: Optional[Callable[[store.JobContext, str, str], None]] = None
 # per kind, told the job row after a claim/reconcile/recovery body
 # changed it (status, blocker or error code) — the screen's SSE, never a side effect.
 _observers: dict[str, Callable[[dict], None]] = {}
+_end_observers: dict[str, Callable[[dict], None]] = {}      # per kind, told the row of a job that ended
 _reg_guard = threading.Lock()
 
 
@@ -110,6 +111,12 @@ def register_observer(kind: str, observe: Callable[[dict], None]) -> None:
         _observers[kind] = observe
 
 
+def register_end_observer(kind: str, observe: Callable[[dict], None]) -> None:
+    """``observe(job)`` after a run of the job ended it, with its locks given up."""
+    with _reg_guard:
+        _end_observers[kind] = observe
+
+
 def _progress_key(job: dict, status: Optional[str]) -> tuple:
     return (status, job.get("blocked_lock_key"), job.get("last_error_code"))
 
@@ -118,8 +125,12 @@ def _observe(job: dict, before: tuple) -> None:
     """Best effort, after the body's writes committed; unchanged rows say nothing."""
     if _progress_key(job, job.get("status")) == before:
         return
+    _tell(_observers, job)
+
+
+def _tell(observers: dict[str, Callable[[dict], None]], job: dict) -> None:
     with _reg_guard:
-        observe = _observers.get(job.get("kind"))
+        observe = observers.get(job.get("kind"))
     if observe is None:
         return
     try:
@@ -290,6 +301,7 @@ def execute(cr: store.ClaimResult) -> None:
             _log.warning("job context unbind failed: %s", ctx.job_id, exc_info=True)
         if ctx.job.get("status") in TERMINAL:
             notifier.job_terminal(ctx.job)
+            _tell(_end_observers, ctx.job)
         else:
             _observe(ctx.job, before)
 

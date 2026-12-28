@@ -4,22 +4,23 @@
        button column is the one of Mockup v2: [Upload ·] Download | [AI] [✎] [History] View | [Approve/Reject]. `decisionLayout` follows
        the lines above (they carry the approve / reject button on a task card): the group sits in the buttons then, ✎
        before the history, and the second divider and the approve place close the line; otherwise ✎ follows View.
-       The summary is "작업 1 · 5파일" with the M / A / D badges in their colours. A card with no commit says so and both
-       buttons are off. "Not recorded n" goes to the line's second row so the summary keeps its whole width (its full text
-       is also its title). View only: nothing here edits. -->
+       `alone`: no document line stands above, so no blank is kept and the two buttons sit side by side.
+       The summary is the reflection's own wording with the M / A / D badges in their colours. A card with no commit says
+       so and both buttons are off. "Not recorded n" goes to the line's second row so the summary keeps its whole width
+       (its full text is also its title). View only: nothing here edits. -->
   <div class="reflection-line" data-test="inspector-reflection-line" :data-empty="noCommit ? 'true' : 'false'">
     <InspectorSlotRow
       kind="document"
       :name="t(k('name'))"
       :openable="!noCommit"
       :state="stateView"
-      :decision-layout="decisionLayout"
+      :decision-layout="decisionLayout || alone"
       data-slot="reflection"
       @open="open"
     >
       <template #summary>
         <span class="reflection-line-summary" :title="summaryText ?? undefined" data-test="inspector-slot-summary">
-          <template v-if="summary && summary.commitCount > 0">{{ t(k(reflectionSummaryKey(summary, 'summary_head')), reflectionSummaryParams(summary)) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-line-kind" :type="kind.type" :count="kind.n" data-test="inspector-reflection-kind" /></template>
+          <template v-if="summary">{{ reflectionSummaryWords(summary, t) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-line-kind" :type="kind.type" :count="kind.n" data-test="inspector-reflection-kind" /></template>
           <template v-else>{{ summaryText }}</template>
         </span>
       </template>
@@ -28,22 +29,24 @@
       </template>
       <template #io>
         <span class="reflection-line-io" data-test="reflection-line-io">
-          <IconButton :label="t('gui.document_io.upload')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
+          <IconButton v-if="!alone" :label="t('gui.document_io.upload')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
           <span class="reflection-line-slot" :title="downloadTitle">
             <IconButton :label="t(k('zip'))" :title="downloadTitle" variant="secondary" size="sm" class="reflection-line-download" :disabled="noCommit || busy" :aria-busy="busy ? 'true' : undefined" data-test="inspector-reflection-download" @click="download">
               <span v-if="busy" class="reflection-line-spinner" aria-hidden="true" />
               <svg v-else viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><path :d="DOWNLOAD_PATH" /></svg>
             </IconButton>
           </span>
-          <span class="reflection-line-divider document-io-divider" role="separator" aria-orientation="vertical" />
+          <span v-if="!alone" class="reflection-line-divider document-io-divider" role="separator" aria-orientation="vertical" />
         </span>
       </template>
-      <IconButton :label="t('gui.designer.inspector.slot.actions.ai_invoke')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
-      <IconButton v-if="decisionLayout && editable" :label="t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
-      <IconButton :label="t('gui.designer.inspector.slot.history')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
+      <template v-if="!alone">
+        <IconButton :label="t('gui.designer.inspector.slot.actions.ai_invoke')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
+        <IconButton v-if="decisionLayout && editable" :label="t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
+        <IconButton :label="t('gui.designer.inspector.slot.history')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
+      </template>
       <InspectorOpenButton :title="viewTitle" :disabled="noCommit" data-test="inspector-reflection-open" @click="open" />
-      <IconButton v-if="!decisionLayout && editable" :label="t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
-      <span v-if="decisionLayout" class="reflection-line-decision" aria-hidden="true">
+      <IconButton v-if="!alone && !decisionLayout && editable" :label="t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" aria-hidden="true" />
+      <span v-if="!alone && decisionLayout" class="reflection-line-decision" aria-hidden="true">
         <span class="reflection-line-decision-divider" />
         <IconButton :label="t('gui.designer.inspector.slot.history')" variant="secondary" size="sm" class="reflection-line-blank" disabled tabindex="-1" />
       </span>
@@ -57,10 +60,11 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '@/components/ui/IconButton.vue'
 import {
-  openReflectionResultWindow, ReflectionChangeBadge, reflectionEmpty, reflectionKindCounts, reflectionSummaryKey, reflectionSummaryParams,
+  ReflectionChangeBadge, reflectionEmpty, reflectionKindCounts, reflectionSummaryText, reflectionSummaryWords,
   reflectionZipDownload, useReflectionSummary,
 } from '@/features/reflectionWindow'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
+import { openCardReflection } from '../../openDocument'
 import { useInspectorEvents } from '../../useInspectorResource'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorSlotRow from '../../parts/InspectorSlotRow.vue'
@@ -70,7 +74,9 @@ const props = withDefaults(defineProps<{
   editable: boolean
   /** The lines above carry the approve / reject button: this line keeps the same button places (TaskSlots decides). */
   decisionLayout?: boolean
-}>(), { decisionLayout: true })
+  /** No document line stands above this one: only its own two buttons are placed. */
+  alone?: boolean
+}>(), { decisionLayout: true, alone: false })
 
 const { t } = useI18n()
 const k = (key: string) => `gui.reflection_window.line.${key}`
@@ -112,7 +118,7 @@ const kinds = computed(() => (summary.value ? reflectionKindCounts(summary.value
 const summaryText = computed(() => {
   const value = summary.value
   if (!value) return error.value ? t(`gui.reflection_window.error.${error.value}`) : null
-  return value.commitCount === 0 ? t(k('none')) : t(k(reflectionSummaryKey(value, 'summary')), reflectionSummaryParams(value)).trim()
+  return reflectionSummaryText(value, t)
 })
 
 /** A failed download says so for a moment; a failed read says so. */
@@ -134,9 +140,7 @@ const viewTitle = computed(() => (nothingYet.value ? t(k('none')) : t(k('view'))
 const downloadTitle = computed(() => (nothingYet.value ? t(k('none')) : t(k('zip'))))
 
 function open(): void {
-  const cardRef = card()
-  if (!cardRef || noCommit.value) return
-  openReflectionResultWindow({ ...cardRef, title: props.target.title })
+  if (!noCommit.value) openCardReflection(props.target)
 }
 
 async function download(): Promise<void> {

@@ -177,7 +177,7 @@ def post_group_update_from_base(group_id: str, user=Depends(get_current_user)):
     if denied:
         return denied
     try:
-        return git_service.update_from_base(group_id)
+        return git_service.update_from_base(group_id, actor=user.get("user_id"))
     except GitServiceError as exc:
         return _guard(exc)
 
@@ -188,7 +188,7 @@ def post_worktree_update_from_base(group_id: str, user=Depends(get_current_user)
     if denied:
         return denied
     try:
-        return git_service.update_from_base(group_id, require_clean=True)
+        return git_service.update_from_base(group_id, require_clean=True, actor=user.get("user_id"))
     except GitServiceError as exc:
         return _guard(exc)
 

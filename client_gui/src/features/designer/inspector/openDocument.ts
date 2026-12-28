@@ -27,6 +27,7 @@ import {
   openDocumentAiWindow,
   openDocumentHistoryWindow,
   openDocumentWindow,
+  openReflectionResultWindow,
   openSlotWriteWindow,
   settleWrittenCardLines,
   writtenCardLines,
@@ -105,6 +106,17 @@ export function leaveDocumentIo(): void {
 export function forgetDocumentIo(): void {
   documentIoForget()
 }
+
+/** Opens the reflection window of the target's stored card: a join is named by its number, and its lines by their cards. */
+export function openCardReflection(target: InspectorTarget): void {
+  const nodeKey = inspectorCardNodeKey(target)
+  if (nodeKey === null) return
+  const names = target.joinCardNames
+  openReflectionResultWindow({ flowId: target.flowId, nodeKey, title: target.title, heading: names?.[nodeKey] ?? null, sources: names })
+}
+
+/** The card's reflection line, for the features that show it below their own lines. */
+export { default as ReflectionLine } from './features/taskCard/ReflectionLine.vue'
 
 /** Opens the document's review history (AI reviews · rejections · AI responses) in its own window. */
 export function openDocumentHistory(docId: string): void {
