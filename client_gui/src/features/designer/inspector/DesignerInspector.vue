@@ -105,7 +105,7 @@ import EmptyState from '../../../components/ui/EmptyState.vue'
 import Tabs, { type TabItem } from '../../../components/ui/Tabs.vue'
 import type { FlowGraphSelection } from '../center/graph/flowGraph'
 import InspectorHeader from './InspectorHeader.vue'
-import { INSPECTOR_BODY, INSPECTOR_HOST, INSPECTOR_SELECTION, type InspectorHost, type InspectorHostIntent } from './inspectorHost'
+import { INSPECTOR_BODY, INSPECTOR_HOST, INSPECTOR_SELECTION, type InspectorFlowNames, type InspectorHost, type InspectorHostIntent } from './inspectorHost'
 import {
   contributionsFor,
   inspectorRegistry,
@@ -145,6 +145,8 @@ const props = withDefaults(
     saveTitle?: ((flowId: string, nodeKey: string, raw: string) => Promise<NodeTitleSaveOutcome>) | null
     /** whether a write to the Flow may go now (the session's archive answer); null = not checked here. */
     flowWritable?: ((flowId: string) => boolean | Promise<boolean>) | null
+    /** the names of an open Flow and its project; null = not known here. */
+    flowNames?: InspectorFlowNames | null
     /** the card's Discard… / Undo discard items now (the Center session's card menu); null = none. */
     cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: string; readonly disabled: boolean; readonly reason: string | null }[]) | null
     /** choosing one of them. */
@@ -154,7 +156,7 @@ const props = withDefaults(
      * the Git panel's [카드로 이동]); a new `seq` is a new request. Taken once the card is the target and the tab is shown.
      */
   }>(),
-  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowWritable: null, cardActions: null, chooseCardAction: null },
+  { unselected: false, registry: () => inspectorRegistry, saveTitle: null, flowWritable: null, flowNames: null, cardActions: null, chooseCardAction: null },
 )
 
 const emit = defineEmits<{ host: [intent: InspectorHostIntent] }>()
@@ -174,6 +176,9 @@ const host: InspectorHost = {
   },
   get flowWritable() {
     return props.flowWritable ?? undefined
+  },
+  get flowNames() {
+    return props.flowNames ?? undefined
   },
 }
 provide(INSPECTOR_HOST, host)

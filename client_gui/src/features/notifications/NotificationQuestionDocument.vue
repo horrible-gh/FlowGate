@@ -11,9 +11,11 @@
       <div class="notification-side">
         <time v-if="itemOf(row.seq)!.createdAt" :datetime="itemOf(row.seq)!.createdAt!">{{ relativeNotificationTime(itemOf(row.seq)!.createdAt!, locale) }}</time>
         <div class="question-actions notification-row-actions">
+          <button type="button" class="notification-icon-btn" data-test="notification-open-flow" :title="t(k('open_flow'))" :aria-label="t(k('open_flow'))" :disabled="opening" @click="openFlow(row.seq)"><LineIcon name="workflow" /></button>
           <button v-for="(action, index) in actions" :key="action" type="button" class="notification-icon-btn" :class="{ 'is-on': index === 2 && expanded === itemOf(row.seq)!.id }" :title="t(n(action))" :aria-label="t(n(action))" :aria-expanded="index === 2 ? expanded === itemOf(row.seq)!.id : undefined" :disabled="index > 0 && !canAnswer(itemOf(row.seq)!, index === 2)" @click="activate(itemOf(row.seq)!, index)"><LineIcon :name="ACTION_ICONS[index]!" /></button>
         </div>
       </div>
+      <p v-if="openFailure && openedFrom === row.seq" class="question-open-failure" role="alert" data-test="notification-open-flow-failure"><LineIcon name="alert" />{{ t(k(`open_flow_failure.${openFailure}`)) }}</p>
       <div v-if="expanded === itemOf(row.seq)!.id" class="question-ai">
         <LineIcon name="bot" class="question-ai-icon" />
         <select v-model="picked" :aria-label="t(k('ai_provider'))" :disabled="!availability.ai_request.enabled || !providers.length">
@@ -41,6 +43,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { documentContentRead, documentRead } from '@/features/document'
+import { useFlowOpen } from '@/features/project/useFlowOpen'
 import { useInspectorResource } from '@/features/project/useInspectorResource'
 import type { QaOpenItem } from '@/features/document'
 import type { QnaTarget } from '@/features/qna/qnaTarget'
@@ -51,6 +54,7 @@ import { installQnaMessages } from '@/features/qna/messages'
 import { relativeNotificationTime } from './notificationAiModel'
 import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
 const props = defineProps<{ target: QnaTarget & { readonly docType: string | null }; rows: QaOpenItem[]; flowName: string; projectName: string; refreshKey: number; openProjectId: string | null }>()
+const emit = defineEmits<{ 'flow-opened': [] }>()
 // Only the open project's events are heard: a question of another project is read again with each poll (`refreshKey`).
 const listen = () => props.target.projectId === props.openProjectId
 const body = useInspectorResource({ target: () => props.target, read: documentContentRead, events: ['document_explorer_refresh'], listen })
@@ -79,8 +83,16 @@ function typeLabel(code: string) { const key = `gui.document_window.types.${code
 async function activate(item: QnaItemView, index: number) {
   if (index > 0 && !canAnswer(item, index === 2)) return
   if (index === 2) { expanded.value = expanded.value === item.id ? null : item.id; return }
-  openQnaWindow(target.value, item.id)
+  openQnaWindow(target.value, item.id, null, { flowName: props.flowName, projectName: props.projectName })
   if (index === 1) { await nextTick(); document.querySelector<HTMLTextAreaElement>(`[data-test="qna-window"][data-item="${item.id}"] textarea`)?.focus() }
+}
+const { opening, failure: openFailure, open } = useFlowOpen()
+/** The row whose [Open Flow] was pressed last, which shows why its Flow did not open. */
+const openedFrom = ref<number | null>(null)
+async function openFlow(seq: number) {
+  if (opening.value) return
+  openedFrom.value = seq
+  if (await open({ projectId: props.target.projectId, flowId: props.target.flowId, flowName: props.flowName })) emit('flow-opened')
 }
 </script>
 <style scoped>
@@ -95,6 +107,8 @@ async function activate(item: QnaItemView, index: number) {
 .question-state.is-done { color: var(--fg2-cyan); }
 .question-dot { margin: 0 5px; }
 .question-actions .is-on { border-color: var(--fg2-accent, rgba(124, 192, 255, 0.45)); color: var(--fg2-text); }
+.question-open-failure { display: flex; align-items: center; grid-column: 1 / -1; gap: 6px; margin: 4px 0 0; color: var(--fg2-status-danger-fg); font-size: var(--fg2-fs-sub); }
+.question-open-failure svg { width: 14px; height: 14px; }
 /* The ask-an-AI line opens under the row, across the card. */
 .question-ai { display: flex; flex-wrap: wrap; align-items: center; grid-column: 1 / -1; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--fg2-line); border-radius: var(--fg2-inset-radius); background: var(--fg2-inset-bg); }
 .question-ai-icon { color: var(--fg2-text-3); }

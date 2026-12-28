@@ -367,7 +367,7 @@ async function answer(row: (typeof questionRows.value)[number]): Promise<void> {
       readOnly: null,
       title,
     }
-    openQnaWindow(target, item.id)
+    openQnaWindow(target, item.id, null, { flowName: row.flowName, projectName: row.projectName })
   } catch {
     answerFailed.value = row.key
   } finally {
