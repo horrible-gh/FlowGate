@@ -15,6 +15,8 @@ const PART_FILES = [
   'GitCommitBar.vue', 'GitWorktreePanel.vue', 'GitQuickActions.vue', 'gitExecution.ts',
   // The git modeless window and its status tab.
   'GitWorktreeStatus.vue', 'GitWorktreeWindow.vue', 'GitConflictCard.vue', 'GitConflictWindow.vue', 'GitConnectWindow.vue',
+  // The requests of the connection window, and the button that opens it outside the panel.
+  'gitConnect.ts', 'GitSettingsButton.vue',
   'GitStation.vue', 'GitStationWindow.vue', 'GitStationGraph.vue', 'GitStationDetail.vue', 'GitStationBranches.vue', 'GitStationActions.vue', 'GitStationPhone.vue', 'stationBranches.ts', 'stationGraph.ts', 'stationWire.ts', 'GitStatusErrorCard.vue', 'GitUnlinkedCard.vue', 'GitDirtyCard.vue', 'GitExceptionList.vue',
   'GitFileRow.vue', 'GitHeader.vue', 'GitHoldCard.vue', 'GitIcon.vue', 'GitPushErrorWindow.vue', 'GitPushFailureCard.vue',
   'GitReviewCard.vue',

@@ -1,5 +1,6 @@
 """Chat authority adapter for the shared Graph recovery service."""
 from flowgate.interaction.chat.control import authz
+from flowgate.interaction.chat.edge import card_guard
 from flowgate.flow.graph.run.recovery import service as shared
 from flowgate.flow.graph.run.recovery import basis as recovery_basis
 
@@ -28,6 +29,10 @@ def change(caller, body, node_key=None):
         if not authz.has_permission(caller.scope.user_id, caller.scope.project_id, authz.WRITE_PERMISSION):
             raise GraphApiError(403, "flow_access_denied")
     authz.write_caller(caller.token, caller.group["group_id"], caller.run)
+    if node_key is not None:
+        card_guard.require_retry(caller.token, caller.group["group_id"], node_key)
+    else:
+        card_guard.require_restart(caller.token, caller.group["group_id"])
     try:
         if node_key is not None:
             return shared.retry(caller.group, caller.scope.user_id, node_key, body, recheck)

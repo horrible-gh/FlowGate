@@ -9,7 +9,9 @@ import {
   fetchChatSettings,
   fetchProviders,
   fetchRun,
+  fetchTurns,
   issueChatMention,
+  registerEdgeAllowance,
   saveChatSettings,
   splitGroupId,
   startChatRun,
@@ -134,6 +136,37 @@ describe('AI run', () => {
   })
 })
 
+describe('allow once', () => {
+  it('registers with an empty body and starts the call with the id', async () => {
+    const path = `/api/v1/documents/${CHAT}/conversation/turns/7/edge-allowance`
+    apiFake.on(`POST ${path}`, apiFake.ok({ ok: true, allowance: { allowance_id: 'allow-7', state: 'waiting', doc_id: CHAT, turn_seq: 7 } }),
+      httpError(409, { detail: { code: 'chat_edge_allowance_used', message: 'used' } }))
+    apiFake.on('POST /api/v1/ai-invoke/start', apiFake.ok({ ok: true, run_id: 'r1' }))
+    expect(await registerEdgeAllowance(CHAT, 7)).toBe('allow-7')
+    expect(sent('POST', path).map((request) => request.body)).toEqual([{}])
+    await expect(registerEdgeAllowance(CHAT, 7)).rejects.toMatchObject({ status: 409, code: 'chat_edge_allowance_used' })
+    await startChatRun(CHAT, 'a', 'run-1', 'stored', 'edit', 'allow-7')
+    expect(lastSent('POST', '/api/v1/ai-invoke/start').body).toMatchObject({
+      client_request_id: 'run-1', action_scope: 'chat', edge_allowance_id: 'allow-7' })
+  })
+
+  it('reads edge_context of a turn', async () => {
+    const wire = (seq: number, edge_context: unknown) => ({ seq, speaker: 'ai', body: 'x', created_at: null, edge_context })
+    apiFake.on(`GET /api/v1/documents/${CHAT}/conversation/turns`, apiFake.ok({ turns: [
+      wire(1, null),
+      wire(2, { fallback: true, allow: null }),
+      wire(3, { fallback: false, allow: { text: null, action: 'card_run', missing_steps: ['design', 'odd'], participant_key: 'me', allowed: true } }),
+      wire(4, { fallback: false, allow: { text: null, action: null, missing_steps: [], participant_key: 'me', allowed: false } }),
+    ] }))
+    expect((await fetchTurns(CHAT, {})).turns.map((t) => t.edgeContext)).toEqual([
+      undefined,
+      { fallback: true, allow: null },
+      { fallback: false, allow: { text: null, action: 'card_run', missingSteps: ['design'], participantKey: 'me', allowed: true } },
+      { fallback: false, allow: null },
+    ])
+  })
+})
+
 describe('chat settings / mention', () => {
   it('normalizes settings and fails closed on unknown source modes', async () => {
     apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({
@@ -153,6 +186,8 @@ describe('chat settings / mention', () => {
       sourceAccessModes: ['read_only', 'edit_once'],
       commandPolicy: 'user_approval',
       caseSelfCheckAutoApprove: false,
+      edgeContextLevel: 'base',
+      edgeContextName: null,
       timeoutSeconds: null,
       commandTimeoutSeconds: null,
       cardFollowupLimit: null,
@@ -191,6 +226,17 @@ describe('chat settings / mention', () => {
       apiFake.ok({ settings: { command_policy: 'weird' }, domain: {} }))
     expect((await fetchChatSettings()).commandPolicy).toBe('always_approve')
     expect((await fetchChatSettings()).commandPolicy).toBe('user_approval')
+  })
+
+  it('reads and saves the edge level, takes its name from the server and an unknown level as base', async () => {
+    apiFake.on('GET /api/v1/me/chat-settings',
+      apiFake.ok({ settings: { edge_context_level: 'mid' }, domain: {}, edge_context: { name: 'Edge name' } }),
+      apiFake.ok({ settings: { edge_context_level: 'odd' }, domain: {} }))
+    expect(await fetchChatSettings()).toMatchObject({ edgeContextLevel: 'mid', edgeContextName: 'Edge name' })
+    expect(await fetchChatSettings()).toMatchObject({ edgeContextLevel: 'base', edgeContextName: null })
+    apiFake.on('PATCH /api/v1/me/chat-settings', apiFake.ok({ settings: { edge_context_level: 'high' }, domain: {} }))
+    expect((await saveChatSettings({ edge_context_level: 'high' })).edgeContextLevel).toBe('high')
+    expect(lastSent('PATCH', '/api/v1/me/chat-settings').body).toEqual({ edge_context_level: 'high' })
   })
 
   it('patches only the fields given', async () => {

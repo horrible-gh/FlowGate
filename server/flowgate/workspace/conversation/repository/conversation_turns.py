@@ -123,6 +123,16 @@ def latest_user_locale(doc_id: str) -> Optional[str]:
     return (row or {}).get("locale")
 
 
+def newest_user_seq(doc_id: str, after_seq: int, upto_seq: int) -> int:
+    """The newest message of a person after ``after_seq`` and up to ``upto_seq`` that is not deleted; 0 without one."""
+    row = get_store()._fetch_one(
+        sa.select(sa.func.max(_t.seq).label("seq")).where(
+            _t.doc_id == doc_id, _t.speaker == 'user', _t.deleted_at.is_(None),
+            _t.seq > int(after_seq), _t.seq <= int(upto_seq))
+    )
+    return int((row or {}).get("seq") or 0)
+
+
 def insert_turn_with_next_seq(
     *,
     doc_id: str,

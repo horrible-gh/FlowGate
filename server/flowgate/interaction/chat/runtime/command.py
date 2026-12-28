@@ -197,7 +197,25 @@ def token_allows_commands(run: Optional[dict]) -> bool:
     return True
 
 
-def _authorize_run(run: Optional[dict], token_id: Optional[str]) -> dict:
+def _may_change_files(command: object) -> bool:
+    from flowgate.interaction.chat.session import command_policy
+    if isinstance(command, dict):
+        command = policy.ChatCommand(command["program"], tuple(command["args"]), command["cwd_relative"],
+                                     int(command["timeout_seconds"]), command["category"], False)
+    return command_policy.may_change_files(command)
+
+
+def _require_edge_steps(token_id: Optional[str], command: object) -> None:
+    """At the level high with a step missing, no command that may change files (``edge.guard``)."""
+    from flowgate.interaction.chat.edge import guard
+    if not token_id or not _may_change_files(command):
+        return
+    refusal = guard.source_refusal(db_tokens.get_by_id(token_id))
+    if refusal is not None:
+        raise ChatCommandError(refusal["status"], refusal["code"], refusal["message"])
+
+
+def _authorize_run(run: Optional[dict], token_id: Optional[str], command: object = None) -> dict:
     if run and token_id:
         from flowgate.flow.graph.ports import graph_source_hooks
         try:
@@ -219,6 +237,8 @@ def _authorize_run(run: Optional[dict], token_id: Optional[str]) -> dict:
     if _run_closed(run.get("run_id")):
         raise ChatCommandError(409, "chat_command_run_finished", "this AI run is finishing")
     _require_read_write(run, token_id)
+    if command is not None:
+        _require_edge_steps(token_id, command)
     return run
 
 
@@ -249,7 +269,8 @@ def _close_run(run_id: str, on_closed: Optional[Callable[[], None]] = None) -> N
             on_closed()
 
 
-def _live_refusal(run_id: Optional[str], token_id: Optional[str]) -> Optional[ChatCommandError]:
+def _live_refusal(run_id: Optional[str], token_id: Optional[str],
+                  row: Optional[dict] = None) -> Optional[ChatCommandError]:
     """Why the run that asked for a command may no longer have it executed, if it may not.
 
     The same checks a new request gets (_authorize_run), re-applied at decision time and
@@ -260,7 +281,7 @@ def _live_refusal(run_id: Optional[str], token_id: Optional[str]) -> Optional[Ch
     if run is None:
         return ChatCommandError(409, "chat_command_run_finished", "this AI run has already finished")
     try:
-        _authorize_run(run, token_id)
+        _authorize_run(run, token_id, row)
     except ChatCommandError as exc:
         return exc
     return None
@@ -303,6 +324,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
         command = policy.validate_request(payload)
     except policy.ChatCommandPolicyError as exc:
         raise ChatCommandError(422, exc.code, exc.message) from exc
+    _require_edge_steps(token_id, command)
     root = worktree_root(run["project_id"], run["group_id"], run.get("source_root"), token_id=token_id)
     try:
         policy.resolve(command, root)
@@ -355,7 +377,7 @@ def decide(request_id: str, user: dict, decision: str) -> dict:
     if decision == "approve":
         # The same live-run checks as a new request: a run that finished, stopped, is being
         # cancelled or is finalizing never gets an approval (and so never a process).
-        refusal = _live_refusal(row["ai_run_id"], row["token_id"])
+        refusal = _live_refusal(row["ai_run_id"], row["token_id"], row)
         if refusal is not None:
             updated = db.transition(request_id, ("pending_approval",), "cancelled",
                                     error_code=refusal.code, **fields)
@@ -566,11 +588,14 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         # exists (cancelled with its run). The gate is taken inside the launch gate; the Stop never holds it while it kills.
         from flowgate.flow.graph.ports import graph_source_hooks
         with graph_source_hooks.write_session(), _launch_gate(row["ai_run_id"]):
-            refusal = _live_refusal(row["ai_run_id"], row["token_id"])
+            refusal = _live_refusal(row["ai_run_id"], row["token_id"], row)
             with _lock:
                 if refusal is None and request_id in _cancel_requested:
                     refusal = ChatCommandError(409, "chat_command_cancelled")
             if refusal is None:
+                if _may_change_files(command):
+                    from flowgate.interaction.chat.edge import guard
+                    guard.command_starts(row["token_id"])
                 queued = command_queue.enqueue(
                     command_limits.AI, [resolved.executable, *resolved.argv_prefix, *command.args], cwd,
                     env_ref=env_ref, timeout_seconds=command.timeout_seconds, source_ref=f"chat:{request_id}")

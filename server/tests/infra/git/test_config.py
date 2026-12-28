@@ -78,6 +78,13 @@ def test_value_outside_the_allowed_set_is_refused(project, field, value):
     assert (error.status, error.code) == (422, "invalid_request") and field in error.message
 
 
+def test_omitted_finalize_action_is_kept_and_a_sent_one_replaces_it(project):
+    assert save(project, default_finalize_action="merge")["config"]["default_finalize_action"] == "merge"
+    assert save(project, base_branch="develop")["config"]["default_finalize_action"] == "merge"
+    assert save(project, default_finalize_action="push")["config"]["default_finalize_action"] == "push"
+    assert save(project, default_finalize_action=None)["config"]["default_finalize_action"] == "wait"
+
+
 @pytest.mark.parametrize("provider", config.PROVIDER_VALUES)
 def test_every_provider_is_accepted(project, provider):
     assert save(project, provider=provider)["config"]["provider"] == provider
