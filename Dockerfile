@@ -70,6 +70,11 @@ COPY --from=client-gui-build /build/client_gui/dist ./client_gui/dist
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
+# Commit id reported as build_id (the image has no .git). Declared after every RUN, so a new
+# commit id does not invalidate the cached install layers. Left empty: build_id is "(unknown)".
+ARG APP_BUILD_ID=""
+ENV APP_BUILD_ID=${APP_BUILD_ID}
+
 # Persistent state (SQLite DB + document storage + secrets) — declare as a
 # volume so it isn't baked into the image layer.
 VOLUME ["/data"]

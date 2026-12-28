@@ -4,6 +4,7 @@ GET   /api/v1/system/settings  — retrieve all K/V settings
 GET   /api/v1/system/settings/storage-root — configured/effective storage root contract
 PATCH /api/v1/system/settings  — update multiple K/V settings
 GET   /api/v1/system/info      — retrieve version and DB status
+GET   /api/v1/system/version   — version and build ID, for every signed-in user
 GET   /api/v1/system/storage-root — stored vs effective storage root
 GET   /api/v1/system/first-run-checklist — what is left to set up after the first login
 PATCH /api/v1/system/first-run-checklist — dismiss / skip / acknowledge / permission-prompt answer
@@ -19,8 +20,9 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.account.identity.rbac.decorators import require_permission
-from flowgate.account.settings.system.service import get_all, get_system_info, set_values
+from flowgate.account.settings.system.service import get_all, get_system_info, get_version, set_values
 from flowgate.account.settings.system import first_run_checklist, runtime_service, startup_service
 from flowgate.infra.storage.paths import describe_storage_root, get_storage_root_info
 
@@ -231,6 +233,11 @@ def restart_server(user=Depends(require_permission("system.settings.manage"))):
 @router.get("/info")
 def system_info(user=Depends(require_permission("system.settings.manage"))):
     return get_system_info()
+
+
+@router.get("/version")
+def system_version(user=Depends(get_current_user)):
+    return get_version()
 
 
 @router.get("/storage-root")

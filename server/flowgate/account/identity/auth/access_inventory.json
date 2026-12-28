@@ -340,6 +340,7 @@
   "GET /api/v1/system/tools/logins/{login_id}": "authenticated",
   "GET /api/v1/system/users": "authenticated",
   "GET /api/v1/system/users/{user_id}": "authenticated",
+  "GET /api/v1/system/version": "authenticated",
   "GET /api/v1/teams": "authenticated",
   "GET /api/v1/teams/{team_id}": "authenticated",
   "GET /api/v1/terminal/sessions": "authenticated",
