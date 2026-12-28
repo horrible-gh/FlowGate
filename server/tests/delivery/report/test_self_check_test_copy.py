@@ -290,6 +290,21 @@ def test_a_capture_that_cannot_be_removed_is_logged_once_per_error(client, workt
     assert logged == [f"selfcheck {run_id}: {recorded['cleanup_error']}"] * 2
 
 
+def test_one_maintenance_pass_at_a_time_removes_the_pending_folders(client, worktree_tr, root):
+    write(root, "probe.py", PROBE)
+    run_id = start(client, worktree_tr)
+    assert take_next() is True
+    finished(client, worktree_tr, run_id)
+    db_runs.set_cleanup_result(run_id, cleanup_pending=True, cleanup_error="left")
+
+    with queue._cleanup_pass:            # the other caller's pass is running
+        assert queue.maintain()["cleaned"] == 0
+    assert db_runs.get_run(run_id)["cleanup_pending"] is True
+
+    assert queue.maintain()["cleaned"] == 1
+    assert db_runs.get_run(run_id)["cleanup_pending"] is False
+
+
 def test_only_a_request_or_an_old_snapshot_folder_is_removed(tmp_path):
     elsewhere = tmp_path / "elsewhere" / "scr_x"
     elsewhere.mkdir(parents=True)
