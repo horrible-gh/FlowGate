@@ -17,6 +17,7 @@ from db_migration.errors import BackupError, driver_message
 log = logging.getLogger(__name__)
 
 RECENT_BACKUPS = 3
+_MOVES = os.name == "nt"   # publishing takes the temporary name away; elsewhere it adds a second name
 _NAME = re.compile(r"\.before-(?P<goal>.+)-(?P<made>\d{8}T\d{12}Z)\.bak(?P<partial>\.partial.*)?")
 
 
@@ -33,17 +34,19 @@ def back_up(path: str, goal: str, moment: "datetime | None" = None) -> Path:
     taken, also at the last moment, makes the backup use the next microsecond.
     """
     moment = moment or datetime.now(timezone.utc)
-    partial: "Path | None" = None   # only once this call has made it
+    partial: "Path | None" = None   # only while the temporary name is this call's
     try:
         partial = _first_free(path, goal, moment, ".partial", _create)
         _copy(path, partial)
         os.chmod(partial, stat.S_IMODE(os.stat(path).st_mode))
         saved = _first_free(path, goal, moment, "", lambda name: _publish(partial, name))
+        if _MOVES:
+            partial = None   # the rename freed the name: what is there now is another call's
     except (OSError, sqlite3.Error, BackupError) as error:
         raise BackupError(f"The backup of {path} failed ({driver_message(error)})") from error
     finally:
         if partial is not None:
-            for suffix in ("", "-journal", "-wal", "-shm"):
+            for suffix in ("-journal", "-wal", "-shm", ""):   # the name itself goes last
                 with suppress(OSError):   # prune_backups deletes what stays behind
                     Path(f"{partial}{suffix}").unlink(missing_ok=True)
     log.info("backup of %s: %s", path, saved)
@@ -67,7 +70,7 @@ def _create(name: Path) -> None:
 
 def _publish(partial: Path, saved: Path) -> None:
     """Give the finished copy its name in one step that fails when the name is taken."""
-    if os.name == "nt":
+    if _MOVES:
         os.rename(partial, saved)
     else:
         os.link(partial, saved)   # os.rename would replace the file there
