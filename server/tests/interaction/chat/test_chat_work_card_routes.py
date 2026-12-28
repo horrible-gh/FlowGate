@@ -4,42 +4,8 @@ Every test commits in a real worktree while the chat's AI run is live and ends t
 """
 import re
 
-import pytest
-
 from testkit import git
 from testkit.seed import delivery_gate, flow_graph, flow_graph_release, flow_graph_work, source_cards
-
-
-@pytest.fixture
-def repo(worktree_flow):
-    return worktree_flow["path"]
-
-
-@pytest.fixture
-def talk(live_chat, worktree_flow, worktree_chat):
-    """``talk(work)``: an edit-mode chat whose AI does ``work()`` in the worktree and ends; ``work`` runs after the start,
-    since the first run of a Flow resets its new worktree. Returns ``(where the branch stood at the start, run)``."""
-    def go(work=lambda: None, **options):
-        run = live_chat(worktree_flow, worktree_chat, mode="edit", **options)
-        start = source_cards.head(worktree_flow["path"])
-        work()
-        run.finish()
-        run.ended()
-        return start, run
-
-    return go
-
-
-@pytest.fixture
-def pull(remote, repo):
-    """``pull(name)``: the upstream branch got the file ``name`` and is merged into the Flow branch; the merge."""
-    def go(name: str, *options: str) -> str:
-        delivery_gate.remote_commit(remote, "main", name, f"{name} upstream\n")
-        git.run(["fetch", "origin"], repo)
-        git.run(["merge", *(options or ("--no-ff",)), "-m", "an ordinary subject", "origin/main"], repo)
-        return source_cards.head(repo)
-
-    return go
 
 
 def shown(flow) -> list[tuple]:
@@ -315,13 +281,55 @@ def test_work_of_a_chat_that_belongs_to_a_card_goes_to_that_card(talk, worktree_
     assert source_cards.told(client, worktree_flow, {"key": work.keys["a"]}) == [("work", made[0])]
 
 
-def test_a_chat_called_from_the_mobile_screen_gets_its_card_too(talk, worktree_flow, repo, client):
+def test_a_chat_called_from_the_mobile_screen_gets_no_card_for_its_work_or_its_pull(talk, worktree_flow, repo, pull):
+    from flowgate.ai.invoke.repository import chat_ai_leases
+
+    made, found_after_a_stop = [], []
+
+    def work():
+        made.extend([source_cards.commit(repo, "a.txt", "one\n"), pull("up.txt")])
+        (repo / "late.txt").write_text("late\n", encoding="utf-8")
+        found_after_a_stop.extend(chat_ai_leases.started_runs(worktree_flow["group_id"]))
+
+    talk(work, device="mobile")
+
+    assert source_cards.cards(worktree_flow) == [] and source_cards.unfinished(worktree_flow) == 0
+    assert found_after_a_stop == []
+    assert git.run(["rev-parse", "HEAD^"], repo).strip() == made[1]
+    assert git.run(["rev-parse", "HEAD~2"], repo).strip() == made[0]
+    assert [git.run(["show", f"HEAD:{name}"], repo).strip() for name in ("a.txt", "up.txt", "late.txt")] == [
+        "one", "up.txt upstream", "late"]
+
+
+def test_the_card_of_later_chats_holds_nothing_of_the_mobile_chats_before_and_between(talk, worktree_flow, repo, client):
     made = []
 
-    talk(lambda: made.append(source_cards.commit(repo, "a.txt", "one\n")), device="mobile")
+    for name, device in (("phone.txt", "mobile"), ("a.txt", "desktop"), ("phone-again.txt", "mobile"), ("b.txt", None)):
+        talk(lambda: made.append(source_cards.commit(repo, name, f"{name}\n")), device=device)
 
     [card] = source_cards.cards(worktree_flow)
-    assert card["status"] == "done" and source_cards.told(client, worktree_flow, card) == [("work", made[0])]
+    assert (card["kind"], card["status"]) == ("chat_work", "done")
+    assert source_cards.told(client, worktree_flow, card) == [("work", made[1]), ("work", made[3])]
+    assert source_cards.files(client, worktree_flow, card) == {"a.txt", "b.txt"}
+    assert source_cards.head(repo) == made[3]
+
+
+def test_a_chat_whose_end_was_never_told_ends_where_the_mobile_chat_after_it_started(talk, worktree_flow, worktree_chat,
+                                                                                    repo, client):
+    talk()
+    start = source_cards.head(repo)
+    lost = source_cards.commit(repo, "lost.txt", "lost\n")
+    source_cards.chat_that_never_told(worktree_flow, worktree_chat, start)
+
+    talk(lambda: source_cards.commit(repo, "phone.txt", "phone\n"), device="mobile")
+    talk()
+
+    [card] = source_cards.cards(worktree_flow)
+    assert (card["kind"], card["status"]) == ("chat_work", "done")
+    assert source_cards.told(client, worktree_flow, card) == [("work", lost)]
+    assert source_cards.attempt(worktree_flow, card)["to"] == lost
+    assert source_cards.unfinished(worktree_flow) == 0
+    assert (repo / "phone.txt").read_text(encoding="utf-8") == "phone\n"
 
 
 def test_a_start_card_comes_in_front_when_the_flow_gets_its_requirement_later(talk, worktree_flow, repo, admin_user):

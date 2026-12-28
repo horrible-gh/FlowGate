@@ -124,6 +124,18 @@ def chat_that_never_told(flow: dict, chat: dict, start: str) -> None:
 
 
 @contextlib.contextmanager
+def branch_unreadable():
+    """Where a Flow branch stands cannot be told meanwhile: its worktree and its repository give no answer."""
+    from unittest import mock
+
+    from flowgate.delivery.report.reflection import record
+
+    with mock.patch.object(record, "group_root", lambda _group_id: (None, None)), \
+            mock.patch.object(record, "flow_source", lambda _group_id: (None, None, None)):
+        yield
+
+
+@contextlib.contextmanager
 def pull_not_followed():
     """The server goes away right after a pull is recorded: nothing of what follows the record happens."""
     from flowgate.flow.graph.run import integration
