@@ -263,7 +263,7 @@
 </template>
 
 <script setup lang="ts">
-// Settings › System › AI · Command execution › Environment variables · PATH.
+// Settings › System › Runtime › Environment variables · PATH.
 // Three tabs on the common contract of cards 1~4: Variables (/env-vars), PATH (/system-paths) and
 // Registered commands (/commands). Administrators only (the server answers 403 to anyone else). No
 // substitution preview and no "which executable runs" lookup — both were dropped from the mockup.
