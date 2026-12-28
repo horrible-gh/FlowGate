@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { VueWrapper } from '@vue/test-utils'
+import { hiddenTabs } from '@/core/display/designerViewSettings'
+import DesignerCenterColumn from '@/features/designer/shell/DesignerCenterColumn.vue'
+import { closeTool, setFloating } from '@/features/designer/shell/rightDockTools'
 import { apiFake } from '@testkit/network/apiFake'
 import { byTest } from '@testkit/seed/features/designer/shell/designerShellScreen'
 import {
@@ -14,6 +18,7 @@ import {
   stopButton,
   toolbarRun,
 } from '@testkit/seed/features/designer/top/topBandScreen'
+import { rightTabNames, selectRightTab } from '@testkit/seed/features/designer/shell/shellScreenSetup'
 import { settle } from '@testkit/time/settle'
 
 const START = `POST full ${TOP_FLOW_ID}`
@@ -31,7 +36,7 @@ describe('Window menu', () => {
     expect(checked(pop, '[data-test="designer-menu-panel"]')).toEqual(['좌측 패널', '우측 도구 패널', 'Inspector', '미니맵'])
     expect(panels.every((item) => item.text().startsWith('✓'))).toBe(true)
 
-    // The File tool is not among them here; the product bug below is about that row.
+    // The File row has its own test below.
     const tabs = pop.findAll('[data-test="designer-menu-tab"]').filter((item) => item.attributes('data-tab') !== 'file')
     expect(tabs.map((item) => item.text().replace(/^●/, ''))).toEqual(['프로젝트 탐색기', '팔레트', '대화', 'Git'])
     expect(tabs.map((item) => item.attributes('role'))).toEqual(Array(4).fill('menuitemradio'))
@@ -39,7 +44,7 @@ describe('Window menu', () => {
     expect(tabs.filter((item) => item.text().startsWith('●'))).toHaveLength(2)
   })
 
-  it.fails('product bug: the Window menu has a File row for the File tool between the project and palette rows', async () => {
+  it('the Window menu has a File row for the File tool between the project and palette rows', async () => {
     prepareTopBand()
     const wrapper = await openTopBand()
     const pop = await openMenu(wrapper, 'window')
@@ -79,6 +84,90 @@ describe('Window menu', () => {
 
     const pop = await openMenu(wrapper, 'window')
     expect(pop.findAll('[data-test="designer-menu-tab"][aria-checked="true"]').map((item) => item.attributes('data-tab'))).toEqual(['project', 'git'])
+  })
+})
+
+describe('Window menu rows of closed right tools', () => {
+  const rightDock = (wrapper: VueWrapper) => byTest(wrapper, 'designer-right-dock')
+  const toolWindow = (tool: string) => document.body.querySelector(`[data-test="designer-right-window"][data-tool="${tool}"]`)
+  async function close(...tools: ('palette' | 'conversation' | 'git')[]): Promise<void> {
+    tools.forEach(closeTool)
+    await settle(3)
+  }
+  async function press(wrapper: VueWrapper, selector: string): Promise<void> {
+    await (await openMenu(wrapper, 'window')).get(selector).trigger('click')
+    await settle(6)
+  }
+
+  it('opens a closed right tab again: its row can be pressed, the tab is on and the folded Dock opens on it', async () => {
+    prepareTopBand()
+    const wrapper = await openTopBand()
+    await close('git')
+    await press(wrapper, '[data-panel="right"]')
+    expect(rightDock(wrapper).attributes('data-collapsed')).toBe('true')
+
+    expect((await openMenu(wrapper, 'window')).get('[data-tab="git"]').attributes('disabled')).toBeUndefined()
+    await press(wrapper, '[data-tab="git"]')
+    expect(hiddenTabs.git).toBe(false)
+    expect(rightTabNames(wrapper)).toEqual(['대화', '팔레트', 'Git'])
+    expect(rightDock(wrapper).attributes('data-collapsed')).toBe('false')
+    expect(rightDock(wrapper).attributes('data-tool')).toBe('git')
+  })
+
+  it('opens a tool closed while out in a window as a window', async () => {
+    prepareTopBand()
+    const wrapper = await openTopBand()
+    setFloating('git', true)
+    await close('git')
+    expect(toolWindow('git')).toBeNull()
+
+    await press(wrapper, '[data-tab="git"]')
+    expect(toolWindow('git')).not.toBeNull()
+    expect(rightTabNames(wrapper)).toEqual(['대화', '팔레트'])
+    expect(rightDock(wrapper).attributes('data-tool')).toBe('conversation')
+  })
+
+  it('opens the tool chosen last from the right panel row when every right tab is closed, then folds as before', async () => {
+    prepareTopBand()
+    const wrapper = await openTopBand()
+    await selectRightTab(wrapper, 'Git')
+    await close('conversation', 'palette', 'git')
+    expect(rightDock(wrapper).attributes('data-collapsed')).toBe('true')
+
+    await press(wrapper, '[data-panel="right"]')
+    expect(rightTabNames(wrapper)).toEqual(['Git'])
+    expect(rightDock(wrapper).attributes('data-collapsed')).toBe('false')
+    expect(rightDock(wrapper).attributes('data-tool')).toBe('git')
+
+    await press(wrapper, '[data-panel="right"]')
+    expect(rightDock(wrapper).attributes('data-collapsed')).toBe('true')
+    expect(hiddenTabs.git).toBe(false)
+  })
+
+  it('opens the first tool whose place is the Dock when the tool chosen last is out in a window', async () => {
+    prepareTopBand()
+    const wrapper = await openTopBand()
+    setFloating('conversation', true)
+    await close('palette', 'git')
+
+    await press(wrapper, '[data-panel="right"]')
+    expect(rightTabNames(wrapper)).toEqual(['팔레트'])
+    expect(rightDock(wrapper).attributes('data-tool')).toBe('palette')
+    expect(toolWindow('conversation')).not.toBeNull()
+  })
+
+  it('leaves a closed tool closed when a card asks for it, and a turned-off Project Explorer row unavailable', async () => {
+    prepareTopBand()
+    const wrapper = await openTopBand()
+    await close('git')
+    wrapper.findComponent(DesignerCenterColumn).vm.$emit('show-tool', 'git')
+    await settle(6)
+    expect(hiddenTabs.git).toBe(true)
+    expect(rightTabNames(wrapper)).toEqual(['대화', '팔레트'])
+
+    hiddenTabs.project = true
+    await settle(3)
+    expect((await openMenu(wrapper, 'window')).get('[data-tab="project"]').attributes('disabled')).toBeDefined()
   })
 })
 
