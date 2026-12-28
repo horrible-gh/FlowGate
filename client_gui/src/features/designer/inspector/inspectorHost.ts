@@ -39,7 +39,11 @@ export interface InspectorHost {
    * read again waits for it. Absent = not checked here (the server still refuses an archived Flow).
    */
   readonly flowWritable?: InspectorFlowWritable
+  /** The names of an open Flow and its project, null where not known. Absent = not known here. */
+  readonly flowNames?: InspectorFlowNames
 }
+
+export type InspectorFlowNames = (projectId: string, flowId: string) => { readonly flowName: string | null; readonly projectName: string | null }
 
 export const INSPECTOR_HOST: InjectionKey<InspectorHost> = Symbol('flowgate.inspectorHost')
 

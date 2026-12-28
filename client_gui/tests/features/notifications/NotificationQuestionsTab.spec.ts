@@ -7,6 +7,9 @@ import { settle } from '@testkit/time/settle'
 import { alphaPlace, betaPlace } from '@testkit/seed/features/notifications/notificationReplies'
 import { questionItem, questionRow, serveQuestionDocument } from '@testkit/seed/features/notifications/questionReplies'
 
+/** The first action after [Open Flow]. */
+const OPEN_QUESTION = 'button:not([data-test="notification-open-flow"])'
+
 beforeEach(() => {
   eventSourceFake()
   closeAllQnaWindows()
@@ -24,7 +27,7 @@ describe('question notification list', () => {
     expect(w.text().match(/First Flow · Actual document title/g)).toHaveLength(2)
     expect(w.text()).not.toContain(questionRow.title)
 
-    for (const action of w.findAll('.question-actions button').filter((_, index) => index % 3 === 0)) await action.trigger('click')
+    for (const action of w.findAll('.question-actions').map((row) => row.get(OPEN_QUESTION))) await action.trigger('click')
     const [opened] = qnaWindowDocuments.value
     expect(opened!.windows.map((win) => win.itemId)).toEqual([42, 43])
     expect(opened!.target).toMatchObject({
@@ -46,7 +49,7 @@ describe('question notification list', () => {
     await settle(2)
 
     expect(w.findAll('[data-test="notification-project"]').map((name) => name.text())).toEqual(['Alpha', 'Beta'])
-    await w.findAll('[data-test="notification-question"]')[1]!.get('.question-actions button').trigger('click')
+    await w.findAll('[data-test="notification-question"]')[1]!.get(`.question-actions ${OPEN_QUESTION}`).trigger('click')
     expect(qnaWindowDocuments.value.map((opened) => opened.target.projectId)).toEqual(['q'])
   })
 })

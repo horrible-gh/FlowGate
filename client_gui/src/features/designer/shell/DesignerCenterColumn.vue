@@ -47,7 +47,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { useProjectStore } from '@/features/project'
 import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { openMergeWindow, type MergeUndoHost } from '../inspector/features/merge/mergeWindows'
 import { useMergeAutoOpen, type MergeAutoCandidate } from '../inspector/features/merge/useMergeAutoOpen'
@@ -249,11 +250,12 @@ function onSelectGateNode(event: Event): void {
   goToCard(flowId, nodeKey)
 }
 
-// the Git station's [Open in Designer] — show the Flow (opened when it is not); no card is selected.
+// the Git station's [Open in Designer] and a question's [Open Flow] — show the Flow (opened when it is not); no card is
+// selected. A question may be of any project, so its event names the Flow's (`projectId`); without one it is the current one's.
 function onOpenFlow(event: Event): void {
-  const detail = (event as CustomEvent<{ flowId?: unknown; flowName?: unknown }>).detail ?? {}
+  const detail = (event as CustomEvent<{ projectId?: unknown; flowId?: unknown; flowName?: unknown }>).detail ?? {}
   const flowId = typeof detail.flowId === 'string' && detail.flowId ? detail.flowId : null
-  const projectId = props.center.state.projectId
+  const projectId = typeof detail.projectId === 'string' && detail.projectId ? detail.projectId : props.center.state.projectId
   if (!flowId || projectId === null) return
   if (props.center.state.tabs.some((tab) => tab.flowId === flowId)) props.center.activateFlow(flowId)
   else props.center.openFlow({ projectId, flowId, flowName: typeof detail.flowName === 'string' ? detail.flowName : flowId })
@@ -302,6 +304,10 @@ watchEffect(() => {
 onMounted(() => window.addEventListener(OPEN_CARD_EVENT, onOpenCard))
 onBeforeUnmount(() => window.removeEventListener(OPEN_CARD_EVENT, onOpenCard))
 
+// project names from the app's store (none when mounted without it).
+const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
+const projectStore = pinia ? useProjectStore(pinia) : null
+
 provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
   selection: () => props.center.activeSelection.value,
   saveTitle: props.center.canEditNodeTitles
@@ -309,6 +315,10 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
     : null,
   // the Inspector's writes ask the archive answer, not the lock shown: an "open" answer at once, else waited for.
   flowWritable: (flowId: string) => (props.center.isFlowReadOnly(flowId) ? props.center.whenFlowWritable(flowId) : true),
+  flowNames: (projectId: string, flowId: string) => ({
+    flowName: props.center.state.tabs.find((tab) => tab.flowId === flowId)?.name ?? null,
+    projectName: projectStore?.projectNameOf(projectId) ?? null,
+  }),
   // the card's Discard… / Undo discard in the Inspector ⋯ menu — the Canvas card menu's own items and path.
   cardActions(flowId: string, nodeKey: string) {
     return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')
