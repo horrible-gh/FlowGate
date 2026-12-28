@@ -401,6 +401,8 @@ def _remove_entry(path: Path) -> None:
             try:
                 path.unlink()
             except PermissionError:
+                if os.name != "nt":
+                    raise       # the folder decides here, and chmod would follow a link out of it
                 os.chmod(path, stat.S_IWRITE)
                 path.unlink()
     except FileNotFoundError:

@@ -1,37 +1,50 @@
-"""Deleting inside directories whose owner has no write access (a Go module cache makes its own read-only)."""
+"""Owner access to directories that must be deleted.
+
+A Go module cache makes its own directories read-only, and a directory can lose its read or
+search access altogether: its owner may not empty it then, but may give the access back. Access
+is only ever added, so a delete that still fails leaves nothing harder to delete than before.
+POSIX only; on Windows nothing is changed and every answer is False.
+"""
 from __future__ import annotations
 
 import os
 import stat
 from pathlib import Path
 
-_OWNER_DELETE = stat.S_IWUSR | stat.S_IXUSR
 
+def allow_owner(*directories) -> bool:
+    """Give the owner full access to each of *directories*, in that order. True when any was changed.
 
-def make_parent_writable(path, tree) -> bool:
-    """Give the owner the access to the directory holding *path* that deleting *path* needs.
-
-    Only for a directory that is *tree* or inside it and is reached from *tree* through no link.
-    True when the access was added, so the delete is worth one more try. False when nothing was
-    changed: the directory is outside *tree*, a link is on the way, the owner already has the
-    access (the delete failed for another reason) or the directory belongs to someone else.
+    A link, a missing path and a directory of someone else are passed over.
     """
-    parent = Path(os.path.abspath(str(path))).parent
-    top = Path(os.path.abspath(str(tree)))
-    if parent != top and top not in parent.parents:
+    if os.name == "nt":
         return False
-    try:
-        current = parent
-        while stat.S_ISDIR(os.lstat(current).st_mode):
-            if current == top:
-                break
-            current = current.parent
-        else:
-            return False
-        mode = stat.S_IMODE(os.lstat(parent).st_mode)
-        if mode & _OWNER_DELETE == _OWNER_DELETE:
-            return False
-        os.chmod(parent, mode | _OWNER_DELETE)
-    except OSError:
+    changed = False
+    for directory in directories:
+        try:
+            st = os.lstat(directory)
+            if not stat.S_ISDIR(st.st_mode) or st.st_mode & stat.S_IRWXU == stat.S_IRWXU:
+                continue
+            os.chmod(directory, stat.S_IMODE(st.st_mode) | stat.S_IRWXU)
+            changed = True
+        except OSError:
+            continue
+    return changed
+
+
+def allow_owner_in_tree(tree) -> bool:
+    """``allow_owner`` for *tree* and every directory below it; no link is followed. True when any
+    was changed, so a delete that failed is worth one more try."""
+    if os.name == "nt" or os.path.islink(tree):
         return False
-    return True
+    changed = False
+    pending = [Path(tree)]
+    while pending:
+        directory = pending.pop()
+        changed = allow_owner(directory) or changed
+        try:
+            with os.scandir(directory) as entries:
+                pending.extend(Path(entry.path) for entry in entries if entry.is_dir(follow_symlinks=False))
+        except OSError:
+            continue
+    return changed

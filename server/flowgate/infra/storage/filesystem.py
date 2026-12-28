@@ -7,7 +7,7 @@ and snapshot scratch owners.
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
-from flowgate.infra.storage.readonly_dirs import make_parent_writable
+from flowgate.infra.storage.readonly_dirs import allow_owner_in_tree
 
 import errno
 import hashlib
@@ -159,11 +159,10 @@ def move_subtree(
 # ── Managed recursive delete ───────────
 #
 # Only for service-managed scratch paths whose owner already proved ownership.
-# Two repairs, each followed by exactly one retry of the same delete: on Windows
-# a ReadOnly regular file (Git loose objects) gets its write bit; elsewhere a
-# directory of the tree without owner write access (a Go module cache) gets it.
-# Sharing violations, ACL denials, scandir failures and every other permission
-# error propagate untouched.
+# Two repairs, each followed by exactly one retry: on Windows a ReadOnly regular
+# file (Git loose objects) gets its write bit; elsewhere the directories of the
+# tree that deny their owner access (a Go module cache) get it back.
+# Sharing violations, ACL denials and every other error propagate untouched.
 
 _FILE_ATTRIBUTE_READONLY = getattr(stat, "FILE_ATTRIBUTE_READONLY", 0x1)
 _FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
@@ -251,14 +250,8 @@ def _plain_chain(path: Path, top: Path) -> bool:
 
 def _readonly_retry(target: Path):
     def handle(func, path, exc):
-        if os.name != "nt":
-            if (not isinstance(exc, PermissionError)
-                    or func not in (os.unlink, os.remove, os.rmdir)
-                    or not make_parent_writable(path, target)):
-                raise exc
-            func(path)  # the one retry; its failure propagates
-            return
-        if (not isinstance(exc, PermissionError)
+        if (os.name != "nt"
+                or not isinstance(exc, PermissionError)
                 or func not in (os.unlink, os.remove)
                 or getattr(exc, "winerror", None) in _WINERROR_IN_USE):
             raise exc
@@ -274,6 +267,14 @@ def _readonly_retry(target: Path):
         os.chmod(path, stat.S_IMODE(st.st_mode) | stat.S_IWRITE)
         func(path)  # the one retry; its failure propagates
     return handle
+
+
+def _rmtree(target: Path) -> None:
+    handler = _readonly_retry(target)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(target, onexc=handler)
+    else:
+        shutil.rmtree(target, onerror=lambda func, path, info: handler(func, path, info[1]))
 
 
 def remove_managed_tree(target, allowed_root, *, missing_ok: bool = False) -> None:
@@ -306,11 +307,12 @@ def remove_managed_tree(target, allowed_root, *, missing_ok: bool = False) -> No
             or not _strictly_inside(os.path.realpath(target), os.path.realpath(root))):
         raise TreeDeleteRefused("unsafe_parent")
     with document_write_ports.write_paths([], trees=[target]):
-        handler = _readonly_retry(target)
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(target, onexc=handler)
-        else:
-            shutil.rmtree(target, onerror=lambda func, path, info: handler(func, path, info[1]))
+        try:
+            _rmtree(target)
+        except PermissionError:
+            if not allow_owner_in_tree(target):
+                raise
+            _rmtree(target)  # the one retry; its failure propagates
     if path_present(target):
         raise OSError(errno.ENOTEMPTY, "delete target is still present")
 

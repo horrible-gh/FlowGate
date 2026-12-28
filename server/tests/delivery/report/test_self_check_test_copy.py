@@ -299,3 +299,16 @@ def test_only_a_request_or_an_old_snapshot_folder_is_removed(tmp_path):
 
     assert elsewhere.is_dir()
     os.rmdir(elsewhere)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+def test_a_run_folder_that_a_failed_flow_cleanup_left_without_access_is_removed(store, tmp_path):
+    work = tmp_path / "work"
+    run = work / "test" / "run" / "scr_x"
+    (run / "home").mkdir(parents=True)
+    for folder in (run / "home", run, run.parent, work / "test", work):
+        folder.chmod(0o200)
+
+    queue.remove_snapshot_dir(work / "test" / "req" / "scr_x")
+
+    assert (work / "test" / "run").is_dir() and not run.exists()

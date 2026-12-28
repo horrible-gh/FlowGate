@@ -46,6 +46,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from flowgate.infra.storage.readonly_dirs import allow_owner
+
 _log = logging.getLogger(__name__)
 
 SRC_DIR = "src"
@@ -270,7 +272,9 @@ def _scan(project_dir: Path) -> tuple:
     return clones, linked
 
 
-def _on_rm_error(func, path, _exc):
+def _on_rm_error(func, path, exc_info):
+    if os.name != "nt":
+        raise exc_info[1]
     os.chmod(path, stat.S_IWRITE)
     func(path)
 
@@ -365,6 +369,7 @@ def _prune_merge_folder(folder: Path, kept: list) -> bool:
     if _known_to_git(folder):
         kept.append(folder)
         return False
+    allow_owner(folder)
     gone = True
     for child in sorted(folder.iterdir()):
         if child.is_dir() and not child.is_symlink():

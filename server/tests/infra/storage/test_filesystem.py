@@ -194,3 +194,16 @@ def test_project_key_is_stable_and_distinct():
     assert first == filesystem.project_key("p1")
     assert first != filesystem.project_key("p2")
     assert "/" not in first
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+@pytest.mark.parametrize("mode", [0o000, 0o200, 0o400, 0o600], ids=oct)
+def test_managed_tree_with_directories_their_owner_cannot_open_is_removed(store, work, mode):
+    target = work / "scratch" / "run1"
+    closed = target / "home" / "mod"
+    (closed / "cases").mkdir(parents=True)
+    (closed / "cases" / "cases.go").write_text("x")
+    for folder in (closed / "cases", closed, target):
+        folder.chmod(mode)
+    filesystem.remove_managed_tree(target, work)
+    assert not os.path.lexists(target)

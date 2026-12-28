@@ -225,3 +225,16 @@ def test_server_start_after_a_stop_moves_the_rest_and_rewrites_the_stored_paths(
 
     again = migration.run(rule=_new_rule)
     assert (again["moved"], again["failed"], again["db_rows"], again["manifests"]) == (0, 0, 0, 0), again
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+@pytest.mark.parametrize("mode", [0o555, 0o200], ids=oct)
+def test_an_old_merge_folder_whose_directories_deny_their_owner_is_removed(storage_root, mode):
+    root = storage_root / migration.MERGE_TARGETS_DIR
+    module = root / "demo" / "main" / "mod"
+    module.mkdir(parents=True)
+    (module / "cases.go").write_text("x", encoding="utf-8")
+    for folder in (module, module.parent):
+        folder.chmod(mode)
+    migration._remove_merge_root(storage_root)
+    assert not root.exists()
