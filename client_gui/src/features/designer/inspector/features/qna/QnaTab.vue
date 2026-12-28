@@ -124,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Input from '../../../../../components/ui/Input.vue'
 import InspectorAddButton from '../../parts/InspectorAddButton.vue'
@@ -132,7 +132,7 @@ import InspectorFailureIcon from '../../../../../components/inspector/InspectorF
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorPaneState from '../../../../../components/inspector/InspectorPaneState.vue'
 import InspectorStatusChip, { type InspectorChipTone } from '../../../../../components/inspector/InspectorStatusChip.vue'
-import { injectFlowWritable } from '../../inspectorHost'
+import { INSPECTOR_HOST, injectFlowWritable } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import QnaWindows from '@/features/qna/QnaWindows.vue'
 import { qnaAskReady, type QnaAvailability, type QnaItemState, type QnaItemView, type QnaSide } from '@/features/qna/qnaModel'
@@ -150,6 +150,7 @@ const { t } = useI18n()
 const k = (key: string) => `gui.inspector.qna.${key}`
 
 const writable = injectFlowWritable()
+const inspectorHost = inject(INSPECTOR_HOST, null)
 
 const {
   items,
@@ -229,7 +230,7 @@ const historyKey = computed(() => qnaWindowKey(props.target) ?? '')
 async function openWindow({ id: itemId, docId }: QnaItemView) {
   if (!props.history) {
     const target = await windowTarget(docId ?? props.target.docId ?? '')
-    if (target) openQnaWindow(target, itemId, writable)
+    if (target) openQnaWindow(target, itemId, writable, inspectorHost?.flowNames?.(target.projectId, target.flowId))
     return
   }
   if (historyWindows.value.some((win) => win.itemId === itemId)) return

@@ -19,6 +19,7 @@
         :unselected="unselected"
         :save-title="inspector?.saveTitle ?? null"
         :flow-writable="inspector?.flowWritable ?? null"
+        :flow-names="inspector?.flowNames ?? null"
         :card-actions="inspector?.cardActions ?? null"
         :choose-card-action="inspector?.chooseCardAction ?? null"
         @host="inspector?.host($event)"
@@ -89,6 +90,8 @@ interface BottomDockInspector {
   readonly saveTitle?: DesignerCenterSession['saveNodeTitle'] | null
   /** whether a write to the Flow may go now (the session's archive answer); null = none. */
   readonly flowWritable?: ((flowId: string) => boolean | Promise<boolean>) | null
+  /** the names of an open Flow and its project (the Q&A windows show them); null = none. */
+  readonly flowNames?: ((projectId: string, flowId: string) => { readonly flowName: string | null; readonly projectName: string | null }) | null
   /** the card's Discard… / Undo discard items (the Canvas card menu's), and choosing one. */
   readonly cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[]) | null
   readonly chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null

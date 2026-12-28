@@ -3,7 +3,7 @@
 // Canvas or a focus leaving the window never closes it or moves it to another document: only its own × does. The
 // Frame's window host (QnaWindowHost) draws them, one group per document; the selected target, when it is a group's
 // document, refreshes the group's target (its read-only verdict and card lines).
-import { shallowRef } from 'vue'
+import { reactive, shallowRef } from 'vue'
 import type { QnaTarget } from './qnaTarget'
 
 export interface QnaWindow {
@@ -14,6 +14,12 @@ export interface QnaWindow {
   readonly y: number
 }
 
+/** The names of the Flow the questions belong to, as the place the window was opened from knows them. */
+export interface QnaWindowFlow {
+  readonly flowName: string | null
+  readonly projectName: string | null
+}
+
 export interface QnaWindowDocument {
   /** projectId · flowId · docId of the target. */
   readonly key: string
@@ -22,7 +28,24 @@ export interface QnaWindowDocument {
   readonly windows: readonly QnaWindow[]
   /** The archive check of the place the windows were opened from; absent: none. */
   readonly writable?: QnaFlowWritable
+  /** Kept beside the target, which the selected one replaces without knowing the names. */
+  readonly flow?: QnaWindowFlow
 }
+
+/** An unsent answer. */
+export interface QnaDraft {
+  body: string
+  picked: string | null
+}
+
+/**
+ * The unsent answers by window (`QnaWindow.id`). Here and not in the component that draws the windows: the App and the
+ * Inspector take turns at that when the Designer is entered or left, and the answer being written stays.
+ */
+export const qnaDrafts = reactive(new Map<string, QnaDraft>())
+
+/** The key of a question's window. */
+export const qnaWindowId = (key: string, itemId: number): string => `${key}\n${itemId}`
 
 /** Whether a write about the Flow may go now (its archive answer); false = not sent. */
 export type QnaFlowWritable = (flowId: string) => boolean | Promise<boolean>
@@ -47,20 +70,21 @@ export function nextQnaWindowPlace(): { x: number; y: number } {
 }
 
 /** Opens a question's window for the target's document; a window already open stays where it is. */
-export function openQnaWindow(target: QnaTarget, itemId: number, writable?: QnaFlowWritable | null): void {
+export function openQnaWindow(target: QnaTarget, itemId: number, writable?: QnaFlowWritable | null, flow?: QnaWindowFlow | null): void {
   const key = qnaWindowKey(target)
   if (!key) return
   const documents = qnaWindowDocuments.value
   const shown = documents.find((entry) => entry.key === key)
   if (shown?.windows.some((win) => win.itemId === itemId)) return
-  const win: QnaWindow = { id: `${key}\n${itemId}`, itemId, ...nextQnaWindowPlace() }
+  const win: QnaWindow = { id: qnaWindowId(key, itemId), itemId, ...nextQnaWindowPlace() }
   qnaWindowDocuments.value = shown
-    ? documents.map((entry) => (entry === shown ? { ...entry, windows: [...entry.windows, win] } : entry))
-    : [...documents, { key, target, windows: [win], ...(writable ? { writable } : {}) }]
+    ? documents.map((entry) => (entry === shown ? { ...entry, windows: [...entry.windows, win], ...(flow ? { flow } : {}) } : entry))
+    : [...documents, { key, target, windows: [win], ...(writable ? { writable } : {}), ...(flow ? { flow } : {}) }]
 }
 
-/** Closes one window (its × / Close); the document's group goes with its last window. */
+/** Closes one window (its × / Close) with its unsent answer; the document's group goes with its last window. */
 export function closeQnaWindow(key: string, itemId: number): void {
+  qnaDrafts.delete(qnaWindowId(key, itemId))
   qnaWindowDocuments.value = qnaWindowDocuments.value.flatMap((entry) => {
     if (entry.key !== key) return [entry]
     const windows = entry.windows.filter((win) => win.itemId !== itemId)
@@ -89,5 +113,6 @@ export function followQnaWindowTarget(target: QnaTarget | null): void {
 /** Closes every window (a test starts clean). */
 export function closeAllQnaWindows(): void {
   qnaWindowDocuments.value = []
+  qnaDrafts.clear()
   cascade = 0
 }

@@ -305,6 +305,7 @@ import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
 import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { dropWaitingFlowOpen, receiveFlowOpens, type FlowOpenRequest } from '@/core/overlay/flowOpenPort'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { loadFontScale } from '@/core/display/fontScaleSettings'
 import { hiddenTabs, loadDesignerView, setTabHidden, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
@@ -791,6 +792,22 @@ function onTopCommand(command: DesignerTopCommand) {
 
 const restore = useDesignerRestore({ center, layout, projectId, explorerSelection, explorerExpanded, runResult, requestExplorer, menuToast })
 const restoreError = restore.restoreError
+// A question's [Open Flow] (core/overlay/flowOpenPort) is taken once the saved tabs are back: a Flow of another Project
+// opened before that would end the restore, and those tabs would be lost. When their tree cannot be read for now, they
+// come back unchecked before it opens.
+async function openAskedFlow(detail: FlowOpenRequest) {
+  await restore.bringBackBefore(detail.projectId)
+  window.dispatchEvent(new CustomEvent('fg:open_flow', { detail }))
+}
+let stopFlowOpens: (() => void) | null = null
+watch(restore.settled, (settled) => {
+  stopFlowOpens?.()
+  stopFlowOpens = settled ? receiveFlowOpens(openAskedFlow) : null
+}, { flush: 'post' })
+onBeforeUnmount(() => {
+  stopFlowOpens?.()
+  dropWaitingFlowOpen()
+})
 
 const {
   archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,

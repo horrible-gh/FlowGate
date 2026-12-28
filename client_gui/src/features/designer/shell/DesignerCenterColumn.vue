@@ -47,7 +47,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { useProjectStore } from '@/features/project'
 import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { openMergeWindow, type MergeUndoHost } from '../inspector/features/merge/mergeWindows'
 import { useMergeAutoOpen, type MergeAutoCandidate } from '../inspector/features/merge/useMergeAutoOpen'
@@ -303,6 +304,10 @@ watchEffect(() => {
 onMounted(() => window.addEventListener(OPEN_CARD_EVENT, onOpenCard))
 onBeforeUnmount(() => window.removeEventListener(OPEN_CARD_EVENT, onOpenCard))
 
+// project names from the app's store (none when mounted without it).
+const pinia = getCurrentInstance()?.appContext.config.globalProperties.$pinia
+const projectStore = pinia ? useProjectStore(pinia) : null
+
 provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
   selection: () => props.center.activeSelection.value,
   saveTitle: props.center.canEditNodeTitles
@@ -310,6 +315,10 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
     : null,
   // the Inspector's writes ask the archive answer, not the lock shown: an "open" answer at once, else waited for.
   flowWritable: (flowId: string) => (props.center.isFlowReadOnly(flowId) ? props.center.whenFlowWritable(flowId) : true),
+  flowNames: (projectId: string, flowId: string) => ({
+    flowName: props.center.state.tabs.find((tab) => tab.flowId === flowId)?.name ?? null,
+    projectName: projectStore?.projectNameOf(projectId) ?? null,
+  }),
   // the card's Discard… / Undo discard in the Inspector ⋯ menu — the Canvas card menu's own items and path.
   cardActions(flowId: string, nodeKey: string) {
     return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')
