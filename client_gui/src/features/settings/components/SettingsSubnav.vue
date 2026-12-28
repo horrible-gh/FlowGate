@@ -210,6 +210,17 @@ const notReady = computed(() => t('gui.settings.not_ready'))
   }
 }
 
+/* The settings navigation is at its narrowest here: the indented labels get their width back from the space around them. */
+@media (min-width: 781px) and (max-width: 1080px) {
+  .subnav-list.grouped {
+    margin-left: -10px;
+  }
+
+  .subnav-list.grouped .subitem {
+    padding-right: 4px;
+  }
+}
+
 @media (max-width: 780px) {
   .subnav-list {
     display: flex;
