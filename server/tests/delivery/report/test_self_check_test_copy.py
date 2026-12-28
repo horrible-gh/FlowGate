@@ -273,6 +273,23 @@ def test_a_graph_attempt_takes_the_copy_of_its_line(flow, work, tmp_path, line_n
     assert place.tree.resolve() == (work / "test" / name).resolve()
 
 
+def test_a_capture_that_cannot_be_removed_is_logged_once_per_error(client, worktree_tr, root, tmp_path, caplog):
+    write(root, "probe.py", PROBE)
+    run_id = start(client, worktree_tr)
+    row = db_runs.get_run(run_id)
+    refused = {**row, "snapshot_path": str(tmp_path / "elsewhere" / run_id)}
+    caplog.clear()
+
+    assert queue.cleanup_snapshot(refused) is False
+    recorded = db_runs.get_run(run_id)
+    assert recorded["cleanup_pending"] is True
+    assert queue.cleanup_snapshot({**refused, "cleanup_error": recorded["cleanup_error"]}) is False
+    assert queue.cleanup_snapshot({**refused, "cleanup_error": "another error"}) is False
+
+    logged = [entry.getMessage() for entry in caplog.records if "snapshot_cleanup_failed" in entry.getMessage()]
+    assert logged == [f"selfcheck {run_id}: {recorded['cleanup_error']}"] * 2
+
+
 def test_only_a_request_or_an_old_snapshot_folder_is_removed(tmp_path):
     elsewhere = tmp_path / "elsewhere" / "scr_x"
     elsewhere.mkdir(parents=True)
