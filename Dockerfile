@@ -4,8 +4,9 @@
 #   1. build the client (client_gui/dist, same-origin API base = /flowgate): the /app SPA
 #      plus the sign-in page (login.html) the server returns for / and /login. A failed
 #      client build leaves dist empty instead of failing the image (F143 NF-1)
-#   2. install the Python server + dependencies
-#   3. run uvicorn, which also serves the built client as static files
+#   2. build the help site (manual/dist); a failed build leaves it empty as well
+#   3. install the Python server + dependencies
+#   4. run uvicorn, which also serves the built client as static files
 #
 # Persistent state (SQLite DB, document storage, generated secrets) lives under
 # /data — mount a volume there (see docker-compose.yml). The image itself is
@@ -29,7 +30,17 @@ RUN printf 'VITE_API_BASE_URL=/flowgate\n' > .env.production.local \
         echo "WARNING: client build failed; the image ships without client_gui/dist (install screen still works)"; \
         rm -rf dist && mkdir -p dist; fi
 
-# ── Stage 2: Python runtime ─────────────────────────────────────────────────
+# ── Stage 2: help site (manual/dist) ──────────────────────────────────────────
+FROM node:20-slim AS manual-build
+WORKDIR /build/manual
+COPY manual/package.json manual/package-lock.json ./
+RUN npm ci --include=dev || touch /build/manual-build-failed
+COPY manual/ ./
+RUN if [ ! -e /build/manual-build-failed ] && npm run build; then :; else \
+        echo "WARNING: help site build failed; the image ships without the help pages"; \
+        rm -rf dist && mkdir -p dist; fi
+
+# ── Stage 3: Python runtime ─────────────────────────────────────────────────
 FROM python:3.12-slim AS runtime
 
 # Keep Python lean and unbuffered (logs flush immediately to `docker logs`).
@@ -64,6 +75,9 @@ COPY server/ ./server/
 # Built client from stage 1 (main.py resolves ../../client_gui/dist relative to
 # server/routers, i.e. /app/client_gui/dist — see server/routers/main.py's _CLIENT_GUI_DIST).
 COPY --from=client-gui-build /build/client_gui/dist ./client_gui/dist
+
+# Help site from stage 2, at the place it has in the repository.
+COPY --from=manual-build /build/manual/dist ./manual/dist
 
 # Entrypoint: materialize/persist secrets, wait for a networked DB, optionally
 # seed an admin, then exec uvicorn.
