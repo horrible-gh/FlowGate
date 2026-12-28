@@ -518,7 +518,8 @@ function onShowWindowTab(tab: DesignerWindowTab) {
   if (tab !== 'project' && focusFloatingTool(tab)) return
   onShowTab(tab)
 }
-// The Window menu alone opens a closed right tool again (its 「탭 보이기」 switch goes on); `show-tool` leaves it closed.
+// The Window menu alone opens a closed right tool again (its tab switch in the Preferences window goes on); `show-tool`
+// leaves it closed.
 function onMenuTab(tab: DesignerWindowTab) {
   if (tab !== 'project' && tab !== 'file') setTabHidden(tab, false)
   onShowWindowTab(tab)

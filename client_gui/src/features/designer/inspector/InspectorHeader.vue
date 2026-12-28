@@ -9,8 +9,8 @@
        the display text of the server value (an unknown value shows as sent). The meta / actions
        slots take the parts the Frame lays out from the registry.
        the rest of the v7 header line, on every card (insp.js render):
-       the ✎ Note button (no memo API yet: shown disabled, 0051-R
-       §2.3), the ● dot on the state pill, and the ⋯ menu at the end with its one common item,
+       the ✎ Note button (no memo API yet: shown disabled),
+       the ● dot on the state pill, and the ⋯ menu at the end with its one common item,
        ID Copy (the document id, v7 took it out of the header line). Card-specific menu items come
        through the `menu` slot.
        stage 2 — the `kind` slot: a card feature may replace the static kind badge
