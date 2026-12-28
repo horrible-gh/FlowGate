@@ -291,9 +291,14 @@ def read_version_file(path: Path = VERSION_FILE) -> str:
         return "dev"
 
 
+def get_app_version() -> str:
+    """A blank environment value counts as unset."""
+    return os.environ.get("APP_VERSION", "").strip() or read_version_file()
+
+
 def _runtime_build() -> tuple[str, str]:
     """(version, build id). A blank environment value counts as unset."""
-    app_version = os.environ.get("APP_VERSION", "").strip() or read_version_file()
+    app_version = get_app_version()
     build_id = os.environ.get("APP_BUILD_ID", "").strip()
     if build_id:
         return app_version, build_id
