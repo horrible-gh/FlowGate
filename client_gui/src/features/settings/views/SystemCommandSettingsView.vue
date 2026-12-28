@@ -271,7 +271,7 @@
 </template>
 
 <script setup lang="ts">
-// System › AI · Command execution › Command execution.
+// System › Runtime › Command execution.
 // Reads /system/command-limits: the command RAM budget bar, the per-command limit table (CPU, RAM,
 // concurrency per line where the command was started, with the 7-day peak and what runs / waits
 // now), the Self-check wait values (Standby CPU, longest wait) and the Blocked commands. Every value is
