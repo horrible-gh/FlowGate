@@ -15,6 +15,7 @@ pytest_plugins = [
     "testkit.plugin.limits",
     "testkit.plugin.guard",
     "testkit.plugin.slots",
+    "testkit.plugin.expected",
     "testkit.db",
     "testkit.app",
     "testkit.git",

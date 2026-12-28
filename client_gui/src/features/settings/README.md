@@ -133,11 +133,12 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     configured_value / project_override / effective_value / effective_source / env_override as
     answered, null = Not configured. Never `/system/settings/storage-root`, settings or paths, not even as a
     fallback; no path is worked out on the client.
-  - Git (`ProjectGitReadView`): GET `/api/v1/projects/{id}/git/config` only. configured=false /
+  - Git (`ProjectGitReadView`): reads GET `/api/v1/projects/{id}/git/config` only. configured=false /
     config=null is Not configured, apart from a failed read. Shows repo_url, provider, enabled, base_branch,
     default_finalize_action, author name / email and whether a secret is registered — the masked
-    secret is not kept or shown. No secret input, author save, merge / push / wait edit, disconnect or
-    connection test; the Designer's GitConnectWindow / DesignerGitPanel stay where they are.
+    secret is not kept or shown. `Git settings` (`GitSettingsButton` of `features/git`) opens the connection window,
+    which tests, saves and prepares the repository; the values are read again after it. It is there for an
+    unconfigured or unreadable project too, and off only when the project row refuses `project.settings.edit`.
   - 401 / 403 / 500 are shown as errors (Access denied / Failed) with a retry of the same GET — never as an
     empty list, Not configured or success. Requests live in an epoch (`components/useLiveRequests.ts`, the
     System Agent rule): leaving, sign-out, a lost administrator role or a lost token drops the data and

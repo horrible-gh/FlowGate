@@ -69,6 +69,15 @@ def test_create_with_a_work_base_while_the_base_checkout_is_gone_is_checkout_una
     assert response.json()["detail"]["code"] == "group_work_base_checkout_unavailable"
 
 
+def test_create_without_a_work_base_while_the_base_checkout_is_gone_pins_the_project_base(client, project, checkout):
+    flow_workflow.remove_checkout(checkout)
+
+    response = create(client, project)
+
+    assert response.status_code == 201, response.text
+    assert (response.json()["work_base_ref"], response.json()["effective_work_base_ref"]) == ("main", "main")
+
+
 def test_create_with_the_worktree_branch_of_another_flow_is_group_work_base_internal(client, project, checkout):
     other = seed.flows.create_flow(project)
     flow_workflow.start_worktree(project, other, checkout)

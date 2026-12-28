@@ -126,12 +126,28 @@ def token_allows_commands(run: Optional[dict]) -> bool:
     return command_access(run) is not None
 
 
-def _authorize_run(run: Optional[dict], token_id: Optional[str] = None, command: object = None) -> dict:
+def _require_edge_steps(token_id: Optional[str], command: object) -> None:
+    """At the level high with a step missing, no command that may change files (``edge.guard``)."""
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.interaction.chat.edge import guard
+    if isinstance(command, dict):
+        command = policy.ChatCommand(command["program"], tuple(command["args"]), command["cwd_relative"],
+                                     int(command["timeout_seconds"]), command["category"], False)
+    if not token_id or not policy.may_change_files(command):
+        return
+    refusal = guard.source_refusal(db_tokens.get_by_id(token_id))
+    if refusal is not None:
+        raise c.ConversationError(refusal["status"], refusal["code"], refusal["message"])
+
+
+def _authorize_run(run: Optional[dict], token_id: Optional[str] = None, command: object = None,
+                   edge: bool = True) -> dict:
     """The checks every new request gets, re-applied at approval and right before spawn.
 
     ``token_id`` is the token the request belongs to; omitted, the run's current token
     (the API transport, whose requests always use it). ``command`` (a validated command or
-    the stored row) is judged against an execute-mode token's command scope.
+    the stored row) is judged against an execute-mode token's command scope and, with
+    ``edge``, against the missing steps of the level high.
     """
     if run:
         from flowgate.account.identity.repository import tokens as db_tokens
@@ -163,11 +179,13 @@ def _authorize_run(run: Optional[dict], token_id: Optional[str] = None, command:
     # Last: the token's own issued capability (reading-mode chats never run commands; an
     # execute-mode chat runs only commands that do not change files).
     _require_command_access(run, token_id, command)
+    if edge and command is not None:
+        _require_edge_steps(token_id, command)
     return run
 
 
 def _live_refusal(run_id: Optional[str], token_id: Optional[str],
-                  row: Optional[dict] = None) -> Optional[c.ConversationError]:
+                  row: Optional[dict] = None, edge: bool = True) -> Optional[c.ConversationError]:
     """Why the run that asked may no longer have the command executed, if it may not.
 
     ``token_id`` is the token stored on the request row: approval and spawn re-judge the
@@ -179,7 +197,7 @@ def _live_refusal(run_id: Optional[str], token_id: Optional[str],
         return c.ConversationError(409, c.ERR_RUN_FINISHED, "this AI run has already finished")
     try:
         # "" (never None) so a row without a token is refused, after the run-state checks.
-        _authorize_run(run, str(token_id or ""), row)
+        _authorize_run(run, str(token_id or ""), row, edge)
     except c.ConversationError as exc:
         return exc
     return None
@@ -249,6 +267,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
     # an execute-mode token runs only commands that do not change
     # files -- refused here, before any row exists or any policy applies.
     _require_command_access(run, token_id, command)
+    _require_edge_steps(token_id, command)
     root = worktree_root(run["project_id"], run["group_id"], run.get("source_root"),
                          token_id=token_id or run.get("current_token_id") or run.get("token_id"))
     try:
@@ -450,7 +469,7 @@ def stop_disallowed(run_id: str) -> None:
     with _launch_gate(run_id):
         pass
     for row in repo.list_open_commands_for_run(run_id):
-        if _live_refusal(run_id, row.get("token_id"), row) is not None:
+        if _live_refusal(run_id, row.get("token_id"), row, edge=False) is not None:
             _signal_stop(row, c.REASON_MODE_CHANGED)
 
 
@@ -591,6 +610,8 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
                     refusal_code = _cancel_requested[request_id]
             if refusal_code is None:
                 if policy.may_change_files(command):
+                    from flowgate.interaction.chat.edge import guard
+                    guard.command_starts(row.get("token_id"))
                     window = ledger.begin_command(row["ai_run_id"])
                 queued = command_queue.enqueue(
                     command_limits.AI, [resolved.executable, *resolved.argv_prefix, *command.args], cwd,

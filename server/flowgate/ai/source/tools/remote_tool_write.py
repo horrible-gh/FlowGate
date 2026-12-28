@@ -213,6 +213,20 @@ def _exec_write(body: dict, root: Path) -> tuple[dict, Optional[int]]:
         return extra, len(data)
 
 
+def _write_changes_nothing(body: dict, root: Path) -> bool:
+    """A ``write`` that leaves the file as it is: the bytes it already holds, or nothing appended to it."""
+    target = resolve_in_root(root, body["path"])
+    try:
+        if target is None or not target.is_file():
+            return False
+        data = body["content"].encode(body.get("encoding") or "utf-8")
+        if body.get("mode") == "append":
+            return not data
+        return target.stat().st_size == len(data) and target.read_bytes() == data
+    except (OSError, UnicodeError):
+        return False
+
+
 def _raise_on_base_mismatch(body: dict, current_sha256: Optional[str]) -> None:
     details = remote_write_guard.base_mismatch(body, current_sha256)
     if details is not None:

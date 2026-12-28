@@ -2,7 +2,7 @@
   <div class="workspace-frame" data-test="workspace">
     <div class="workspace-panes">
       <WorkspacePane v-for="tab in workspace.tabs.value" :key="tab.key" v-slot="{ component }" :tab="tab" :workspace="workspace" :shown="tab.key === workspace.current.value">
-        <GitStationScreen v-if="tab.key === GIT_TAB" :project-id="designerTaskbarPort.projectId" :start="station.pick.value" :start-base="station.base.value" :changed="onStationChanged" @pick="station.pick.value = $event" @base="station.base.value = $event" @to-window="station.toWindow()" @open-flow="openFlow" />
+        <GitStationScreen v-if="tab.key === GIT_TAB" :project-id="station.projectId.value" :start="station.pick.value" :start-base="station.base.value" :changed="onStationChanged" :reload="stationReload" @choose="station.choose($event)" @settings-changed="onStationSettings" @pick="station.pick.value = $event" @base="station.base.value = $event" @to-window="station.toWindow()" @open-flow="openFlow" />
         <component :is="component" v-else @close-designer="emit('close-designer')" @git-station="openStation" />
         <SettingsWindows v-if="tab.key === DESIGNER_PANE" />
       </WorkspacePane>
@@ -13,17 +13,22 @@
         v-if="stationUsed"
         ref="stationWindow"
         :open="station.windowOpen.value"
-        :project-id="designerTaskbarPort.projectId"
+        :project-id="station.projectId.value"
         :read-only="false"
         can-tab
         :start="station.pick.value"
         :start-base="station.base.value"
         :changed="onStationChanged"
+        :reload="stationReload"
         @pick="station.pick.value = $event"
         @base="station.base.value = $event"
         @to-tab="workspace.openTab(GIT_TAB)"
         @close="station.closeWindow()"
-      />
+      >
+        <template #project>
+          <StationProject v-if="station.projectId.value" :project-id="station.projectId.value" @choose="station.choose($event)" @changed="onStationSettings" />
+        </template>
+      </GitStationWindow>
       <div class="workspace-bar" data-workspace-bar :style="zoomStyle(uiZoom)">
         <component
           :is="designerTaskbar"
@@ -68,6 +73,7 @@ const SettingsWindows = defineAsyncComponent(() => import('@/features/settings')
 // The Git station comes with the Designer, not before it.
 const GitStationWindow = defineAsyncComponent(() => import('@/features/git').then((m) => m.GitStationWindow))
 const GitStationScreen = defineAsyncComponent(() => import('./GitStationScreen.vue'))
+const StationProject = defineAsyncComponent(() => import('./StationProject.vue'))
 
 const { t } = useI18n()
 const barTabs = computed(() => props.workspace.tabs.value.map(({ key }) => {
@@ -120,9 +126,18 @@ async function openStation(): Promise<void> {
   if (await station.open()) stationWindow.value?.restore()
 }
 const onStationChanged = () => designerTaskbarPort.gitChanged?.()
+/** The Git settings were saved: the station starts over, as its branches may be those of another repository. */
+const stationReload = ref(0)
+function onStationSettings(): void {
+  station.pick.value = null
+  station.base.value = null
+  stationReload.value += 1
+  onStationChanged()
+}
 /** The tab's [Open in Designer]. */
 async function openFlow(flow: { flowId: string; flowName: string }): Promise<void> {
-  if (await toDesigner()) window.dispatchEvent(new CustomEvent('fg:open_flow', { detail: flow }))
+  const projectId = station.projectId.value
+  if (await toDesigner()) window.dispatchEvent(new CustomEvent('fg:open_flow', { detail: { ...flow, projectId } }))
 }
 
 props.workspace.publish()

@@ -30,6 +30,10 @@ anything -- the chat stays a chat:
 4. A commit that ended a card's conflicted merge closes that conflict at once
    (:func:`_settle_card_merge`), so the card goes on without waiting for the periodic sweep.
 
+5. At the edge level high, a call without [allow this time] that changed nothing through the
+   server commits nothing while a step is missing (``edge.guard.commit_refusal``): the same
+   turn names the files left, and they stay as they are.
+
 A read-mode chat cannot change source, so its end commits nothing and says nothing. A
 run that left nothing at all says nothing either. A group without Git (project Git off,
 no managed worktree) is outside the rule. Nothing here ever raises into the run.
@@ -49,6 +53,8 @@ TURN_FILES_MAX = 10
 _NOTHING_TO_COMMIT = ("no_changes", "artifacts_only")
 # The run left only files the tool-debris rule keeps out of a commit.
 EXCLUDED_ONLY = "excluded_only"
+# The edge level high: a step was missing and the server let the call change nothing.
+STEP_MISSING = "chat_edge_step_missing"
 # The reply refusal (rule 1).
 MESSAGE_REQUIRED_CODE = "commit_message_required"
 
@@ -60,6 +66,7 @@ _STRINGS = {
         "fallback": "AI가 커밋 메시지를 보내지 않아 FlowGate가 만든 메시지로 커밋했습니다.",
         "failed": "자동 커밋에 실패했습니다 (`{reason}`). 커밋되지 않은 변경 {n}개가 남아 있습니다.",
         "failed_plain": "자동 커밋에 실패했습니다 (`{reason}`).",
+        "step_missing": "「강」에서 빠진 단계가 있어 커밋하지 않았습니다. 커밋되지 않은 변경 {n}개가 남아 있습니다.",
         "retry": "다음 편집 모드 채팅이 끝날 때 다시 커밋합니다.",
         "more": "외 {n}개",
         "excluded_only": "커밋할 작업 파일이 없어 커밋하지 않았습니다. 새 파일 {n}개가 도구 찌꺼기 규칙에 걸려 커밋에서 빠졌습니다.",
@@ -71,6 +78,7 @@ _STRINGS = {
         "fallback": "The AI sent no commit message, so FlowGate wrote one.",
         "failed": "The automatic commit failed (`{reason}`). {n} uncommitted change(s) remain.",
         "failed_plain": "The automatic commit failed (`{reason}`).",
+        "step_missing": "Not committed: a step is missing at the level \"High\". {n} uncommitted change(s) remain.",
         "retry": "The end of the next edit-mode chat commits them again.",
         "more": "{n} more",
         "excluded_only": "Nothing was committed: no work files changed. {n} new file(s) matched the tool-debris rule and were kept out of the commit.",
@@ -82,6 +90,7 @@ _STRINGS = {
         "fallback": "AI がコミットメッセージを送らなかったため、FlowGate が作成したメッセージでコミットしました。",
         "failed": "自動コミットに失敗しました（`{reason}`）。未コミットの変更が {n} 件残っています。",
         "failed_plain": "自動コミットに失敗しました（`{reason}`）。",
+        "step_missing": "「強」で抜けている段階があるため、コミットしませんでした。未コミットの変更が {n} 件残っています。",
         "retry": "次の編集モードのチャットが終わるときに再度コミットします。",
         "more": "ほか {n} 件",
         "excluded_only": "作業ファイルの変更がないためコミットしませんでした。新しいファイル {n} 件がツール残骸ルールに該当し、コミットから除外されました。",
@@ -329,6 +338,20 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
                 taken["split"] = _split_status(status)
             return taken["split"]
 
+        # At the edge level high a call that changed nothing through the server and still misses a step commits
+        # nothing: what is left in the folder was changed around the refusal, or was there before.
+        from flowgate.interaction.chat.edge import guard as edge_guard
+        blocked = edge_guard.commit_refusal(run.get("token_id"))
+        if blocked:
+            left, kept_out = take_status(root)
+            if not left and taken["status"] is not None:
+                return _finish(run, group_id, _excluded_only(kept_out))
+            result = {"committed": False, "commit": None, "commit_sha": None, "subject": None,
+                      "message_source": None, "skipped_reason": blocked,
+                      "file_count": len(left), "files": left[:PENDING_LIST_MAX]}
+            _add_excluded(result, kept_out)
+            return _finish(run, group_id, result)
+
         def prepare(wt_path: Path) -> tuple:
             # Under the commit's group lock: nothing changes the tree before staging uses it.
             pending, _excluded = take_status(wt_path)
@@ -459,6 +482,8 @@ def turn_body(result: dict, locale: Optional[str]) -> str:
             lines.append(s["fallback"])
     elif result.get("skipped_reason") == EXCLUDED_ONLY:
         lines.append(s["excluded_only"].format(n=int(result.get("excluded_count") or 0)))
+    elif result.get("skipped_reason") == STEP_MISSING:
+        lines.append(s["step_missing"].format(n=count))
     else:
         reason = result.get("skipped_reason") or "commit_failed"
         lines.append(s["failed"].format(reason=reason, n=count) if count else s["failed_plain"].format(reason=reason))
@@ -468,7 +493,7 @@ def turn_body(result: dict, locale: Optional[str]) -> str:
         if count > TURN_FILES_MAX:
             lines.append(f"- {s['more'].format(n=count - TURN_FILES_MAX)}")
     lines += _excluded_lines(result, s)
-    if not result.get("committed") and result.get("skipped_reason") != EXCLUDED_ONLY:
+    if not result.get("committed") and result.get("skipped_reason") not in (EXCLUDED_ONLY, STEP_MISSING):
         lines += ["", s["retry"]]
     return "\n".join(lines)
 

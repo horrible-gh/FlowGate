@@ -96,7 +96,7 @@ describe('DesignerShell active Flow', () => {
     expect(reads.filter((path) => ![...PERMISSION_READS, ...BELL_READS].includes(path) && !/^\/api\/v1\/projects\/[^/]+\/capabilities$/.test(path))).toEqual([])
   })
 
-  it.fails('product bug: the Window menu File row opens the File tool, which says there is no Flow', async () => {
+  it('the Window menu File row opens the File tool, which says there is no Flow', async () => {
     setFloating('file', false)
     const wrapper = await mountDesignerShell(null)
     await byTest(wrapper, 'designer-menubar').get('[data-menu="window"]').trigger('click')

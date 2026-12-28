@@ -156,6 +156,8 @@ export interface ConversationState {
   cancelling: boolean
   /** Command ids whose decision is in flight. */
   deciding: string[]
+  /** Seq of the answer whose [Allow this time] was pressed, until its AI call started or failed; null = none. */
+  edgeAllowing: number | null
   /** Invalidates panel-owned change windows whenever clearChat resets this chat lifetime. */
   changeWindowEpoch: number
   copyingMention: boolean
@@ -337,6 +339,11 @@ export interface ConversationSession {
   /** Whether the source keeps per-chat settings (AI pick, context checkpoint). */
   readonly supportsChatDocSettings: boolean
   invokeAi(): Promise<void>
+  /**
+   * [Allow this time] under the blocked answer `seq`: registers the permission and calls the AI with it. The answer shows
+   * as allowed once that call started; after a failure the button can be pressed again. One press at a time.
+   */
+  allowEdgeOnce(seq: number): Promise<void>
   /**
    * Stops the open chat's AI call wherever it is: while its message is being stored the
    * message is kept and the call is not started; while the call is starting the press is stopped by its request id

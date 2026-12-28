@@ -176,6 +176,35 @@ describe('creation states and independent reads', () => {
     expect(createRequests()[0]).not.toHaveProperty('work_base_ref')
   })
 
+  it.each([
+    ['the repository is not fetched', httpError(409, { ok: false, error: { code: 'group_work_base_checkout_unavailable', message: 'no checkout', details: { base_branch: 'main' } } })],
+    ['the repository is broken', httpError(500, { ok: false, error: { code: 'git_error', message: 'bad object', details: { base_branch: 'main' } } })],
+    ['the repository has no branch', apiFake.ok(branchOptions([], 'main'))],
+  ])('starts from the project base with nothing to choose or import when %s', async (_case, reply) => {
+    apiFake.on(OPTIONS_ROUTE, reply)
+    await openDialog()
+    await settle()
+    expect(el('base').textContent?.trim()).toBe('main')
+    expect(el<HTMLButtonElement>('base').disabled).toBe(true)
+    expect(el('base-error')).toBeNull()
+    expect(document.querySelector('[data-test="designer-flow-import-branch"]')).toBeNull()
+    expect(disabled()).toBe(false)
+    await click('submit')
+    expect(createRequests()).toHaveLength(1)
+    expect(createRequests()[0]).not.toHaveProperty('work_base_ref')
+  })
+
+  it('goes back to the branch list when a retry reads it', async () => {
+    apiFake.on(OPTIONS_ROUTE, apiFake.ok(branchOptions([], 'main')))
+    await openDialog()
+    await settle()
+    apiFake.on(OPTIONS_ROUTE, apiFake.ok(branchOptions()))
+    await click('base-retry')
+    expect(el('base-retry')).toBeNull()
+    expect(el<HTMLButtonElement>('base').disabled).toBe(false)
+    expect(el<HTMLButtonElement>('base').value).toBe('main')
+  })
+
   it.each([null, 'deleted'])('does not choose a missing default (%s)', async (base) => {
     apiFake.on(OPTIONS_ROUTE, apiFake.ok(branchOptions(['feature'], base)))
     await openDialog()

@@ -313,7 +313,7 @@ describe('my card defaults by tab', () => {
     expect(writes.requests.map(({ body }) => body)).toEqual([{ review_count: 2 }])
   })
 
-  it.fails('product bug: a read started during a save overwrites the saved review count when it returns last', async () => {
+  it('keeps the saved review count when a read started during the save returns last', async () => {
     const { wrapper } = await overlap('save', 'save')
     expect((wrapper.get(review).element as HTMLSelectElement).value).toBe('2')
     expect(wrapper.get(review).findAll('option').at(-1)?.text()).toBe('6회')

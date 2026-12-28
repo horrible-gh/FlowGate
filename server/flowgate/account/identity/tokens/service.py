@@ -22,6 +22,7 @@ from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.flow.workflow.repository import workflow_events as db_events
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.tokens import chat_mode, scratch as token_scratch
+from flowgate.shared import ai_run_ports
 from flowgate.infra.storage.paths import (
     get_storage_root,
     to_storage_relative,
@@ -240,12 +241,26 @@ def resolve_chat_call_access(
     if while_card_runs == CARD_RUN_READ:
         return "read", False, True
     if while_card_runs == CARD_RUN_REFUSE:
-        from flowgate.flow.graph.ports import graph_execution_hooks
-        graph_execution_hooks.call("chat_source_refusal", group_id, locale)
+        _refuse_during_graph_run(group_id, locale)
         return source_access, deferred, False
     if card_holds_flow(group_id):
         return "read", False, True
     return source_access, deferred, False
+
+
+def _refuse_during_graph_run(group_id: Optional[str], locale: Optional[str]) -> None:
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    graph_execution_hooks.call("chat_source_refusal", group_id, locale)
+
+
+def refuse_while_card_runs(group_id: Optional[str], locale: Optional[str] = None) -> None:
+    """A chat call started with an allowance is never taken as a read call: while a card holds the Flow it is refused
+    (409 graph_run_locked), whatever its mode, and the allowance stays ready."""
+    _refuse_during_graph_run(group_id, locale)
+    if card_holds_flow(group_id):
+        raise HTTPException(status_code=409, detail={
+            "code": "graph_run_locked", "message": "A card's AI is working in this Flow; try again once it is done.",
+            "flow_id": group_id})
 
 
 def chat_card_read(user_id: Optional[str], project: str, group_id: Optional[str],
@@ -285,6 +300,10 @@ def issue(
     chat_while_card_runs: str = CARD_RUN_DOWNGRADE,
     # The mode the screen showed on this chat call; it only narrows the stored mode. Chat only.
     client_source_access_mode: Optional[str] = None,
+    # The [allow this time] the user started this chat call with; the token takes it or is not made. Chat only.
+    edge_allowance_id: Optional[str] = None,
+    # FlowGate calls the chat again on its own (a card run stopped). Chat only.
+    chat_followup: bool = False,
 ) -> dict:
     """Issue a token → return dict containing (raw_token, token_id, expires_at, scratch_dir).
 
@@ -379,8 +398,23 @@ def issue(
         "client_device": client_device if action_scope == "chat" else None,
     }
 
+    # The edge level of a chat is fixed with its token; it is read before the transaction opens.
+    edge_level, edge_fallback = (ai_run_ports.chat_edge_level(issued_to) if action_scope == "chat"
+                                 else (ai_run_ports.CHAT_EDGE_BASE, False))
+
+    # An allowed call goes on with the edit-once of the blocked one, whatever mode is saved or shown by now.
+    edge_allowance_id = edge_allowance_id if action_scope == "chat" else None
+    edit_once_carried = ai_run_ports.chat_edge_allowance_carries(edge_allowance_id)
+
     def _create_and_log() -> None:
         db_tokens.create(data)
+        if edge_level != ai_run_ports.CHAT_EDGE_BASE or edge_allowance_id:
+            ai_run_ports.chat_edge_issued(data, edge_level, edge_fallback, followup=chat_followup,
+                                          allowance_id=edge_allowance_id, carried=edit_once_carried)
+        if edge_allowance_id:
+            ai_run_ports.chat_edge_allowance_hold(edge_allowance_id, data, edit_once_carried)
+        if edit_once_carried:
+            db_tokens.set_source_access(token_id, "read_write", chat_mode.EDIT_ONCE)
         db_events.create({
             "event_type": "token_issued",
             "project_id": project,
@@ -400,10 +434,15 @@ def issue(
         if action_scope == "chat":
             # a card holding the Flow turns an edit / edit-once / execute call into a read call (no claim taken,
             # the saved mode untouched); card_followup's wake-up is refused instead (resolve_chat_call_access).
-            source_access, claim_deferred, card_read = resolve_chat_call_access(
-                issued_to, project, group_id, chat_while_card_runs, continuation_locale,
-                client_mode=client_source_access_mode,
-            )
+            if edge_allowance_id:
+                refuse_while_card_runs(group_id, continuation_locale)
+            if edit_once_carried:
+                source_access = "read_write"
+            else:
+                source_access, claim_deferred, card_read = resolve_chat_call_access(
+                    issued_to, project, group_id, chat_while_card_runs, continuation_locale,
+                    client_mode=client_source_access_mode,
+                )
             if ai_run_id:
                 from flowgate.ai.invoke.repository import chat_ai_leases
                 if chat_ai_leases.get_by_run_id(ai_run_id) and (source_access != "read" or claim_deferred):
@@ -442,8 +481,13 @@ def issue(
             _log.warning("token issue scratch rollback failed for %s", token_id)
         raise
 
-    if source_access == "read_write" or command_access:
+    if edge_fallback and not edge_allowance_id:
+        ai_run_ports.chat_edge_issued(data, edge_level, True)
+    # A carried edit-once has a read mode saved by now: the blocked call took it. A mode picked since closed the carry.
+    if (source_access == "read_write" or command_access) and not edit_once_carried:
         _narrow_to_the_saved_mode(issued_to, project, group_id, one_shot_claimed)
+    if edit_once_carried:
+        chat_mode.announce(issued_to, project, group_id)
     token_scratch.sweep_on_issue(project)
     _record_self_check_anchor(data)
 
@@ -468,6 +512,8 @@ def issue(
         "source_access": source_access,
         "command_access": command_access,
         "one_shot_claimed": one_shot_claimed,
+        # True for a chat call that goes on with the edit-once of the blocked call its allowance names.
+        "edit_once_carried": edit_once_carried,
         # True for a chat call taken as a read call because a card holds its Flow.
         "card_read": card_read,
     }

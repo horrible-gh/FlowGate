@@ -34,8 +34,49 @@ function newWindowAnchor(href: string, title: string | null | undefined, inner: 
   return `<a href="${escapeHtml(href)}"${titled} target="_blank" rel="noopener noreferrer">${inner}</a>`
 }
 
+// CommonMark leaves `**` as written when a punctuation mark is on its inner side and a letter on its outer side.
+// Korean, Chinese and Japanese put no space there (a particle follows the closing `**` directly), so an AI's
+// `**[Save]**` with a particle after it showed its asterisks. Only that case is decided here.
+const CJK = '\\p{Script=Hangul}\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}'
+const STARTS_WITH_CJK = new RegExp(`^[${CJK}]`, 'u')
+const ENDS_WITH_CJK = new RegExp(`[${CJK}]$`, 'u')
+const STARTS_WITH_MARK = /^[\p{P}\p{S}]/u
+const ENDS_WITH_MARK = /[\p{P}\p{S}]$/u
+const STARTS_WITH_CLOSING_BRACKET = /^[\p{Pe}\p{Pf}]/u
+const ENDS_WITH_OPENING_BRACKET = /[\p{Ps}\p{Pi}]$/u
+
+/**
+ * The length of the bold text `source` starts with when only its CJK neighbour keeps marked from seeing it, else 0
+ * (marked's own rule decides). `masked` is `source` with its code, links and escapes masked, at the same length.
+ */
+function cjkStrongLength(source: string, masked: string, prevChar: string): number {
+  if (!/^\*\*[^\s*]/.test(source) || prevChar === '*') return 0
+  const inner = masked.slice(2)
+  const markFirst = STARTS_WITH_MARK.test(inner)
+  const opensAfterCjk = markFirst && ENDS_WITH_CJK.test(prevChar) && !STARTS_WITH_CLOSING_BRACKET.test(inner)
+  if (markFirst && !opensAfterCjk && /[^\s\p{P}\p{S}]$/u.test(prevChar)) return 0
+  const run = /\*{2,}/.exec(inner)
+  if (!run || run[0].length !== 2) return 0
+  const before = inner.slice(0, run.index)
+  const after = inner.slice(run.index + 2)
+  const closesBeforeCjk = ENDS_WITH_MARK.test(before) && !ENDS_WITH_OPENING_BRACKET.test(before) && STARTS_WITH_CJK.test(after)
+  const closesAsUsual = !/\s$/.test(before) && (!ENDS_WITH_MARK.test(before) || /^(?:$|[\s\p{P}\p{S}])/u.test(after))
+  return closesBeforeCjk || (opensAfterCjk && closesAsUsual) ? run.index + 4 : 0
+}
+
 export function createMarkdownRenderer(options: MarkdownRendererOptions): (source: string) => string {
   const renderer = new Marked({ gfm: true })
+  renderer.use({
+    tokenizer: {
+      emStrong(source, maskedSource, prevChar = '') {
+        const length = cjkStrongLength(source, maskedSource.slice(-source.length), prevChar)
+        // `false` leaves the text to marked's own rule.
+        if (length === 0) return false
+        const text = source.slice(2, length - 2)
+        return { type: 'strong', raw: source.slice(0, length), text, tokens: this.lexer.inlineTokens(text) }
+      },
+    },
+  })
   renderer.use({
     renderer: {
       code({ text, lang }: { text: string; lang?: string }): string {

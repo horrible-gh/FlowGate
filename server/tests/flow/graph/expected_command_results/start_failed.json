@@ -1,0 +1,119 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": false,
+    "counts": {
+      "done": 0,
+      "failed": 1,
+      "waiting": 0
+    },
+    "end_seq": null,
+    "ended": false,
+    "ended_at": null,
+    "failure": null,
+    "failures": [
+      {
+        "at": "<t3>",
+        "code": "start_failed",
+        "detail": "launch_failed",
+        "doc_type": null,
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": "execution",
+        "title": "Card a"
+      }
+    ],
+    "flow_id": "<flow>",
+    "idle_reason": null,
+    "latest": true,
+    "message_count": 2,
+    "messages": [
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      },
+      {
+        "ai_run_id": "aiv_failed-start",
+        "at": "<t3>",
+        "attribution": "time",
+        "body": "",
+        "body_source": "not_preserved",
+        "confirmed": {
+          "ai_id": null,
+          "ai_name": null,
+          "models": [],
+          "reason": "custom_command",
+          "state": "unverifiable"
+        },
+        "doc_type": null,
+        "ended_at": "<t4>",
+        "error": true,
+        "error_text": "result: start_failed (launch_failed)\nlaunch_output: not_preserved",
+        "inv_id": "failed-start",
+        "kind": "invocation",
+        "launch_no": 1,
+        "node_key": "gn_00000000000000000000000000000002",
+        "purpose": "result_write",
+        "requested": {
+          "ai_id": null,
+          "model": null,
+          "reason": "cli_no_model_arg",
+          "state": "none"
+        },
+        "result": "start_failed",
+        "result_detail": "launch_failed",
+        "role": "execution",
+        "round_no": null,
+        "stage": "result",
+        "title": "Card a"
+      }
+    ],
+    "next_state": "running",
+    "nodes": [
+      {
+        "detail": "launch_failed",
+        "doc_type": null,
+        "done_in_command": false,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "failed",
+        "reason": "start_failed",
+        "stage": "instruction",
+        "status": "open",
+        "title": "Card a"
+      }
+    ],
+    "roles": {
+      "execution": [],
+      "instruction": [
+        {
+          "ai_id": "<ai>",
+          "ai_name": "Expected AI",
+          "kind": "ai"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "running",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "running"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}

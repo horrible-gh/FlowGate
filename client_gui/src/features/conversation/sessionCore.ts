@@ -52,6 +52,7 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
     runDisplay: null,
     cancelling: false,
     deciding: [],
+    edgeAllowing: null,
     changeWindowEpoch: 0,
     copyingMention: false,
     manualCopyText: null,

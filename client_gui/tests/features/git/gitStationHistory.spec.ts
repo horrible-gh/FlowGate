@@ -84,7 +84,7 @@ describe('Git station graph', () => {
     const seen: unknown[] = []
     window.addEventListener('fg:open_flow', (event) => seen.push((event as CustomEvent).detail), { once: true })
     await w.find('[data-test=station-detail] [data-op=open_flow]').trigger('click')
-    expect(seen).toEqual([{ flowId: 'g9', flowName: 'Tools' }])
+    expect(seen).toEqual([{ flowId: 'g9', flowName: 'Tools', projectId: 'p' }])
   })
 
   it('draws only the rows near the view and reads the next page near the end', async () => {

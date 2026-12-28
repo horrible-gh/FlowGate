@@ -9,6 +9,7 @@ edit and edit-once chats may; the user behind the chat still needs the Flow's wr
 from __future__ import annotations
 
 from flowgate.interaction.chat.control import authz
+from flowgate.interaction.chat.edge import card_guard
 from flowgate.flow.graph.engine.errors import GraphApiError
 
 DISCARD_TOOL = "discard_flow_card"
@@ -74,6 +75,7 @@ def change(caller, node_key: str, on: bool, body) -> dict:
         raise GraphApiError(422, "invalid_request", {"errors": [
             {"field": name, "reason": "unknown_field"} for name in unknown]})
     _writer(caller)
+    card_guard.require_discard(caller.token, caller.group["group_id"], node_key, on)
     from flowgate.flow.graph.run import discard
     return discard.write(caller.group, node_key, on, body.get("reason"), caller.scope.user_id)
 
