@@ -15,6 +15,7 @@ CHAT_BASE_MORE = ["documents/list", "documents/partial", "documents/unreadable",
     ("new", BASIC),
     ("edit", BASIC),
     ("first_write", BASIC),
+    ("first_work", BASIC),
     ("redo", BASIC),
     ("rework", BASIC),
     ("review", BASIC),
@@ -82,7 +83,7 @@ CARD_MORE = ["documents/partial", "documents/unreadable", "attachments/read", "q
              "question/precheck", "source_tools"]
 
 
-@pytest.mark.parametrize("kind", ["new", "first_write", "edit", "redo", "rework"])
+@pytest.mark.parametrize("kind", ["new", "first_write", "first_work", "edit", "redo", "rework"])
 def test_card_read_selection_is_the_same_for_every_card_kind(kind):
     assert select_mention(MentionFacts(mode="card.read", kind=kind)) == (tuple(CARD_FIRST), tuple(CARD_MORE))
 

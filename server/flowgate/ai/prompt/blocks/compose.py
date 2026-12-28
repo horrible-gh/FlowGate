@@ -10,7 +10,7 @@ def guidance(base, raw_token, *, kind="new", can_write=False, unanswered=None,
         "principal_kind": "worker", "action_scope": {
             "chat": "chat", "review": "review", "workflow": "workflow_decide",
             "sequence": "workflow_sequence_edit", "answer": "edit",
-        }.get(kind, "edit" if kind in ("edit", "first_write", "redo", "rework") else "new"),
+        }.get(kind, "edit" if kind in ("edit", "first_write", "first_work", "redo", "rework") else "new"),
         "doc_type": None, "source_mode": None, "tool_kind": "none",
     }
     leaves = [leaf for leaf in select(facts) if decide_visibility(leaf, ctx).visible]
