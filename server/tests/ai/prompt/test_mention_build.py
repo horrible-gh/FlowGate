@@ -1,4 +1,4 @@
-"""``build_mention``: the worker prompt of a new hand-off, an edit, a rework, a first write and the unmanned modes."""
+"""``build_mention``: the worker prompt of a new hand-off, an edit, a rework and the unmanned modes."""
 import json
 
 import pytest
@@ -216,48 +216,6 @@ def test_rejected_edit_finds_the_review_row_id_itself_when_given_no_rejection_ta
     text = edit(mention_args, edit_reason="rejected", current_review=review, locale="en")
 
     assert '"review_id": ' in section(text, "Artifact registration")
-
-
-def test_first_write_names_the_empty_document_and_keeps_its_header(mention_args):
-    text = edit(mention_args, first_write=True, locale="en")
-
-    body = section(text, "Writing instructions")
-    assert "This document has no body yet: this is its first write, not a revision" in body
-    assert "Keep the document's existing header (front matter) as it is" in body
-    assert "## Revision instructions" not in text
-    assert terminal_prompt.task_kind(text) == "first_write"
-
-
-def test_first_write_of_a_work_report_asks_for_the_work_in_the_source_first(mention_args):
-    text = edit(mention_args, first_write=True, parent_type="TR", locale="en")
-
-    body = section(text, "Work instructions")
-    assert body.index("Do the work of the instruction in the source first") < body.index("Then write the report")
-    assert "Writing only the document does not complete the card" in body
-    assert "need no source change, say so in the report" in body
-    assert "This document has no body yet" in body and "existing header (front matter) as it is" in body
-    assert "## Writing instructions" not in text and "## Revision instructions" not in text
-    assert terminal_prompt.task_kind(text) == "first_work"
-
-
-@pytest.mark.parametrize("parent_type", ["N", "NR", "T", "D"])
-def test_first_write_of_any_other_document_asks_for_the_document_only(mention_args, parent_type):
-    text = edit(mention_args, first_write=True, parent_type=parent_type, locale="en")
-
-    assert "## Work instructions" not in text and "## Writing instructions" in text
-    assert terminal_prompt.task_kind(text) == "first_write"
-
-
-def test_spec_rewrite_requires_the_contract_declaration(mention_args):
-    body = section(edit(mention_args, first_write=True, spec_rewrite=True, parent_type="TS", locale="en"),
-                   "Writing instructions")
-
-    assert "declare `test_contract_version: 2` in the header" in body
-    assert "Write it as a specification TS" in body
-
-
-def test_first_write_is_ignored_by_a_new_mention(mention_args):
-    assert build(mention_args, first_write=True, locale="en") == build(mention_args, locale="en")
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
