@@ -88,13 +88,13 @@ export const drawnModelessStyle = computed(() => (modelessStyleReady.value && mo
 // Classic shows names: the menu button and the designer item take about 250px, each window 180px plus a gap.
 // Pinned buttons are icon-only in every style (pin = one button plus its gap); with pins a separator follows them.
 // Below TASKBAR_COMPACT_WIDTH the [Menu] shows its icon only and the designer item is hidden (compact fixed width).
-// FlowGate: a 34px [Menu] and 34px pinned buttons, tabs with an icon and a name, windows 220px, all 2px apart.
+// FlowGate: a named [Menu] (up to about 105px) with a separator after it, 34px pinned buttons, tabs with an icon and a name, windows 220px, all 2px apart.
 // The fixed width holds the Designer's tab; every tab beside it takes `tab`. Where the tabs show icons only
 // (`taskbarTabsIconOnly`) every tab, the Designer's too once it has company, takes one icon button.
 export const TASKBAR_COMPACT_WIDTH = 640
 export const TASKBAR_CLASSIC_TAB_NAMES_WIDTH = 1240
 const TAB_ICON = 46
-const CAPACITY: Record<TaskbarStyle, [fixed: number, item: number, more: number, pin: number, compact: number, tab: number]> = { flowgate: [230, 222, 76, 36, 80, 140], modern: [120, 48, 52, 48, 80, 48], dock: [160, 48, 52, 48, 110, 48], classic: [250, 186, 80, 42, 90, 140] }
+const CAPACITY: Record<TaskbarStyle, [fixed: number, item: number, more: number, pin: number, compact: number, tab: number]> = { flowgate: [300, 222, 76, 36, 80, 140], modern: [120, 48, 52, 48, 80, 48], dock: [160, 48, 52, 48, 110, 48], classic: [250, 186, 80, 42, 90, 140] }
 export function taskbarTabsIconOnly(width: number, style: TaskbarStyle): boolean {
   if (style === 'modern' || style === 'dock' || width < TASKBAR_COMPACT_WIDTH) return true
   return style === 'classic' && width <= TASKBAR_CLASSIC_TAB_NAMES_WIDTH

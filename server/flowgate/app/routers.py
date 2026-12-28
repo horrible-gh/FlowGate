@@ -5,6 +5,7 @@ from flowgate.account.identity.auth.routes import router as _auth_router
 from flowgate.workspace.document.core.routes import router as _documents_router
 from flowgate.workspace.conversation.turns.document_routes import router as _conversation_turns_router
 from flowgate.workspace.conversation.media.image_routes import router as _message_image_router
+from flowgate.workspace.conversation.media.text_routes import router as _message_text_router
 from flowgate.delivery.report.tr2.routes import router as _tr2_router
 from flowgate.account.settings.system.routes import router as _settings_system_router
 from flowgate.account.identity.users.routes import router as _settings_users_router
@@ -107,6 +108,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_documents_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_conversation_turns_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_message_image_router, prefix=f"{CONTEXT}/api/v1")
+    app.include_router(_message_text_router, prefix=f"{CONTEXT}/api/v1")
     app.include_router(_tr2_router, prefix=f"{CONTEXT}/api/v1", tags=["Documents"])
     app.include_router(_settings_system_router, prefix=f"{CONTEXT}/api/v1", tags=["SystemSettings"])
     app.include_router(_settings_users_router, prefix=f"{CONTEXT}/api/v1", tags=["UserAdmin"])

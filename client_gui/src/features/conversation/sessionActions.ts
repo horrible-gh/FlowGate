@@ -101,8 +101,9 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     }
   }
 
-  /** B: the open chat's message is being stored: keep it, start no AI call for it. */
+  /** B: the open chat's message is being stored: keep it, start no AI call for it. One waiting to be sent again stops waiting. */
   function stopPendingSend(): void {
+    ctx.stopResends()
     if (!state.sending) return
     for (const item of state.pending) {
       if (!item.failed && (item.sendAction ?? state.settings.sendAction) === 'invoke_ai') stoppedSends.add(item.localId)
@@ -350,6 +351,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     stopProviderChanges()
     state.changeWindowEpoch += 1
     ctx.disposed = true
+    ctx.clearResends()
     titleGuard.disposed = true
     if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage)
     stopRevealWatch()
