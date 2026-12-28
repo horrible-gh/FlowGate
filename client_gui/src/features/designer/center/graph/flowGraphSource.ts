@@ -117,6 +117,8 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   /** The run API owns the complete wait shape; explicitly resolve the inherited display subset. */
   readonly waitReason?: RoleRunFields['waitReason']
   readonly gateRecoveryResetRequired?: boolean
+  /** the card's result is merged into the target branch or pushed. Absent = not told. */
+  readonly alreadyPublished?: boolean
   readonly nodeKey: string
   readonly status: string
   readonly integrationStatus?: string | null

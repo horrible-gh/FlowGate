@@ -5,12 +5,13 @@
 handler failure never fails the AI run (the hook port logs it and moves on).
 
     on_chat_run_start               admission: command capability, run start seq
-    on_chat_run_prepare             worker, before any provider: start snapshot (0152)
+    on_chat_run_prepare             worker, before any provider: start snapshot (0152), then
+                                    where the Flow branch stands
     provide_chat_tools              API worker: the ``run_command`` tool (and the attachment
                                     upload request, the earlier change the discussion; the card question
                                     list / answer)
     on_chat_run_finalize            finalize: close open commands, record the run change, then
-                                    the chat commit point
+                                    the chat commit point and the cards of what was committed
     on_chat_run_cancel              cancel: close the run's commands before it is announced
     on_conversation_reply_appended  reply append: move the run's activity anchors
     accept_chat_call                API worker: accept a received tool call (card document
@@ -52,11 +53,15 @@ def on_chat_run_start(run: dict) -> None:
 def on_chat_run_prepare(run: dict) -> None:
     """On the worker thread before any provider starts: begin recording the run's own
     source writes (``run_changes`` / ``run_source_ledger``). Nothing can change files for
-    the run before its provider starts. No worktree-wide snapshot is taken any more. An edit-once call of the edge
-    level high also gets the mark its blocked answer is judged by (``edge.calls.mark_start``)."""
+    the run before its provider starts. No worktree-wide snapshot is taken any more. The
+    commits after where the branch stands now are the run's (``runtime.source_card``). An
+    edit-once call of the edge level high also gets the mark its blocked answer is judged by
+    (``edge.calls.mark_start``)."""
     from flowgate.interaction.chat.edge import calls as edge_calls
+    from flowgate.interaction.chat.runtime import source_card
 
     run_changes.start_snapshot(run)
+    source_card.note_start(run)
     edge_calls.mark_start(run.get("token_id"))
 
 
@@ -157,12 +162,14 @@ def on_chat_run_finalize(run: dict) -> None:
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
     from flowgate.interaction.chat.edge import allowance as edge_allowance
     from flowgate.interaction.chat.edge import calls as edge_calls
+    from flowgate.interaction.chat.runtime import source_card
 
     chat_gate.close_on_finalize(run)
     _end_grant(run)
     edge_allowance.run_ended(run)
     if run.get("post_process_recovered"):
         _end_self_checks(run)
+        source_card.make_cards(run)
         return
     reason = c.REASON_RUN_CANCELLED if _run_was_cancelled(run) else c.REASON_RUN_FINISHED
     try:
@@ -178,6 +185,8 @@ def on_chat_run_finalize(run: dict) -> None:
     # an edit-mode spill the commit did not measure (no Git, nothing to commit on).
     from flowgate.ai.invoke.engine import finalize_steps
     finalize_steps.record_deferred_source(run)
+    # every commit since the run started, the AI's own ones included. Never raises.
+    source_card.make_cards(run)
 
 
 def on_chat_run_cancel(run: dict, announce) -> None:

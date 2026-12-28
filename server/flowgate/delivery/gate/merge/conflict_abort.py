@@ -16,13 +16,17 @@ from flowgate.delivery.gate.repository.git_integration import (
     is_branch_merge_session as _is_branch_merge_session,
 )
 from flowgate.delivery.gate.publish import approval_intent
+from flowgate.delivery.gate.merge.commit import _acquire_group_lock, _release_group_lock
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.delivery.gate.merge.conflict_state import (
+    BRANCH_MOVED,
     FORCE_CLEANUP_CODE,
+    UPDATE_START_KEY,
     _abort_failed_error,
     _force_cleanup_plan,
     _merge_head_observed,
+    update_moved,
 )
 from flowgate.delivery.gate.merge.conflict_tr_session import abort_tr_conflict
 
@@ -192,12 +196,15 @@ def list_abort_failures(project_id: str) -> dict:
     return {"ok": True, "result": {"project_id": project_id, "sessions": items}}
 
 
-def abort_merge(group_id: Optional[str], merge_id: int, *, project_id: Optional[str] = None) -> dict:
+def abort_merge(group_id: Optional[str], merge_id: int, *, project_id: Optional[str] = None,
+                keep_commits: bool = False) -> dict:
+    """``keep_commits``: the conflict of a pull or chat card is closed also when the branch moved on since; the commits
+    stay (a Stop has to come to its end)."""
     from flowgate.delivery.gate.merge import review as _gs
     from flowgate.delivery.gate.publish import branch_merge as bmp
     row = _gs._review_session_of_owner(group_id, merge_id, project_id)
     if _gs.db_git.session_kind(row) != _gs.db_git.SESSION_KIND_MERGE or _is_branch_merge_session(row):
-        return _abort_merge_locked(group_id, merge_id, project_id=project_id)
+        return _abort_merge_locked(group_id, merge_id, project_id=project_id, keep_commits=keep_commits)
     lock, held = bmp.session_lock(row, _gs._session_project(row), holder_kind="review_action", publish=True)
     try:
         # The implementation re-reads owner, phase and recovery evidence under this lock.
@@ -206,7 +213,56 @@ def abort_merge(group_id: Optional[str], merge_id: int, *, project_id: Optional[
         bmp.session_unlock(lock, held)
 
 
-def _abort_merge_locked(group_id: Optional[str], merge_id: int, *, project_id: Optional[str] = None) -> dict:
+def _undo_merge(root: Path, merge_id: int) -> bool:
+    """Undo the session's merge in ``root``. True: there was none any more, only what it left was cleaned."""
+    from flowgate.delivery.gate.merge import review as _gs
+    # a workspace that is observably no
+    # longer merging — MERGE_HEAD absent and no unmerged path — has nothing to abort.
+    # It is "already cleaned": the session closes exactly like a successful abort.
+    # An unobservable MERGE_HEAD (a failed read) is never taken as absent.
+    if _merge_head_observed(root) is not False:
+        proc = _gs._abort_merge(root, merge_id=merge_id, reason="user_abort")
+        if proc.returncode:
+            _gs._record_abort_failure(merge_id, "user_abort", proc)
+            raise _abort_failed_error(proc, merge_id)
+        return False
+    if _gs._unmerged_paths(root):
+        # MERGE_HEAD is gone but conflict stages remain in the index: undo them
+        # the way `merge --abort` itself does (`reset --merge`, which keeps any
+        # unrelated local change and refuses rather than lose one).
+        _gs._run_git(["update-index", "-q", "--refresh"], cwd=root)
+        proc = _gs._run_session_git(merge_id, None, "merge", "user_abort_reset_merge",
+                                    ["reset", "--merge"], cwd=root)
+        if proc.returncode or _gs._unmerged_paths(root):
+            proc.reason = _gs._git_reason_line(proc.stderr)
+            _gs._record_abort_failure(merge_id, "user_abort", proc)
+            raise _abort_failed_error(proc, merge_id)
+    _log.info("merge %s: MERGE_HEAD already gone in %s — closing as already cleaned",
+              merge_id, root)
+    return True
+
+
+def _undo_update_at_its_start(group_id: str, merge_id: int, project_id: str, root: Path) -> bool:
+    """``_undo_merge`` of a pull that names the commit it started from (``UPDATE_START_KEY``): checked and undone in one
+    hold of the Group's G, and refused with nothing changed when the branch holds another commit since."""
+    from flowgate.delivery.gate.merge import review as _gs
+    lock = _acquire_group_lock(project_id, group_id, "group_update")
+    if lock is None:
+        raise GitServiceError(409, "git_busy", f"another git operation is in progress for '{project_id}'")
+    try:
+        fresh = _gs.db_git.get_session(merge_id)
+        if fresh is None or fresh.get("status") != "open":
+            raise GitServiceError(409, "invalid_state", f"merge session {merge_id} is no longer open")
+        if update_moved(_gs.db_git.session_context(fresh), root):
+            raise GitServiceError(409, "invalid_state", "the branch moved since the pull started",
+                                  details={"reason": BRANCH_MOVED})
+        return _undo_merge(root, merge_id)
+    finally:
+        _release_group_lock(lock)
+
+
+def _abort_merge_locked(group_id: Optional[str], merge_id: int, *, project_id: Optional[str] = None,
+                        keep_commits: bool = False) -> dict:
     """Manual [abort] — discard this merge attempt and preserve the work branch
     (0205 P scenario 9). Shares its end state with the auto-recovery sweep; only
     the trigger differs. The merge:{id} release is now best-effort legacy cleanup
@@ -231,7 +287,7 @@ def _abort_merge_locked(group_id: Optional[str], merge_id: int, *, project_id: O
         from flowgate.delivery.gate.merge.branches import merge as _branch_merge
         return _branch_merge.abort(project_id, merge_id)
     if kind in _gs.db_git.TR_SESSION_KINDS:
-        return abort_tr_conflict(group_id, merge_id)
+        return abort_tr_conflict(group_id, merge_id, keep_commits=keep_commits)
     if kind == _gs.db_git.SESSION_KIND_MERGE:
         # ownership is proven BEFORE git touches the target
         # root. A workspace whose marker names another owner keeps its MERGE_HEAD,
@@ -239,31 +295,11 @@ def _abort_merge_locked(group_id: Optional[str], merge_id: int, *, project_id: O
         merge_target.raise_if_not_workspace_owner(merge_target.resolve_session_target(session))
     already_cleaned = False
     if root.exists():
-        # a workspace that is observably no
-        # longer merging — MERGE_HEAD absent and no unmerged path — has nothing to abort.
-        # It is "already cleaned": the session closes exactly like a successful abort.
-        # An unobservable MERGE_HEAD (a failed read) is never taken as absent.
-        merging = _merge_head_observed(root)
-        if merging is False:
-            already_cleaned = True
-            if _gs._unmerged_paths(root):
-                # MERGE_HEAD is gone but conflict stages remain in the index: undo them
-                # the way `merge --abort` itself does (`reset --merge`, which keeps any
-                # unrelated local change and refuses rather than lose one).
-                _gs._run_git(["update-index", "-q", "--refresh"], cwd=root)
-                proc = _gs._run_session_git(merge_id, None, "merge", "user_abort_reset_merge",
-                                            ["reset", "--merge"], cwd=root)
-                if proc.returncode or _gs._unmerged_paths(root):
-                    proc.reason = _gs._git_reason_line(proc.stderr)
-                    _gs._record_abort_failure(merge_id, "user_abort", proc)
-                    raise _abort_failed_error(proc, merge_id)
-            _log.info("merge %s: MERGE_HEAD already gone in %s — closing as already cleaned",
-                      merge_id, root)
+        if (kind == _gs.db_git.SESSION_KIND_GROUP_UPDATE and not keep_commits
+                and _gs.db_git.session_context(session).get(UPDATE_START_KEY)):
+            already_cleaned = _undo_update_at_its_start(group_id, merge_id, project_id, root)
         else:
-            proc = _gs._abort_merge(root, merge_id=merge_id, reason="user_abort")
-            if proc.returncode:
-                _gs._record_abort_failure(merge_id, "user_abort", proc)
-                raise _abort_failed_error(proc, merge_id)
+            already_cleaned = _undo_merge(root, merge_id)
     if kind == _gs.db_git.SESSION_KIND_GROUP_UPDATE:
         from flowgate.delivery.gate.merge.finalize.reconstruct import restore
         restore(root, _gs.db_git.session_context(session))

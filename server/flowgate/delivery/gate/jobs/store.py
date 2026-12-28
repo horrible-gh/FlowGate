@@ -48,7 +48,8 @@ from flowgate.infra.git.locks.manager import _env_num, _fixed_num
 from flowgate.account.settings.system import runtime_values as _runtime_values
 from flowgate.delivery.gate.jobs.job_kinds import (  # noqa: F401 (re-exported)
     KINDS, FREEZE_KINDS, GATE_PUBLISH, GATE_CANCEL_NO_EFFECT, GATE_CANCEL_ABANDONED, GATE_CANCEL_REASONS,
-    GATE_CLEANUP, _CANONICAL_FIELDS, JobProgramError, LeaseLost, new_job_id, new_lease_token, _sha256_hex,
+    GATE_CLEANUP, SOURCE_CARD_CREATE, SOURCE_CARD_PULL, _CANONICAL_FIELDS, JobProgramError, LeaseLost, new_job_id,
+    new_lease_token, _sha256_hex,
     _canonical_json, _json_or_none, _normalize_branch, _require, fingerprint, SUCCESS, BLOCKED, TRANSIENT,
     UNKNOWN, PERMANENT, HANDOFF, RECOVERY, RunResult,
 )
@@ -114,6 +115,8 @@ def derive_request_key(kind: str, project_id: str, req: dict) -> str:
         return "gpb:" + _require(kind, req, "decision_id")[0]          # the decision id is the key, nothing else
     if kind == GATE_CLEANUP:
         return "gcl:" + ":".join(_require(kind, req, "group_id", "run_id", "cleanup_nonce"))
+    if kind == SOURCE_CARD_CREATE:
+        return "scc:" + ":".join(_require(kind, req, "group_id", "origin", "origin_id", "start_head"))
     client_key = req.get("client_request_key")
     if client_key:
         return f"{kind}:{client_key}"
@@ -282,6 +285,23 @@ def insert_gate_cleanup(project_id: str, req: dict, *, group_id: str, payload=No
         raise JobProgramError("gate_cleanup_outside_transaction", kind=GATE_CLEANUP)
     return _insert_in_transaction(GATE_CLEANUP, project_id, req, group_id=group_id, target_key=None,
                                   payload=payload, requested_by=requested_by)
+
+
+def insert_pull_card(project_id: str, group_id: str, *, start_head: str, result_head: str,
+                     requested_by: Optional[str] = None) -> dict:
+    """the ``source_card_create`` job of a pull of the upstream branch, written INSIDE the transaction that logs the
+    pull (``infra.git.base.scope.record_update``), so a recorded pull always has the job of its card. ``start_head`` is
+    where the Flow branch stood before the pull. No wake-up here: the pull's caller tries the job, or the sweep does."""
+    if not in_transaction():
+        raise JobProgramError("pull_card_outside_transaction", kind=SOURCE_CARD_CREATE)
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    logged = [row["log_id"] for row in db_git.list_work_base_log(group_id) if row["result_head"] == result_head]
+    if not logged:
+        raise JobProgramError("pull_not_logged", kind=SOURCE_CARD_CREATE, result_head=result_head)
+    asked = {"group_id": group_id, "origin": SOURCE_CARD_PULL, "origin_id": logged[-1], "start_head": start_head,
+             "end_head": result_head, "card": SOURCE_CARD_PULL}
+    return _insert_in_transaction(SOURCE_CARD_CREATE, project_id, asked, group_id=group_id, target_key=None,
+                                  payload=asked, requested_by=requested_by)
 
 
 def _insert_in_transaction(kind: str, project_id: str, req: dict, *, group_id: str, target_key: Optional[str],

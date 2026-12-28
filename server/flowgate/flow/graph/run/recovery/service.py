@@ -13,6 +13,7 @@ from flowgate.flow.graph.engine.run import apply as run_apply, service as run_se
 from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 from flowgate.flow.graph.ports import card_settings_ports
 from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.model.graph_model import SOURCE_CARD_PALETTE_IDS
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.graph_service import require_writable
 from flowgate.flow.graph.run.execution import fencing, workspace
@@ -62,7 +63,8 @@ def fresh_result(group, node, user_id):
     an attempt registered (not owned) is settled by the line binding as before.
     """
     from flowgate.flow.card.documents import repository, document_access, slots, lines
-    if node.get("node_type") != "document" or node.get("doc_type") not in ("T", "TS"):
+    if node.get("node_type") != "document" or node.get("doc_type") not in ("T", "TS") \
+            or node.get("palette_item_id") in SOURCE_CARD_PALETTE_IDS:      # it writes no report
         return
     for slot in slots.card_slots(node.get("node_type"), node.get("doc_type")):
         if slot.slot != slots.REPORT:
@@ -253,6 +255,7 @@ def restart(group, user_id, body, recheck):
         from flowgate.flow.card.documents import lines, slots
         missing = [n["node_key"] for n in (record or {}).get("nodes", [])
                    if n.get("node_type") == "document" and n.get("doc_type") == "T"
+                   and n.get("palette_item_id") not in SOURCE_CARD_PALETTE_IDS      # the server runs it
                    and not lines.instruction_omitted(flow_id, n["node_key"], slots.INSTRUCTION, n.get("doc_type"))
                    and not lines.has_body((lines.line_document(flow_id, n["node_key"], slots.INSTRUCTION,
                        n.get("node_type"), n.get("doc_type")) or {}).get("document"))]

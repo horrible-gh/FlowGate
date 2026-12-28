@@ -7,21 +7,36 @@ export const REFLECTION_KINDS = ['work', 'merge', 'conflict_resolution', 'revert
 
 export const reflectionKindKnown = (kind: string): boolean => (REFLECTION_KINDS as readonly string[]).includes(kind)
 
-/** "Work 1 · 5Files M4 A1": the work commits (merges and reverts not counted), each file once; the kinds that did not occur are left out.
- *  `reverts` is the revert commits, shown only by the `*_reverted` words (see `reflectionSummaryKey`). */
-export function reflectionSummaryParams(summary: ReflectionSummary): { commits: number; reverts: number; files: number; kinds: string } {
-  const kinds = (['M', 'A', 'D'] as const).filter((type) => summary.counts[type] > 0).map((type) => `${type}${summary.counts[type]}`)
-  return { commits: summary.workCount, reverts: summary.revertCount, files: summary.fileCount, kinds: kinds.join(' ') }
+/** A rewind took the card out of the source and nothing of it is there now. Work not merged yet is not in the source
+ *  either, but no rewind is told for it. */
+export const reflectionRewound = (summary: ReflectionSummary): boolean => summary.inSource === false && summary.rewindCount > 0
+
+/**
+ * The one wording of a card's reflection, for the panel's line and the window alike: "Work 2 · 4 file(s)"; a card with
+ * merges alone (a join, a pull) "Merge 2 · Conflict resolution 1 · 6 file(s)", a merge kind that did not occur left
+ * out; a card taken out of the source says that alone. A card with its own work never names its merge.
+ */
+export function reflectionSummaryWords(summary: ReflectionSummary, t: (key: string, params: { n: number }) => string): string {
+  const word = (key: string, n = 0) => t(`gui.reflection_window.${key}`, { n })
+  if (summary.commitCount === 0) return word('summary_none')
+  if (reflectionRewound(summary)) return word('summary_rewound')
+  const { workCount: work, mergeCount: merges, conflictCount: conflicts } = summary
+  const counted = work > 0 || merges + conflicts === 0
+    ? [word('summary_work', work)]
+    : [...(merges ? [word('summary_merge', merges)] : []), ...(conflicts ? [word('summary_conflict', conflicts)] : [])]
+  return [...counted, word('files_count', summary.fileCount)].join(' · ')
 }
 
-/** The summary's words: "작업 1 · 5파일" or, once the card was reverted, "작업 1 · 되돌림 1 · 0파일" (`<base>_reverted`). */
-export function reflectionSummaryKey(summary: ReflectionSummary, base: 'summary' | 'summary_head'): string {
-  return summary.revertCount > 0 ? `${base}_reverted` : base
-}
-
-/** The summary's change types with their numbers, for the coloured badges ("M4 A2 D1"); the kinds that did not occur are left out. */
+/** The summary's change types with their numbers, for the coloured badges ("M4 A2 D1"); the kinds that did not occur
+ *  are left out, and a card taken out of the source has none. */
 export function reflectionKindCounts(summary: ReflectionSummary): Array<{ type: ReflectionChangeType; n: number }> {
+  if (reflectionRewound(summary)) return []
   return (['M', 'A', 'D'] as const).filter((type) => summary.counts[type] > 0).map((type) => ({ type, n: summary.counts[type] }))
+}
+
+/** The summary as one text, its change types included (the tooltip). */
+export function reflectionSummaryText(summary: ReflectionSummary, t: (key: string, params: { n: number }) => string): string {
+  return [reflectionSummaryWords(summary, t), ...reflectionKindCounts(summary).map(({ type, n }) => `${type}${n}`)].join(' ')
 }
 
 /** A commit's time as "11-26 20:58" (the viewer's local time); null when the server sent none or it cannot be read. */

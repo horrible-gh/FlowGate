@@ -83,6 +83,11 @@ def _folders():
     return flow_folders
 
 
+def _time_machine():
+    from flowgate.flow.graph.time_machine import operation
+    return operation
+
+
 def _json(value) -> dict:
     from flowgate.delivery.gate.publish.approval_freeze import _json as decode
     return decode(value)
@@ -129,14 +134,13 @@ def activity_blocker(flow_id: str, run_id: Optional[str], *, decisions=None) -> 
     """
     from flowgate.flow.graph.run.execution import store as execution_store
     from flowgate.flow.graph.run.result import merge as result_merge
-    from flowgate.flow.graph.time_machine.operation import busy
     if decisions is None:
         decisions = repo.decisions_of_group(flow_id)
     if repo.reservations_of_group(flow_id):
         return "gate_job_unfinished"
     if any(row["recovery_reset_required"] for row in decisions):
         return "recovery_reset_required"
-    if busy(flow_id):
+    if _time_machine().busy(flow_id):
         return "time_machine"
     if run_id and (_attempts_unfinished(flow_id, run_id) or execution_store.working(run_id)
                    or result_merge.in_progress(run_id)):
@@ -579,7 +583,8 @@ def restore_point(project_id: str, group_id: str) -> tuple[Optional[str], Option
     current = git.rev(Path(base_root), f"refs/heads/{branch}")
     if state.get("worktree_registered") and current not in (None, git.READ_ERROR):
         return None, None                                 # the slot is there (restored already, or never let go)
-    sha = source["end_head"]
+    # The record keeps the commit of that time; a rewind may have moved the branch since.
+    sha = _time_machine().moved_commit(group_id, source["end_head"])
     if not git.commit_exists(Path(base_root), sha):
         return None, "gate_restore_head_missing"
     locks = _locks()

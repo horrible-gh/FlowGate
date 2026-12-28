@@ -15,6 +15,12 @@ Public entry points (they never raise and never block the commit they describe):
 ``record_merge_commit(group_id=, node_key=, merge_sha=, result_sha=, ...)``
     The merge of a card's result into the group branch (``merge``); skipped when the commit is not that merge.
     A failure to read the merge's parents is recorded as ``unrecorded`` (``git_failed`` / ``git_timeout``).
+    A join records each line it merged this way, with the line's number and last card.
+``record_direct_commit(group_id=, node_key=, commit_sha=, ...)``
+    A commit made straight on the Flow branch (``work``), for the card named.
+``record_pull_commit(group_id=, node_key=, commit_sha=, before_sha=, resolved=, ...)``
+    The upstream branch pulled in, for the card named: its merge commit, or with ``before_sha`` a pull that only moved
+    the branch forward from there.
 ``node_of_document(group_id, doc_id)``
     The card (node key) a document belongs to, or None.
 
@@ -184,9 +190,20 @@ def _side(side: Optional[tuple], blobs: dict[str, tuple[str, int, bool]], projec
     return blobs[oid]
 
 
-def _snapshot(project_id: str, root: Path, sha: str) -> tuple[Optional[str], list[dict]]:
+def _require_forward(root: Path, before: str, sha: str) -> None:
+    try:
+        _git(["merge-base", "--is-ancestor", before, sha], root)
+    except ReflectionError as exc:
+        raise ReflectionError("not_fast_forward" if exc.code == "git_failed" else exc.code) from exc
+
+
+def _snapshot(project_id: str, root: Path, sha: str, before: Optional[str] = None) -> tuple[Optional[str], list[dict]]:
+    """The commit against its first parent, or everything from ``before`` (an ancestor) up to it."""
     parents = commit_parents(root, sha)
     parent = parents[0] if parents else None
+    if before:
+        _require_forward(root, before, sha)
+        parent = before
     changes = _changes(root, parent, sha)
     oids = {side[1] for c in changes for side in (c["old"], c["new"]) if side and side[0] != _GITLINK}
     blobs = _stream_blobs(project_id, root, oids)
@@ -203,6 +220,24 @@ def _snapshot(project_id: str, root: Path, sha: str) -> tuple[Optional[str], lis
                 item["is_binary"] = True
         files.append(item)
     return parent, files
+
+
+def snapshot(project_id: str, root: Optional[Path], sha: str, before: Optional[str] = None
+             ) -> tuple[Optional[str], list[dict], Optional[str], Optional[str]]:
+    """``(parent, files, subject, error code)`` of a commit, its file contents stored. Never raises: with an error code
+    there are no files."""
+    subject = None
+    try:
+        if root is None or not Path(root).is_dir():
+            raise ReflectionError("no_worktree")
+        subject = _subject(Path(root), sha)
+        parent, files = _snapshot(project_id, Path(root), sha, before)
+        return parent, files, subject, None
+    except ReflectionError as exc:
+        return None, [], subject, exc.code
+    except Exception:
+        _log.warning("reflection: snapshot failed for %s", sha, exc_info=True)
+        return None, [], subject, "snapshot_failed"
 
 
 def _group_root(group_id: str) -> tuple[Optional[str], Optional[Path]]:
@@ -224,6 +259,21 @@ def group_root(group_id: str) -> tuple[Optional[str], Optional[Path]]:
     except Exception:
         _log.warning("reflection: group root unreadable for %s", group_id, exc_info=True)
         return None, None
+
+
+def flow_source(group_id: str) -> tuple[Optional[str], Optional[Path], Optional[str]]:
+    """``(project_id, a checkout of the repository, Flow branch)`` to read the Flow's commits in: the group worktree, or
+    the project's own checkout when the Flow has none now (they share the repository). Never raises."""
+    project_id, root = group_root(group_id)
+    try:
+        from flowgate.delivery.gate.merge import review as gs
+        branch = str((gs.db_git.get_state(group_id) or {}).get("branch") or "").strip() or None
+        if (root is None or not Path(root).is_dir()) and project_id and branch:
+            root = gs._base_root_of(project_id)
+        return project_id, Path(root) if root is not None and Path(root).is_dir() else None, branch
+    except Exception:
+        _log.warning("reflection: source unreadable for %s", group_id, exc_info=True)
+        return project_id, None, None
 
 
 def _subject(root: Path, sha: str) -> Optional[str]:
@@ -290,7 +340,8 @@ def _store_unrecorded(common: dict, parent: Optional[str], subject: Optional[str
 
 def record_commit(*, group_id: str, commit_sha: str, commit_kind: str, node_key: Optional[str] = None,
                   root: Optional[Path] = None, project_id: Optional[str] = None,
-                  doc_id: Optional[str] = None, attempt_id: Optional[str] = None) -> dict:
+                  doc_id: Optional[str] = None, attempt_id: Optional[str] = None, before_sha: Optional[str] = None,
+                  line_no: Optional[int] = None, source_node_key: Optional[str] = None) -> dict:
     """Record one commit of one card. Never raises; see the module docstring."""
     node_key = node_key or ""
     if not _SHA_RE.fullmatch(commit_sha or ""):
@@ -298,7 +349,7 @@ def record_commit(*, group_id: str, commit_sha: str, commit_kind: str, node_key:
         return _view(None)
     common = dict(project_id=project_id, group_id=group_id, node_key=node_key, commit_sha=commit_sha,
                   commit_kind=commit_kind if commit_kind in store.COMMIT_KINDS else "work",
-                  doc_id=doc_id, attempt_id=attempt_id)
+                  doc_id=doc_id, attempt_id=attempt_id, line_no=line_no, source_node_key=source_node_key)
     if commit_kind not in store.COMMIT_KINDS:
         _log.error("reflection: unknown commit kind %r for %s", commit_kind, commit_sha)
         return _journal(common, "invalid_commit_kind")
@@ -318,17 +369,7 @@ def record_commit(*, group_id: str, commit_sha: str, commit_kind: str, node_key:
         common["project_id"] = project_id
     if not project_id:
         return _journal(common, "no_project")
-    parent, files, error, subject = None, [], None, None
-    try:
-        if root is None or not Path(root).is_dir():
-            raise ReflectionError("no_worktree")
-        subject = _subject(Path(root), commit_sha)
-        parent, files = _snapshot(project_id, Path(root), commit_sha)
-    except ReflectionError as exc:
-        error = exc.code
-    except Exception:
-        _log.warning("reflection: snapshot failed for %s in %s", commit_sha, group_id, exc_info=True)
-        error = "snapshot_failed"
+    parent, files, subject, error = snapshot(project_id, root, commit_sha, before_sha)
     if error:
         _log.warning("reflection: commit %s of %s/%s unrecorded (%s)", commit_sha, group_id, node_key, error)
         return _store_unrecorded(common, parent, subject, error)
@@ -348,15 +389,36 @@ def record_revert_commit(*, group_id: str, commit_sha: str, node_key: Optional[s
                          root=root, project_id=project_id, doc_id=doc_id, attempt_id=attempt_id)
 
 
+def record_direct_commit(*, group_id: str, node_key: str, commit_sha: str, root: Optional[Path] = None,
+                         project_id: Optional[str] = None, attempt_id: Optional[str] = None) -> dict:
+    """A commit made straight on the Flow branch, as work of the card ``node_key``. Never raises."""
+    return record_commit(group_id=group_id, commit_sha=commit_sha, commit_kind="work", node_key=node_key, root=root,
+                         project_id=project_id, attempt_id=attempt_id)
+
+
+def record_pull_commit(*, group_id: str, node_key: str, commit_sha: str, before_sha: Optional[str] = None,
+                       resolved: bool = False, root: Optional[Path] = None, project_id: Optional[str] = None,
+                       attempt_id: Optional[str] = None) -> dict:
+    """The upstream branch pulled into the Flow, for the card ``node_key``: ``merge``, or ``conflict_resolution`` when
+    its conflict was ``resolved``. ``before_sha``: only for a pull that made no merge commit; ``commit_sha`` is then the
+    new tip and the files are all that changed from ``before_sha`` on (its ``parent_sha``). Never raises."""
+    return record_commit(group_id=group_id, commit_sha=commit_sha, node_key=node_key, root=root, project_id=project_id,
+                         commit_kind="conflict_resolution" if resolved else "merge", before_sha=before_sha,
+                         attempt_id=attempt_id)
+
+
 def record_merge_commit(*, group_id: str, node_key: str, merge_sha: Optional[str], result_sha: Optional[str],
-                        doc_id: Optional[str] = None, attempt_id: Optional[str] = None) -> dict:
-    """The commit that merged a card's result into the group branch, recorded as ``merge``.
+                        doc_id: Optional[str] = None, attempt_id: Optional[str] = None, resolved: bool = False,
+                        line_no: Optional[int] = None, source_node_key: Optional[str] = None) -> dict:
+    """The commit that merged a card's result into the group branch, recorded as ``merge`` (``conflict_resolution`` when
+    ``resolved``: its conflict was committed outside the conflict window, which records its own commit).
 
     Only a commit that has ``result_sha`` as a parent is the card's merge (a result already on the branch
     made none). A conflict resolution already recorded for the same commit stays ``conflict_resolution``.
     When the parents cannot be read the commit is recorded ``unrecorded`` (never only logged). Never raises.
     """
     node_key = node_key or ""
+    kind = "conflict_resolution" if resolved else "merge"
     if not merge_sha or not result_sha or merge_sha == result_sha:
         return _view(None)
     try:
@@ -373,7 +435,8 @@ def record_merge_commit(*, group_id: str, node_key: str, merge_sha: Optional[str
         except ReflectionError as exc:
             _log.warning("reflection: parents of merge %s in %s unreadable (%s)", merge_sha, group_id, exc.code)
             common = dict(project_id=project_id, group_id=group_id, node_key=node_key, commit_sha=merge_sha,
-                          commit_kind="merge", doc_id=doc_id, attempt_id=attempt_id)
+                          commit_kind=kind, doc_id=doc_id, attempt_id=attempt_id, line_no=line_no,
+                          source_node_key=source_node_key)
             try:
                 if not store.available():
                     return _journal(common, "store_unavailable")
@@ -382,6 +445,6 @@ def record_merge_commit(*, group_id: str, node_key: str, merge_sha: Optional[str
             return _store_unrecorded(common, None, None, exc.code)
         if result_sha not in parents:
             return _view(None)
-    return record_commit(group_id=group_id, commit_sha=merge_sha, commit_kind="merge", node_key=node_key,
+    return record_commit(group_id=group_id, commit_sha=merge_sha, commit_kind=kind, node_key=node_key,
                          root=Path(root) if root is not None else None, project_id=project_id,
-                         doc_id=doc_id, attempt_id=attempt_id)
+                         doc_id=doc_id, attempt_id=attempt_id, line_no=line_no, source_node_key=source_node_key)

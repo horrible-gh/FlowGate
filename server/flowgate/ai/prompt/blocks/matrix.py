@@ -15,6 +15,8 @@ MATRIX = {
     "new": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
     "edit": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
     "first_write": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
+    "first_work": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
+    "redo": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
     "rework": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
     "review": ("documents/unreadable", "attachments/read", "question/register", "question/precheck", "submit/format"),
     "workflow": ("documents/unreadable", "question/register", "question/precheck", "submit/format"),
@@ -71,7 +73,8 @@ def select_mention(facts):
             more.extend(WRITE_CHAT)
         if not facts.cards:
             more = [name for name in more if not _card_leaf(name)]
-    elif facts.mode in ("card.read", "card.edit") and facts.kind in ("new", "first_write", "edit", "rework"):
+    elif facts.mode in ("card.read", "card.edit") and facts.kind in (
+            "new", "first_write", "first_work", "edit", "redo", "rework"):
         first = ["notices", "submit/format"]
         if facts.mode == "card.edit":
             first.append("submit/changed_files")

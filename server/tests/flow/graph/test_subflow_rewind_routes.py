@@ -93,21 +93,18 @@ def test_a_card_is_rewound_after_the_unchanged_card_that_followed_it(client, flo
     assert "a.txt" not in git.run(["ls-tree", "--name-only", "HEAD"], folder).split()
 
 
-def test_a_subflow_whose_end_card_merged_lines_is_rewound_only_from_a_card_of_its_own_line(client, flow, project,
-                                                                                         admin_user, git_remote):
+@pytest.mark.parametrize("asked, back, kept", [
+    ("s", {"start", "x", "y", "end", "b"}, set()), ("y", {"y", "end", "b"}, {"x.txt"})])
+def test_a_subflow_whose_end_card_merged_lines_is_rewound_from_any_of_its_cards(client, flow, project, admin_user,
+                                                                               git_remote, asked, back, kept):
     delivery_gate.connect_git(project, git_remote("main"))
     folder = delivery_gate.worktree_path(flow, delivery_gate.open_worktree(flow))
     work = flow_graph_work.begin(flow, admin_user, ["r s b"], ["start x end", "start y end"])
     for alias in ("x", "y"):
         work.finish(alias, {f"{alias}.txt": f"{alias}\n"})
-    head, states = git.run(["rev-parse", "HEAD"], folder), work.states()
 
-    refused = rewind(client, work, "s")                     # y came in with the merge of the second line
+    assert aliases(work, told(rewind(client, work, asked))["impact"]["node_keys"]) == back
 
-    assert refused.status_code == 409, refused.json()
-    assert refused.json()["error"]["code"] == "graph_time_machine_blocked"
-    assert (git.run(["rev-parse", "HEAD"], folder), work.states()) == (head, states)
-
-    assert aliases(work, told(rewind(client, work, "x"))["impact"]["node_keys"]) == {"x", "end", "b"}
-    files = set(git.run(["ls-tree", "--name-only", "HEAD"], folder).split())
-    assert "y.txt" in files and "x.txt" not in files
+    # y came in with the merge of the end card, so it leaves the branch with it and stays on its own line
+    assert {"x.txt", "y.txt"} & set(git.run(["ls-tree", "--name-only", "HEAD"], folder).split()) == kept
+    assert work.states()["y"] == ("pending" if "y" in back else "done")

@@ -52,6 +52,8 @@ export interface CardRunItem {
   readonly label: string
   readonly disabled: boolean
   readonly danger: boolean
+  /** Why it is off, as a small line under the label (else the label tells it). */
+  readonly hint?: string
 }
 /** One Edit › alignment / layout command, worded and judged (its top menu rule) by the caller. */
 export interface ArrangeChoice {
@@ -97,7 +99,7 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
     items = [a('subflow.rename', 'rename', '✎', !v.subflow.rename), s('subflow-remove'), a('subflow.remove', 'remove', '×', !v.subflow.remove, true)]
   } else if (target.kind === 'node') {
     items = [a('node.detail', 'detail', 'ⓘ'), s('node-copy'), a('node.copy', 'copy', '▣'), a('node.copyId', 'copyId', '#', !v.hasCardId), ...(runItems.length ? [s('node-run'), ...runItems.map((item) => ({
-        ...a(item.command, '', RUN_ICONS[item.command], item.disabled, item.danger), label: item.label,
+        ...a(item.command, '', RUN_ICONS[item.command], item.disabled, item.danger), label: item.label, ...(item.hint ? { hint: { text: item.hint } } : {}),
       }))] : []), s('node-delete'), ...(v.takeOut === undefined ? [] : [a('node.takeOut', 'takeOut', '↗', !v.takeOut)]),
       { ...a('node.delete', v.takeOut === undefined ? 'delete' : 'remove', '×', !v.orphanDeletable && (v.discardedDelete?.disabled ?? (!v.editable || !v.structureEditable || !v.definitionExists)), true),
         ...(v.discardedDelete?.linksFirst ? { hint: { key: 'linksFirst' } } : {}) }]

@@ -3,7 +3,8 @@
        its commits newest first, each with a kind badge, its short id, subject, time and file count, and its files with a
        coloured M / A / D badge and "View ›"; a file opens the Compare files window. A commit whose reflection could not be
        made says so ("기록 안 됨") and lists no files. A merge lists only the files it changed beyond the work commit
-       (the same ones are counted in its line, not listed again). Nothing here changes a reflection. -->
+       (the same ones are counted in its line, not listed again). A commit a rewind took out of the source stays in the
+       list and says when, whether or not the rewind left a commit of its own. Nothing here changes a reflection. -->
   <ModelessShell
     ref="shell"
     kind-color="#8b9bb2"
@@ -21,7 +22,7 @@
     <template #header>
       <span class="reflection-heading" data-test="reflection-heading">
         <span class="reflection-heading-kind">{{ t(k('title')) }}</span>
-        <span class="reflection-heading-card" :title="win.card.title">{{ win.card.title }}</span>
+        <span class="reflection-heading-card" :title="heading">{{ heading }}</span>
         <span class="reflection-readonly" data-test="reflection-readonly">{{ t(k('view_only')) }}</span>
       </span>
     </template>
@@ -34,8 +35,7 @@
     <div class="reflection-window" data-test="reflection-window" :data-state="state" :data-node="win.card.nodeKey">
       <div class="reflection-bar">
         <span class="reflection-summary" :title="summaryText" data-test="reflection-summary">
-          <template v-if="list && list.summary.commitCount > 0">{{ t(k(reflectionSummaryKey(list.summary, 'summary_head')), reflectionSummaryParams(list.summary)) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-summary-kind" :type="kind.type" :count="kind.n" /></template>
-          <template v-else>{{ summaryText }}</template>
+          <template v-if="list">{{ reflectionSummaryWords(list.summary, t) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-summary-kind" :type="kind.type" :count="kind.n" /></template>
         </span>
         <span class="reflection-bar-actions" @mousedown.stop>
           <IconButton :label="t(k('reload'))" :title="t(k('reload'))" variant="secondary" size="sm" :disabled="state === 'loading'" data-test="reflection-reload" @click="load">↻</IconButton>
@@ -50,14 +50,15 @@
       <div v-else-if="list && !list.commits.length" class="reflection-note" data-test="reflection-empty">{{ t(k('empty')) }}</div>
 
       <ul v-else-if="list" class="reflection-commits" data-test="reflection-commits">
-        <li v-for="commit in list.commits" :key="commit.key" class="reflection-commit" data-test="reflection-commit" :data-kind="commit.kind" :data-recorded="commit.recorded ? 'true' : 'false'">
+        <li v-for="commit in list.commits" :key="commit.key" class="reflection-commit" data-test="reflection-commit" :data-kind="commit.kind" :data-recorded="commit.recorded ? 'true' : 'false'" :data-rewound="commit.rewoundAt ? 'true' : 'false'">
           <div class="reflection-commit-head">
             <span class="reflection-badge reflection-badge--kind" data-test="reflection-kind" :data-kind="commit.kind">{{ kindLabel(commit.kind) }}</span>
             <code class="reflection-sha" :title="commit.sha">{{ commit.short }}</code>
-            <span v-if="commit.subject" class="reflection-subject" :title="commit.subject">{{ commit.subject }}</span>
+            <span v-if="commitLabel(commit)" class="reflection-subject" :title="commit.subject ?? undefined" data-test="reflection-subject">{{ commitLabel(commit) }}</span>
             <span v-if="!commit.recorded" class="reflection-badge reflection-badge--unrecorded" :title="commit.errorCode ?? undefined" data-test="reflection-unrecorded">{{ t(k('unrecorded')) }}</span>
             <span v-else class="reflection-count" data-test="reflection-commit-meta">{{ commitMeta(commit) }}</span>
           </div>
+          <div v-if="commit.rewoundAt" class="reflection-rewound" data-test="reflection-rewound">{{ [t(k('rewound')), reflectionTimeText(commit.rewoundAt)].filter(Boolean).join(' · ') }}</div>
           <ul v-if="commit.recorded && commit.files.length" class="reflection-files">
             <li v-for="file in commit.files" :key="file.fileId">
               <button type="button" class="reflection-file" :title="fileTitle(file)" data-test="reflection-file" :data-change="file.changeType" @click="openFile(commit, file)">
@@ -81,9 +82,9 @@ import IconButton from '@/components/ui/IconButton.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { reflectionListRead, reflectionZipDownload, type ReflectionCommit, type ReflectionFile, type ReflectionList } from './reflectionApi'
 import ReflectionChangeBadge from './ReflectionChangeBadge.vue'
-import { reflectionKindCounts, reflectionKindKnown, reflectionSummaryKey, reflectionSummaryParams, reflectionTimeText, type ReflectionErrorKey } from './reflectionModel'
+import { reflectionKindCounts, reflectionKindKnown, reflectionSummaryText, reflectionSummaryWords, reflectionTimeText, type ReflectionErrorKey } from './reflectionModel'
 import {
-  closeReflectionResultWindow, openReflectionDiffWindow, reflectionErrorOf, setReflectionResultMinimized, type ReflectionResultWin,
+  closeReflectionResultWindow, openReflectionDiffWindow, reflectionErrorOf, setReflectionResultMinimized, type ReflectionCardName, type ReflectionResultWin,
 } from './reflectionWindows'
 
 const props = defineProps<{ win: ReflectionResultWin }>()
@@ -119,12 +120,10 @@ function load(): void {
 onMounted(load)
 watch(() => props.win.raise, () => shell.value?.bringToFront())
 
-const summaryText = computed(() => {
-  const summary = list.value?.summary
-  if (!summary) return ''
-  if (summary.commitCount === 0) return t(k('summary_none'))
-  return t(k(reflectionSummaryKey(summary, 'summary')), reflectionSummaryParams(summary)).trim()
-})
+const nameOf = (name: ReflectionCardName) => `${t(name.labelKey)} ${name.local}`
+const heading = computed(() => (props.win.card.heading ? nameOf(props.win.card.heading) : props.win.card.title))
+
+const summaryText = computed(() => (list.value ? reflectionSummaryText(list.value.summary, t) : ''))
 
 /** The M / A / D numbers of the summary, for the coloured badges. */
 const kinds = computed(() => (list.value ? reflectionKindCounts(list.value.summary) : []))
@@ -138,6 +137,14 @@ function commitMeta(commit: ReflectionCommit): string {
 }
 
 const kindLabel = (kind: string) => (reflectionKindKnown(kind) ? t(k(`kind.${kind}`)) : kind)
+
+/** The line a join's merge brought in and the last card of that line ("Line 2 · Work #3"); any other commit its subject. */
+function commitLabel(commit: ReflectionCommit): string | null {
+  if (commit.lineNo === null) return commit.subject
+  const line = t(k('line_no'), { line: commit.lineNo })
+  const source = commit.sourceNodeKey ? props.win.card.sources?.[commit.sourceNodeKey] : undefined
+  return source ? `${line} · ${nameOf(source)}` : line
+}
 
 function fileTitle(file: ReflectionFile): string {
   return file.pathUtf8 ? file.path : `${file.path} (${t(k('path_not_utf8'))})`
@@ -182,6 +189,8 @@ async function downloadZip(): Promise<void> {
 .reflection-sha { flex: 0 0 auto; color: var(--fg2-muted); font-size: 11.5px; }
 .reflection-subject { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reflection-count { flex: 0 0 auto; margin-left: auto; color: var(--fg2-muted); font-size: 11.5px; }
+.reflection-commit[data-rewound='true'] .reflection-subject { color: var(--fg2-muted); }
+.reflection-rewound { margin-top: 2px; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .reflection-files { gap: 2px; margin-top: 6px; }
 .reflection-file { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .reflection-file:hover { background: var(--fg2-line); }
