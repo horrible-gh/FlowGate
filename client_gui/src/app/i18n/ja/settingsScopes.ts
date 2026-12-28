@@ -266,7 +266,6 @@ export default {
       secret: 'Secret',
       secret_set: '登録済み',
       secret_unset: '未登録',
-      readonly_hint: 'Git 設定は参照のみです。Secret 入力・Author 保存・反映方式の変更・解除・接続テストはこの画面では行いません。',
     },
     errors: {
       bad_response: 'サーバー応答に必要な値がありません。',
