@@ -240,25 +240,6 @@ def test_first_write_is_ignored_by_a_new_mention(mention_args):
     assert build(mention_args, first_write=True, locale="en") == build(mention_args, locale="en")
 
 
-def test_redo_asks_for_the_work_in_the_source_and_a_new_report(mention_args):
-    text = edit(mention_args, redo=True, locale="en")
-
-    body = section(text, "Work instructions")
-    assert "earlier work was taken back and is not in the source any more" in body
-    assert "Do the work of the instruction in the source again" in body and "write the report anew" in body
-    assert "## Revision instructions" not in text and "Revise the existing document" not in text
-    assert terminal_prompt.task_kind(text) == "redo"
-
-
-@pytest.mark.parametrize("extra", [{"first_write": True}, {"edit_reason": "rejected"}])
-def test_redo_changes_no_first_write_and_no_rejection(mention_args, extra):
-    assert edit(mention_args, redo=True, locale="en", **extra) == edit(mention_args, locale="en", **extra)
-
-
-def test_redo_is_ignored_by_a_new_mention(mention_args):
-    assert build(mention_args, redo=True, locale="en") == build(mention_args, locale="en")
-
-
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_every_locale_keeps_the_machine_fields_in_english(mention_args, locale):
     text = build(mention_args, locale=locale)

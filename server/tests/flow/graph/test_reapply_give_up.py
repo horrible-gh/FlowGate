@@ -2,6 +2,7 @@
 are as before the run, nothing starts by itself, and the next command tries anew."""
 import pytest
 
+from flowgate.flow.card.merge import auto_resolve
 from flowgate.flow.graph.run.execution import workspace
 from flowgate.flow.graph.run.result import merge as result_merge
 from testkit.seed import flow_graph, flow_graph_rewind as rewinds, flow_graph_work, flow_source_again
@@ -79,6 +80,9 @@ def test_the_conflict_of_a_work_card_is_not_given_up(client, project, flow, admi
     rewinds.chat_commit(folder, {SHARED: "group\n"})
     work.finish("a", {SHARED: "work\n"})
     path = f"/api/v1/flows/{work.flow_id}/nodes/{work.keys['a']}/merge"
+    shown = client.get(path).json()
+    assert shown["session"] and "give_up" not in shown["actions"]           # an AI is put on it first
+    auto_resolve.stop_by_person(shown["session"]["merge_id"])
     shown = client.get(path).json()
     assert shown["state"] == "needs_choice" and "give_up" not in shown["actions"]
 

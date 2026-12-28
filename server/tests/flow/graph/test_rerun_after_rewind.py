@@ -26,13 +26,18 @@ class Card:
         self.node = {"node_key": self.work.keys["a"], "node_type": "custom"}
 
     def finish(self) -> None:
-        """The AI that was started for the card ends, and its result is in the source."""
+        """The AI that was started for the card ends, its report is the card's result and its work is in the source."""
         flow_graph.end_execution(flow_graph.running_execution(self.work.run_id, self.work.keys["a"]))
-        self.work.finish("a", A)
+        self.work.finish("a", A, slot="report")
 
     def write(self) -> None:
+        """Both documents have their text and the instruction is approved, so the card opens in its result stage."""
         for slot in ("instruction", "report"):
             flow_card.write_line(self.client, self.flow, self.node, slot, f"The {slot} of the work.\n")
+        answer = self.client.post(
+            f"/api/v1/flows/{self.flow['group_id']}/nodes/{self.node['node_key']}/documents/instruction/decision",
+            json=flow_card.decision_request(self.client, self.flow, self.node, "instruction"))
+        assert answer.status_code == 200, answer.text
 
     @property
     def report(self) -> dict:
@@ -42,11 +47,13 @@ class Card:
         assert rewinds.told(rewinds.ask(self.client, self.work, "a"))["operation_status"] == "completed"
 
     def opened(self) -> dict:
-        """The next command opens the card; the job its AI is started with."""
+        """The next command opens the card; the job its AI is started with. Nobody takes a start of the fake up, so every
+        settlement asks for the card again: the last request is the one that counts."""
         self.starts.jobs.clear()
         self.work.start()
-        [job] = self.starts.jobs
-        assert job["node_key"] == self.work.keys["a"] and job["stage"] == "result"
+        assert set(self.starts.node_keys) == {self.work.keys["a"]}
+        job = self.starts.jobs[-1]
+        assert job["stage"] == "result"
         return job
 
     def prompt(self, job: dict) -> str:

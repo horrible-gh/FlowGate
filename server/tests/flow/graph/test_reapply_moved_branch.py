@@ -22,12 +22,13 @@ def moved(client, project, flow, admin_user, git_remote):
 
 
 def everything(card) -> dict:
-    """The branch, the conflict on disk, the window with its session, and the cards."""
+    """The branch, the conflict on disk, the window with its session (without the time of the answer), and the cards."""
     folder = card.line.folder
+    window = {name: value for name, value in card.client.get(card.path).json().items() if name != "server_ts"}
     return {"head": rewinds.head(folder), "in flight": git.run(["rev-parse", IN_FLIGHT[card.alias]], folder),
             "index": git.run(["ls-files", "-s"], folder),
             "files": {path.name: path.read_text(encoding="utf-8") for path in folder.glob("*.txt")},
-            "window": card.client.get(card.path).json(), "cards": card.work.states()}
+            "window": window, "cards": card.work.states()}
 
 
 @pytest.mark.parametrize("alias", ["chat", "pull"])

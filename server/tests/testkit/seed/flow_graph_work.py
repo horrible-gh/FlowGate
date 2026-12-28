@@ -85,9 +85,9 @@ class Work:
 
     # -- the work ----------------------------------------------------------------------------------------------------
 
-    def finish(self, alias: str, files: dict[str, str] | None = None) -> str:
-        """The open card's result is submitted and complete; ``files`` (Git only) are what its work changed.
-        Returns the id of the result document."""
+    def finish(self, alias: str, files: dict[str, str] | None = None, *, slot: str = "instruction") -> str:
+        """The open card's result is submitted and complete; ``files`` (Git only) are what its work changed, ``slot``
+        is the card line handed in as the result. Returns the id of the result document."""
         from flowgate.flow.card.completion import completion
         from flowgate.flow.graph.run.execution import workspace
         from flowgate.flow.graph.store import run_store
@@ -101,12 +101,12 @@ class Work:
             root = workspace.source_root(attempt_id, project_id=project_id, group_id=self.flow_id)
             for name, text in files.items():
                 (root / name).write_text(text, encoding="utf-8")
-        doc_id = self._submit(key)
+        doc_id = self._submit(key, slot)
         completion.complete(self.flow_id, doc_id, cause=completion.NO_REVIEW_SUBMITTED, node_key=key,
                             attempt_id=attempt_id, requested_by=self.user["user_id"])
         return doc_id
 
-    def _submit(self, key: str) -> str:
+    def _submit(self, key: str, slot: str) -> str:
         """The card's own document handed in with the card's token: the node is in review with it as its result."""
         from flowgate.account.identity.tokens import service as token_service
         from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
@@ -114,7 +114,7 @@ class Work:
         from flowgate.infra.db.connection import get_store
         from testkit.seed import flow_card, tokens
 
-        doc = flow_card.line_document(self.flow, {"node_key": key, "node_type": "custom"}, "instruction")
+        doc = flow_card.line_document(self.flow, {"node_key": key, "node_type": "custom"}, slot)
         token = tokens.issue_worker_token(doc, self.user)
         with_flow_guard(self.flow_id, lambda: run_store.map_token(
             token["token_id"], self.run_id, key, "result", map_kind=run_store.MAP_AI_START))
