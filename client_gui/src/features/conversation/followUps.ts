@@ -122,6 +122,17 @@ export function waitingFollowUps(turns: readonly ConversationTurn[], marks: read
   return marks.filter((m) => !m.auto && !followUpAnswered(turns, m.seq))
 }
 
+/**
+ * The messages an AI call has to answer (`pending_message_seqs`), oldest first: the marks no answer has read, the ones
+ * already called for (`auto`) too, and `forSeq` when it waits with them or a later turn follows it. The server makes the
+ * call's context reach back to them: a short "latest N" window would hold only the answer that came after them.
+ */
+export function pendingMessageSeqs(turns: readonly ConversationTurn[], marks: readonly FollowUpMark[], forSeq: number | null): number[] {
+  const seqs = new Set(marks.filter((m) => m.seq > 0 && !followUpAnswered(turns, m.seq)).map((m) => m.seq))
+  if (forSeq !== null && (seqs.size || turns.some((t) => t.seq > forSeq))) seqs.add(forSeq)
+  return [...seqs].sort((a, b) => a - b)
+}
+
 /** Whether the press of [Stop now and answer again] is still waiting on a stop (a flagged mark nobody has answered). */
 export function replyNowRequested(turns: readonly ConversationTurn[], marks: readonly FollowUpMark[]): boolean {
   return waitingFollowUps(turns, marks).some((m) => m.replyNow)

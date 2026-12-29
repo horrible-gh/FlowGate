@@ -36,8 +36,8 @@ class MessageImageError(attachments.RequestError):
 
 
 def provider_accepts_images(provider_row) -> bool:
+    """Every CLI is given the images: its command does not tell which program or model reads them."""
     return (provider_row.get("exec_type") == "cli"
-            and provider_row.get("kind") in {"claude", "codex"}
             and (provider_row.get("exec_location") or "local") in {"local", "remote"})
 
 

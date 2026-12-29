@@ -16,8 +16,7 @@ import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, imageErr
  * after 24 hours). It holds the send like `uploading` and becomes `ready` only once its content was fetched.
  */
 export type ComposerImageStatus = 'uploading' | 'checking' | 'ready' | 'failed' | 'missing'
-/** `ai_unsupported`: images alone were about to go to an AI that cannot take them (set by the composer). */
-export type ImageNoticeKey = ImageErrorKey | 'limit' | 'not_image' | 'ai_unsupported'
+export type ImageNoticeKey = ImageErrorKey | 'limit' | 'not_image'
 
 export interface ComposerImage {
   localId: string

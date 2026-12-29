@@ -13,6 +13,9 @@ from flowgate.workspace.conversation.media import image as images
 _i = tables.message_images.c
 _l = tables.message_image_links.c
 
+# CLI kinds known to open image files; any other CLI is also told what to answer when it cannot.
+_KNOWN_IMAGE_CLIS = frozenset({"claude", "codex"})
+
 
 class ConversationMention(str):
     """Text plus the already-resolved context window; never recalculate the range."""
@@ -84,6 +87,25 @@ def codex_image_argument(path):
     return shlex.quote(path)
 
 
+def _not_viewed_line(ko):
+    return ("이미지를 열 수 없으면 본 것처럼 답하지 말고 볼 수 없었다고 답하십시오." if ko else
+            "If you cannot open an image, do not answer as if you had seen it; say that you could not view it.")
+
+
+def with_reread_notice(prompt, provider, run):
+    """A call that starts without images may still meet one when the AI rereads the conversation.
+
+    ``claude`` and ``codex`` open image files and keep their text as it is."""
+    context = run.get("message_image_context")
+    if not context or provider.get("kind") in _KNOWN_IMAGE_CLIS or not images.provider_accepts_images(provider):
+        return prompt
+    return prompt + "\n\n" + (
+        "대화를 다시 읽다가 발견한 이미지를 열 수 없으면 본 것처럼 답하지 말고 볼 수 없었다고 답하십시오."
+        if context["locale"] == "ko" else
+        "If you cannot open an image you find when you reread the conversation, do not answer as if you had seen it; "
+        "say that you could not view it.")
+
+
 def _remote_prompt(prompt, provider, run, context, total):
     """Offer authenticated downloads; never send a server-local scratch path."""
     ko = context["locale"] == "ko"
@@ -105,6 +127,8 @@ def _remote_prompt(prompt, provider, run, context, total):
             "Downloads do not consume the token; download before submitting your reply.")
     else:
         lines.append("Image download unavailable: API base URL is missing.")
+    if provider.get("kind") not in _KNOWN_IMAGE_CLIS:
+        lines.append(_not_viewed_line(ko))
     offered = len(rows) if base else 0
     omitted = max(0, total - len(rows))
     if omitted:
@@ -127,7 +151,7 @@ def provider_prompt(prompt, provider, run):
         return prompt
     total = image_count(context["conversation_id"], context["after_seq"], **({"through_seq": context["through_seq"]} if context.get("through_seq") is not None else {}))
     if not total:
-        return prompt
+        return with_reread_notice(prompt, provider, run)
     if provider.get("exec_location") == "remote" and images.provider_accepts_images(provider):
         return _remote_prompt(prompt, provider, run, context, total)
     ko = context["locale"] == "ko"
@@ -137,12 +161,14 @@ def provider_prompt(prompt, provider, run):
     failures = 0
     cli_args = []
     codex = provider.get("kind") == "codex"
+    known = provider.get("kind") in _KNOWN_IMAGE_CLIS
     if images.provider_accepts_images(provider):
         rows = images.images_for_window(context["conversation_id"], context["after_seq"], limit=10, through_seq=context.get("through_seq"))
         omitted = max(0, total - len(rows))
         for row in rows:
             try:
-                path = _copy(row, run["token_scratch_dir"])
+                # Another CLI may read only below its working directory, which is the run scratch.
+                path = _copy(row, run["token_scratch_dir"] if known else run["scratch_dir"])
                 if codex:
                     cli_args.extend(["--image", codex_image_argument(path)])
             except (OSError, ValueError, KeyError):
@@ -155,8 +181,13 @@ def provider_prompt(prompt, provider, run):
                 run["message_image_cli_args"] = {"provider_id": provider.get("id"), "args": cli_args}
                 lines.append("위 순서의 이미지를 Codex --image 입력으로 첨부합니다." if ko else
                              "These images are attached as Codex --image inputs in the order above.")
-            else:
+            elif known:
                 lines.append("이미지 파일을 Read 도구로 열어 확인하십시오." if ko else "Open these image files with the Read tool.")
+            else:
+                lines.append("이미지 파일을 Read 또는 view_image 같은 이미지 보기 도구로 열어 확인하십시오." if ko else
+                             "Open these image files with an image viewing tool such as Read or view_image.")
+        if not known:
+            lines.append(_not_viewed_line(ko))
         if omitted:
             lines.append(f"오래된 이미지 {omitted}장은 최근 10장 한도로 제외했습니다." if ko else f"{omitted} older image(s) omitted by the latest-10 limit.")
         if failures:

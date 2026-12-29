@@ -342,7 +342,6 @@ export default {
       notice: {
         limit: '1メッセージにつき5枚まで添付できます',
         not_image: '画像ファイルのみ添付できます',
-        ai_unsupported: 'この AI は画像を受け取れないため、画像だけでは送信できません',
         unsupported: 'PNG・JPEG・GIF・WebP の画像のみ添付できます',
         too_large: '画像が 5MB を超えています',
         unreadable: '画像を読み取れません',
