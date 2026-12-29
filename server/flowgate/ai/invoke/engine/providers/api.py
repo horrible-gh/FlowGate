@@ -520,6 +520,30 @@ def classify_http_error(exc: BaseException) -> Optional[str]:
     return None
 
 
+_IMAGE_WORDS = ("image", "mmproj", "multimodal")
+_OTHER_REFUSAL_WORDS = ("model_not_found", "not_found_error", "invalid model", "unknown model", "api key", "api_key",
+                        "authentication_error", "permission_error", "credit balance", "billing", "quota",
+                        "rate_limit", "rate limit", "overloaded")
+# "The model `name` does not exist", "model name not found": at most the name stands between the words.
+_MISSING_MODEL = re.compile(r"\bmodels?\b\W*(?:\S+\s+)?(?:does not exist|(?:is |was )?not found)")
+
+
+def is_image_refusal(exc: urllib.error.HTTPError) -> bool:
+    """Whether the model server refused a request because of its images; ask only about a request that held some.
+
+    Servers differ: vLLM answers 400 (``... is not a multimodal model``), llama.cpp 500 (``image input is not
+    supported``), a size limit 413. A body that names another cause (a missing model, the key, a quota) decides
+    first, also when it says "image": that may be part of the model's name. The words of a 4xx are not known for
+    every server, so without such a cause one of these statuses is enough; a 5xx has to name images.
+    ``classify_http_error`` cannot tell: it reads any 400 that says "model" as a missing model."""
+    if exc.code not in (400, 413, 415, 422, 500, 501):
+        return False
+    body = _http_error_body(exc)
+    if any(word in body for word in _OTHER_REFUSAL_WORDS) or _MISSING_MODEL.search(body):
+        return False
+    return exc.code < 500 or any(word in body for word in _IMAGE_WORDS)
+
+
 # Why a 2xx answer carried no text (``ProbeOutcome.empty_reason``). Decided from the shape of
 # the response only -- never from the model name -- so it holds for any compatible endpoint.
 EMPTY_OUTPUT_LIMIT = "output_limit_reached"  # generation stopped at the output / context limit
@@ -662,6 +686,9 @@ def _call_anthropic(
     max_tokens: Optional[int] = None, post=None,
 ) -> tuple[Optional[str], Optional[dict], dict]:
     # ``post``: a remote API connection's Agent transport; None = this server's wire.
+    # The Messages API refuses a system message with content as the first of ``messages``, so the leading one is sent
+    # as the top-level ``system`` field.
+    apart = bool(conversation) and conversation[0].get("role") == "system"
     multi = isinstance(tool_name, list)
     specs = tool_name if multi else [{"name": tool_name, "description": tool_desc, "schema": tool_schema}]
     data = (post or _svc()._http_post_json)(
@@ -670,7 +697,8 @@ def _call_anthropic(
         {
             "model": model,
             "max_tokens": max_tokens or API_MAX_TOKENS,
-            "messages": conversation,
+            **({"system": conversation[0]["content"]} if apart else {}),
+            "messages": conversation[1:] if apart else conversation,
             "tools": [{"name": spec["name"], "description": spec["description"], "input_schema": spec["schema"]} for spec in specs],
             **({"tool_choice": ({"type": "any"} if multi else {"type": "tool", "name": specs[0]["name"]})} if force_tool else {}),
         },

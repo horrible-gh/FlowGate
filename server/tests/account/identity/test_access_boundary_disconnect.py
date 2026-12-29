@@ -1,8 +1,8 @@
 """A client that goes away before its request body was read ends quietly at the access boundary.
 
-Without the body its target ids are unknown, so neither the project access check nor the route may run, and the
-server log gets one information line instead of a traceback. An HTTP client cannot break off in the middle of a
-request, so the ASGI messages are handed to the application directly.
+Without the body its target ids are unknown, so neither the project access check nor the route may run, and one
+debug line is recorded instead of a traceback. An HTTP client cannot break off in the middle of a request, so the
+ASGI messages are handed to the application directly.
 """
 import json
 import logging
@@ -48,16 +48,17 @@ def send(app, token, method, path, messages, query=""):
     ("GET", "/api/v1/projects", [], False),
     ("GET", "/api/v1/events/stream", [], True),
 ], ids=["part-of-the-body", "nothing-of-the-body", "read-without-a-body", "token-in-the-query"])
-def test_a_request_cut_off_before_its_body_was_read_leaves_one_information_line(
+def test_a_request_cut_off_before_its_body_was_read_leaves_one_debug_line(
         app, client, caplog, method, path, messages, token_in_query):
     caplog.set_level(logging.INFO)
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
 
     answered = send(app, client.token, method, path, messages, f"token={client.token}" if token_in_query else "")
 
     assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [400]
     records = [record for record in caplog.records if record.name == LOGGER]
     assert [(record.levelno, record.exc_info, record.getMessage()) for record in records] == [
-        (logging.INFO, None,
+        (logging.DEBUG, None,
          f"client disconnected before the request body was read: route={method} {path} request_id=disconnect-1")]
     assert [record for record in caplog.records if record.levelno >= logging.ERROR] == []
     assert client.token not in caplog.text and FRAGMENT.decode() not in caplog.text

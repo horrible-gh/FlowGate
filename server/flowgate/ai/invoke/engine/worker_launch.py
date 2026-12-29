@@ -247,7 +247,9 @@ def _settled_prompt(run: dict, provider: dict, prompt: str) -> str:
     prepared = template_provider_prompt(prompt, workspace)
     if prepared is not None:
         # New builders collect localized title/image material before composition.
-        return prepared if provider.get("exec_type") == "api" else terminal_prompt.finalize(prepared)
+        if provider.get("exec_type") == "api":
+            return prepared
+        return message_image_delivery.with_reread_notice(terminal_prompt.finalize(prepared), provider, run)
     prompt = message_image_delivery.provider_prompt(prompt, provider, run)
     prompt = node_title_hooks.provider_prompt(prompt, run.get("raw_token"), provider.get("exec_type"))
     locale = str(run.get("continuation_locale") or run.get("locale") or "ko").lower()

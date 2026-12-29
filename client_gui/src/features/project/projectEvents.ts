@@ -1,25 +1,27 @@
 // the project event hub. One EventSource per project on the
 // existing screen push stream (`GET /api/v1/events/stream?project=…`, P0008 §8.1) shared by every
 // subscriber — the Canvas (flowCanvasEvents.ts, an adapter over this hub) and the Inspector. The
-// stream opens with the first subscription and closes with the last unsubscribe. Reconnects work as
-// the Canvas stream did before the hub: the browser retries an interrupted stream itself, a closed
-// one is opened again after PROJECT_STREAM_RETRY_MS with the current token, and every open after the
-// first tells each subscriber to resync (events may have been missed).
+// stream opens with the first subscription and closes with the last unsubscribe. An interrupted stream is
+// closed and opened again after PROJECT_STREAM_RETRY_MS with the current token, never left to the browser's own
+// retry: that one presents the token pinned in the old URL, which has expired after a sleep or a long outage. An
+// expired token is renewed before the stream connects. Every open after the first tells each subscriber to resync
+// (events may have been missed).
 // ①: the stream also follows the session's connection signals. A token rotation
 // (`fg:access_token_refreshed`, sent by shared/api.ts), the browser going online again and the tab being shown
-// again replace a stream that is not open — one the browser is retrying with the token pinned in its URL, a closed
-// one waiting for its reopen — with a new one carrying the current token at once, instead of leaving it to the
-// browser's retry on the old URL or to the retry wait. An open stream is kept: the server checks the token only when
-// the stream connects (sse_routes.py), so replacing a healthy stream on every rotation would only make every
-// subscriber read everything again each time. A replaced stream resyncs its subscribers once, on its open; a stream
+// again replace a stream that is not open — one still connecting, a closed one waiting for its reopen — with a new
+// one carrying the current token at once, instead of leaving it to the retry wait. An open stream is kept: the
+// server checks the token only when the stream connects (sse_routes.py), so replacing a healthy stream on every
+// rotation would only make every subscriber read everything again each time. A replaced stream resyncs its
+// subscribers once, on its open; a stream
 // whose first attempt failed resyncs on its first open too (what was read meanwhile may be stale). The window
 // listeners exist while a hub does and go with the last unsubscribe.
 // Events are signals, never state: the hub keeps no frame. It parses each frame into its event name,
 // payload, group_id and doc_id and hands it to the subscribers of that name; reading the resource
 // again is the subscriber's job. The Designer reaches this only through the project store
 // (subscribeProjectEvents).
+import { isAuthRejection, renewExpiredAccessToken } from '@shared/api'
 
-/** Wait before a closed stream (e.g. a 401 on a rotated token) is opened again with a fresh token. */
+/** Wait before an interrupted or refused stream is opened again with the current token. */
 export const PROJECT_STREAM_RETRY_MS = 3000
 
 /** One server event as the hub passes it on (the SSE event name and the frame's routing fields). */
@@ -126,9 +128,37 @@ function listen(hub: Hub, es: EventSource, type: string) {
   })
 }
 
+/** Opens the hub's stream, after renewing an access token that has expired. */
 function connect(projectId: string, hub: Hub) {
   if (hub.retry !== null) clearTimeout(hub.retry)
   hub.retry = null
+  const renewal = renewExpiredAccessToken()
+  if (renewal === null) {
+    openStream(projectId, hub)
+    return
+  }
+  hub.stream = null
+  // The renewal's own token signal, or another connection signal, may have connected the hub meanwhile.
+  const stillWaiting = () => hubs.get(projectId) === hub && hub.stream === null && hub.retry === null
+  renewal.then(
+    () => {
+      if (stillWaiting()) openStream(projectId, hub)
+    },
+    (error) => {
+      if (!stillWaiting()) return
+      hub.missed = true
+      // A refused renewal is final: asking again would only be refused again. The next request takes the person to
+      // the sign-in page (shared/api.ts).
+      if (!isAuthRejection(error)) reopenLater(projectId, hub)
+    },
+  )
+}
+
+function reopenLater(projectId: string, hub: Hub) {
+  hub.retry = setTimeout(() => connect(projectId, hub), PROJECT_STREAM_RETRY_MS)
+}
+
+function openStream(projectId: string, hub: Hub) {
   const token = currentToken()
   const es = new EventSource(streamUrl(projectId, token))
   hub.stream = es
@@ -151,16 +181,15 @@ function connect(projectId: string, hub: Hub) {
   es.addEventListener('error', () => {
     if (hub.stream !== es) return
     if (!hub.opened) hub.missed = true
-    if (es.readyState === EventSource.CLOSED) {
-      // A closed stream is not retried by the browser: open a new one carrying the current token.
-      if (hub.retry !== null) return
-      es.close()
-      hub.retry = setTimeout(() => connect(projectId, hub), PROJECT_STREAM_RETRY_MS)
+    if (hub.retry !== null) return
+    // Interrupted after the token rotated: a new stream with the current token connects now.
+    if (es.readyState !== EventSource.CLOSED && hub.token !== currentToken()) {
+      replace(projectId, hub)
       return
     }
-    // The browser retries an interrupted stream itself, on the same URL. When the token rotated since this stream
-    // opened, that retry would present the old token: open a new stream with the current one now.
-    if (hub.token !== currentToken()) replace(projectId, hub)
+    // Closed here so that the browser does not retry it on the old URL.
+    es.close()
+    reopenLater(projectId, hub)
   })
 }
 
@@ -182,8 +211,8 @@ type Revive = 'token' | 'online' | 'visible' | 'focus' | 'recovered'
 
 /**
  * ①: a connection signal. Every hub whose stream is not open gets a new one with the current token now; an
- * open stream is kept (see the header). A token signal that brings no new token leaves a connecting stream to the
- * browser (shared/api.ts may send one rotation twice: its own and a sibling tab's).
+ * open stream is kept (see the header). A token signal that brings no new token leaves a connecting stream alone
+ * (shared/api.ts may send one rotation twice: its own and a sibling tab's).
  */
 export function revive(reason: Revive) {
   // EventSource can be gone while a hub lingers (a test environment that removed it): nothing to reconnect with.
@@ -275,7 +304,7 @@ export function subscribeProjectEvents(projectId: string, subscription: ProjectE
     connect(projectId, hub)
   } else {
     hub.subscribers.add(sub)
-    // Joining a stream that is not open (first connect, browser retry, reopen wait): its next open is this one's start.
+    // Joining a stream that is not open (connecting, token renewal, reopen wait): its next open is this one's start.
     if (!healthy(hub)) hub.waiting.add(sub)
     // A stream waiting to reopen picks the new names up when it connects.
     if (hub.stream && hub.retry === null) for (const type of sub.events) listen(hub, hub.stream, type)

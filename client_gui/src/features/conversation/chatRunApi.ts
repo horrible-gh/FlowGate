@@ -6,7 +6,7 @@ import type { AiRunFailure, AiRunList, AiRunState, ChatProvider, ConversationSco
 // ── Providers ────────────────────────────────────────────────────────────────────────
 export async function fetchProviders(projectId: string): Promise<ProviderList> {
   const data = await call(
-    () => getRequest<{ providers?: Array<{ id: string; name?: string | null; accepts_images?: boolean | null; owner?: string | null }>; default_provider_id?: string | null }>(
+    () => getRequest<{ providers?: Array<{ id: string; name?: string | null; owner?: string | null }>; default_provider_id?: string | null }>(
       `${API}/ai-invoke/providers`,
       { project: projectId },
     ),
@@ -16,7 +16,6 @@ export async function fetchProviders(projectId: string): Promise<ProviderList> {
     .map((p) => ({
       id: p.id,
       name: p.name || p.id,
-      ...(typeof p.accepts_images === 'boolean' ? { acceptsImages: p.accepts_images } : {}),
       ...(p.owner === 'user' || p.owner === 'system' ? { owner: p.owner } : {}),
     }))
   return { providers, defaultProviderId: data?.default_provider_id ?? null }
@@ -40,9 +39,10 @@ function clientDevice(): 'mobile' | 'desktop' | undefined {
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
  * `sourceAccessMode` is the mode the screen shows for this call (`client_source_access_mode`).
  * `edgeAllowanceId` is the [Allow this time] permission this call uses (registerEdgeAllowance).
+ * `pendingMessageSeqs` are the messages waiting for this answer (followUps.pendingMessageSeqs).
  */
 export async function startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
-  sourceAccessMode?: SourceAccessMode, edgeAllowanceId?: string): Promise<string | null> {
+  sourceAccessMode?: SourceAccessMode, edgeAllowanceId?: string, pendingMessageSeqs?: number[]): Promise<string | null> {
   const parts = splitGroupId(chatId)
   if (!parts) throw clientCheckFailure()
   // A CH id is `project.module.group.seq-TYPE`; the group is the third segment.
@@ -64,6 +64,7 @@ export async function startChatRun(chatId: string, providerId: string | null, cl
       ...(clientDevice() ? { client_device: clientDevice() } : {}),
       ...(sourceAccessMode ? { client_source_access_mode: sourceAccessMode } : {}),
       ...(edgeAllowanceId ? { edge_allowance_id: edgeAllowanceId } : {}),
+      ...(pendingMessageSeqs?.length ? { pending_message_seqs: pendingMessageSeqs } : {}),
     }),
   )
   return data?.run_id ?? null
