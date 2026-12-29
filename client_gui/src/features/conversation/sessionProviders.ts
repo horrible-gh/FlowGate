@@ -277,7 +277,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     if (!source.fetchChatDocSettings) return
     const scope = state.scope ? { ...state.scope } : null
     const mark = settingsMark()
-    const mode = scope ? modeAsk(scope) : null
+    const mode = scope ? modeAsk(scope, chatId) : null
     try {
       // A server without per-chat settings (404: no such route) stores nothing: the chat has no checkpoint.
       const read = source.fetchChatDocSettings(chatId).catch((error: unknown) => {
@@ -431,11 +431,12 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   }
 
   // ── The mode a call carries ──────────────────────────────────────────────
-  // Per Flow: the mode the server confirmed for what its screen shows (a read or a save answered), absent while not
+  // Per Flow: the mode the server confirmed for what its screen shows (a read or a save answered) and the chat it was
+  // answered for (an edit-once goes on in one chat of the Flow only; null: a draft), absent while not
   // confirmed (a read or a save failed) and while it is the grant of a running AI call, which no other call carries; the
   // mode save the user pressed that is still out; and a counter that moves when such a save starts or ends, so a read
   // sent before or during it never undoes its answer (showMode).
-  const confirmedModes = new Map<string, SourceAccessMode>()
+  const confirmedModes = new Map<string, { mode: SourceAccessMode; chatId: string | null }>()
   const modeSaves = new Map<string, Promise<void>>()
   const modeEpochs = new Map<string, number>()
   const nextModeEpoch = (key: string) => modeEpochs.set(key, (modeEpochs.get(key) ?? 0) + 1)
@@ -453,18 +454,18 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   const callGoingOn = () => state.runId !== null && state.runId !== 'starting' && !ctx.terminalRuns.has(state.runId)
   const shownChat = (onScreen = true): [string?] => (onScreen && state.activeChatId ? [state.activeChatId] : [])
 
-  function modeAsk(scope: ConversationScope): ModeAsk {
-    return { read: ++modeReads, saves: modeMark(scope), duringCall: callGoingOn() }
+  function modeAsk(scope: ConversationScope, chatId = state.activeChatId): ModeAsk {
+    return { read: ++modeReads, saves: modeMark(scope), duringCall: callGoingOn(), chatId }
   }
 
   /** Keeps the mode for the Flow's next call, unless it is the one a running call has. */
-  function confirmMode(key: string, mode: SourceAccessMode, duringCall: boolean): void {
+  function confirmMode(key: string, mode: SourceAccessMode, duringCall: boolean, chatId: string | null): void {
     if (duringCall) confirmedModes.delete(key)
-    else confirmedModes.set(key, mode)
+    else confirmedModes.set(key, { mode, chatId })
   }
 
-  function setMode(settings: ChatSettings, scope: ConversationScope, duringCall: boolean): void {
-    confirmMode(scopeKey(scope), settings.sourceAccessMode, duringCall)
+  function setMode(settings: ChatSettings, scope: ConversationScope, duringCall: boolean, chatId = state.activeChatId): void {
+    confirmMode(scopeKey(scope), settings.sourceAccessMode, duringCall, chatId)
     state.settings.sourceAccessMode = settings.sourceAccessMode
     state.settings.sourceAccessNextMode = settings.sourceAccessNextMode
   }
@@ -477,18 +478,19 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     if (!sameScope(settings.sourceAccessScope, scope)) return
     if (ask.saves < 0 || ask.saves !== modeMark(scope) || ask.read < modeShownBy) return
     modeShownBy = ask.read
-    setMode(settings, scope, ask.duringCall || callGoingOn())
+    setMode(settings, scope, ask.duringCall || callGoingOn(), ask.chatId)
   }
 
   function beginModeSave(requestScope: ConversationScope): (saved: ChatSettings | null) => void {
     const scope = { ...requestScope }
     const key = scopeKey(scope)
+    const chatId = state.activeChatId
     let end!: () => void
     const done = new Promise<void>((resolve) => { end = resolve })
     modeSaves.set(key, done)
     nextModeEpoch(key)
     return (saved) => {
-      if (saved && sameScope(saved.sourceAccessScope, scope)) confirmMode(key, saved.sourceAccessMode, callGoingOn())
+      if (saved && sameScope(saved.sourceAccessScope, scope)) confirmMode(key, saved.sourceAccessMode, callGoingOn(), chatId)
       else confirmedModes.delete(key)
       if (modeSaves.get(key) === done) modeSaves.delete(key)
       nextModeEpoch(key)
@@ -496,28 +498,33 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     }
   }
 
+  /** The chat is the one open on screen, in its Flow. */
+  const chatOnScreen = (scope: ConversationScope, chatId: string) => settingsCurrent(ctx.scopeGen, scope) && chatId === state.activeChatId
+
   /**
-   * The Flow's mode as it stands -- no mode save of it out, and confirmed (on screen: what its settings show for this
-   * Flow, not the stand-in shown while the Flow is read) -- else null. callMode answers it without waiting.
+   * The mode of the Flow's chat as it stands -- no mode save of the Flow out, and confirmed (on screen: what its settings
+   * show for this Flow, not the stand-in shown while the Flow is read; off screen: for this very chat) -- else null.
+   * callMode answers it without waiting.
    */
-  function settledMode(scope: ConversationScope | null): SourceAccessMode | null {
+  function settledMode(scope: ConversationScope | null, chatId: string): SourceAccessMode | null {
     if (!scope) return 'read_only'
     const key = scopeKey(scope)
     if (modeSaves.has(key)) return null
-    if (settingsCurrent(ctx.scopeGen, scope) && !sameScope(state.settings.sourceAccessScope, scope)) return null
-    return confirmedModes.get(key) ?? null
+    const confirmed = confirmedModes.get(key)
+    if (!chatOnScreen(scope, chatId)) return confirmed?.chatId === chatId ? confirmed.mode : null
+    return sameScope(state.settings.sourceAccessScope, scope) ? confirmed?.mode ?? null : null
   }
 
   /**
-   * The mode a call made in the Flow carries (`client_source_access_mode`). A mode save the user pressed there is waited
+   * The mode a call made in the Flow's chat carries (`client_source_access_mode`). A mode save pressed there is waited
    * for. A mode not confirmed (a failed read or save; on screen, the Flow's read not answered yet) is read again first --
-   * through loadSettings while the Flow is on screen -- and is read_only when that read fails too. `reread`: the mode
+   * through loadSettings while the chat is on screen -- and is read_only when that read fails too. `reread`: the mode
    * confirmed before is not taken, it is read now (after an answer or a stopped run ended: an edit-once is over). While
    * another AI call runs in the open chat the screen shows that call's mode, so what a new call gets is read apart.
    * On screen the mode buttons then show what the call carries: a read that failed again (said by loadSettings,
    * settings_read_failed) shows 「읽기」, the read_only the call is sent with -- never the edit mode shown before.
    */
-  async function callMode(requestScope: ConversationScope | null, reread = false): Promise<SourceAccessMode> {
+  async function callMode(requestScope: ConversationScope | null, chatId: string, reread = false): Promise<SourceAccessMode> {
     if (!requestScope) return 'read_only'
     const scope = { ...requestScope }
     const key = scopeKey(scope)
@@ -525,21 +532,21 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     for (;;) {
       while (modeSaves.has(key)) await modeSaves.get(key)
       if (fresh) confirmedModes.delete(key)
-      const mode = settledMode(scope)
+      const mode = settledMode(scope, chatId)
       if (mode) return mode
-      if (!settingsCurrent(ctx.scopeGen, scope) || callGoingOn()) return readModeOffScreen(scope)
+      if (!chatOnScreen(scope, chatId) || callGoingOn()) return readModeOffScreen(scope, chatId)
       const gen = ctx.scopeGen
       await loadSettings(scope)
       fresh = false
-      // A mode save pressed during the read decides (its answer, above); a Flow left during it is read off screen.
+      // A mode save pressed during the read decides (its answer, above); a chat left during it is read off screen.
       if (modeSaves.has(key)) continue
-      if (!settingsCurrent(gen, scope)) {
+      if (gen !== ctx.scopeGen || !chatOnScreen(scope, chatId)) {
         fresh = true
         continue
       }
-      const read = settledMode(scope)
+      const read = settledMode(scope, chatId)
       if (read) return read
-      if (callGoingOn()) return readModeOffScreen(scope)
+      if (callGoingOn()) return readModeOffScreen(scope, chatId)
       state.settings.sourceAccessMode = 'read_only'
       return 'read_only'
     }
@@ -581,11 +588,14 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     if (chatId === state.activeChatId) showMode(read, scope, ask)
   }
 
-  /** What a new call of the Flow gets, read without changing anything shown; read_only on failure. */
-  async function readModeOffScreen(scope: ConversationScope): Promise<SourceAccessMode> {
+  /**
+   * What a new call of the chat gets, read without changing anything shown; read_only on failure. The chat is named, so
+   * an edit-once that goes on in it is answered; while its AI call runs, the mode waiting for that call to end is taken.
+   */
+  async function readModeOffScreen(scope: ConversationScope, chatId: string): Promise<SourceAccessMode> {
     try {
-      const settings = await source.fetchChatSettings(scope)
-      return sameScope(settings.sourceAccessScope, scope) ? settings.sourceAccessMode : 'read_only'
+      const settings = await source.fetchChatSettings(scope, chatId)
+      return sameScope(settings.sourceAccessScope, scope) ? settings.sourceAccessNextMode ?? settings.sourceAccessMode : 'read_only'
     } catch {
       return 'read_only'
     }

@@ -44,8 +44,8 @@ export type StopOutcome = 'idle' | 'sent' | 'refused' | 'unconfirmed'
  * is modeAsk() when a read was sent, 'keep' when the answer says nothing about the mode; absent: it saved the mode.
  */
 export interface SettingsAnswer { mark: number; write?: boolean; savedLimits?: boolean; savedPick?: boolean; mode?: ModeAsk | 'keep' }
-/** When a read of the mode shown was sent: its place among those reads, the mode saves till then, and whether the open chat's AI call was running. */
-export interface ModeAsk { read: number; saves: number; duringCall: boolean }
+/** When a read of the mode shown was sent: its place among those reads, the mode saves till then, whether the open chat's AI call was running, and the chat it asks for (null: a draft). */
+export interface ModeAsk { read: number; saves: number; duringCall: boolean; chatId: string | null }
 /**
  * The mode of a call sent off screen (startAiRunOffScreen). `scope` is the Flow it was made in; `mode` the mode
  * a press decided (absent: the Flow's, decided then); `afterRun` a stopped run whose end comes first -- the mode is then
@@ -189,15 +189,15 @@ export interface SessionProvidersMembers {
   /** The moment a /me/chat-settings request is sent, to tell an answer older than a confirmed save. */
   settingsMark: () => number
   /** The moment a read of the mode shown is sent. */
-  modeAsk: (scope: ConversationScope) => ModeAsk
+  modeAsk: (scope: ConversationScope, chatId?: string | null) => ModeAsk
   /** The open chat as the last argument of a settings request whose answer sets the mode shown (`onScreen` false: none). */
   shownChat: (onScreen?: boolean) => [string?]
   applySettings: (settings: ChatSettings, scope: ConversationScope | null, answer?: SettingsAnswer) => boolean
   loadSettings: (requestScope: ConversationScope | null, current?: () => boolean) => Promise<void>
-  /** The mode a call made in the Flow carries; the only place that decides it. */
-  callMode: (scope: ConversationScope | null, reread?: boolean) => Promise<SourceAccessMode>
+  /** The mode a call made in the Flow's chat carries; the only place that decides it. */
+  callMode: (scope: ConversationScope | null, chatId: string, reread?: boolean) => Promise<SourceAccessMode>
   /** What callMode answers at once when nothing is to wait for or read; null otherwise. */
-  settledMode: (scope: ConversationScope | null) => SourceAccessMode | null
+  settledMode: (scope: ConversationScope | null, chatId: string) => SourceAccessMode | null
   /** A mode save the user pressed starts; the function returned ends it with its answer (null: failed). */
   beginModeSave: (scope: ConversationScope) => (saved: ChatSettings | null) => void
   /** Reads the Flow's mode again after the server said it changed, and shows it. */

@@ -31,24 +31,26 @@ const countOf = (calls: ConversationCall[], name: string) => argsOf(calls, name)
 
 /**
  * A source over chats A and B whose settings reads fail while `failReads(true)` holds (a read answers like the server
- * otherwise).
+ * otherwise). `chatModes` is the mode of one chat where it differs from the Flow's.
  */
 function makeSource(mode: SourceAccessMode, init: Partial<ConversationFakeData> = {}) {
   let readsFail = false
   let data: ConversationFakeData | null = null
+  const chatModes: Record<string, SourceAccessMode> = {}
   const fake = createConversationSourceFake({
     chats: CHATS.map((c) => ({ ...c })),
     turns: TURNS(),
     settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'invoke_ai', sourceAccessMode: mode },
     ...init,
   }, {
-    fetchChatSettings: async (scope) => {
+    fetchChatSettings: async (scope, chatId) => {
       if (readsFail) throw conversationRequestError(503, 'down')
-      return { ...data!.settings, sourceAccessScope: scope ?? null }
+      const sourceAccessMode = chatModes[chatId ?? ''] ?? data!.settings.sourceAccessMode
+      return { ...data!.settings, sourceAccessMode, sourceAccessScope: scope ?? null }
     },
   })
   data = fake.data
-  return { ...fake, failReads: (on: boolean) => { readsFail = on } }
+  return { ...fake, chatModes, failReads: (on: boolean) => { readsFail = on } }
 }
 
 async function setup(mode: SourceAccessMode) {
@@ -135,6 +137,24 @@ describe('the call carries the mode shown', () => {
     expect(starts(fake)).toHaveLength(1)
     expect(starts(fake)[0]![0]).toBe(A)
     expect(modeOf(fake)).toBe('read_only')
+  })
+
+  it('a message whose chat was left for another one of the Flow carries the mode of its own chat', async () => {
+    const fake = await setup('read_only')
+    fake.chatModes[A] = 'edit_once'
+    await fake.session.refreshSourceMode()
+    const release = holdPost(fake)
+    const sending = fake.session.send('a')
+    await fake.session.selectChat(B)
+    await fake.session.refreshSourceMode()
+    expect(fake.session.state.settings.sourceAccessMode).toBe('read_only')
+    release()
+    expect(await sending).toBe(true)
+    await flushPromises()
+    expect(starts(fake)).toHaveLength(1)
+    expect(starts(fake)[0]![0]).toBe(A)
+    expect(modeOf(fake)).toBe('edit_once')
+    expect(fake.session.state.settings.sourceAccessMode).toBe('read_only')
   })
 
   it('after a failed settings read a call off screen never carries the old mode', async () => {

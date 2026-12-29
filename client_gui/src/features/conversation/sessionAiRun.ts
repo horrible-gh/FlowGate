@@ -313,7 +313,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     // The access is the mode this press carries (callMode, below): shown at once when it is settled, else
     // once the save it waits for or the read it needs has answered.
     const reread = flowRetry || afterAnswer
-    const settled = reread ? null : ctx.settledMode(scope)
+    const settled = reread ? null : ctx.settledMode(scope, chatId)
     state.runDisplay = { providerName: providerName(providerId), access: settled ? accessOfMode(settled) : null }
     // Decided once for the press; its resends and its send off screen carry the same mode.
     let mode: SourceAccessMode = 'read_only'
@@ -355,7 +355,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     let resends = 0
     try {
       // A mode save the user pressed is waited for first (a chat left meanwhile sends the press off screen).
-      const pressed = await ctx.callMode(scope, reread)
+      const pressed = await ctx.callMode(scope, chatId, reread)
       afterRun = ctx.stopSettles.get(chatId) ?? null
       if (quit()) {
         mode = pressed
@@ -488,13 +488,13 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       return
     }
     // A press that left its chat carries the mode it decided; a message whose screen moved on carries the mode
-    // of the Flow it was sent in (`call.scope`; none known: read_only). After a stop -- a press that left while
+    // of the chat it was sent in (`call.scope`; none known: read_only). After a stop -- a press that left while
     // waiting out the stopped run, or a call held back while a stopped run is cleaned up -- that run's end is waited
     // for and the mode is read again then (not the one decided or confirmed before), as settleStop does on screen.
     const decide = async (stoppedRun: string | null, decided: SourceAccessMode | null): Promise<SourceAccessMode | null> => {
       if (stoppedRun && !await stoppedRunEnded(stoppedRun, ended)) return null
       if (stoppedRun && ctx.stopSettles.get(chatId) === stoppedRun) ctx.stopSettles.delete(chatId)
-      const mode = !stoppedRun && decided ? decided : await ctx.callMode(call.scope, !!stoppedRun)
+      const mode = !stoppedRun && decided ? decided : await ctx.callMode(call.scope, chatId, !!stoppedRun)
       return ended() ? null : mode
     }
     let mode = await decide(call.afterRun ?? null, call.mode ?? null)
@@ -582,7 +582,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     if (ctx.stopSettles.get(chatId) === runId) ctx.stopSettles.delete(chatId)
     await ctx.loadSettings(state.scope, () => isCurrentChat(chatId, gen))
     if (quit()) return false
-    const mode = await ctx.callMode(state.scope)
+    const mode = await ctx.callMode(state.scope, chatId)
     if (quit()) return false
     show(mode)
     return true
