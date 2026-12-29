@@ -22,12 +22,12 @@ import { approveGateTarget, cancelGateTarget } from '../inspector/features/gateC
 import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { cardNodeRun } from './graph/cardStateView'
 import { CLIENT_KEY_PREFIX } from './edit/draftModel'
-import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
+import type { FlowGraph, FlowGraphNode, FlowGraphSelection } from './graph/flowGraph'
 import { isOrphanEmptyDocument } from './graph/orphanDocument'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import { subflowRole } from './graph/subflow'
 import type { FlowRunControl } from './run/flowRunControl'
-import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
+import { flowCardMenu, kindSwitchItems, type FlowCardKindSwitch, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
 import { discardDeleteLock, type FlowRunMarks } from './run/flowRunLock'
 import { joinAmbiguous, shownLinks } from './edit/cardRemoval'
 import type { CardEditTally, DesignerCenterState, FlowCardDiscardDialog, FlowRunStatus } from './centerSessionTypes'
@@ -38,6 +38,9 @@ import { flowTabProject } from './flowTabs'
 // once (a refusal opens the same dialog in `failed`). The card's discard is this tab's answered write first (kept over
 // every Graph read sent before it, like a Hold), else the run read's node run, else the Canvas node run, else the Graph
 // read's `discards`. Every answer reads the Flow again (the run and the cards below it move on).
+//
+// the start card's kind switch is the Inspector badge's own (its rule, reads and call), lent by the Shell
+// (`setKindSwitch`). Its state is read only for the card whose menu is open (`watchCardKind`); any other card has no item.
 
 export interface CenterCardDeps {
   readonly state: DesignerCenterState
@@ -45,6 +48,8 @@ export interface CenterCardDeps {
   readonly runControl: FlowRunControl
   readyGraph(flowId: string): FlowGraph | null
   isFlowReadOnly(flowId: string): boolean
+  /** Whether the Flow is shown read only (what the Inspector gets with a selected card). */
+  isFlowShownReadOnly(flowId: string): boolean
   runMarks(flowId: string): FlowRunMarks
   runStatus(flowId: string): FlowRunStatus
   refreshFlow(flowId: string): void
@@ -55,7 +60,7 @@ export interface CenterCardDeps {
 export type CenterCards = ReturnType<typeof createCenterCards>
 
 export function createCenterCards(deps: CenterCardDeps) {
-  const { state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow } = deps
+  const { state, source, runControl, readyGraph, isFlowReadOnly, isFlowShownReadOnly, runMarks, runStatus, refreshFlow } = deps
 
   // (B-6): only a confirmed run read (or a command's answer) of the Flow tells it.
   async function approveNode(flowId: string, nodeId: string): Promise<boolean> {
@@ -286,11 +291,39 @@ export function createCenterCards(deps: CenterCardDeps) {
   const cardStored = (flowId: string, nodeId: string) =>
     !source.isSample && !nodeId.startsWith(CLIENT_KEY_PREFIX) && !!graphNode(flowId, nodeId)?.definition
 
+  let kindSwitch: FlowCardKindSwitch | null = null
+  let kindCard: { readonly flowId: string; readonly nodeId: string } | null = null
+
+  /** The kind switch the card menus use (null: none). */
+  function setKindSwitch(lent: FlowCardKindSwitch | null) {
+    kindSwitch = lent
+  }
+
+  /** The card whose menu opens (its kind switch is read from now on), or null when it is gone. */
+  function watchCardKind(card: { readonly flowId: string; readonly nodeId: string } | null) {
+    kindCard = card
+    kindSwitch?.watch(card ? () => cardSelection(card.flowId, card.nodeId) : null)
+  }
+
+  /** The card as the Inspector would get it selected. */
+  function cardSelection(flowId: string, nodeId: string): FlowGraphSelection | null {
+    const graph = readyGraph(flowId)
+    const node = graphNode(flowId, nodeId)
+    const projectId = flowTabProject(state, flowId)
+    if (!graph || !node || !projectId || subflowRole(node) !== null) return null
+    return { projectId, graph, node, editLock: runMarks(flowId).lock, flowReadOnly: isFlowShownReadOnly(flowId) }
+  }
+
+  const kindSwitchOffer = (flowId: string, nodeId: string) =>
+    kindCard?.flowId === flowId && kindCard.nodeId === nodeId ? kindSwitch?.offer() ?? null : null
+
   function cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[] {
     const graph = readyGraph(flowId)
     const node = graphNode(flowId, nodeId)
     // A subflow, its start and its end hold, rewind and discard nothing.
-    if (!graph || !node || subflowRole(node) !== null || isFlowReadOnly(flowId)) return []
+    if (!graph || !node || subflowRole(node) !== null) return []
+    // A read-only Flow offers no command of its own; the kind switch shows there as its badge does, locked.
+    if (isFlowReadOnly(flowId)) return kindSwitchItems(kindSwitchOffer(flowId, nodeId))
     const { run, known, gateSource } = runStatus(flowId)
     const flowRun = state.runs[flowId]
     return flowCardMenu({
@@ -313,6 +346,7 @@ export function createCenterCards(deps: CenterCardDeps) {
         && !runMarks(flowId).protectedNodeIds.has(nodeId),
       deleteLock: discardDeleteLock(runMarks(flowId).lock, graph, run, gateSource),
       linksAmbiguous: joinAmbiguous(shownLinks(graph), nodeId),
+      kindSwitch: kindSwitchOffer(flowId, nodeId),
     })
   }
 
@@ -444,6 +478,7 @@ export function createCenterCards(deps: CenterCardDeps) {
     else if (key === 'discard') askCardDiscard(flowId, nodeId)
     else if (key === 'discard_cancel') void cancelCardDiscard(flowId, nodeId)
     else if (key === 'delete') { if (menuItemEnabled(flowId, nodeId, 'delete')) deps.removeNode?.(flowId, nodeId) }
+    else if (key === 'switch_to_bug' || key === 'switch_to_requirement') { if (menuItemEnabled(flowId, nodeId, key)) kindSwitch?.run() }
     else void setCardHold(flowId, nodeId, key === 'hold_set')
   }
 
@@ -452,6 +487,8 @@ export function createCenterCards(deps: CenterCardDeps) {
     cancelGateNode,
     canApproveFlow,
     cardMenu,
+    setKindSwitch,
+    watchCardKind,
     orphanDeletable,
     deleteOrphanDocument,
     chooseCardMenu,

@@ -16,7 +16,7 @@ import type { FlowGraphSource, FlowRunInfo } from './graph/flowGraphSource'
 import type { NodeTitleSaveOutcome } from './graph/nodeTitle'
 import type { FlowRunMode, FlowRunState, FlowTimeMachineOutcome } from './run/flowRunControl'
 import type { V01RunDeps, V01RunMode, V01RunOutcome } from './run/v01RunControl'
-import type { FlowCardMenuItem, FlowCardMenuKey } from './run/flowCardMenu'
+import type { FlowCardKindSwitch, FlowCardMenuItem, FlowCardMenuKey } from './run/flowCardMenu'
 import type { FlowRunMarks, GateActivitySource } from './run/flowRunLock'
 
 /** a card's size as the Canvas measured it. */
@@ -394,13 +394,17 @@ export interface DesignerCenterSession {
   // a card's context menu (run/flowCardMenu.ts).
   /** The items of the card's context menu now (empty: none). */
   cardMenu(flowId: string, nodeId: string): FlowCardMenuItem[]
+  /** Lends the card menus the Inspector badge's kind switch (the Shell does); without one no card has the item. */
+  setKindSwitch(kindSwitch: FlowCardKindSwitch | null): void
+  /** The card whose menu is open now, or null: cardMenu has its kind switch while it is. */
+  watchCardKind(card: { readonly flowId: string; readonly nodeId: string } | null): void
   /** Whether the shown card is a subflow, or the start / end of an inner Canvas: none takes a work card's commands. */
   isSubflowCard(flowId: string, nodeId: string): boolean
   /** the card is an orphan empty document card whose Delete is on now (the server's document delete). */
   orphanDeletable(flowId: string, nodeId: string): boolean
   /** deletes that card's document and reads the Flow again; whether it was deleted. */
   deleteOrphanDocument(flowId: string, nodeId: string): Promise<boolean>
-  /** A menu item was chosen: Hold Settings / Release, or the Time Machine confirmation. Ignored when it is disabled now. */
+  /** A menu item was chosen: the kind switch, Hold Settings / Release, or the Time Machine confirmation. Ignored when it is disabled now. */
   chooseCardMenu(flowId: string, nodeId: string, key: FlowCardMenuKey): void
   /**
    * The card's Hold: this tab's Hold write a later read has not taken over yet, else the run's node run, else the Canvas

@@ -98,6 +98,8 @@ export default {
       },
     },
     card_menu: {
+      switch_to_bug: 'バグに切り替え',
+      switch_to_requirement: '要件に切り替え',
       hold_set: 'Hold を設定',
       hold_release: 'Hold を解除',
       time_machine: 'ここから戻す (Graph Time Machine)',
