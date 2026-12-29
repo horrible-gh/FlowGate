@@ -7,6 +7,6 @@
     "route": "{{route:document.read}}",
     "details": "対象文書をGETします。triggered_byとtarget_idの参照文書も同じ方法で読みます。"
   },
-  "response": "answersのid、doc_id、Q、Aを確認します。A=nullは未回答です。",
+  "response": "answersのid、doc_id、Q、Aを確認します。A=nullは未回答です。ended=trueはカードの以前の試行で終了し回答が来ない質問なので、回答がまだ必要な場合は新しい質問として登録します。",
   "errors": "文書を読めない場合はdocuments/unreadableを参照します。"
 }

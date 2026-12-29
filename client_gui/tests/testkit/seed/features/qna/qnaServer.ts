@@ -27,6 +27,8 @@ interface QuestionRow {
   options: { id: string; label: string }[]
   asker_provider: Record<string, unknown> | null
   answers: Record<string, unknown>[]
+  /** Its card was started again before anyone answered; absent: no. */
+  ended?: boolean
   created_at?: string
 }
 

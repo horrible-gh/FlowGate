@@ -52,6 +52,7 @@ import {
   reviewDocumentRead,
   settingsChoicesRead,
   type QaThread,
+  type ReviewActivity,
   type SettingsChoices,
   type SettingsProvider,
 } from '@/features/document'
@@ -68,7 +69,6 @@ import {
 import {
   qnaAiFailureKey,
   qnaAnswerReady,
-  qnaAnswered,
   qnaAskFailureKey,
   qnaAskReady,
   qnaAvailability,
@@ -76,6 +76,7 @@ import {
   qnaCardDocuments,
   qnaCardItems,
   qnaCardSorted,
+  qnaDone,
   qnaErrorKey,
   qnaFailureKey,
   qnaItemView,
@@ -90,6 +91,15 @@ import {
 /** Server events after which the questions are read again (D#1 §7.4). */
 export const QNA_EVENTS = ['qna_q_registered', 'qna_answer_registered'] as const
 
+/**
+ * Run events of the Flow, after which the questions are read again too: a card started again, or its new result taking the
+ * line of the one before, ends unanswered questions on any document of the Flow, and no Q&A event tells it. They reach a
+ * window whose card is not the selected one, or that was opened from a notification.
+ */
+export const QNA_RUN_EVENTS = ['graph_run_status_changed', 'graph_node_state_changed'] as const
+
+const THREAD_EVENTS: readonly string[] = [...QNA_EVENTS, ...QNA_RUN_EVENTS]
+
 /** Server events after which the answering guard (AI activity, disposal) is read again. */
 export const QNA_GUARD_EVENTS = ['ai_invoke_started', 'ai_invoke_finished', 'document_explorer_refresh'] as const
 
@@ -97,11 +107,17 @@ export const QNA_GUARD_EVENTS = ['ai_invoke_started', 'ai_invoke_finished', 'doc
 export const qnaGuardMatches: InspectorEventMatch = (frame, scope) => frame.groupId === scope.flowId || (scope.docId !== null && frame.docId === scope.docId)
 
 /**
- * A Q&A event of any document of the target's card, or a Flow-level one. The list and the tab number are read apart, so
- * each of them reads all of its documents again on the same events: neither keeps a question the other no longer has.
+ * A Q&A event of any document of the target's card, a Flow-level one, or a run event of the Flow. The list and the tab
+ * number are read apart, so each of them reads all of its documents again on the same events: neither keeps a question the
+ * other no longer has.
  */
 const qnaCardMatches = (target: () => QnaTarget | null): InspectorEventMatch => (frame, scope) =>
-  inspectorEventMatches(frame, scope) || qnaCardDocuments(target()).some((document) => document.docId === frame.docId)
+  inspectorEventMatches(frame, scope)
+  || ((QNA_RUN_EVENTS as readonly string[]).includes(frame.type) && frame.groupId === scope.flowId)
+  || qnaCardDocuments(target()).some((document) => document.docId === frame.docId)
+
+/** The card's present attempt, or null. */
+const attemptOf = (target: QnaTarget | null): string | null => target?.nodeRun?.attemptId ?? null
 
 interface QnaActivityGuard {
   readonly aiRunning: boolean
@@ -135,6 +151,22 @@ export interface QnaFailure {
 
 export interface QnaAskFailure {
   readonly key: string
+}
+
+/** One read of the state, for a consumer that repeats it apart from the others. */
+export interface QnaRead {
+  readonly status: Readonly<Ref<InspectorResourceStatus>>
+  /** What the last answered read threw, or null; it stays while the read is repeated. */
+  readonly error: Readonly<Ref<unknown>>
+  reload(): Promise<void>
+}
+
+export interface QnaReads {
+  readonly questions: QnaRead
+  /** The document: whether its group is disposed and whether a later document supersedes it. */
+  readonly document: QnaRead
+  /** The AI activity of the Flow. */
+  readonly activity: QnaRead
 }
 
 export interface QnaState {
@@ -171,6 +203,15 @@ export interface QnaState {
   readonly defaultProviderId: ComputedRef<string | null>
   readonly providersStatus: Readonly<Ref<InspectorResourceStatus>>
   reload(): Promise<void>
+  /** The reads `reload` repeats together, each on its own. */
+  readonly reads: QnaReads
+  /** An AI run owned the Flow when its activity was last read. */
+  readonly aiRunning: ComputedRef<boolean>
+  /**
+   * Takes a read of the Flow's AI activity made for several documents, in the order of this document's own reads. When it
+   * says that no run is active, the questions asked of an AI before it wait no longer.
+   */
+  followActivity(read: Promise<ReviewActivity>): Promise<void>
 }
 
 function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, writable: () => QnaFlowWritable | null = () => options.writable ?? null): QnaState {
@@ -180,16 +221,25 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
     target,
     listen,
     read: qaRead,
-    events: QNA_EVENTS,
+    events: THREAD_EVENTS,
     matches: options.history?.() === true ? undefined : qnaCardMatches(target),
   })
+  // A new attempt may also come with a Canvas read before its run event does.
+  watch(
+    () => [target()?.docId ?? null, attemptOf(target())],
+    ([docId, attempt], [docBefore, attemptBefore]) => {
+      if (docId === docBefore && attempt !== attemptBefore) void thread.reload()
+    },
+  )
+  // A read made elsewhere that the next activity read takes instead of asking the server itself (followActivity).
+  let followed: Promise<ReviewActivity> | null = null
   const activityGuard = useInspectorResource<QnaActivityGuard>({
     target,
     listen,
     read: async () => {
       const flowId = target()?.flowId
       if (!flowId) throw new Error('no target Flow')
-      return { aiRunning: (await reviewActivityRead(flowId)).active }
+      return { aiRunning: (await (followed ?? reviewActivityRead(flowId))).active }
     },
     events: QNA_GUARD_EVENTS,
     matches: qnaGuardMatches,
@@ -292,8 +342,8 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
   const errorKey = computed(() => (thread.status.value === 'error' ? qnaErrorKey(qaErrorOf(thread.error.value).kind) : null))
 
   const awaiting = computed<ReadonlySet<number>>(() => {
-    const answered = new Set((readThread.value?.items ?? []).filter(qnaAnswered).map((item) => item.id))
-    return new Set([...requested].filter((id) => !answered.has(id)))
+    const done = new Set((readThread.value?.items ?? []).filter(qnaDone).map((item) => item.id))
+    return new Set([...requested].filter((id) => !done.has(id)))
   })
 
   // The run is over: whatever it answered is in the thread; nothing waits any more.
@@ -303,6 +353,16 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
       if (before && !running) requested.clear()
     },
   )
+
+  async function followActivity(read: Promise<ReviewActivity>): Promise<void> {
+    const waiting = [...requested]
+    followed = read
+    const taken = activityGuard.reload()
+    followed = null
+    await taken
+    // A run that was over before any read saw it running leaves no change to act on (the watch above).
+    if (activityGuard.status.value === 'ready' && activityGuard.data.value?.aiRunning === false) waiting.forEach((id) => requested.delete(id))
+  }
 
   function ready(itemId: number, body: string, picked: readonly string[]): boolean {
     const item = readThread.value?.items.find((candidate) => candidate.id === itemId)
@@ -364,7 +424,7 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
   async function requestAi(itemId: number, providerId: string | null): Promise<boolean> {
     const current = target()
     const item = readThread.value?.items.find((candidate) => candidate.id === itemId)
-    if (!current?.docId || !availability.value.ai_request.enabled || !item || qnaAnswered(item)) return false
+    if (!current?.docId || !availability.value.ai_request.enabled || !item || qnaDone(item)) return false
     const docId = current.docId
     requesting.value = itemId
     aiFailure.value = null
@@ -411,6 +471,9 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
     reload: async () => {
       await Promise.all([thread.reload(), reloadGuard()])
     },
+    reads: { questions: thread, document: documentGuard, activity: activityGuard },
+    aiRunning: computed(() => activityGuard.data.value?.aiRunning === true),
+    followActivity,
   }
 }
 
@@ -489,6 +552,11 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
 
   const state = () => current.value!.state
   const follow = <T>(read: (from: QnaState) => Readonly<Ref<T>>): ComputedRef<T> => computed(() => read(state()).value)
+  const followRead = (name: keyof QnaReads): QnaRead => ({
+    status: follow((from) => from.reads[name].status),
+    error: follow((from) => from.reads[name].error),
+    reload: () => state().reads[name].reload(),
+  })
   return {
     items: follow((from) => from.items),
     availability: follow((from) => from.availability),
@@ -510,6 +578,9 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
     defaultProviderId: follow((from) => from.defaultProviderId),
     providersStatus: follow((from) => from.providersStatus),
     reload: () => state().reload(),
+    reads: { questions: followRead('questions'), document: followRead('document'), activity: followRead('activity') },
+    aiRunning: follow((from) => from.aiRunning),
+    followActivity: (read) => state().followActivity(read),
   }
 }
 
@@ -521,18 +592,19 @@ interface QnaThreads {
 }
 
 /**
- * The questions of several documents of the target's card, read together and again on the Q&A events of the card.
- * The key names the target's document first, so a document joining or leaving the card keeps what is shown.
+ * The questions of several documents of the target's card, read together and again on the Q&A events of the card, on the
+ * run events of its Flow and when the card gets a new attempt.
+ * The key names the target's document first, so a document or an attempt joining or leaving the card keeps what is shown.
  */
 function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly string[], listen?: () => boolean): InspectorResource<QnaThreads> {
   const resource: InspectorResource<QnaThreads> = useInspectorResource<QnaThreads>({
     target: () => {
       const current = target()
       const ids = docIds()
-      return current && ids.length ? { projectId: current.projectId, flowId: current.flowId, docId: [current.docId ?? '', ...ids].join('\n') } : null
+      return current && ids.length ? { projectId: current.projectId, flowId: current.flowId, docId: [current.docId ?? '', attemptOf(current) ?? '', ...ids].join('\n') } : null
     },
     read: async (key) => {
-      const ids = key.split('\n').slice(1)
+      const ids = key.split('\n').slice(2)
       const reads = await Promise.allSettled(ids.map((id) => qaRead(id)))
       const before = resource.data.value?.threads
       const threads = new Map<string, readonly QnaItemFacts[]>()
@@ -549,7 +621,7 @@ function useQnaThreads(target: () => QnaTarget | null, docIds: () => readonly st
       })
       return { threads, error }
     },
-    events: QNA_EVENTS,
+    events: THREAD_EVENTS,
     listen,
     matches: qnaCardMatches(target),
     identity: (key) => key.split('\n', 1)[0] ?? '',
@@ -617,7 +689,7 @@ export function useCardQna(target: () => QnaTarget | null, options: QnaOptions =
 }
 
 /**
- * The Q&A tab number supplier: the questions without an answer in the card's list (useCardQna), read
+ * The Q&A tab number supplier: the questions that still need an answer in the card's list (useCardQna), read
  * on its own and again on the Q&A events. None while there is no target document, before the first read succeeds, or
  * when every question is answered; a failed read again keeps the last known number.
  */
