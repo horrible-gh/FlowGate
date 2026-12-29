@@ -28,6 +28,7 @@ from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.publish import base as base_publish
 from flowgate.delivery.gate.merge.finalize import service as finalize
 from flowgate.delivery.gate.publish import finalize as finalize_publish
+from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.branches import manual_path_policy as policy
@@ -64,7 +65,6 @@ def _public_error(exc: GitServiceError) -> dict:
 def graph_state(group_id: str) -> dict:
     """``run_present``, ``blocker`` (None or a §3-6(3) reason) and ``gate_open`` (info only)."""
     from flowgate.flow.graph.store import run_store
-    from flowgate.flow.graph.ports import graph_execution_hooks
     try:
         run = run_store.active_run(group_id)
     except Exception:

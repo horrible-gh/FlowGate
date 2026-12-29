@@ -115,6 +115,14 @@ def undecided_policy():
 
 
 @pytest.fixture
+def short_flow_guard_wait(monkeypatch):
+    """The Flow guard's in-process lock is given up after 50 ms instead of ``flow_guard.FLOW_LOCK_WAIT_SEC``."""
+    from flowgate.flow.graph.canvas import flow_guard
+
+    monkeypatch.setattr(flow_guard, "FLOW_LOCK_WAIT_SEC", 0.05)
+
+
+@pytest.fixture
 def unreadable_start_document(monkeypatch):
     from flowgate.flow.graph.engine.nodes import ai_node_starter
 
