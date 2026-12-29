@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { elementSize } from '@testkit/browser/elementSize'
 import { apiFake } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
 import {
@@ -81,6 +82,19 @@ describe('the kind badge and its menu', () => {
     expect(server.documentReads(ROOT_R)[0]?.query).toEqual({ include: 'root_conversion' })
     expect(server.activityReads()[0]?.query).toEqual({ group_id: FLOW })
     expect(screen.line().exists()).toBe(false)
+  })
+
+  it('opens the menu from the left edge of the badge, away from the project list', async () => {
+    kindSwitchServer()
+    const screen = await mountSwitch()
+    elementSize(screen.openButton().element, { left: 300, top: 60, width: 80, height: 22 })
+
+    await screen.openButton().trigger('click')
+    await settle(2)
+
+    const menu = menuItem('B')!.closest<HTMLElement>('[role="menu"]')!
+    expect(menu.style.left).toBe('300px')
+    expect(menu.style.transform).toBe('')
   })
 
   it('offers the way back on a B root', async () => {

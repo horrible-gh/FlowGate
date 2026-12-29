@@ -2,6 +2,7 @@ import { h } from 'vue'
 import { describe, expect, it } from 'vitest'
 import Dropdown from '@/components/ui/Dropdown.vue'
 import { allocateOverlayZIndex } from '@/core/overlay/zIndex'
+import { elementSize } from '@testkit/browser/elementSize'
 import { mountApp } from '@testkit/mount/mountApp'
 import { settle } from '@testkit/time/settle'
 
@@ -9,8 +10,9 @@ const MENU = '.ui-dropdown-menu'
 
 // The caller wires the scoped `toggle` and `triggerAttrs` onto its own trigger element. The menu is teleported to
 // <body>, so it is looked up on the document rather than inside the mounted wrapper.
-function mountDropdown() {
+function mountDropdown(props: { align?: 'start' | 'end' } = {}) {
   return mountApp(Dropdown, {
+    props,
     slots: {
       trigger: (scope: { toggle: () => void; triggerAttrs: Record<string, string> }) =>
         h('button', { class: 'trigger', ...scope.triggerAttrs, onClick: scope.toggle }, 'Open'),
@@ -77,7 +79,23 @@ describe('Dropdown', () => {
   it('carries no Project, Git or AI menu content of its own, so items come entirely from the slot', async () => {
     const { wrapper } = await mountDropdown()
     expect(wrapper.find('.trigger').exists()).toBe(true)
-    expect(Object.keys(wrapper.props())).toHaveLength(0)
+    expect(Object.keys(wrapper.props())).toEqual(['align'])
+  })
+
+  it.each([
+    { align: undefined, left: '150px', transform: 'translateX(-100%)' },
+    { align: 'end', left: '150px', transform: 'translateX(-100%)' },
+    { align: 'start', left: '100px', transform: '' },
+  ] as const)('lines the menu up with the trigger edge for align $align', async ({ align, left, transform }) => {
+    const { wrapper } = await mountDropdown({ align })
+    elementSize(wrapper.get('.trigger').element, { left: 100, top: 20, width: 50, height: 22 })
+
+    await wrapper.get('.trigger').trigger('click')
+
+    const menu = document.querySelector<HTMLElement>(MENU)!
+    expect(menu.style.left).toBe(left)
+    expect(menu.style.top).toBe('48px')
+    expect(menu.style.transform).toBe(transform)
   })
 
   it('does not double-toggle when the caller binds the scoped toggle directly to the trigger click', async () => {

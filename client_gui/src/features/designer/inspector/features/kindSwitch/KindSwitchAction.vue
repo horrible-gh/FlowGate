@@ -20,7 +20,7 @@
     data-test="inspector-kind-switch"
     :data-busy="busy ? 'true' : 'false'"
   >
-    <Dropdown :key="menuContext">
+    <Dropdown :key="menuContext" align="start">
       <template #trigger="{ toggle, triggerAttrs }">
         <button
           type="button"
