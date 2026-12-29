@@ -512,13 +512,15 @@ def _convert_by_succession(doc: dict, judged: Judgement, actor: Optional[str]) -
 # ── console read ────────────────────────────────────────────────
 
 def document_conversion_items(doc: dict) -> dict:
-    """``converted_from`` / ``converted_to`` unfolded from ``meta`` and the live root of an R/B document."""
+    """``converted_from`` / ``converted_to`` unfolded from ``meta``, the earlier documents of the succession chain
+    (their questions and answers stay on them) and the live root of an R/B document."""
     live = None
     if live_root.is_root_type(doc):
         live = live_root.live_end_doc_id(doc) if live_root.is_succeeded_root(doc) else doc.get("doc_id")
     return {
         "converted_from": live_root.conversion_mark(doc, "converted_from"),
         "converted_to": live_root.conversion_mark(doc, "converted_to"),
+        "converted_predecessors": live_root.succession_predecessors(doc),
         "live_root_doc_id": live,
     }
 

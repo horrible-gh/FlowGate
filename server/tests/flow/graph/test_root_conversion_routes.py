@@ -127,6 +127,24 @@ def test_a_root_converted_there_and_back_is_a_requirement_again(client, flow, re
     assert flow_graph.node_row(resting["run_id"], resting["keys"]["r"])["result_doc_id"] == back
 
 
+def test_the_new_root_names_the_earlier_ones_whose_answers_stay_readable(client, resting, admin_user):
+    def predecessors(doc_id):
+        return client.get(f"/api/v1/documents/{doc_id}").json()["converted_predecessors"]
+
+    first = resting["root"]
+    item = flow_card.question(first, admin_user)
+    answered = client.post(f"/api/v1/q/{first}/items/{item}/answers", json={"body": "Port 9090."})
+    assert answered.status_code in (200, 201), answered.text
+    assert predecessors(first) == []
+
+    bug = converted(client, first, "B")
+    back = converted(client, bug, "R")
+
+    assert (predecessors(back), predecessors(bug), predecessors(first)) == ([bug, first], [first], [])
+    kept = client.get(f"/api/v1/q/{first}").json()["qa"]["items"]
+    assert [(row["id"], [answer["body"] for answer in row["answers"]]) for row in kept] == [(item, ["Port 9090."])]
+
+
 def test_a_root_document_beside_the_start_card_is_refused_and_told_before(client, flow, admin_user, storage_root,
                                                                           resting):
     other = flow_card.standalone_document(flow, admin_user, title="Another", type_code="R")["doc_id"]

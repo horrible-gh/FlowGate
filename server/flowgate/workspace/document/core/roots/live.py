@@ -122,8 +122,30 @@ def in_succession_chain(doc: Optional[dict]) -> bool:
         return False
     if conversion_mark(doc, "converted_from") is not None:
         return True
+    return bool(_handed_over_to(doc["doc_id"]))
+
+
+def _handed_over_to(doc_id: str) -> list[str]:
+    """The documents a succession handed over to ``doc_id`` directly."""
     from flowgate.infra.db.connection import get_store
 
     _d = tables.documents.c
-    rows = get_store()._fetch_all(sa.select(_d.doc_id, _d.meta).where(_d.superseded_by == doc["doc_id"]))
-    return any(conversion_mark(row, "converted_to") is not None for row in rows or [])
+    rows = get_store()._fetch_all(
+        sa.select(_d.doc_id, _d.meta).where(_d.superseded_by == doc_id).order_by(_d.doc_id))
+    return [row["doc_id"] for row in rows or [] if conversion_mark(row, "converted_to") is not None]
+
+
+def succession_predecessors(doc: Optional[dict]) -> list[str]:
+    """Every earlier document of a root's succession chain, the nearest first; ``[]`` for any other document.
+
+    A document replaced without a succession mark is no predecessor, and a cycle ends the walk."""
+    if not is_root_type(doc) or not doc.get("doc_id"):
+        return []
+    found: list[str] = []
+    pending = [doc["doc_id"]]
+    while pending:
+        for doc_id in _handed_over_to(pending.pop(0)):
+            if doc_id != doc["doc_id"] and doc_id not in found:
+                found.append(doc_id)
+                pending.append(doc_id)
+    return found

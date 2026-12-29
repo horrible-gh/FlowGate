@@ -90,9 +90,9 @@ def get_document(
 ) -> dict:
     """Fetch a single document.
 
-    For root conversion, ``converted_from`` / ``converted_to`` / ``live_root_doc_id`` are added, and with
-    ``include=root_conversion`` the R↔B conversion judgement for the other root type (a pure read). Without the
-    query the judgement is not computed.
+    For root conversion, ``converted_from`` / ``converted_to`` / ``converted_predecessors`` / ``live_root_doc_id``
+    are added, and with ``include=root_conversion`` the R↔B conversion judgement for the other root type (a pure
+    read). Without the query the judgement is not computed.
     """
     doc = document_service.get_document(doc_id)
     if doc is None:
