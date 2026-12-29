@@ -34,7 +34,7 @@ def select_tools(run: dict, setup: LoopSetup, state: LoopState, this_turn: LoopT
         tool_specs = setup.chat_tool_specs
         tool_name, tool_desc, tool_schema = tool_specs, "", {}
     elif setup.is_chat:
-        tool_specs = _chat_tool_definitions()
+        tool_specs = _chat_tool_definitions(run)
         if not setup.chat_commands_offered:
             tool_specs = [spec for spec in tool_specs if spec["name"] != chat_command_service.TOOL_NAME]
         tool_name, tool_desc, tool_schema = tool_specs, "", {}
@@ -45,7 +45,8 @@ def select_tools(run: dict, setup: LoopSetup, state: LoopState, this_turn: LoopT
     elif run.get("action_scope") == "workflow_decide" or not run.get("doc_ref"):
         # Compatibility for the post-decision continuation and old isolated harnesses.
         # Production document runs always carry doc_ref and take the mediated registry.
-        tool_name, tool_desc, tool_schema = _REGISTER_TOOL_NAME, _REGISTER_TOOL_DESC, _REGISTER_TOOL_SCHEMA
+        tool_name, tool_desc = _REGISTER_TOOL_NAME, _REGISTER_TOOL_DESC
+        tool_schema = api_server_tools.register_schema(run, "new", _REGISTER_TOOL_SCHEMA)
     else:
         try:
             tool_specs = api_server_tools.definitions_for_run(run)

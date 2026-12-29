@@ -267,6 +267,15 @@ export default {
       secret_set: '등록됨',
       secret_unset: '등록 안 됨',
     },
+    commit_message: {
+      title: '커밋 메시지',
+      format: '형식',
+      default: '기본 · type(scope): summary',
+      custom: '사용자 입력',
+      style: '커밋 메시지 스타일',
+      hint: '예: 한글로, [기능] 내용',
+      too_long: '{max}자까지 입력할 수 있습니다',
+    },
     errors: {
       bad_response: '서버 응답에 필요한 값이 없습니다.',
       unauthorized: '로그인이 필요하거나 세션이 만료되어 프로젝트 목록을 불러오지 못했습니다.',
@@ -278,6 +287,9 @@ export default {
       git_unauthorized: '로그인이 필요하거나 세션이 만료되어 Git 설정을 불러오지 못했습니다.',
       git_forbidden: '이 프로젝트의 Git 설정을 볼 권한이 없습니다.',
       git_failed: 'Git 설정을 불러오지 못했습니다.',
+      commit_message_unauthorized: '로그인이 필요하거나 세션이 만료되어 커밋 메시지 설정을 불러오지 못했습니다.',
+      commit_message_forbidden: '이 프로젝트의 커밋 메시지 설정을 볼 권한이 없습니다.',
+      commit_message_failed: '커밋 메시지 설정을 불러오지 못했습니다.',
     },
   },
   security: {

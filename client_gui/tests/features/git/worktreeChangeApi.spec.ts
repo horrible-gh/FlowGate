@@ -39,6 +39,18 @@ describe('commit, revert, remove and suggest', () => {
     expect(result).toMatchObject({ commitSha: 'c'.repeat(40), commit: 'ccccccc', subject: 'fix: a', committedPaths: ['src/a.ts'], committedCount: 1, statusError: null })
   })
 
+  it('a draft in my commit message style is read with its mark and committed with it', async () => {
+    const message = '[시작] 등록\n\n- 본문'
+    apiFake.on(SUGGEST, apiFake.ok({ ok: true, result: { suggested: message, styled: true, provider_id: 'opus', staged_count: 1, input_truncated: false, head: 'h1', index_token: 'ix-1' } }))
+    await expect(suggestWorktreeCommitMessage(G, 'opus')).resolves.toMatchObject({ suggested: message, styled: true })
+    apiFake.on(
+      COMMIT,
+      apiFake.ok({ ok: true, result: { commit_sha: 'c'.repeat(40), commit: 'ccccccc', subject: '[시작] 등록', committed_paths: [], committed_count: 1, status: rawWorktreeStatus(), status_error: null } }),
+    )
+    await commitWorktree(G, message, 'ix-1', true)
+    expect((await lastRequest()).body).toEqual({ message, index_token: 'ix-1', styled: true })
+  })
+
   it('commit refusals carry the per-class counts', async () => {
     apiFake.on(
       COMMIT,

@@ -65,9 +65,10 @@ class CancelSignal:
 
 
 class FlowGateHttp:
-    """FlowGate's own address: records every request and answers from a queue (default 200 ``{"ok": true}``)."""
+    """FlowGate's own address: records every request and answers from a queue (default 200 ``{"ok": true}``), or with
+    what ``forward(request)`` answers."""
 
-    def __init__(self):
+    def __init__(self, forward: Optional[Callable[[dict], tuple[int, dict]]] = None):
         self.requests: list[dict] = []
         self._answers: list[tuple[int, dict]] = []
         owner = self
@@ -78,7 +79,10 @@ class FlowGateHttp:
                 owner.requests.append({"method": self.command, "path": self.path,
                                        "token": (self.headers.get("Authorization") or "").removeprefix("Bearer "),
                                        "body": json.loads(raw) if raw else None})
-                status, payload = owner._answers.pop(0) if owner._answers else (200, {"ok": True})
+                if forward is not None:
+                    status, payload = forward(owner.requests[-1])
+                else:
+                    status, payload = owner._answers.pop(0) if owner._answers else (200, {"ok": True})
                 data = json.dumps(payload).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
@@ -124,6 +128,7 @@ class ModelRequest:
     tools: Any              # the tool names offered, or the one forced tool's name
     forced: bool
     extra: dict
+    schema: Any = None      # the input schema of the one forced tool
 
 
 class ApiLoop:
@@ -231,7 +236,7 @@ class ApiLoop:
         self.conversation = conversation
         tools = [spec["name"] for spec in tool_name] if isinstance(tool_name, list) else tool_name
         self.requests.append(ModelRequest(adapter, base_url, model, key, copy.deepcopy(conversation), timeout,
-                                          tools, force_tool, extra))
+                                          tools, force_tool, extra, tool_schema))
         if not self._turns:
             self.unscripted += 1
             raise AssertionError("the loop called the model more often than the test scripted")

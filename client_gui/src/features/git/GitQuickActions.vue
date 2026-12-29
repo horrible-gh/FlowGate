@@ -96,7 +96,7 @@
         <template v-if="!active && !lockText && files.length">
           <div class="bar">
             <button type="button" class="tb gq-ghost" data-test="git-files-toggle" :aria-expanded="filesOpen" @click="filesOpen = !filesOpen">{{ words.pickFiles }}<GitIcon name="down" :size="12" /></button>
-            <input class="inp" data-test="git-message" :value="wt.state.message" :disabled="busy" :placeholder="words.message" :aria-label="words.message" @input="wt.setMessage(($event.target as HTMLInputElement).value)" />
+            <component :is="wt.state.suggestion?.styled ? 'textarea' : 'input'" class="inp" data-test="git-message" :value="wt.state.message" :disabled="busy" :placeholder="words.message" :aria-label="words.message" @input="typeWorktreeMessage(wt, $event)" @compositionend="typeWorktreeMessage(wt, $event)" />
           </div>
           <template v-if="filesOpen">
             <div v-if="files.length > 8" class="bar"><input v-model="search" class="inp" data-test="git-file-search" :placeholder="words.search" :aria-label="words.search" /><span class="cnt">{{ filteredFiles.length }}/{{ files.length }}</span></div>
@@ -152,7 +152,7 @@
             </label>
           </div>
           <div class="bar">
-            <input class="inp" :value="wt.state.message" :placeholder="words.commitMessage" :aria-label="words.commitMessage" @input="wt.setMessage(($event.target as HTMLInputElement).value)" />
+            <component :is="wt.state.suggestion?.styled ? 'textarea' : 'input'" class="inp" :value="wt.state.message" :placeholder="words.commitMessage" :aria-label="words.commitMessage" @input="typeWorktreeMessage(wt, $event)" @compositionend="typeWorktreeMessage(wt, $event)" />
             <button type="button" class="ib pri" data-test="git-action-commit" :disabled="disabled || !selectedCount || !wt.state.message.trim()" :title="words.commit" :aria-label="words.commit" @click="commitNow"><GitIcon name="ok" /></button>
           </div>
         </div>
@@ -247,6 +247,7 @@ import CopyButton from '../../components/ui/CopyButton.vue'
 import ModalShell from '../../components/ui/ModalShell.vue'
 import { executionSteps, type GitConflictAi, type GitExecutionScope, type GitExecutionStep } from './gitExecution'
 import { worktreeErrorOf } from './api'
+import { typeWorktreeMessage } from './worktreeScreen'
 import type { MergeRollbackView, WorktreeFile, WorktreeSelection } from './types'
 import { nothingToMerge } from './mergeNeed'
 // Restore focus on the replacement toggle after Vue updates the DOM.
@@ -738,6 +739,7 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .chain .ar { flex:0 1 14px; min-width:5px; height:1px; background:var(--fg2-theme-line-strong, #3b5474) }
 .bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
 .inp { flex:1; height:26px; border:1px solid var(--fg2-field-line, #2a3a52); border-radius:var(--fg2-theme-r, 6px); background:var(--fg2-field, #0d1726); color:var(--fg2-theme-text, #eef5ff); padding:0 8px; font:inherit; font-size:12px; min-width:0 }
+textarea.inp { height:auto; min-height:72px; padding:5px 8px; line-height:1.5; resize:vertical }
 .inp::placeholder { color:var(--fg2-theme-muted, #6f839d) }
 .cnt { font-size:11px; color:var(--fg2-theme-muted, #8ea3bd); white-space:nowrap }
 .list { max-height:192px; overflow:auto; border:1px solid var(--fg2-theme-line, #1b2b42); border-radius:var(--fg2-theme-r, 6px); background:var(--fg2-field, #08111d) }

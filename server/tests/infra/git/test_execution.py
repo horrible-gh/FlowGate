@@ -7,6 +7,7 @@ from flowgate.delivery.gate.merge import review  # noqa: F401
 from flowgate.delivery.gate.jobs import runner, store as job_store
 from flowgate.infra.git import execution
 from flowgate.infra.git.credentials import GitServiceError
+from testkit.seed import commit_styles
 
 
 @pytest.fixture
@@ -66,6 +67,22 @@ def test_commit_run_waits_then_commits_the_selection_and_completes(dirty):
     assert dirty.work("rev-parse", "HEAD^") == before
     assert dirty.work("log", "-1", "--format=%s") == "add notes"
     assert dirty.work("status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("styled, expected", [
+    (True, commit_styles.MESSAGE), (False, " ".join(commit_styles.MESSAGE.split()))], ids=["styled", "typed"])
+def test_message_keeps_its_lines_only_when_it_was_written_in_a_style(dirty, styled, expected):
+    view = start(dirty, message=commit_styles.MESSAGE, styled=styled)
+    assert run_job(view["jobId"])["status"] == "succeeded"
+    assert dirty.work("log", "-1", "--format=%B").strip() == expected
+
+
+def test_styled_message_with_a_control_character_at_its_end_stops_the_run(dirty):
+    before = dirty.work("rev-parse", "HEAD")
+    view = start(dirty, message="subject\n\nbody\v", styled=True)
+    job = run_job(view["jobId"])
+    assert (job["status"], job["last_error_code"]) == ("failed", "invalid_request")
+    assert dirty.work("rev-parse", "HEAD") == before
 
 
 def test_same_request_returns_the_same_run_and_changed_inputs_conflict(dirty):

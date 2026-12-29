@@ -1,18 +1,21 @@
 <template>
   <div class="gw-commit" data-test="git-commit-bar">
     <div class="gw-commit-row">
-      <input
-        type="text"
+      <!-- An AI draft in my commit message style may have several lines, so it gets a box of its own height. -->
+      <component
+        :is="styled ? 'textarea' : 'input'"
+        :type="styled ? undefined : 'text'"
         class="gw-input gw-commit-input"
+        :class="{ 'is-lines': styled }"
         data-test="git-commit-message"
         :placeholder="t('gui.git.worktree.message_placeholder')"
         :aria-label="t('gui.git.worktree.message_placeholder')"
-        :maxlength="WORKTREE_MESSAGE_MAX"
         :value="wt.state.message"
         :disabled="inputDisabled"
         :title="inputDisabled ? tip(reasons.commit, null) : undefined"
-        @input="wt.setMessage(($event.target as HTMLInputElement).value)"
-        @keydown.enter.prevent
+        @input="typeWorktreeMessage(wt, $event)"
+        @compositionend="typeWorktreeMessage(wt, $event)"
+        @keydown.enter="onEnter"
       />
       <button
         type="button"
@@ -62,8 +65,9 @@
 // area alone lets a commit block (empty message aside) close 🤖 too, with the commit's reason.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useGitWorktree, WORKTREE_MESSAGE_MAX } from './gitWorktreeSession'
+import { useGitWorktree } from './gitWorktreeSession'
 import { reasonMessage, type WorktreeReason } from './worktreeReasons'
+import { typeWorktreeMessage } from './worktreeScreen'
 
 const { t } = useI18n()
 const { worktree: wt, confirm } = useGitWorktree()
@@ -71,6 +75,12 @@ const { worktree: wt, confirm } = useGitWorktree()
 const reasons = computed(() => wt.reasons.value)
 const staged = computed(() => wt.state.status?.counts.staged ?? 0)
 const notice = computed(() => wt.state.notices.commit ?? null)
+const styled = computed(() => wt.state.suggestion?.styled === true)
+
+// Enter never commits; in a message of several lines it is a line break.
+function onEnter(event: Event): void {
+  if (!styled.value) event.preventDefault()
+}
 
 const suggestionLine = computed(() => {
   const suggestion = wt.state.suggestion
