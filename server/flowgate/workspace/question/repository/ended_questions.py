@@ -1,7 +1,8 @@
 """Unanswered questions that ended because their card was started again.
 
-One judgment for every reader: the open-question list (notifications, dashboard) leaves these questions out, and the
-Q&A tree of a document marks them (``ended``) for the card's Q&A tab.
+One judgment for every reader: the open-question list (notifications, dashboard) and a card's question mark leave these
+questions out; the Q&A tree of a document (the card's Q&A tab) and what an AI reads of a document's Q&A mark them
+(``ended``).
 
 A question ends when all of this is on record:
 
@@ -42,6 +43,8 @@ _i = tables.graph_document_recovery_items.c
 _t = tables.tokens.c
 _w = tables.workflow_events.c
 _d = tables.documents.c
+_q = tables.questions.c
+_qi = tables.question_items.c
 
 
 def ended_item_ids(items: Iterable[dict]) -> set[int]:
@@ -94,6 +97,15 @@ def ended_items_of_document(doc_id: str, items: Iterable[dict]) -> set[int]:
     return ended_item_ids({"item_id": item["id"], "doc_id": doc_id, "group_id": row.get("group_id"),
                            "asker_kind": item.get("asker_kind"), "asker_ai_run_id": item.get("asker_ai_run_id")}
                           for item in waiting)
+
+
+def unanswered_of_flow(group_id: str) -> list[dict]:
+    """Every unanswered question on the Flow's documents as ``ended_item_ids`` takes them, the ended ones included."""
+    return get_store()._fetch_all(
+        sa.select(_qi.id.label("item_id"), _q.doc_id, _d.group_id, _qi.asker_kind, _qi.asker_ai_run_id)
+        .select_from(tables.documents).join(tables.questions, _q.doc_id == _d.doc_id)
+        .join(tables.question_items, _qi.question_id == _q.id)
+        .where(_d.group_id == group_id, _qi.answer_count == 0))
 
 
 def documents_left_behind(group_id: str, doc_ids: Iterable[str]) -> dict[str, str]:
