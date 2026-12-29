@@ -188,12 +188,27 @@ describe('chat settings / mention', () => {
       caseSelfCheckAutoApprove: false,
       edgeContextLevel: 'base',
       edgeContextName: null,
+      commitMessageMode: 'default',
+      commitMessageStyle: '',
+      commitMessageStyleMax: 1000,
       timeoutSeconds: null,
       commandTimeoutSeconds: null,
       cardFollowupLimit: null,
       providerId: null,
     })
     expect(lastSent('GET', '/api/v1/me/chat-settings').query).toEqual({})
+  })
+
+  it('reads my commit message style and the limit of its text; an unknown mode is the default', async () => {
+    const read = async (commit_message_mode: string) => {
+      apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({
+        settings: { commit_message_mode, commit_message_style: '한국어로\n본문은 목록' }, domain: { commit_message_style_max: 500 },
+      }))
+      const settings = await fetchChatSettings()
+      return [settings.commitMessageMode, settings.commitMessageStyle, settings.commitMessageStyleMax]
+    }
+    expect(await read('custom')).toEqual(['custom', '한국어로\n본문은 목록', 500])
+    expect(await read('weird')).toEqual(['default', '한국어로\n본문은 목록', 500])
   })
 
   it('reads my execution limits and the Flow AI from /me/chat-settings', async () => {

@@ -116,3 +116,24 @@ def merge_workspace_steps(monkeypatch):
 
     monkeypatch.setattr(target_workspace, "_timed_git", spy)
     return steps
+
+
+@pytest.fixture
+def commit_answer(monkeypatch):
+    """``commit_answer(text, truncated=False)``: the AI asked for a commit message answers ``text``. Returns the list
+    its calls are added to, each ``{"prompt", "max_tokens"}``."""
+    from flowgate.ai.invoke.engine import runtime
+    from flowgate.ai.providers import connection_test
+
+    def answer(text: str, *, truncated: bool = False) -> list[dict]:
+        calls: list[dict] = []
+
+        def execute(subject, prompt, handle, timeout, *, max_tokens):
+            calls.append({"prompt": prompt, "max_tokens": max_tokens})
+            return runtime.ProbeOutcome(runtime.PROBE_OK, text=text, truncated=truncated)
+
+        monkeypatch.setattr(connection_test, "resolve_subject", lambda project_id, provider_id, **options: provider_id)
+        monkeypatch.setattr(connection_test, "execute_prompt", execute)
+        return calls
+
+    return answer

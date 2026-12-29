@@ -392,6 +392,13 @@ export default {
       edge_mid_title: 'Explains why, offers an alternative and agrees with you',
       edge_high: 'High',
       edge_high_title: 'Does not do it until you allow it',
+      // how the AI writes my commit messages (mine for every chat).
+      commit_message: 'Commit message',
+      commit_message_default: 'Default · type(scope): summary',
+      commit_message_custom: 'Custom',
+      commit_message_style: 'Commit message style',
+      commit_message_hint: 'e.g. [feature] what changed, under 50 characters',
+      commit_message_too_long: 'Up to {max} characters',
       // card follow-up (Chat tab): [3][times ▾ / off].
       card_followup: 'Card follow-up',
       card_followup_times: 'times',

@@ -10,11 +10,15 @@ anything -- the chat stays a chat:
 
 1. The AI names the commit message. A chat AI that changed source sends
    ``commit_message`` with its reply turn (the worker turn route, or the API worker's
-   ``send_chat_reply`` tool); :func:`record_message` keeps it on the live run.
+   ``send_chat_reply`` tool); :func:`receive_message` reads it once per request and
+   :func:`record_message` keeps it on the live run. A person who
+   wrote a commit message style gets the AI's message as it was written, its lines included.
    this is enforced, not asked. An edit-mode chat reply that
    arrives without a message while the worktree holds changes the run end would commit
    is refused (422 ``commit_message_required``, :func:`message_required_paths`), dry runs
-   included. The AI resends with a message; nothing is registered meanwhile.
+   included. The AI resends with a message; nothing is registered meanwhile. A message in the
+   person's style that holds a control character is refused the same way
+   (422 ``invalid_commit_message``, :func:`message_problem`).
 2. When an edit-mode chat run ends (its token held ``source_access=read_write``),
    FlowGate commits the group worktree (:func:`commit_on_finalize`) with that message.
    Without one (a change made after the reply, say), FlowGate writes a plain subject from
@@ -41,8 +45,11 @@ no managed worktree) is outside the rule. Nothing here ever raises into the run.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
+
+from flowgate.shared import ai_run_ports, commit_style
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +64,7 @@ EXCLUDED_ONLY = "excluded_only"
 STEP_MISSING = "chat_edge_step_missing"
 # The reply refusal (rule 1).
 MESSAGE_REQUIRED_CODE = "commit_message_required"
+MESSAGE_INVALID_CODE = "invalid_commit_message"
 
 SYSTEM_DISPLAY_NAME = "FlowGate"
 
@@ -118,6 +126,35 @@ def normalize_message(raw: Optional[str]) -> Optional[str]:
     return text[:gs.COMMIT_SUBJECT_MAX].rstrip() or None
 
 
+@dataclass(frozen=True)
+class ReceivedMessage:
+    """The commit message of one reply request and the style (``""``: the default format) it was read by.
+
+    ``problem``: why the message is not taken (``commit_style.CONTROL_CHARACTER``); ``text`` is None then."""
+
+    text: Optional[str]
+    style: str
+    problem: Optional[str] = None
+
+    @property
+    def styled(self) -> bool:
+        return bool(self.style)
+
+
+def receive_message(token: Optional[dict], raw: Optional[str]) -> ReceivedMessage:
+    """What the call of ``token`` sent, by the style its person has now. With a style the lines stay as they are; a
+    long one is cut like the other one, one with a control character is not taken (``problem``).
+
+    Read once per request: the check before the reply is stored and the record after it get the same answer, whatever
+    the person changes in between."""
+    style = ai_run_ports.chat_commit_style((token or {}).get("issued_to"))
+    if not style:
+        return ReceivedMessage(normalize_message(raw), "")
+    if commit_style.has_control(raw):
+        return ReceivedMessage(None, style, commit_style.CONTROL_CHARACTER)
+    return ReceivedMessage((commit_style.fit(raw) or None) if isinstance(raw, str) else None, style)
+
+
 def commit_subject(group_id: str, message: str) -> str:
     """The AI's words as the subject. A message that is not ``type(scope): summary`` yet
     gets the group's conventional type in front, the way a TR draft does."""
@@ -143,12 +180,12 @@ def _commit_type(group_id: str) -> str:
         return "chore"
 
 
-def record_message(token: dict, raw: Optional[str]) -> Optional[str]:
+def record_message(token: dict, received: ReceivedMessage) -> Optional[str]:
     """Rule 1: keep the commit message a chat AI sent with its reply on its live run.
 
     Only a chat token that may change source (``source_access=read_write``) and is bound
     to a live run records one; anything else is ignored. Returns what was recorded."""
-    message = normalize_message(raw)
+    message = received.text
     if message is None or not token or token.get("action_scope") != "chat":
         return None
     if token.get("source_access") != "read_write":
@@ -164,7 +201,8 @@ def record_message(token: dict, raw: Optional[str]) -> Optional[str]:
         return None
     if run is None or run.get("status") == "finished":
         return None
-    run["chat_commit_message"] = message
+    # How it is committed is settled here: a setting changed before the run end changes nothing about it.
+    run["chat_commit_message"], run["chat_commit_styled"] = message, received.styled
     return message
 
 
@@ -262,16 +300,24 @@ def excluded_paths(root: Path) -> list[str]:
     return sorted(artifacts)
 
 
-def message_required_paths(token: Optional[dict], raw: Optional[str]) -> list[str]:
+def _may_name_a_commit(token: Optional[dict]) -> bool:
+    """The commit message of this call counts: an edit-mode chat token."""
+    return bool(token) and token.get("action_scope") == "chat" and token.get("source_access") == "read_write"
+
+
+def message_problem(token: Optional[dict], received: ReceivedMessage) -> Optional[str]:
+    """Why the commit message this reply sent makes it a refusal, or None. Where the message is ignored, so is this."""
+    return received.problem if _may_name_a_commit(token) else None
+
+
+def message_required_paths(token: Optional[dict], received: ReceivedMessage) -> list[str]:
     """Rule 1 enforced: the paths that make this reply's missing commit message a refusal.
 
     Empty -- the reply goes through -- when a message was sent, when the token is not an
     edit-mode chat token, when the group has no Git, or when the run end would commit
     nothing. Git trouble never refuses a reply (empty, logged): the run end still
     commits with a plain subject and says so."""
-    if normalize_message(raw) is not None or not token:
-        return []
-    if token.get("action_scope") != "chat" or token.get("source_access") != "read_write":
+    if received.text is not None or not _may_name_a_commit(token):
         return []
     group_id = token.get("group_id")
     if not group_id:
@@ -316,8 +362,11 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
             finalize_steps.record_deferred_source(run)  # before anything is committed
         message = run.get("chat_commit_message")
         source = "ai" if message else "fallback"
+        styled = bool(run.get("chat_commit_styled"))
 
         def subject_for(pending: list[str]) -> str:
+            if message and styled:
+                return message
             return commit_subject(group_id, message) if message else fallback_subject(group_id, len(pending))
 
         taken: dict = {}
@@ -390,7 +439,7 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
         result = {
             "committed": bool(outcome.get("committed")),
             "commit": outcome.get("commit"), "commit_sha": outcome.get("commit_sha"),
-            "subject": outcome.get("subject") or subject, "message_source": source,
+            "subject": outcome.get("subject") or commit_style.subject_of(subject), "message_source": source,
             "skipped_reason": outcome.get("skipped_reason"),
         }
         files = committed if result["committed"] else pending

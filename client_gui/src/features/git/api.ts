@@ -650,10 +650,12 @@ export function unstageWorktree(
 
 /**
  * E4 — commit exactly what is staged in the Group worktree (no Base, no merge, no push). The
- * message goes out as typed: the server normalizes it and is the one that refuses a blank one.
+ * message goes out as typed: the server normalizes it and is the one that refuses a blank one. `styled`: an AI draft
+ * in my commit message style, whose lines the server keeps.
  */
-export async function commitWorktree(groupId: string, message: string, indexToken: string | null): Promise<WorktreeCommitResult> {
+export async function commitWorktree(groupId: string, message: string, indexToken: string | null, styled = false): Promise<WorktreeCommitResult> {
   const body: Record<string, unknown> = { message }
+  if (styled) body.styled = true
   if (indexToken) body.index_token = indexToken
   const raw = await resultOf(() => postRequest<ResultEnvelope>(`${worktreePath(groupId)}/commit`, body))
   const paths = strList(raw.committed_paths)
@@ -694,13 +696,14 @@ export function removeWorktreeFiles(groupId: string, paths: string[], worktreeTo
   return changeFiles(groupId, 'remove', paths, worktreeToken)
 }
 
-/** E7 — an AI draft of the commit subject from the staged snapshot. Commits nothing. */
+/** E7 — an AI draft of the commit message from the staged snapshot. Commits nothing. */
 export async function suggestWorktreeCommitMessage(groupId: string, providerId: string): Promise<WorktreeCommitSuggestion> {
   const raw = await resultOf(() =>
     postRequest<ResultEnvelope>(`${worktreePath(groupId)}/commit-message/suggest`, { provider_id: providerId }),
   )
   return {
     suggested: str(raw.suggested) ?? '',
+    ...(raw.styled === true ? { styled: true as const } : {}),
     providerId: str(raw.provider_id),
     stagedCount: num(raw.staged_count),
     inputTruncated: flag(raw.input_truncated),

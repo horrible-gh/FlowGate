@@ -13,6 +13,7 @@ from typing import Any, Optional
 # higher layer stays in one file.
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.delivery.gate.merge import review as git_service
+from flowgate.shared import commit_style
 
 
 def doc_code(doc: Optional[dict]) -> str:
@@ -44,13 +45,27 @@ def _tr_commit_type(group_id: Optional[str]) -> str:
     return "chore"
 
 
+def commit_text(doc: dict) -> str:
+    """What the commit of the TR says: the whole message when it was received with the person's commit message style,
+    as it was written; else :func:`commit_subject`."""
+    return _styled_message(doc) or commit_subject(doc)
+
+
+def _styled_message(doc: dict) -> str:
+    return commit_style.fit(doc.get("commit_message")) if commit_style.is_marked(doc) else ""
+
+
 def commit_subject(doc: dict) -> str:
     """Use an ASCII draft, or a typed fallback identifying the TR and group.
 
     Conventional drafts are preserved. Other valid drafts receive the TR-only
     root type. Missing, non-ASCII and oversized drafts use a deterministic
     fallback without translation; finalize and chat type rules are unchanged.
+    A message received with a commit message style keeps its first line as it is.
     """
+    styled = _styled_message(doc)
+    if styled:
+        return commit_style.subject_of(styled)
     draft = git_service.normalize_subject(doc.get("commit_message"))
     if draft and draft.isascii() and len(draft) <= git_service.COMMIT_SUBJECT_MAX:
         if git_service.is_conventional_subject(draft):

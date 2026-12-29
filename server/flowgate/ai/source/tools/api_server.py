@@ -19,6 +19,7 @@ from flowgate.ai.source.tools import remote_tool as remote_tool_service, registr
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.delivery.report.self_check import service as tr_self_check_service
 from flowgate.interaction.help.url import help_url
+from flowgate.shared import ai_run_ports, commit_style
 
 DOCUMENT_SCOPES = frozenset({"new", "edit", "review", "test_run"})
 CONFLICT_SCOPE = "resolve_conflict"
@@ -132,7 +133,7 @@ SCHEMAS = {
 # never refuses it (``x-flowgate-lenient``), so no value of it fails a registration — the title service judges it.
 NODE_TITLE_SCHEMA = {"type": "string", "x-flowgate-lenient": True}
 REGISTER_SCHEMAS = {
-    "new": _obj({"title": {"type": "string"}, "content": {"type": "string", "minLength": 1}, "doc_type": {"type": "string"}, "node_title": NODE_TITLE_SCHEMA, "flow_title": {"type": "string", "description": "Optional short name for the whole task of the flow (names only the flow). Separate from the document title; ignored after naming."}}, ["content", "doc_type"]),
+    "new": _obj({"title": {"type": "string"}, "content": {"type": "string", "minLength": 1}, "doc_type": {"type": "string"}, "node_title": NODE_TITLE_SCHEMA, "flow_title": {"type": "string", "description": "Optional short name for the whole task of the flow (names only the flow). Separate from the document title; ignored after naming."}, "commit_message": {"type": "string", "description": "TR: English (ASCII) single line, at most 200 characters; recommended type(scope): summary. Required for a TR; ignored for other document types."}}, ["content", "doc_type"]),
     "edit": _obj({"title": {"type": "string", "description": "Optional short name for the whole task of the flow (names only the flow); ignored after naming."}, "content": {"type": "string"}, "expected_revision": {"type": "integer", "minimum": 0}, "edit_reason": {"type": "string", "enum": ["rejected", "qna_followup", "user_comment", "worker_self"]}, "rejection_response": {"type": "string"}, "rejection_id": {"type": "string"}, "rejection_review_id": {"type": "integer"}, "node_title": NODE_TITLE_SCHEMA, "commit_message": {"type": "string", "description": "TR edit: English (ASCII) single line, at most 200 characters; recommended type(scope): summary. Required unless a valid saved message exists. Rejected for other document types."}}, ["content", "expected_revision", "edit_reason"]),
     # force_encoding_reason removed -- review never accepts a
     # model-authored corruption bypass, so the schema no longer exposes the field.
@@ -267,6 +268,36 @@ def _is_tr_new(run: dict) -> bool:
     return not failed and str(head_type or "").upper() == "TR"
 
 
+def writes_tr(run: dict) -> bool:
+    """The run is there to submit a TR, a new one or an edit."""
+    if run.get("action_scope") == "edit":
+        return _step_type(run) == "TR"
+    return _is_tr_new(run)
+
+
+# What commit_message is told as when the person of the run wrote a style of their own.
+_STYLED_MESSAGE_RULES = {
+    "new": ("TR: the commit message in the user's style under {heading} below. Required for a TR; ignored for other "
+            "document types."),
+    "edit": ("TR edit: the commit message in the user's style under {heading} below. Required unless a valid saved "
+             "message exists. Rejected for other document types."),
+}
+
+
+def register_schema(run: dict, scope: str, schema: dict | None = None) -> dict:
+    """The registration schema of ``scope`` (``schema``: another one for the same scope), with the commit message style
+    of the run's person in place of the default format."""
+    schema = schema or REGISTER_SCHEMAS[scope]
+    rule = _STYLED_MESSAGE_RULES.get(scope)
+    style = ai_run_ports.chat_commit_style(run.get("issued_to")) if rule else ""
+    if not style:
+        return schema
+    locale = run.get("continuation_locale") or run.get("locale")
+    message = {"type": "string", "description": (
+        rule.format(heading=commit_style.heading(locale)) + "\n\n" + commit_style.section(style, locale))}
+    return {**schema, "properties": {**schema["properties"], "commit_message": message}}
+
+
 def definitions_for_run(run: dict) -> list[dict]:
     context = run.get("register_context") or {}
     scope = context.get("action") or run.get("action_scope")
@@ -314,7 +345,7 @@ def definitions_for_run(run: dict) -> list[dict]:
             result.append({"name": name, "description": attachment_request_tools.CARD_DESCRIPTION,
                            "schema": attachment_request_tools.CARD_SCHEMA, "completion": False})
             continue
-        schema = REGISTER_SCHEMAS[scope] if name == "register_document" else SCHEMAS[name]
+        schema = register_schema(run, scope) if name == "register_document" else SCHEMAS[name]
         if name == "register_document" and scope == "edit":
             from flowgate.flow.graph.ports import card_document_ports
             run["_register_edit_context"] = True

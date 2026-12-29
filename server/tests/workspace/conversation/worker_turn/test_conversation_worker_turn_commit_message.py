@@ -1,7 +1,7 @@
 """POST /api/v1/conversation/{doc_id}/turn: the reply of an edit-mode chat names its commit message (422 commit_message_required)."""
 import pytest
 
-from testkit.seed import workspace_conversation as chats
+from testkit.seed import commit_styles, workspace_conversation as chats
 
 
 def post(worker, conversation, token, **extra):
@@ -34,12 +34,52 @@ def test_a_reply_without_a_commit_message_is_refused_while_the_worktree_holds_ch
         assert body["ok"] is False and body["http_status"] == 422 and body["error_code"] == "commit_message_required"
         assert body["pending_count"] == 1 and body["pending_paths"] == ["a.py"]
         assert "Nothing was registered" in body["error_message"]
+        assert "(English, one line, type(scope): summary)" in body["error_message"]
     assert stored_turns(client, conversation) == []
 
     accepted = post(worker, conversation, token, dry_run=dry_run, commit_message="fix(chat): change a")
 
     assert accepted.status_code == (200 if dry_run else 201)
     assert len(stored_turns(client, conversation)) == (0 if dry_run else 1)
+
+
+def test_a_person_with_a_style_gets_it_in_the_refusal_and_any_wording_is_taken(
+        client, conversation, admin_user, edit_chat, edit_worktree):
+    worker, token = edit_chat
+    commit_styles.write(admin_user)
+    edit_worktree.dirty()
+
+    refused = post(worker, conversation, token, commit_message=" \n ")
+    accepted = post(worker, conversation, token, commit_message=commit_styles.MESSAGE)
+
+    told = refused.json()["error_message"]
+    assert refused.status_code == 422 and refused.json()["error_code"] == "commit_message_required"
+    assert told.endswith(commit_styles.STYLE) and commit_styles.default_words(told) == []
+    assert accepted.status_code == 201, accepted.text
+
+
+@pytest.mark.parametrize("dry_run", [False, True], ids=["submit", "dry-run"])
+@pytest.mark.parametrize("message", ["bell \x07", "subject\n\nbody\v"], ids=["inside", "at-a-line-end"])
+def test_a_message_in_a_style_with_a_control_character_is_refused_not_repaired(
+        client, conversation, admin_user, edit_chat, edit_worktree, message, dry_run):
+    worker, token = edit_chat
+    commit_styles.write(admin_user)
+    edit_worktree.dirty()
+
+    refused = post(worker, conversation, token, commit_message=message, dry_run=dry_run)
+
+    body = refused.json()
+    assert refused.status_code == 422 and body["error_code"] == "invalid_commit_message", refused.text
+    assert "control character" in body["error_message"] and body["error_message"].endswith(commit_styles.STYLE)
+    assert commit_styles.default_words(body["error_message"]) == [] and stored_turns(client, conversation) == []
+    assert post(worker, conversation, token, commit_message=commit_styles.MESSAGE).status_code == 201
+
+
+def test_a_chat_that_cannot_edit_is_not_refused_for_the_message_it_is_not_asked_for(
+        conversation, admin_user, worker_client, chat_token):
+    commit_styles.write(admin_user)
+
+    assert post(worker_client, conversation, chat_token, commit_message="bell \x07").status_code == 201
 
 
 def test_the_token_of_a_refused_reply_is_not_used_up(client, conversation, edit_chat, edit_worktree):

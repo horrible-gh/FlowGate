@@ -78,8 +78,9 @@ export interface GitWorktreeSource {
   /** E2 / E3 — `worktreeToken` is the E1 token the screen showed (null = no check). */
   stage(groupId: string, selection: WorktreeSelection, worktreeToken: string | null): Promise<WorktreeStageResult>
   unstage(groupId: string, selection: WorktreeSelection, worktreeToken: string | null): Promise<WorktreeStageResult>
-  /** E4 — commit what is staged; `indexToken` is the E1 index token the confirmation showed. */
-  commit(groupId: string, message: string, indexToken: string | null): Promise<WorktreeCommitResult>
+  /** E4 — commit what is staged; `indexToken` is the E1 index token the confirmation showed. `styled`: the message is
+   *  an AI draft in my commit message style, so its lines are kept. */
+  commit(groupId: string, message: string, indexToken: string | null, styled?: boolean): Promise<WorktreeCommitResult>
   /** E5 existing paths / E6 new paths. */
   revert(groupId: string, paths: string[], worktreeToken: string | null): Promise<WorktreeFilesResult>
   remove(groupId: string, paths: string[], worktreeToken: string | null): Promise<WorktreeFilesResult>

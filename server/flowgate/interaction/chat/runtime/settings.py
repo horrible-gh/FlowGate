@@ -52,6 +52,7 @@ from typing import Any, Optional
 from flowgate.interaction.chat.repository import chat_edge_calls as edge_call_store
 from flowgate.interaction.chat.repository import user_chat_case_self_check as case_self_check_store
 from flowgate.interaction.chat.repository import user_chat_command_policy as command_policy_store
+from flowgate.interaction.chat.repository import user_chat_commit_style as commit_style_store
 from flowgate.interaction.chat.repository import user_chat_edge_level as edge_level_store
 from flowgate.interaction.chat.repository import user_chat_execution_limits as execution_limits_store
 from flowgate.interaction.chat.repository import user_chat_flow_provider as flow_provider_store
@@ -60,6 +61,7 @@ from flowgate.interaction.chat.repository import user_chat_source_access as sour
 from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.account.settings.repository import system_settings as system_settings_store
 from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.shared import commit_style
 
 _log = logging.getLogger(__name__)
 
@@ -105,6 +107,12 @@ EDGE_LEVEL_DEFAULT = "base"
 EDGE_CONTEXT_NAME_KEY = "chat_edge_context_name"
 EDGE_CONTEXT_NAME_DEFAULT = "엣지 컨텍스트"
 
+# -- how the AI writes this person's commit messages -- its own storage too --
+# The style is kept while the mode is default; it counts only when the mode is custom and there is text in it.
+COMMIT_MODE_DEFAULT, COMMIT_MODE_CUSTOM = "default", "custom"
+COMMIT_MODE_DOMAIN = (COMMIT_MODE_DEFAULT, COMMIT_MODE_CUSTOM)
+_COMMIT_FIELDS = ("commit_message_mode", "commit_message_style")
+
 # a claim marker older than this is eligible for stale recovery.
 ONE_SHOT_CLAIM_STALE_SEC = 600
 
@@ -127,7 +135,7 @@ _LIMIT_FIELDS = ("timeout_seconds", "command_timeout_seconds", "card_followup_li
 # three legacy fields keep their original relative order and error precedence.
 PATCH_FIELDS = (*_LEGACY_SETTING_FIELDS, "source_access_mode", "command_policy",
                 "timeout_seconds", "timeout_minutes", "command_timeout_seconds", "card_followup_limit",
-                "provider_id", "case_self_check_auto_approve", "edge_context_level")
+                "provider_id", "case_self_check_auto_approve", "edge_context_level", *_COMMIT_FIELDS)
 
 
 class ChatSettingsError(ValueError):
@@ -169,6 +177,8 @@ def domain() -> dict:
         "source_access_mode": list(SOURCE_ACCESS_DOMAIN),
         "command_policy": list(COMMAND_POLICY_DOMAIN),
         "edge_context_level": list(EDGE_LEVEL_DOMAIN),
+        "commit_message_mode": list(COMMIT_MODE_DOMAIN),
+        "commit_message_style_max": commit_style.STYLE_MAX,
     }
 
 
@@ -211,6 +221,32 @@ def edge_level_for_call(user_id: Optional[str]) -> tuple[str, bool]:
         return EDGE_LEVEL_DEFAULT, True
     level = row.get("level") if row else EDGE_LEVEL_DEFAULT
     return (level, False) if level in EDGE_LEVEL_DOMAIN else (EDGE_LEVEL_DEFAULT, True)
+
+
+def _commit_fields(row: Optional[dict]) -> dict:
+    row = row or {}
+    return {
+        "commit_message_mode": _normalize_enum(row.get("mode"), COMMIT_MODE_DOMAIN, COMMIT_MODE_DEFAULT),
+        "commit_message_style": str(row.get("style_text") or ""),
+    }
+
+
+def commit_message_settings(user_id: Optional[str]) -> dict:
+    """The mode and the written style of the person's commit messages. Never raises: the default when they cannot be
+    read."""
+    if not user_id:
+        return _commit_fields(None)
+    try:
+        return _commit_fields(commit_style_store.get(user_id))
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat commit message style unavailable; using default (user_id=%s)", user_id)
+        return _commit_fields(None)
+
+
+def commit_style_for_call(user_id: Optional[str]) -> str:
+    """The style the AI writes this person's commit messages in, or "" for the default."""
+    saved = commit_message_settings(user_id)
+    return saved["commit_message_style"].strip() if saved["commit_message_mode"] == COMMIT_MODE_CUSTOM else ""
 
 
 def edge_context_name() -> str:
@@ -357,6 +393,7 @@ def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str
         "command_policy": resolve_command_policy(user_id),
         "case_self_check_auto_approve": case_self_check_auto_approve(user_id),
         "edge_context_level": edge_level_for_call(user_id)[0],
+        **commit_message_settings(user_id),
         **execution_limits_safe(user_id),
     }
     if scope:
@@ -403,6 +440,7 @@ def resolve_chat_settings_safe(user_id: Optional[str], scope: Optional[tuple[str
         fallback["command_policy"] = COMMAND_POLICY_DEFAULT
         fallback["case_self_check_auto_approve"] = CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT
         fallback["edge_context_level"] = EDGE_LEVEL_DEFAULT
+        fallback.update(_commit_fields(None))
         fallback.update({field: None for field in _LIMIT_FIELDS})
         if scope:
             fallback["provider_id"] = None
@@ -454,6 +492,16 @@ def _limit_values(patch: dict) -> dict:
         values["card_followup_limit"] = _check_limit(
             "card_followup_limit", patch["card_followup_limit"], 0, CARD_FOLLOWUP_MAX)
     return values
+
+
+def _check_commit_style(value: Any) -> None:
+    if not isinstance(value, str):
+        raise ChatSettingsError("commit_message_style", "commit_message_style must be a string.")
+    if len(value) > commit_style.STYLE_MAX:
+        raise ChatSettingsError(
+            "commit_message_style", f"commit_message_style must be at most {commit_style.STYLE_MAX} characters.")
+    if commit_style.has_control(value):
+        raise ChatSettingsError("commit_message_style", "commit_message_style must not contain control characters.")
 
 
 def validate_patch(patch: dict, *, user_id: Optional[str] = None, scope: Optional[tuple[str, str]] = None) -> dict:
@@ -519,6 +567,13 @@ def validate_patch(patch: dict, *, user_id: Optional[str] = None, scope: Optiona
                 field,
                 "edge_context_level must be one of " + ", ".join(EDGE_LEVEL_DOMAIN) + ".",
             )
+        if field == "commit_message_mode" and value not in COMMIT_MODE_DOMAIN:
+            raise ChatSettingsError(
+                field,
+                "commit_message_mode must be one of " + ", ".join(COMMIT_MODE_DOMAIN) + ".",
+            )
+        if field == "commit_message_style":
+            _check_commit_style(value)
     values.update(_limit_values(patch))
     return values
 
@@ -551,9 +606,10 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
         command_policy = patch.get("command_policy")
         self_check_auto = patch.get("case_self_check_auto_approve")
         edge_level = patch.get("edge_context_level")
+        commit_fields = {key: patch[key] for key in _COMMIT_FIELDS if key in patch}
         limits = {key: values[key] for key in _LIMIT_FIELDS if key in values}
         if (legacy_patch or source_mode is not None or command_policy is not None or self_check_auto is not None
-                or edge_level is not None or limits or "provider_id" in values):
+                or edge_level is not None or commit_fields or limits or "provider_id" in values):
             now = now_iso()
             with get_store().transaction():
                 if legacy_patch:
@@ -578,6 +634,11 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                 if edge_level is not None:
                     # own storage: the saved mode and its edit-once claim stay as they are.
                     edge_level_store.upsert(user_id, edge_level, now)
+                if commit_fields:
+                    # own storage; the half that was not sent stays as it is saved.
+                    saved = {**_commit_fields(commit_style_store.get(user_id)), **commit_fields}
+                    commit_style_store.upsert(
+                        user_id, saved["commit_message_mode"], saved["commit_message_style"], now)
                 if limits:
                     execution_limits_store.upsert(user_id, limits, now)
                 if "provider_id" in values:
@@ -621,6 +682,7 @@ def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] =
     stored_defaults["command_policy"] = COMMAND_POLICY_DEFAULT
     stored_defaults["case_self_check_auto_approve"] = CASE_SELF_CHECK_AUTO_APPROVE_DEFAULT
     stored_defaults["edge_context_level"] = EDGE_LEVEL_DEFAULT
+    stored_defaults.update(_commit_fields(None))
     stored_defaults.update({field: None for field in _LIMIT_FIELDS})
     if scope:
         stored_defaults["provider_id"] = None
