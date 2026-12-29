@@ -29,7 +29,7 @@
     <!-- pasted / dropped images and long pasted texts wait here (upload state, ✕) until the message is sent. -->
     <ComposerImageStrip
       :images="attach.images.value"
-      :notice="imagesRefused ? 'ai_unsupported' : attach.notice.value"
+      :notice="attach.notice.value"
       @remove="removeImage"
       @retry="attach.retry"
       @dismiss-notice="dismissImageNotice"
@@ -517,14 +517,7 @@ onBeforeUnmount(() => {
   files.dispose()
 })
 
-// Images alone are not sent to an AI that cannot take them: it would get an empty message. The picked AI is the one
-// that answers the message, also while another answer is being written.
-const aiRefusesImages = computed(() => props.providers.find((p) => p.id === props.selectedProviderId)?.acceptsImages === false)
-const imagesRefused = ref(false)
-watch([() => props.selectedProviderId, draft, hasQuick, hasTexts, () => attach.images.value.length, ownerRef], () => { imagesRefused.value = false })
-
 function dismissImageNotice(): void {
-  imagesRefused.value = false
   attach.dismissNotice()
 }
 
@@ -610,10 +603,6 @@ async function submit(): Promise<void> {
   // An image still uploading, failed or gone holds the send: it would otherwise be left out without a word.
   if (attach.blocked.value || files.blocked.value) return
   if ([...pending].some((p) => draftKey(p.snapshot.owner) === draftKey(owner))) return
-  if (!text && !quickSent.length && !textFiles.length && aiRefusesImages.value) {
-    imagesRefused.value = true
-    return
-  }
   const draftBody = draft.value
   const outgoing = quickSent.length ? buildOutgoingText(text, quickSent) : text
   // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.

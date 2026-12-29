@@ -7,7 +7,7 @@
         <p><b>{{ project.project_name }}</b> · {{ t('gui.settings.page_sub.project_git') }}</p>
       </div>
       <div class="fgs-push">
-        <button type="button" class="fgs-btn sm" :disabled="loading" data-testid="git-refresh" @click="load">
+        <button type="button" class="fgs-btn sm" :disabled="loading" data-testid="git-refresh" @click="reload">
           <SettingsIcon name="reset" size="sm" />{{ t('gui.settings.projects.refresh') }}
         </button>
         <GitSettingsButton size="sm" :project-id="project.project_id" :read-only="!canEdit" data-testid="git-settings-open" @changed="onSaved" />
@@ -73,6 +73,7 @@
           </div>
         </div>
       </template>
+      <ProjectCommitMessageCard ref="commitMessage" :key="project.project_id" class="commit-message" :project-id="project.project_id" :can-edit="canEdit" />
     </div>
   </section>
 </template>
@@ -83,8 +84,10 @@
 // configured=false with config=null is Not configured — shown apart from a failed read (401 / 403 / 500 …),
 // which is never shown as Not configured. For a configured project: repository, provider, enabled, base
 // branch, default finalize action, author name / email and whether a secret is registered. The
-// secret itself (or its masked form) is never shown or restored; the panel itself has no input and
-// sends no change — the connection test, the save and the repository preparation are the window's.
+// secret itself (or its masked form) is never shown or restored; the connection test, the save and the
+// repository preparation are the window's. Below the connection, the commit message style of the project
+// (../components/ProjectCommitMessageCard) is the panel's one input: it has its own read and its own save,
+// so it shows with Git not configured or unreadable too, and a failure of one does not hide the other.
 // Answers of an earlier project or an ended session are dropped (the layout remounts this view per project).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -97,6 +100,7 @@ import { GitSettingsButton } from '@/features/git'
 import SettingsIcon from '../SettingsIcon.vue'
 import { getProjectGitConfig } from '../api'
 import { refusalReason, useAccessLists } from '../capabilities'
+import ProjectCommitMessageCard from '../components/ProjectCommitMessageCard.vue'
 import { readErrorOf, type ReadError } from '../components/useProjectList'
 import { STALE, useLiveRequests } from '../components/useLiveRequests'
 import type { ProjectGitConfig, ProjectGitConfigView, ProjectRow } from '../types'
@@ -115,6 +119,7 @@ const canEdit = computed(() => {
 const view = ref<ProjectGitConfigView | null>(null)
 const loading = ref(false)
 const error = ref<ReadError | null>(null)
+const commitMessage = ref<InstanceType<typeof ProjectCommitMessageCard> | null>(null)
 
 const requests = useLiveRequests(() => {
   view.value = null
@@ -164,6 +169,12 @@ function onSaved(): void {
   designerTaskbarPort.gitChanged?.()
 }
 
+/** Reload: the connection and the commit message style, each on its own. */
+function reload(): void {
+  void load()
+  void commitMessage.value?.load()
+}
+
 /** The GET (first load, Reload, Retry, after a save). It never calls another path. */
 async function load() {
   // No token or no administrator access any more: nothing is sent, and every project view is ended.
@@ -194,5 +205,10 @@ onMounted(() => {
 .v.mono {
   font-family: var(--fg2-font-mono, ui-monospace, monospace);
   word-break: break-all;
+}
+
+/* The state above it (loading, error, not configured) has no space of its own below. */
+.commit-message {
+  margin-top: 16px;
 }
 </style>

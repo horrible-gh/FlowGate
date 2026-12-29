@@ -13,6 +13,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import commit_style
 
 _d = tables.documents.c
 _e = tables.events.c
@@ -121,17 +122,21 @@ def get_latest_tr_commit_message(group_id: str, statuses: tuple) -> Optional[str
     rank 1: the resolver's top fallback. Only TRs
     whose doc_review_status is in ``statuses`` (approved / wf_done) qualify; the
     latest by created_at, doc_id-desc tiebreak, with a non-empty draft wins.
-    Returns None when there is no qualifying draft.
+    Returns None when there is no qualifying draft. Of a message received with a
+    commit message style only the subject, its first line.
     """
     if not group_id or not statuses:
         return None
     row = get_store()._fetch_one(
-        sa.select(_d.commit_message)
+        sa.select(_d.commit_message, _d.meta)
         .where(_d.group_id == group_id, _d.type_code == "TR", _d.doc_review_status.in_(list(statuses)),
                _d.commit_message.is_not(None), _d.commit_message != "")
         .order_by(_d.created_at.desc(), _d.doc_id.desc()).limit(1)
     )
-    return row.get("commit_message") if row else None
+    if not row:
+        return None
+    message = row.get("commit_message")
+    return commit_style.subject_of(message) if commit_style.is_marked(row) else message
 
 
 def get_documents_by_target_id(

@@ -36,13 +36,15 @@ CHAT_EDGE_ALLOWANCE_CHECK = "chat_edge_allowance_check"
 CHAT_EDGE_ALLOWANCE_CARRIES = "chat_edge_allowance_carries"
 CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
 CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
+# how the AI writes the commit messages of a project (workspace/project/settings/commit_message)
+PROJECT_COMMIT_STYLE = "project_commit_style"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
               CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
-              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED)
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, PROJECT_COMMIT_STYLE)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -162,6 +164,12 @@ def source_changes(scenario: dict) -> dict:
     the cases whose pass stands with the files changed since their runs, by the commit the runs were made on:
     ``{"cases", "source_commit", "paths" (None: not told), "partial"}``."""
     return _call(SOURCE_CHANGES, scenario)
+
+
+def project_commit_style(project_id: Optional[str]) -> str:
+    """The style the AI writes the commit messages of this project in, whoever asked for the work; "" for the default
+    one, for an unknown project and with no handler registered."""
+    return (_call(PROJECT_COMMIT_STYLE, project_id) or "") if project_id and registered(PROJECT_COMMIT_STYLE) else ""
 
 
 def base_pulled(group_id: Optional[str]) -> None:

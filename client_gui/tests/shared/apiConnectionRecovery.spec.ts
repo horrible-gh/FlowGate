@@ -134,8 +134,9 @@ describe('the recovery probe', () => {
     await exhaust(clock)
     await clock.advance(5_000)
 
-    expect(frames.events.connections).toHaveLength(2)
-    expect(frames.events.connections[0]!.closed).toBe(true)
+    // An interrupted stream was already opened again once by the hub; the recovery replaces that one too.
+    expect(frames.events.connections).toHaveLength(opened ? 3 : 2)
+    expect(frames.connections()).toEqual([frames.events.latest()])
     expect(resync).toHaveBeenCalledTimes(1)
     await clock.advance(30_000)
     expect(resync).toHaveBeenCalledTimes(1)

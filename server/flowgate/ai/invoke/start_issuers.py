@@ -82,6 +82,7 @@ def make_mention_builder(plan: StartPlan):
                 # the screen the call was made from, as fixed on the token ("mobile": no card surface).
                 client_device=_chat_token_rec.get("client_device"),
                 client_source_access_mode=body.client_source_access_mode,
+                pending_message_seqs=body.pending_message_seqs,
                 # this token belongs to a live run, so the CLI
                 # provider is told how to request commands for it (chat run hook port).
                 command_execution=True,

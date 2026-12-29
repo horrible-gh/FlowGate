@@ -7,6 +7,8 @@ export interface GitExecutionRequest {
   scope: GitExecutionScope
   target: string | null
   message: string
+  /** The message is an AI draft in my commit message style: its lines are kept. */
+  styled?: true
   provider_id: string | null
   paths?: string[]
   all?: boolean
@@ -85,6 +87,7 @@ export interface ExecutionInput {
   projectId: string
   groupId: string
   message: string
+  styled?: true
   providerId: string | null
   selection: WorktreeSelection
   current(): boolean
@@ -120,15 +123,19 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
           }
           state = await after(await request(() => api.stage(input.groupId, input.selection, state.worktreeToken)))
           if (!state.indexToken || !state.counts.staged) throw new Stopped('nothing_staged')
-          let message = input.message.trim()
-          if (!message) {
+          let message = input.message
+          let styled = input.styled
+          if (!message.trim()) {
             if (!input.providerId) throw new Stopped('commit_message_required')
             const suggestion = await request(() => api.suggestCommitMessage(input.groupId, input.providerId!))
             if (suggestion.indexToken !== state.indexToken) throw new Stopped('worktree_changed')
-            message = suggestion.suggested.trim()
+            message = suggestion.suggested
+            styled = suggestion.styled
           }
-          if (!message) throw new Stopped('commit_message_required')
-          const committed = await request(() => api.commit(input.groupId, message, state.indexToken))
+          if (!message.trim()) throw new Stopped('commit_message_required')
+          // A message in my style goes out as it was written; the server judges it.
+          if (!styled) message = message.trim()
+          const committed = await request(() => api.commit(input.groupId, message, state.indexToken, ...(styled ? ([true] as const) : ([] as const))))
           if (!committed.commitSha && !committed.commit) throw new Stopped('commit_unconfirmed')
         }
       } else if (step === 'update') {

@@ -7,6 +7,7 @@ HTTP status marker, so no socket is opened.
 import json
 import threading
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,8 +17,10 @@ from flowgate.ai.agents.registry import AgentService
 from flowgate.ai.invoke.engine import runtime as rt
 from flowgate.ai.invoke.engine.providers import api as provider_api, remote as provider_remote, remote_api
 from flowgate.ai.providers import connection_test as ct
+from flowgate.infra.db import dialect
 from testkit import seed
 from testkit.fakes.ai_providers import answers_http, ok_chat, rejects
+from testkit.fakes.ai_watchdog import flaky_queue, row_refused  # noqa: F401 -- fixture
 from testkit.seed import ai_providers as provider_seed
 from testkit.seed.ai_providers import add_agent, heartbeat
 from testkit.seed.ai_providers import remote_api_provider as provider_on, remote_api_run as make_run
@@ -56,6 +59,66 @@ def test_model_call_runs_on_the_agent_and_leaves_no_secret_behind(pull):
     meta = AgentJobService().get_ai_job(seen[-1]["job_id"], seen[-1]["attempt_id"])
     assert (meta["status"], meta["lease_owner_agent_id"]) == ("DONE", agent["agent_id"])
     assert meta["retrieval_state"] == "collected" and meta["scrubbed_at"] and meta["terminal_cause"] == "agent_report"
+
+
+def test_a_request_with_images_reaches_the_agent_with_its_body_behind_the_config(pull):
+    agent, body = add_agent(), {"messages": [{"role": "user", "content": "x" * 200_000}]}
+    worker, post = pull(agent, ok_chat()), transport(agent["agent_id"])
+    post.images = SimpleNamespace(used=True)
+
+    post(BASE + "/chat/completions", {"Authorization": f"Bearer {KEY}"}, body, 10)
+
+    job = worker.received[0]
+    assert job["command_line"] == "curl -q -K -"
+    assert json.loads(job["stdin_text"].partition('data-binary = "@-"\n')[2]) == body
+
+
+class BodyImages:
+    """Images that are the messages of ``body``; the first one is the oldest."""
+    used = True
+
+    def __init__(self, body):
+        self.body, self.notes = body, []
+
+    def drop_oldest(self):
+        self.body["messages"].pop(0)
+        return True
+
+    def note_size_unverified(self):
+        self.notes.append("unverified")
+
+
+def unreadable_limit(_statement):
+    raise OSError("connection lost")
+
+
+def unverified_request(agent):
+    """``(transport, body)``: two images above the assumed limit together; the database does not tell its own."""
+    body = {"messages": ["a" * 9_000_000, "b" * 9_000_000]}
+    post = transport(agent["agent_id"],
+                     limit_store=SimpleNamespace(dialect=dialect.MYSQL, _fetch_one=unreadable_limit))
+    post.images = BodyImages(body)
+    return post, body
+
+
+def test_a_request_of_unverified_size_is_cut_to_the_assumed_limit_before_it_is_stored(pull):
+    agent = add_agent()
+    worker, (post, body) = pull(agent, ok_chat()), unverified_request(agent)
+
+    post(BASE, {}, body, 10)
+
+    sent = json.loads(worker.received[0]["stdin_text"].partition('data-binary = "@-"\n')[2])
+    assert sent == {"messages": ["b" * 9_000_000]} and post.images.notes == ["unverified"]
+
+
+def test_a_request_of_unverified_size_that_is_not_stored_says_so(flaky_queue):
+    post, body = unverified_request(add_agent())
+    flaky_queue(enqueue_remote_cli=[row_refused("content")])
+
+    with pytest.raises(remote_api.RemoteApiError) as raised:
+        post(BASE, {}, body, 10)
+
+    assert str(raised.value) == "remote_job_refused: enqueue_failed: request_size_unverified"
 
 
 def test_windows_agent_gets_curl_exe(pull):

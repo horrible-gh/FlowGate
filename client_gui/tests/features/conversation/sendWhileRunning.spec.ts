@@ -53,6 +53,8 @@ describe('sending while the AI answers', () => {
     expect(rig.countOf('startChatRun')).toBe(1)
     expect(rig.callsOf('startChatRun')[0][0]).toBe(FU_CHAT_A)
     expect(rig.callsOf('startChatRun')[0][1]).toBe('sonnet')
+    // The call names both waiting messages, so its context holds them whatever the chat's "latest N" setting is.
+    expect(rig.callsOf('startChatRun')[0].slice(5)).toEqual([undefined, [101, 102]])
     expect(rig.session.timeline.value.some((item) => item.kind === 'message' && 'waiting' in item && item.waiting)).toBe(false)
   })
 
@@ -75,6 +77,7 @@ describe('sending while the AI answers', () => {
     expect(await rig.session.send('hello')).toBe(true)
     await settle(6)
     expect(rig.countOf('startChatRun')).toBe(1)
+    expect(rig.callsOf('startChatRun')[0]).toHaveLength(5) // no message waits: nothing is named
   })
 
   it('leaving the chat drops the follow-up (the message stays stored)', async () => {

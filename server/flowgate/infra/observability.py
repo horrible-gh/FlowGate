@@ -16,7 +16,7 @@ the SSE stream (``/api/v1/events/stream?token=<access JWT>``) means the access t
   configured logging, so it covers ``stg.py`` and the plain ``uvicorn`` CLI alike. It also attaches
   ``AgentClaimSummaryFilter``, which replaces the lines of empty Agent claims (204) with a count, and
   ``AccessLogFileFilter``, which writes every remaining line to ``logs/default.log`` as DEBUG and leaves
-  only failed requests (4xx, 5xx) on the console.
+  only failed requests (4xx, 5xx) on the console, except a 401 for a sign-in whose time ran out.
 """
 from __future__ import annotations
 
@@ -38,6 +38,18 @@ _request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("flowga
 def current_request_id() -> str | None:
     """The id of the HTTP request being handled, or None outside a request."""
     return _request_id.get()
+
+
+# A request sent just before a computer sleeps arrives with a token that ran out meanwhile. The client renews the
+# token and asks again, so the access boundary marks that 401 in the request scope. The access line carries no
+# scope: the mark is readable through the contextvar while the server sends the answer, which is when it logs.
+_SIGN_IN_EXPIRED_KEY = "flowgate.sign_in_expired"
+_sign_in_expired: contextvars.ContextVar[bool] = contextvars.ContextVar("flowgate_sign_in_expired", default=False)
+
+
+def mark_sign_in_expired(scope) -> None:
+    """Keep the access line of this request off the console; ``logs/default.log`` still gets it."""
+    scope[_SIGN_IN_EXPIRED_KEY] = True
 
 
 # The id of the request an exception escaped from. The contextvar is reset when the request ends, but the server
@@ -127,7 +139,11 @@ class RequestIdMiddleware:
                 headers = [h for h in (message.get("headers") or []) if h[0].lower() != header[0]]
                 headers.append(header)
                 message = {**message, "headers": headers}
-            await send(message)
+            expired = _sign_in_expired.set(bool(scope.get(_SIGN_IN_EXPIRED_KEY)))
+            try:
+                await send(message)
+            finally:
+                _sign_in_expired.reset(expired)
 
         try:
             # Reject decoded URL/header text before policy middleware can query the DB.
@@ -231,7 +247,8 @@ def _succeeded(record: logging.LogRecord) -> bool:
 
 
 class AccessLogFileFilter(logging.Filter):
-    """Write each access line to ``logs/default.log`` as DEBUG; the console keeps only what did not succeed.
+    """Write each access line to ``logs/default.log`` as DEBUG; the console keeps only what did not succeed,
+    except the 401 of an expired sign-in (``mark_sign_in_expired``).
 
     uvicorn logs every request at INFO to its own console handler and to no file. The file gets a copy, so the
     line a failed request leaves on the console stays as uvicorn wrote it.
@@ -241,7 +258,7 @@ class AccessLogFileFilter(logging.Filter):
         line = copy.copy(record)
         line.levelno, line.levelname = logging.DEBUG, logging.getLevelName(logging.DEBUG)
         write_to_file_log(line)
-        return not _succeeded(record)
+        return not (_succeeded(record) or _sign_in_expired.get())
 
 
 def _attach_once(logger: logging.Logger, kind: type[logging.Filter]) -> logging.Filter:

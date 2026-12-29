@@ -30,11 +30,14 @@ async function open(url: string): Promise<VueWrapper> {
 const waitFor = (w: VueWrapper, selector: string) => waitUntil(() => w.find(selector).exists())
 const text = (w: VueWrapper, testid: string) => w.get(`[data-testid="${testid}"]`).text().replace(/\s+/g, ' ').trim()
 
-/** A section panel offers no input and no change control: only Reload / Retry, and the button of the Git settings window. */
+/** The one input of the Git section, with the default chosen. */
+const COMMIT_MODE = 'commit-message-mode'
+
+/** A section panel offers no change control but `inputs`: only Reload / Retry, and the button of the Git settings window. */
 const READ_BUTTONS = /-(refresh|retry)$|^git-settings-open$/
-function expectReadOnly(w: VueWrapper, panel: string) {
+function expectReadOnly(w: VueWrapper, panel: string, inputs: string[] = []) {
   const el = w.get(`[data-panel="${panel}"]`)
-  expect(el.findAll('input, select, textarea, form')).toHaveLength(0)
+  expect(el.findAll('input, select, textarea, form').map((e) => e.attributes('data-testid'))).toEqual(inputs)
   for (const b of el.findAll('button')) expect(b.attributes('data-testid')).toMatch(READ_BUTTONS)
 }
 
@@ -97,7 +100,8 @@ describe('project storage root and git config values', () => {
     expect(text(w, 'git-unconfigured')).toContain('Git이 설정되지 않았습니다')
     expect(w.find('[data-testid="git-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="git-repo-url"]').exists()).toBe(false)
-    expectReadOnly(w, 'project-git')
+    await waitFor(w, `[data-testid="${COMMIT_MODE}"]`)
+    expectReadOnly(w, 'project-git', [COMMIT_MODE])
   })
 
   it.each([['p1', 'git-repo-url'], ['p2', 'git-unconfigured']])('%s git opens the connection window with Git settings', async (project, ready) => {
@@ -110,15 +114,16 @@ describe('project storage root and git config values', () => {
   })
 
   it.each([
-    ['/settings/project/p1/general', '[data-panel="project-general"]'],
-    ['/settings/project/p1/paths', '[data-testid="root-effective"]'],
-    ['/settings/project/p1/git', '[data-testid="git-repo-url"]'],
-  ])('%s offers no change control: only read buttons and Git settings, and the picker as the only input', async (url, ready) => {
+    ['/settings/project/p1/general', '[data-panel="project-general"]', []],
+    ['/settings/project/p1/paths', '[data-testid="root-effective"]', []],
+    ['/settings/project/p1/git', '[data-testid="git-repo-url"]', [COMMIT_MODE]],
+  ])('%s offers only read buttons and Git settings, and besides the picker only the commit message choice of Git', async (url, ready, inputs) => {
     const w = await open(url)
     await waitFor(w, ready)
+    for (const input of inputs) await waitFor(w, `[data-testid="${input}"]`)
     const body = w.get('.settings-shell-view') // the picker sits in the navigation
     for (const b of body.findAll('button')) expect(b.attributes('data-testid')).toMatch(READ_BUTTONS)
-    expect(body.findAll('input, select, textarea').map((e) => e.attributes('data-testid'))).toEqual(['project-select', 'project-include-inactive'])
+    expect(body.findAll('input, select, textarea').map((e) => e.attributes('data-testid'))).toEqual(['project-select', 'project-include-inactive', ...inputs])
     expect(body.findAll('form')).toHaveLength(0)
   })
 })
