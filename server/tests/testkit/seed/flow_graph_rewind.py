@@ -191,3 +191,19 @@ def rows_naming(shas) -> list[tuple[str, str, dict]]:
             found += [(name, column, row) for column, value in row.items()
                       if isinstance(value, str) and any(sha in value for sha in shas)]
     return found
+
+
+def left(work, folder) -> tuple:
+    """What a rewind that ends as if it had never begun leaves as it was."""
+    return branches(folder), texts(folder), work.states()
+
+
+def aliases(work, node_keys) -> set[str]:
+    """The names the test gave to ``node_keys``."""
+    names = {key: alias for alias, key in work.keys.items()}
+    return {names[key] for key in node_keys}
+
+
+def files_of(folder, commit) -> set[str]:
+    """The names at the top of ``commit``."""
+    return set(git.run(["ls-tree", "--name-only", commit], folder).split())

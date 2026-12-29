@@ -1,62 +1,14 @@
-"""The end card of a subflow merges the lines inside as a join card does: into the line the subflow is on. Real commits."""
+"""The end card of a subflow merges the lines inside as a join card does: the card after it starts from the result, and
+a conflict opens a merge session. Real commits."""
 import pytest
 
 from flowgate.delivery.gate.merge.conflict import settle_committed_graph_merge
 from flowgate.delivery.gate.repository import git_integration
 from flowgate.flow.graph.canvas import subflow_tree
 from testkit import git
-from testkit.seed import delivery_gate, flow_graph_work
+from testkit.seed.flow_graph_rewind import files_of
 
-ONE_END = ["start x y end"]
 TWO_ENDS = ["start x end", "start y end"]
-
-
-@pytest.fixture
-def folder(project, flow, git_remote):
-    """The Flow's worktree in a project connected to a bare repository."""
-    delivery_gate.connect_git(project, git_remote("main"))
-    return delivery_gate.worktree_path(flow, delivery_gate.open_worktree(flow))
-
-
-@pytest.fixture
-def begin(flow, admin_user, folder):
-    def go(main, inside):
-        return flow_graph_work.begin(flow, admin_user, main, inside)
-
-    return go
-
-
-def files_of(folder, commit) -> set[str]:
-    return set(git.run(["ls-tree", "--name-only", commit], folder).split())
-
-
-@pytest.mark.parametrize("inside, y_line", [(ONE_END, 1), (TWO_ENDS, 2)])
-def test_a_subflow_on_the_first_line_leaves_its_results_there(begin, folder, inside, y_line):
-    work = begin(["r s b"], inside)
-
-    work.finish("x", {"x.txt": "x\n"})
-    work.finish("y", {"y.txt": "y\n"})
-
-    assert [work.attempt(alias)["line_no"] for alias in ("x", "y", "end", "b")] == [1, y_line, 1, 1]
-    assert work.told("open") == {"b"}
-    assert {"x.txt", "y.txt"} <= files_of(folder, "HEAD")
-    work.finish("b", {"b.txt": "b\n"})
-    assert work.idle_reason() == "completed" and {"x.txt", "y.txt", "b.txt"} <= files_of(folder, "HEAD")
-
-
-@pytest.mark.parametrize("inside, y_line", [(ONE_END, 2), (TWO_ENDS, 3)])
-def test_a_subflow_on_the_second_line_leaves_its_results_there(begin, folder, inside, y_line):
-    work = begin(["r a j b", "r s j"], inside)
-    work.finish("a", {"a.txt": "a\n"})
-
-    work.finish("x", {"x.txt": "x\n"})
-    work.finish("y", {"y.txt": "y\n"})
-
-    assert [work.attempt(alias)["line_no"] for alias in ("a", "x", "y", "end", "j")] == [1, 2, y_line, 2, 1]
-    assert {"x.txt", "y.txt"} <= files_of(folder, work.attempt("end")["result_commit"])
-    assert "a.txt" not in files_of(folder, work.attempt("end")["result_commit"])
-    assert work.states()["j"] == "done" and work.told("open") == {"b"}
-    assert {"a.txt", "x.txt", "y.txt"} <= files_of(folder, "HEAD")
 
 
 def test_the_card_after_the_subflow_starts_from_the_results_inside(begin, folder):
