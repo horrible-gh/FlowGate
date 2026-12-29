@@ -449,9 +449,14 @@ export default {
   },
   sidebar: {
     help: 'ヘルプ',
-    help_unavailable: 'ヘルプはまだ準備中です。',
     version: `${PRODUCT_NAME} v0.2`,
     build: 'Build {build}',
+  },
+  help: {
+    open_failed: 'ヘルプを開けませんでした',
+    version: 'バージョン',
+    build: 'ビルド',
+    version_failed: 'バージョンを読み込めませんでした',
   },
   dashboard: {
     greeting_line1: '良い一日を。',

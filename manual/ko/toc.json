@@ -1,0 +1,330 @@
+{
+  "fixed_urls" : {
+    "home" : "ko/",
+    "shortcuts" : "ko/shortcuts/",
+    "tutorial" : "ko/tutorial/"
+  },
+  "home" : {
+    "file" : "index.md",
+    "title" : "FlowGate 도움말",
+    "url" : "ko/"
+  },
+  "language" : "ko",
+  "sections" : [
+    {
+      "id" : "tutorial",
+      "pages" : [
+        {
+          "file" : "tutorial.md",
+          "title" : "튜토리얼: 처음부터 병합까지",
+          "url" : "ko/tutorial/"
+        }
+      ],
+      "title" : "튜토리얼"
+    },
+    {
+      "id" : "start",
+      "pages" : [
+        {
+          "file" : "start/overview.md",
+          "title" : "FlowGate가 하는 일",
+          "url" : "ko/start/overview/"
+        },
+        {
+          "file" : "start/screen.md",
+          "title" : "화면 구성",
+          "url" : "ko/start/screen/"
+        },
+        {
+          "file" : "start/designer-menu.md",
+          "title" : "디자이너 메뉴와 도구 모음",
+          "url" : "ko/start/designer-menu/"
+        },
+        {
+          "file" : "start/project-flow.md",
+          "title" : "프로젝트, 그룹, Flow 만들기",
+          "url" : "ko/start/project-flow/"
+        },
+        {
+          "file" : "start/login.md",
+          "title" : "로그인과 계정",
+          "url" : "ko/start/login/"
+        },
+        {
+          "file" : "start/mobile.md",
+          "title" : "휴대폰에서 쓰기",
+          "url" : "ko/start/mobile/"
+        },
+        {
+          "file" : "start/terms.md",
+          "title" : "용어",
+          "url" : "ko/start/terms/"
+        }
+      ],
+      "title" : "시작하기"
+    },
+    {
+      "id" : "chat",
+      "pages" : [
+        {
+          "file" : "chat/basics.md",
+          "title" : "채팅 시작하기",
+          "url" : "ko/chat/basics/"
+        },
+        {
+          "file" : "chat/send.md",
+          "title" : "AI 고르고 보내기",
+          "url" : "ko/chat/send/"
+        },
+        {
+          "file" : "chat/modes.md",
+          "title" : "읽기, 실행, 편집 모드",
+          "url" : "ko/chat/modes/"
+        },
+        {
+          "file" : "chat/messages.md",
+          "title" : "메시지 다루기",
+          "url" : "ko/chat/messages/"
+        },
+        {
+          "file" : "chat/attach.md",
+          "title" : "파일과 이미지 붙이기",
+          "url" : "ko/chat/attach/"
+        },
+        {
+          "file" : "chat/quick-messages.md",
+          "title" : "퀵메시지",
+          "url" : "ko/chat/quick-messages/"
+        },
+        {
+          "file" : "chat/voice.md",
+          "title" : "음성으로 입력하기",
+          "url" : "ko/chat/voice/"
+        },
+        {
+          "file" : "chat/settings.md",
+          "title" : "대화 설정",
+          "url" : "ko/chat/settings/"
+        }
+      ],
+      "title" : "채팅"
+    },
+    {
+      "id" : "cards",
+      "pages" : [
+        {
+          "file" : "cards/kinds.md",
+          "title" : "카드 종류",
+          "url" : "ko/cards/kinds/"
+        },
+        {
+          "file" : "cards/place-connect.md",
+          "title" : "카드 놓기와 잇기",
+          "url" : "ko/cards/place-connect/"
+        },
+        {
+          "file" : "cards/canvas.md",
+          "title" : "카드 옮기기와 캔버스 보기",
+          "url" : "ko/cards/canvas/"
+        },
+        {
+          "file" : "cards/delete-discard.md",
+          "title" : "삭제, 폐기, Hold",
+          "url" : "ko/cards/delete-discard/"
+        },
+        {
+          "file" : "cards/parallel-join.md",
+          "title" : "병렬과 합류",
+          "url" : "ko/cards/parallel-join/"
+        },
+        {
+          "file" : "cards/subflow.md",
+          "title" : "서브플로우",
+          "url" : "ko/cards/subflow/"
+        }
+      ],
+      "title" : "카드와 캔버스"
+    },
+    {
+      "id" : "run",
+      "pages" : [
+        {
+          "file" : "run/run.md",
+          "title" : "실행하기",
+          "url" : "ko/run/run/"
+        },
+        {
+          "file" : "run/status.md",
+          "title" : "카드와 Flow의 상태 읽기",
+          "url" : "ko/run/status/"
+        },
+        {
+          "file" : "run/documents.md",
+          "title" : "카드 문서 보기와 고치기",
+          "url" : "ko/run/documents/"
+        },
+        {
+          "file" : "run/qna.md",
+          "title" : "AI의 질문에 답하기",
+          "url" : "ko/run/qna/"
+        },
+        {
+          "file" : "run/review.md",
+          "title" : "AI 검수",
+          "url" : "ko/run/review/"
+        },
+        {
+          "file" : "run/approve.md",
+          "title" : "확인 카드와 승인",
+          "url" : "ko/run/approve/"
+        },
+        {
+          "file" : "run/test-card.md",
+          "title" : "테스트 카드",
+          "url" : "ko/run/test-card/"
+        },
+        {
+          "file" : "run/rewind.md",
+          "title" : "되돌리기",
+          "url" : "ko/run/rewind/"
+        }
+      ],
+      "title" : "실행과 확인"
+    },
+    {
+      "id" : "git",
+      "pages" : [
+        {
+          "file" : "git/overview.md",
+          "title" : "Git 화면 둘러보기",
+          "url" : "ko/git/overview/"
+        },
+        {
+          "file" : "git/connect.md",
+          "title" : "저장소 연결하기",
+          "url" : "ko/git/connect/"
+        },
+        {
+          "file" : "git/commit-sync.md",
+          "title" : "커밋, 받아오기, 푸시",
+          "url" : "ko/git/commit-sync/"
+        },
+        {
+          "file" : "git/merge.md",
+          "title" : "승인한 뒤 병합하기",
+          "url" : "ko/git/merge/"
+        },
+        {
+          "file" : "git/conflict.md",
+          "title" : "충돌 풀기",
+          "url" : "ko/git/conflict/"
+        },
+        {
+          "file" : "git/push-failed.md",
+          "title" : "푸시가 거절됐을 때",
+          "url" : "ko/git/push-failed/"
+        },
+        {
+          "file" : "git/station.md",
+          "title" : "Git 스테이션",
+          "url" : "ko/git/station/"
+        }
+      ],
+      "title" : "Git"
+    },
+    {
+      "id" : "ai",
+      "pages" : [
+        {
+          "file" : "ai/overview.md",
+          "title" : "AI 설정 화면 둘러보기",
+          "url" : "ko/ai/overview/"
+        },
+        {
+          "file" : "ai/connections.md",
+          "title" : "AI 연결 추가와 실행 확인",
+          "url" : "ko/ai/connections/"
+        },
+        {
+          "file" : "ai/agents.md",
+          "title" : "에이전트",
+          "url" : "ko/ai/agents/"
+        },
+        {
+          "file" : "ai/tools.md",
+          "title" : "도구 설치와 로그인",
+          "url" : "ko/ai/tools/"
+        },
+        {
+          "file" : "ai/roles.md",
+          "title" : "지시 AI, 실행 AI, 검수 AI 고르기",
+          "url" : "ko/ai/roles/"
+        },
+        {
+          "file" : "ai/groups.md",
+          "title" : "AI 그룹과 새 카드 기본값",
+          "url" : "ko/ai/groups/"
+        }
+      ],
+      "title" : "AI 설정"
+    },
+    {
+      "id" : "shortcuts",
+      "pages" : [
+        {
+          "file" : "shortcuts.md",
+          "title" : "단축키",
+          "url" : "ko/shortcuts/"
+        }
+      ],
+      "title" : "단축키"
+    },
+    {
+      "id" : "trouble",
+      "pages" : [
+        {
+          "file" : "trouble/install-login.md",
+          "title" : "설치 직후와 로그인이 안 될 때",
+          "url" : "ko/trouble/install-login/"
+        },
+        {
+          "file" : "trouble/chat.md",
+          "title" : "채팅에서 답이 없거나 모드가 바뀌지 않을 때",
+          "url" : "ko/trouble/chat/"
+        },
+        {
+          "file" : "trouble/canvas.md",
+          "title" : "프로젝트, Flow, 카드를 만들거나 고칠 수 없을 때",
+          "url" : "ko/trouble/canvas/"
+        },
+        {
+          "file" : "trouble/run.md",
+          "title" : "실행이 시작되지 않거나 멈출 때",
+          "url" : "ko/trouble/run/"
+        },
+        {
+          "file" : "trouble/review-approve.md",
+          "title" : "문서, 검수, 승인에서 막힐 때",
+          "url" : "ko/trouble/review-approve/"
+        },
+        {
+          "file" : "trouble/ai.md",
+          "title" : "AI가 연결되지 않거나 쓸 수 없을 때",
+          "url" : "ko/trouble/ai/"
+        },
+        {
+          "file" : "trouble/git.md",
+          "title" : "Git 연결과 Git 작업이 막힐 때",
+          "url" : "ko/trouble/git/"
+        },
+        {
+          "file" : "trouble/merge.md",
+          "title" : "병합, 충돌, 반영 실패에서 막힐 때",
+          "url" : "ko/trouble/merge/"
+        }
+      ],
+      "title" : "자주 막히는 상황"
+    }
+  ],
+  "title" : "FlowGate 도움말"
+}

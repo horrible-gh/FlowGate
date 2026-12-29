@@ -52,6 +52,8 @@ export default {
       above_max: 'The value is too large',
       not_boolean: 'Choose On or Off',
       not_origin: 'Enter it as http(s)://host[:port]',
+      not_http_url: 'Only http and https addresses can be entered',
+      not_choice: 'Choose from the list',
       unknown_key: 'This server does not have this setting',
       port_out_of_range: 'Enter a number from 1 to 65535',
       port_in_use: 'This port is already in use',
@@ -194,17 +196,35 @@ export default {
   connection: {
     sections: {
       address: 'Access addresses',
+      help: 'Help',
       logs: 'Logs',
     },
     rows: {
       agent_api_base: 'AI access address',
+      help_location: 'Served from',
+      help_url: 'Help address',
       query_log: 'Per-request query count log',
       request_cache: 'Request cache',
       db_log: 'SQL log',
     },
     hints: {
       agent_api_base: 'Empty = the address of this server.',
+      help_url: 'Empty = the internal help.',
       request_cache: 'Turn off only while tracking down a problem',
+    },
+    help: {
+      internal: `Internal (${PRODUCT_NAME})`,
+      external: 'External address',
+      file: 'Help files',
+      download: 'Download',
+      not_built: 'This server has no help files',
+      download_failed: 'Could not download',
+      unzip: 'Unzip on the web server',
+      nginx: 'nginx example',
+      copy: 'Copy',
+      copied: 'Copied',
+      copy_failed: 'Copy failed',
+      open: 'Open',
     },
   },
   startup: {
@@ -278,7 +298,7 @@ export default {
   page_sub: {
     me_account: 'Your sign-in details and how this account shows the screen',
     me_security: 'Signed-in devices and password',
-    system_connection: 'Server port and AI access addresses',
+    system_connection: 'Server port, AI access address, help',
     system_keys: 'Server secret keys. A value is never shown again.',
     system_logs: 'Diagnostic logs and checks',
     system_work: 'Changes apply at once.',

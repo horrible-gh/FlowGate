@@ -1,0 +1,16 @@
+{
+  "contents": "목차",
+  "search": "검색",
+  "searchLabel": "도움말 검색",
+  "onThisPage": "이 페이지",
+  "resultCount": "{count}건",
+  "noResults": "\"{query}\" 검색 결과가 없습니다.",
+  "manuscript": {
+    "figure": "그림",
+    "figureCaption": "찍을 화면:",
+    "step": "{number}단계. ",
+    "expected": "나와야 하는 화면",
+    "trouble": "안 될 때",
+    "keyColumn": "키"
+  }
+}

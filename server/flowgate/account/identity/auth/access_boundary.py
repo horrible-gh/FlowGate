@@ -47,6 +47,9 @@ CASE_GROUP_BODY_ROUTES = frozenset({"POST /api/v1/flows/{flow_id}/test-cases",
 # The default limit counts per address and URL: they used it up within two minutes, and the cancel with it.
 FOLLOW_ROUTES = frozenset({"GET /api/v1/system/tools/installs/{install_id}",
                            "GET /api/v1/system/tools/logins/{login_id}"})
+# The public help site: every page loads the same style and script files, so people sharing one address
+# would use up the default limit of those files first and see broken pages.
+HELP_ROUTES = frozenset({"GET /help", "GET /help/{path}"})
 # Lists the notification bell and its window repeat every five seconds for as long as the app is open. Under the
 # default limit new questions, runs and results stopped showing within minutes.
 NOTIFICATION_ROUTES = frozenset({"GET /api/v1/q", "GET /api/v1/notifications", "GET /api/v1/merge-items",
@@ -223,6 +226,9 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
         else:
             policy = getattr(route, "access_policies", {}).get(request.method)
         if policy == "public":
+            if route_key(route, request.method, self.context) in HELP_ROUTES:
+                # Same mark as for FOLLOW_ROUTES below.
+                request.state._rate_limiting_complete = True
             return await call_next(request)
         if not policy:
             return JSONResponse({"detail": "Unclassified access route"}, status_code=403)

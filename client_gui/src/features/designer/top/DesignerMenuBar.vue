@@ -59,6 +59,7 @@
             @click="choose(() => emit('command', entry.command))"
           >
             <span class="designer-menu-mark" aria-hidden="true" />{{ t(`gui.designer.top.items.${entry.label}`) }}
+            <svg v-if="entry.external" class="designer-menu-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></svg>
           </button>
 
           <button
@@ -447,6 +448,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 .designer-menu-arrow {
   margin-left: auto;
   color: #7089a2;
+}
+
+.designer-menu-external {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--fg2-muted);
 }
 
 .designer-menu-sep {
