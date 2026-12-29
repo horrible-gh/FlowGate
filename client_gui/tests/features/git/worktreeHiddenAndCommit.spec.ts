@@ -157,6 +157,83 @@ describe('commit line and AI draft', () => {
     expect(countWorktree(t.wt, 'suggestCommitMessage')).toBe(2)
   })
 
+  it('a draft in my commit message style keeps its lines on the screen and in the commit', async () => {
+    const t = setupWorktree(worktreeStatus({ files: [staged('a.ts')] }))
+    await mountWorktree(t)
+    expect(q('git-commit-message')?.tagName).toBe('INPUT')
+    t.wt.once('suggestCommitMessage', async () => ({
+      suggested: '[시작] 등록\n\n- 본문',
+      styled: true,
+      providerId: 'opus',
+      stagedCount: 1,
+      inputTruncated: false,
+      head: 'h1',
+      indexToken: t.wt.db.status.indexToken,
+    }))
+    await click('git-commit-ai')
+    expect(q('git-commit-message')?.tagName).toBe('TEXTAREA')
+    expect((q('git-commit-message') as HTMLTextAreaElement).value).toBe('[시작] 등록\n\n- 본문')
+    await typeInto('git-commit-message', '[시작] 등록\n\n- 고친 본문')
+    const indexToken = t.wt.db.status.indexToken
+    await click('git-commit')
+    await confirmDialog()
+    expect(callsOfWorktree(t.wt, 'commit')).toEqual([[GROUP, '[시작] 등록\n\n- 고친 본문', indexToken, true]])
+  })
+
+  it('a draft with 3,000 emoji is shown and committed whole, and stays whole while it is edited', async () => {
+    const t = setupWorktree(worktreeStatus({ files: [staged('a.ts')] }))
+    await mountWorktree(t)
+    const draft = `제목\n\n${'😀'.repeat(3000)}`
+    t.wt.once('suggestCommitMessage', async () => ({
+      suggested: draft, styled: true, providerId: 'opus', stagedCount: 1, inputTruncated: false, head: 'h1', indexToken: t.wt.db.status.indexToken,
+    }))
+    await click('git-commit-ai')
+    expect((q('git-commit-message') as HTMLTextAreaElement).value).toBe(draft)
+    await typeInto('git-commit-message', `${draft}\n끝`)
+    await click('git-commit')
+    await confirmDialog()
+    expect(callsOfWorktree(t.wt, 'commit').map((call) => call[1])).toEqual([`${draft}\n끝`])
+  })
+
+  it('a typed message holds 200 characters, an emoji being one, and the field shows what is kept', async () => {
+    const t = setupWorktree(worktreeStatus({ files: [staged('a.ts')] }))
+    await mountWorktree(t)
+    const field = () => q('git-commit-message') as HTMLInputElement
+    // A length limit of the browser would count UTF-16 units.
+    expect(field().hasAttribute('maxlength')).toBe(false)
+    for (const typed of ['😀'.repeat(200), '😀'.repeat(201)]) {
+      await typeInto('git-commit-message', typed)
+      expect(field().value).toBe('😀'.repeat(200))
+    }
+    await click('git-commit')
+    await confirmDialog()
+    expect(callsOfWorktree(t.wt, 'commit').map((call) => call[1])).toEqual(['😀'.repeat(200)])
+  })
+
+  it('text an input method is composing is cut when the composition ends, not before', async () => {
+    const t = setupWorktree(worktreeStatus({ files: [staged('a.ts')] }))
+    await mountWorktree(t)
+    const field = q('git-commit-message') as HTMLInputElement
+    field.value = '가'.repeat(201)
+    field.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    await settle()
+    expect(field.value).toBe('가'.repeat(201))
+    field.dispatchEvent(new CompositionEvent('compositionend'))
+    await settle()
+    expect(field.value).toBe('가'.repeat(200))
+  })
+
+  it('an emptied draft in my style is a message I type: one line again', async () => {
+    const t = setupWorktree(worktreeStatus({ files: [staged('a.ts')] }))
+    await mountWorktree(t)
+    t.wt.once('suggestCommitMessage', async () => ({
+      suggested: 'one\n\ntwo', styled: true, providerId: 'opus', stagedCount: 1, inputTruncated: false, head: 'h1', indexToken: t.wt.db.status.indexToken,
+    }))
+    await click('git-commit-ai')
+    await typeInto('git-commit-message', '')
+    expect(q('git-commit-message')?.tagName).toBe('INPUT')
+  })
+
   it('a Stage change after the draft is marked; a partial draft is marked; errors show as notices', async () => {
     const t = setupWorktree(worktreeStatus({ files: [staged('a.ts'), worktreeFile('b.ts')] }))
     await mountWorktree(t)

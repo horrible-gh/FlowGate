@@ -60,10 +60,11 @@ def _card_runs(flow_id: str, latest_no: Optional[int], record: dict) -> Optional
     if run is None:
         return None
     inside = subflow.membership(record["nodes"])
-    asked = service_read.question_nodes(run["run_id"], flow_id)
+    waiting = service_read.waiting_questions(flow_id)
+    asked = service_read.question_nodes(run["run_id"], flow_id, waiting)
     attempts = run_store.current_attempts(run["run_id"])
     return {"node_runs": [
-        service_read.node_run_wire(row, flow_id, attempts.get(row["node_key"]), asked=asked)
+        service_read.node_run_wire(row, flow_id, attempts.get(row["node_key"]), asked=asked, waiting=waiting)
         if row["status"] in _AT_WORK or row["node_key"] in asked else
         {"node_key": row["node_key"], "status": row["status"]}
         for row in run_store.node_runs(run["run_id"]) if row["node_key"] in inside]}

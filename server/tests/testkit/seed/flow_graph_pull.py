@@ -134,3 +134,12 @@ class Pulls:
         if not made or not all(view["recorded"] for view in made):
             raise AssertionError(made)
         work.mark(alias)
+
+
+def published(client, work) -> set[str]:
+    """The cards the run tells as merged into the upstream or pushed."""
+    response = client.get(f"/api/v1/runs/{work.run_id}")
+    if response.status_code != 200:
+        raise AssertionError(response.json())
+    names = {key: alias for alias, key in work.keys.items()}
+    return {names[row["node_key"]] for row in response.json()["run"]["node_runs"] if row["already_published"]}

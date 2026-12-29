@@ -12,6 +12,7 @@ from typing import Callable, Optional, Sequence
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.ai.source import path_exclusion_rules
+from flowgate.shared import commit_style
 
 from flowgate.infra.git.credentials import GitServiceError, _author_env_from_cfg
 from flowgate.infra.git.refs import _worktree_untracked_paths
@@ -378,6 +379,9 @@ def create_tr_commit(group_id: str, subject: str, *,
     ``prepare(wt_path) -> (skip_reason, subject, untracked)`` runs under the lock right
     before staging: a skip_reason ends the attempt as that skip, a subject replaces the
     given one, and an untracked listing is staged instead of listing the tree again.
+
+    ``subject`` may be a whole message, its body after the first line; the ``subject``
+    returned is that first line.
     """
     from flowgate.delivery.gate.merge import review as _gs
     blank = {
@@ -454,7 +458,10 @@ def create_tr_commit(group_id: str, subject: str, *,
 def _commit_worktree(wt_path: Path, subject: str, cfg: dict, owner: str, *,
                      body: Optional[str] = None, expected_parent: Optional[str] = None,
                      untracked: Optional[Sequence[str]] = None) -> dict:
-    """Shared staging/exclusions/commit/HEAD flow. The caller owns its G or W lock."""
+    """Shared staging/exclusions/commit/HEAD flow. The caller owns its G or W lock.
+
+    What follows the first line of ``subject`` is a paragraph of its own before ``body``, so trailers in ``body`` stay
+    the last paragraph."""
     from flowgate.delivery.gate.merge import review as _gs
     def skip(reason, artifacts=None):
         return _attempt_skip(reason, artifacts)
@@ -475,9 +482,12 @@ def _commit_worktree(wt_path: Path, subject: str, cfg: dict, owner: str, *,
         return skip("commit_failed", artifacts)
     committed_paths = sorted(p for p in (listing.stdout or "").split("\0") if p)
 
+    subject, message_body = commit_style.split(subject)
+    paragraphs = [text for text in (message_body, body) if text]
     proc = _gs._run_git(
-        [*_gs._GIT_IDENT, "commit", "-m", subject, *(["-m", body] if body else [])], cwd=wt_path,
-        author_env=_author_env_from_cfg(cfg),
+        [*_gs._GIT_IDENT, "commit", *([commit_style.KEEP_LINES] if message_body else []), "-m", subject,
+         *(arg for text in paragraphs for arg in ("-m", text))],
+        cwd=wt_path, author_env=_author_env_from_cfg(cfg),
     )
     if proc.returncode != 0:
         _log.warning(

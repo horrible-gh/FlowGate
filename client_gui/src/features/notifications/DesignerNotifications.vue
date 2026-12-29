@@ -7,7 +7,7 @@
         <button v-for="name in tabs" :id="`notification-tab-${name}`" :key="name" type="button" role="tab" class="notification-tab" :aria-selected="tab === name" :tabindex="tab === name ? 0 : -1" :aria-controls="tab === name ? `notification-panel-${name}` : undefined" @click="tab = name"><LineIcon :name="TAB_ICONS[name]" /><span class="notification-tab-label">{{ t(`gui.designer.top.notifications.tabs.${name}`) }}</span><span v-if="name !== 'ai' && countLabel(name === 'runs' ? counts.runs : counts.questions)" class="notification-tab-count" data-test="notification-tab-count">{{ ' ' + countLabel(name === 'runs' ? counts.runs : counts.questions) }}</span></button>
       </div>
       <div class="notification-toolbar">
-        <button type="button" class="notification-icon-btn" :disabled="loading" :aria-label="t('gui.designer.top.notifications.refresh')" :title="t('gui.designer.top.notifications.refresh')" @click="refresh"><LineIcon name="restore" /></button>
+        <button type="button" class="notification-icon-btn" :disabled="loading" :aria-label="t('gui.designer.top.notifications.refresh')" :title="t('gui.designer.top.notifications.refresh')" @click="refreshAll"><LineIcon name="restore" /></button>
         <button type="button" class="notification-icon-btn" :aria-label="t('gui.designer.top.notifications.close')" :title="t('gui.designer.top.notifications.close')" @click="close(true)"><LineIcon name="x" /></button>
       </div>
     </div>
@@ -17,7 +17,7 @@
       <p v-if="cancelError" class="notification-note is-alert" role="alert">{{ t('gui.designer.top.notifications.cancel_error') }}</p>
       <NotificationRunsTab v-if="tab === 'runs' && !runsError && (!initialLoading || rows.length > 0)" :rows="rows" :merge-items="mergeRows" :qa-rows="qaResponders" :busy="busy" @stop="stop" @open-document="openDocumentWindow" @open-merge="openMerge" />
       <NotificationAiTab v-if="tab === 'ai' && !initialLoading && !feedError && !degraded" :items="feed?.ai_invoke_runs?.items || []" :total="feed?.ai_invoke_runs?.total" :has-more="feed?.ai_invoke_runs?.has_more" />
-      <NotificationQuestionsTab v-show="tab === 'questions'" v-if="!initialLoading && !questionsError" :items="displayQuestions" :refresh-key="refreshKey" :open-project-id="projectId" @flow-opened="close()" />
+      <NotificationQuestionsTab v-show="tab === 'questions'" v-if="!initialLoading && (!questionsError || displayQuestions.length > 0)" :items="displayQuestions" :refresh-key="refreshKey" :revisions="revisions" :open-project-id="projectId" @flow-opened="close()" />
     </div>
   </section>
 </template>
@@ -37,7 +37,13 @@ import type { QaResponderRow } from './flowAiActivity'
 import { zoomOf } from '@/core/display/fontScale'
 import { designerHidden } from '@/core/overlay/panes'
 const displayQuestions = ref<QaOpenItem[]>([])
-const questions = ref<QaOpenItem[] | null>(null), questionsError = ref(false), refreshKey = ref(0)
+// `questions` is null while the list is not known (its last read failed); the rows shown then stay as they are.
+const questions = ref<QaOpenItem[] | null>(null), questionsError = ref(false)
+// What makes the question rows read their documents again: the person's refresh (all of them), or a changed list of a
+// document's questions (that document only). The poll and the project events alone read the lists.
+const refreshKey = ref(0), revisions = ref<Record<string, number>>({})
+/** The last list that could be read: the next one is compared with it, also after failed reads in between. */
+let listed: QaOpenItem[] | null = null
 // The bell is the person's, not the open project's: its lists cover every project the person may read.
 // `projectId` is the open project, whose pushed events only make the lists refresh sooner.
 const props = withDefaults(defineProps<{ projectId: string | null; anchor: HTMLElement | null; qaResponders?: readonly QaResponderRow[] }>(), { qaResponders: () => [] })
@@ -77,6 +83,22 @@ function openMerge(item: CardMergeItem & { flowName: string }) {
   close()
 }
 const degraded = computed(() => feed.value?.degraded_sections?.includes(tab.value === 'ai' ? 'ai_runs' : '') ?? false)
+/** The open questions of each document, as a text that changes when they do. */
+function questionsByDocument(items: readonly QaOpenItem[]): Map<string, string> {
+  const documents = new Map<string, string>()
+  for (const { doc_id, seq, title, body } of [...items].sort((a, b) => a.seq - b.seq)) documents.set(doc_id, (documents.get(doc_id) ?? '') + JSON.stringify([seq, title, body ?? null]))
+  return documents
+}
+function markChangedDocuments(before: readonly QaOpenItem[], after: readonly QaOpenItem[]) {
+  const old = questionsByDocument(before), now = questionsByDocument(after)
+  const next = { ...revisions.value }
+  for (const docId of new Set([...old.keys(), ...now.keys()])) if (old.get(docId) !== now.get(docId)) next[docId] = (next[docId] ?? 0) + 1
+  revisions.value = next
+}
+function refreshAll() {
+  refreshKey.value++
+  void refresh()
+}
 async function refresh() {
   if (disposed) return
   if (loading.value) { refreshQueued = true; return }
@@ -88,15 +110,16 @@ async function refresh() {
   mergeItems.value = merges.status === 'fulfilled' ? merges.value : []
   if (open.status === 'fulfilled') {
     const current = new Set(open.value.map(row => `${row.doc_id}:${row.seq}`))
-    const missing = (questions.value ?? []).filter(row => !current.has(`${row.doc_id}:${row.seq}`))
+    const missing = (listed ?? []).filter(row => !current.has(`${row.doc_id}:${row.seq}`))
     const documents = await Promise.allSettled([...new Set(missing.map(row => row.doc_id))].map(qaRead))
     if (disposed) return
     const answered = missing.filter(row => documents.some(result => result.status === 'fulfilled' && result.value.docId === row.doc_id && result.value.items.some(item => item.seq === row.seq && (item.answerCount > 0 || item.answers.length > 0))))
     displayQuestions.value = [...open.value, ...answered]
-  } else displayQuestions.value = []
+    if (listed) markChangedDocuments(listed, open.value)
+    listed = open.value
+  }
   questionsError.value = open.status === 'rejected'
   questions.value = open.status === 'fulfilled' ? open.value : null
-  refreshKey.value++
   runsError.value = active.status === 'rejected'
   feedError.value = notifications.status === 'rejected'
   runs.value = active.status === 'fulfilled' ? active.value : []

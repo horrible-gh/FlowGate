@@ -22,7 +22,7 @@ def test_all_input_errors_of_a_request_are_answered_in_order(client, scene, prov
         "delete", mode="parallel", group=None, doc_ref=None, review_intent="again", document_review_loop=BAD_LOOP,
         provider_id=provider["id"], continuation_reviewer_overrides={}, continuation_step_timeout_sec=1,
         continuation_restart_max_attempts=99, client_request_id="press-refused", client_provider_origin="guess",
-        client_device="watch", client_source_access_mode="root")
+        client_device="watch", client_source_access_mode="root", pending_message_seqs=[2])
     before = scene.holdings()
 
     errors = errors_of(client.post("/api/v1/ai-invoke/start", json=request))
@@ -54,19 +54,21 @@ def test_all_input_errors_of_a_request_are_answered_in_order(client, scene, prov
         ("client_provider_origin", CHAT_ONLY),
         ("client_device", CHAT_ONLY),
         ("client_source_access_mode", CHAT_ONLY),
+        ("pending_message_seqs", CHAT_ONLY),
     ]
     assert scene.holdings() == before and provider_process.calls == []
 
 
 CONTINUOUS_ERRORS = {
     "chat": ({"action_scope": "chat", "client_request_id": "short", "client_provider_origin": "guess",
-              "client_device": "watch", "client_source_access_mode": "root"}, [
+              "client_device": "watch", "client_source_access_mode": "root", "pending_message_seqs": [3, 0]}, [
         ("mode", "continuous mode is not available for this action_scope"),
         ("continuation_target_seq", "required for continuous mode"),
         ("client_request_id", "must be 8..200 letters, digits, '.', '_', ':' or '-'"),
         ("client_provider_origin", "must be one of default_fallback, last_answered, stored, user_pick"),
         ("client_device", "must be one of desktop, mobile"),
-        ("client_source_access_mode", "must be one of edit, edit_once, execute, read_only")]),
+        ("client_source_access_mode", "must be one of edit, edit_once, execute, read_only"),
+        ("pending_message_seqs", "must be at most 100 message numbers of 1 or more")]),
     "undecided": ({"action_scope": "workflow_decide", "continuation_target_seq": 2,
                    "continuation_review_count_overrides": {"x": 1}, "continuation_reviewer_overrides": {"1": "ai"}}, [
         ("continuation_target_seq", "must be -1 for a pre-decision run"),

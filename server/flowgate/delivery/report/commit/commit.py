@@ -29,13 +29,14 @@ from typing import Any, Optional
 # First, as before the split: ``commit_common`` imports the document repository ahead of
 # everything else, which loads the server packages in the order the app loads them.
 from flowgate.delivery.report.commit.commit_common import (  # noqa: F401 (re-exported)
-    db_docs, doc_code, _tr_commit_type, commit_subject, conflict_session,
+    db_docs, doc_code, _tr_commit_type, commit_subject, commit_text, conflict_session,
 )
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.commit import scope as tr_scope_service
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.shared import commit_style
 from flowgate.delivery.report.commit.commit_summary import (  # noqa: F401 (re-exported)
     PANEL_COMMIT_LIST_MAX, _row_view, _code_from_row, slot_commit_states, _reapply_pending, _last_block,
     _summarize, EMPTY_SUMMARY, group_commit_summary, group_commit_summaries,
@@ -265,12 +266,13 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         doc = document if document is not None else db_docs.get_by_id(doc_id)
         if not doc or (doc.get("type_code") or "").upper() != TR_TYPE_CODE:
             return None
-        if "commit_message" not in doc:
+        if "commit_message" not in doc or (doc["commit_message"] and "meta" not in doc):
             # the RPC approval route hands in the
             # transition's result dict, which has no commit_message key at all (unlike
             # a key present with value None, meaning "no draft was submitted"). Re-read
-            # the full row so commit_subject() sees the draft instead of every RPC
-            # approval silently landing on the fallback subject.
+            # the full row so commit_text() sees the draft instead of every RPC
+            # approval silently landing on the fallback subject. The meta says whether
+            # the draft was received with a commit message style.
             try:
                 refetched = db_docs.get_by_id(doc_id)
             except Exception:
@@ -311,13 +313,14 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         # terminal reopen). Reapproval creates a new SHA from the current worktree
         # either way, but reuses that exact subject unless the document now carries an
         # explicit replacement draft.
-        subject = commit_subject(doc)
+        message = commit_text(doc)
         if not git_service.normalize_subject(doc.get("commit_message")):
             preserved = db_ledger.latest_reopened_subject(group_id, doc["doc_id"])
             if preserved:
-                subject = preserved
-        outcome = (git_service.create_tr_commit(group_id, subject, before_commit=before_commit)
-                   if before_commit else git_service.create_tr_commit(group_id, subject))
+                message = preserved
+        subject = commit_style.subject_of(message)
+        outcome = (git_service.create_tr_commit(group_id, message, before_commit=before_commit)
+                   if before_commit else git_service.create_tr_commit(group_id, message))
         artifacts = list(outcome.get("excluded_artifacts") or [])
 
         if outcome.get("committed"):

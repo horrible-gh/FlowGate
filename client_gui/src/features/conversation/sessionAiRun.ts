@@ -1,7 +1,7 @@
 // Conversation session: polling a run, starting the AI call and adopting a run already going.
 import { ConversationRequestError } from './api'
 import { draftUserId } from './drafts'
-import { flowCalled, readFollowUps } from './followUps'
+import { flowCalled, pendingMessageSeqs, readFollowUps } from './followUps'
 import { runBelongsToChat } from './runAssessment'
 import type { AdoptedFor, LivePoll, LiveStart, OffScreenCall, SessionAiRunMembers, SessionContext, StartOutcome } from './sessionContext'
 import { FINAL_TURN_READ_ATTEMPTS, RUN_ADOPT_GRACE_MS, RUN_POLL_MAX, RUN_POLL_MS, START_RECOVERY_MS, START_RESEND_MAX } from './sessionContract'
@@ -27,6 +27,14 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     } catch {
       return null
     }
+  }
+
+  /** What a /start carries after the mode: the [Allow this time] permission and the messages waiting for this answer. */
+  function startExtras(chatId: string, onScreen: boolean, forSeq: number | null, edgeAllowanceId?: string): [string?, number[]?] {
+    // Off screen the chat's turns are not known here: every mark goes along and the server leaves out what was read.
+    const pending = pendingMessageSeqs(onScreen ? state.turns : [], readFollowUps(draftUserId(), chatId), forSeq)
+    if (pending.length) return [edgeAllowanceId, pending]
+    return edgeAllowanceId ? [edgeAllowanceId] : []
   }
 
   async function pollRun(chatId: string, runId: string, gen: number, adopted?: AdoptedFor): Promise<void> {
@@ -289,7 +297,6 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
    */
   async function startAiRun(providerId: string, providerOrigin?: ProviderOrigin, forSeq: number | null = null,
     flowRetry = false, edgeAllowanceId?: string): Promise<StartOutcome> {
-    const edgeArgs: [edgeAllowanceId?: string] = edgeAllowanceId ? [edgeAllowanceId] : []
     const chatId = state.activeChatId
     if (!chatId || running.value) return 'skipped'
     if (!providerId || !hasProviders.value || !state.providers.some((p) => p.id === providerId)) {
@@ -359,7 +366,8 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       }
       for (;;) {
         try {
-          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode, ...edgeArgs)
+          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode,
+            ...startExtras(chatId, true, forSeq, edgeAllowanceId))
           if (press.stopped) {
             // The server said nothing would start; a run named anyway (a restarted server) is stopped too.
             if (runId) void source.cancelRun(runId).catch(() => undefined)
@@ -489,13 +497,13 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     }
     let mode = await decide(call.afterRun ?? null, call.mode ?? null)
     if (!mode) return
-    const edgeArgs: [edgeAllowanceId?: string] = call.edgeAllowanceId ? [call.edgeAllowanceId] : []
     const requestId = newStartRequest()
     const recoveryStarted = Date.now()
     let resends = 0
     for (;;) {
       try {
-        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode, ...edgeArgs)
+        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode,
+          ...startExtras(chatId, false, forSeq, call.edgeAllowanceId))
         if (runId && !ended()) showRunIfOpen(chatId, runId)
         return
       } catch (error) {

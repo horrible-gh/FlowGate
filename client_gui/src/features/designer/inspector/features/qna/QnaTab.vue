@@ -1,7 +1,7 @@
 <template>
   <!-- Q&A tab (row): the questions of the selected card —
-       those on each of its documents and those its AI asked on another document, each line with its
-       document's name — waiting for the user first — with who asked and who answered, and an answer form
+       those on each of its documents and its other ones (its AI asked on another document, an earlier attempt), each
+       line with its document's name except the report's — waiting for the user first — with who asked and who answered, and an answer form
        on each question without an answer: prose, one of the question's options, or both. A thin
        container: useQna reads and answers, qnaModel decides the order, the sides and availability.
        drawn in the v7 shape (0035 insp.js qaRow / qaPane / openQA):
@@ -94,7 +94,8 @@
               <InspectorStatusChip class="inspector-qna-chip" :label="t(k(stateKey(item.state)))" :tone="toneOf(item.state)" data-test="qna-item-state" />
               <div class="inspector-qna-main">
                 <span class="inspector-qna-q" :title="item.body">
-                  <!-- each document numbers its questions from Q1, so a card's line names the document too. -->
+                  <!-- each document numbers its questions from Q1, so a card's line names the document too; the
+                       report goes unnamed. -->
                   <span v-if="docNameKey(item)" class="inspector-qna-doc" :title="item.docId ?? undefined" data-test="qna-item-doc">{{ t(k(docNameKey(item)!)) }}</span>
                   <span v-if="item.seq !== null" class="inspector-qna-seq">{{ t(k('question'), { seq: item.seq }) }}</span>
                   <span class="inspector-qna-title" data-test="qna-item-title">{{ item.title ?? firstLine(item.body) }}</span>
@@ -256,9 +257,10 @@ function sideText(side: QnaSide): string {
   return t(k(side.key), side.params)
 }
 
-/** The message key of the name of the question's document, or null (history shows one document only). */
+/** The message key of the name of the question's document, or null: the card's report, and history (one document only). */
 function docNameKey(item: QnaItemView): string | null {
-  return documents.value.find((document) => document.docId === item.docId)?.nameKey ?? null
+  const nameKey = documents.value.find((document) => document.docId === item.docId)?.nameKey ?? null
+  return nameKey === 'doc_name.report' ? null : nameKey
 }
 
 /** The first line of a question without a title. */

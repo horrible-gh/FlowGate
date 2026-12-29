@@ -11,7 +11,7 @@ import { apiFake } from '@testkit/network/apiFake'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
-import { GIT, LIST, ROOT, projectFixtures, projectState, resetProjectState, serveProjects } from '@testkit/seed/features/settings/projectReplies'
+import { GIT, LIST, ROOT, projectFixtures, projectState, resetProjectState, SETTINGS, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
 // The project screens while the person's standing changes under them: a project removed by a reload, a failed
 // reload, the administrator role taken away, and the periodic session check. Retry and refresh only re-read what
@@ -101,7 +101,7 @@ describe('project screens while the standing changes', () => {
     expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(true)
     expect(w.find('[data-panel^="project-"]').exists()).toBe(false)
     expect(w.html()).not.toContain('alpha.git')
-    expect(requests()).toEqual([LIST, GIT('p1')])
+    expect(requests()).toEqual([LIST, SETTINGS('p1'), GIT('p1')])
   })
 
   it('the administrator role lost while the list is out: the late list is dropped and no section read follows', async () => {

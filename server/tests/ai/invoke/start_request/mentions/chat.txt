@@ -47,3 +47,5 @@ items: 1 to 100 files (a test card's file: ts_doc_id = the scenario's anchor_doc
 evidence_id or its key in the Flow's attachment list); note: at most 500 characters.
 A direct evidence DELETE from a chat is 403 chat_evidence_delete_forbidden: ask with this request.
 GET http://testserver/flowgate/api/v1/help/items/cards/test
+
+If you cannot open an image you find when you reread the conversation, do not answer as if you had seen it; say that you could not view it.
