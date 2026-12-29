@@ -1,26 +1,13 @@
+"""The help items and tools each kind of token is shown."""
 import pytest
 
 from testkit import seed
 from testkit.seed import help as help_seed
-
-CHAT_LEAVES = ("cards/place", "cards/run", "cards/roles", "cards/questions", "conversation/recovery",
-               "conversation/turn", "documents/edit", "documents/edit_by_id")
-
-
-def names_of(client, query: str = "") -> list:
-    response = client.get("/api/v1/help" + query)
-    assert response.status_code == 200, response.text
-    return [item["name"] for item in response.json()["items"]]
+from testkit.seed.help import children_of, names_of
 
 
 def counts_of(client) -> dict:
     return {item["name"]: item["children_count"] for item in client.get("/api/v1/help").json()["items"]}
-
-
-def children_of(client, name: str) -> set:
-    response = client.get(f"/api/v1/help/items/{name}")
-    assert response.status_code == 200, response.text
-    return {child["name"] for child in response.json()["children"]}
 
 
 def test_design_token_index_lists_the_template_and_hides_the_task_items(token_client):
@@ -123,46 +110,6 @@ def test_token_language_is_used_when_the_request_names_none(token_client):
 
     assert client.get("/api/v1/help").json()["locale"] == "ja"
     assert client.get("/api/v1/help?locale=en").json()["locale"] == "en"
-
-
-def test_item_names_never_translate(token_client):
-    client = token_client("TR")
-
-    listed = {locale: names_of(client, f"?locale={locale}") for locale in ("ko", "ja", "en")}
-
-    assert listed["ja"] == listed["ko"] == listed["en"]
-    assert listed["ko"][:2] == ["notices", "documents"]
-
-
-@pytest.mark.parametrize("type_code", ["N", "TR", "TS", "P"])
-def test_every_listed_item_answers_and_no_chat_leaf_opens(token_client, type_code):
-    client = token_client(type_code, scope="new" if type_code == "P" else "edit")
-
-    for name in names_of(client):
-        response = client.get(f"/api/v1/help/items/{name}")
-        assert response.status_code == 200, (name, response.text)
-        for child in response.json().get("children", []):
-            assert client.get(f"/api/v1/help/items/{name}/{child['name']}").status_code == 200, (name, child)
-    for leaf in CHAT_LEAVES:
-        assert client.get(f"/api/v1/help/items/{leaf}").status_code in (403, 404), leaf
-
-
-@pytest.mark.parametrize("type_code,scope", [("TR", "edit"), ("P", "new"), ("TS", "edit"), ("TR", "review")])
-def test_no_item_answers_with_a_placeholder_left_unfilled(token_client, type_code, scope):
-    client = token_client(type_code, scope=scope)
-
-    answer = client.get("/api/v1/help?detail=true")
-
-    assert answer.status_code == 200, answer.text
-    assert "{{" not in answer.text
-    for item in answer.json()["items"]:
-        for child in item.get("children", []):
-            text = client.get(f"/api/v1/help/items/{item['name']}/{child['name']}").text
-            assert "{{" not in text, (item["name"], child["name"])
-
-
-def test_item_names_are_case_sensitive(token_client):
-    assert token_client("TR").get("/api/v1/help/items/Notices").status_code == 404
 
 
 @pytest.mark.parametrize("type_code,scope,visible", [

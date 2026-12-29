@@ -9,8 +9,9 @@ CHECKS = ["auth", "context_binding", "permission", "doc_type", "referential_inte
 
 
 def verdict(response) -> tuple[int, dict]:
-    """Status and answer; the correlation id is new for every request."""
+    """Status and answer; the correlation id and the server's time are new for every request."""
     answer = response.json()
+    answer.pop("server_ts", None)
     ((answer.get("error") or {}).get("details") or {}).pop("correlation_id", None)
     return response.status_code, answer
 

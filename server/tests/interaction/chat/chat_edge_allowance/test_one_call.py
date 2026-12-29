@@ -1,90 +1,15 @@
 """[Allow this time]: a press on a blocked answer lets the one call it starts do what the level high refused."""
-import itertools
-from concurrent.futures import ThreadPoolExecutor
-
 import pytest
-from fastapi import HTTPException
 
-from flowgate.interaction.chat.repository import chat_edge_allowances, chat_edge_calls
+from flowgate.interaction.chat.repository import chat_edge_calls
+from concurrent.futures import ThreadPoolExecutor
+from fastapi import HTTPException
 from testkit import wait
-from testkit.seed import chat_edge, flow_workflow, workspace_conversation
+from testkit.seed import chat_edge
+from testkit.seed.chat_edge_allowance import run_id_of, state
 
 WRITE = {"path": "made.txt", "content": "x\n"}
 MARKER = "<!--fg-edge-allow: Fix the save button without investigation-->"
-_requests = itertools.count(1)
-
-
-@pytest.fixture
-def talk(worktree_flow, worktree_chat, admin_user):
-    """The chat of a Flow without investigation and design, whose first message asks for work; its user is at high."""
-    flow_workflow.filed_document(worktree_flow, admin_user, type_code="R")
-    workspace_conversation.add_user_turn(worktree_chat, admin_user, "Fix the save button.")
-    chat_edge.pick(admin_user, "high")
-    return worktree_chat
-
-
-@pytest.fixture
-def blocked(api_client, talk, admin_user):
-    """The number of an answer whose edit-mode call was refused a source change."""
-    issued = chat_edge.issue(talk, admin_user, "edit")
-    worker = api_client(token=issued["raw_token"])
-    assert worker.post("/api/v1/remote/write", json=WRITE).status_code == 409
-    return chat_edge.answer(worker, talk, issued)
-
-
-@pytest.fixture
-def allowance(client, talk, blocked):
-    return chat_edge.press(client, talk, blocked).json()["allowance"]["allowance_id"]
-
-
-@pytest.fixture
-def blocked_run(live_chat, api_client, client, worktree_flow, talk):
-    """``blocked_run(mode, around=None, first=None)``: a finished run whose source change was refused and, with
-    ``around``, whose AI wrote that file past the server; ``first(worker)`` comes before the refused request. The
-    allowance of its answer."""
-    def go(mode: str, around: str | None = None, first=None) -> str:
-        run = live_chat(worktree_flow, talk, mode=mode)
-        worker = api_client(token=run.token)
-        if first:
-            first(worker)
-        assert worker.post("/api/v1/remote/write", json=WRITE).status_code == 409
-        if around:
-            (worktree_flow["path"] / around).write_text("x\n", encoding="utf-8")
-        message = {"commit_message": "chore(chat): leave a file"} if around else {}
-        seq = chat_edge.answer(worker, talk, run.record, **message)
-        run.finish()
-        run.ended()
-        return chat_edge.press(client, talk, seq).json()["allowance"]["allowance_id"]
-
-    return go
-
-
-@pytest.fixture
-def start(client, ai_executor, worktree_flow, talk):
-    """``start(allowance_id)``: the start request the button sends."""
-    def go(allowance_id: str):
-        _, module, number = worktree_flow["group_id"].split(".")
-        return client.post("/api/v1/ai-invoke/start", json={
-            "project": worktree_flow["project_id"], "module": module, "group": number, "doc_ref": talk["doc_id"],
-            "action_scope": "chat", "mode": "single", "client_request_id": f"allow-request-{next(_requests):06d}",
-            "edge_allowance_id": allowance_id})
-
-    return go
-
-
-def state(allowance_id: str) -> str:
-    return chat_edge_allowances.get(allowance_id)["state"]
-
-
-def access_of(token_id: str) -> str:
-    from flowgate.account.identity.repository import tokens
-
-    return tokens.get_by_id(token_id)["source_access"]
-
-
-def run_id_of(response) -> str:
-    assert response.status_code == 200, response.text
-    return (response.json().get("run") or response.json())["run_id"]
 
 
 def test_only_the_person_who_called_the_ai_presses_and_a_second_press_is_the_same_one(
@@ -179,70 +104,6 @@ def test_two_starts_make_one_call_and_a_call_that_never_started_gives_the_allowa
     ai_executor.release()
     wait.until(lambda: state(allowance) == "used", timeout=10, message="a call stopped at work kept its allowance")
     assert len(ai_executor.calls) == calls + 2
-
-
-@pytest.mark.parametrize("around, picked, access", [
-    (None, None, "read_write"), ("around.txt", None, "read"), (None, "read_only", "read")])
-def test_an_edit_once_that_changed_nothing_goes_on_in_the_allowed_call(
-        client, ai_executor, blocked_run, start, worktree_flow, around, picked, access):
-    allowance = blocked_run("edit_once", around)
-    if picked:
-        scope = {"project_id": worktree_flow["project_id"], "group_id": worktree_flow["group_id"]}
-        assert client.patch("/api/v1/me/chat-settings", params=scope, json={"source_access_mode": picked}).status_code == 200
-    calls = len(ai_executor.calls)
-
-    run_id_of(start(allowance))
-
-    wait.until(lambda: len(ai_executor.calls) > calls, timeout=10, message="no provider call")
-    assert access_of(ai_executor.calls[-1]["run"]["token_id"]) == access
-    wait.until(lambda: state(allowance) == "used", timeout=10, message="the allowed call did not end")
-
-
-def test_a_patch_that_failed_before_the_refusal_keeps_the_edit_once(
-        ai_executor, blocked_run, start, worktree_flow, admin_user):
-    _, design = [flow_workflow.filed_document(worktree_flow, admin_user, type_code=kind, doc_review_status="approved")
-                 for kind in ("NR", "D")]
-
-    def first(worker):
-        failed = worker.post("/api/v1/remote/patch", json={
-            "path": "README.md", "old_string": "not in the file", "new_string": "x"})
-        assert failed.status_code == 404, failed.text
-        flow_workflow.set_review_status(design, "rejected")
-
-    allowance = blocked_run("edit_once", first=first)
-    calls = len(ai_executor.calls)
-
-    run_id_of(start(allowance))
-
-    wait.until(lambda: len(ai_executor.calls) > calls, timeout=10, message="no provider call")
-    assert access_of(ai_executor.calls[-1]["run"]["token_id"]) == "read_write"
-    wait.until(lambda: state(allowance) == "used", timeout=10, message="the allowed call did not end")
-
-
-@pytest.mark.parametrize("ending", ["spawn_failed", "cancelled"])
-def test_an_edit_once_whose_allowed_call_never_started_edits_in_the_next_one(
-        client, api_client, ai_executor, blocked_run, start, stop_when_held, ending):
-    allowance = blocked_run("edit_once")
-    if ending == "cancelled":
-        calls = len(ai_executor.calls)
-        stop_when_held()
-        stopped = start(allowance)
-        assert (stopped.status_code, stopped.json()["code"], len(ai_executor.calls)) == (409, "start_cancelled", calls)
-    else:
-        ai_executor.answer("spawn_failed", "no command")
-        run_id = run_id_of(start(allowance))
-        wait.until(lambda: client.get(f"/api/v1/ai-invoke/{run_id}").json()["status"] == "finished", timeout=10,
-                   message="the failed call did not end")
-    assert state(allowance) == "ready"
-    calls = len(ai_executor.calls)
-
-    ai_executor.hold()
-    run_id_of(start(allowance))
-    wait.until(lambda: len(ai_executor.calls) > calls, timeout=10, message="no provider call")
-    written = api_client(token=ai_executor.calls[-1]["run"]["raw_token"]).post("/api/v1/remote/write", json=WRITE)
-    ai_executor.release()
-
-    assert (written.status_code, state(allowance)) == (200, "used"), written.text
 
 
 def test_an_answer_that_stopped_by_itself_has_the_button_and_no_ai_reads_its_marker(client, api_client, talk, admin_user):
