@@ -159,9 +159,9 @@ def move_subtree(
 # ── Managed recursive delete ───────────
 #
 # Only for service-managed scratch paths whose owner already proved ownership.
-# Two repairs, each followed by exactly one retry: on Windows a ReadOnly regular
-# file (Git loose objects) gets its write bit; elsewhere the directories of the
-# tree that deny their owner access (a Go module cache) get it back.
+# Two repairs: on Windows a ReadOnly regular file (Git loose objects) gets its
+# write bit, followed by exactly one retry; elsewhere the directories of the tree
+# that deny their owner access (a Go module cache) get it back before the delete.
 # Sharing violations, ACL denials and every other error propagate untouched.
 
 _FILE_ATTRIBUTE_READONLY = getattr(stat, "FILE_ATTRIBUTE_READONLY", 0x1)
@@ -306,13 +306,10 @@ def remove_managed_tree(target, allowed_root, *, missing_ok: bool = False) -> No
     if (not _plain_chain(target.parent, root)
             or not _strictly_inside(os.path.realpath(target), os.path.realpath(root))):
         raise TreeDeleteRefused("unsafe_parent")
+    # First: the write gate looks for documents in the tree and refuses one it cannot read.
+    allow_owner_in_tree(target)
     with document_write_ports.write_paths([], trees=[target]):
-        try:
-            _rmtree(target)
-        except PermissionError:
-            if not allow_owner_in_tree(target):
-                raise
-            _rmtree(target)  # the one retry; its failure propagates
+        _rmtree(target)
     if path_present(target):
         raise OSError(errno.ENOTEMPTY, "delete target is still present")
 

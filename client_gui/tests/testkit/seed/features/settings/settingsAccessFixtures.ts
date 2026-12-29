@@ -81,6 +81,7 @@ export async function startSession() {
   apiFake.on('GET /api/v1/system/agents', apiFake.ok({ agents: [] }))
   apiFake.on('GET /api/v1/projects/p1/storage-root', apiFake.ok({ project_id: 'p1', configured_value: null, project_override: null, effective_value: '/srv/flowgate', effective_source: 'default', env_override: false }))
   apiFake.on('GET /api/v1/projects/p1/git/config', apiFake.ok({ ok: true, configured: false, config: null }))
+  apiFake.on('GET /api/v1/projects/p1/settings', apiFake.ok({ project_id: 'p1', commit_message_mode: 'default', commit_message_style: '' }))
   window.history.replaceState({}, '', '/app/')
   await router.replace('/')
   return { me }

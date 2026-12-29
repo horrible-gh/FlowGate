@@ -99,15 +99,13 @@ describe('sending chips', () => {
     expect(remove.requests).toHaveLength(0)
   })
 
-  it('goes to an AI that takes no images when an image is with it', async () => {
+  it('goes out together with an image', async () => {
     serveMessageTexts()
     serveMessageImages()
     const onSend = vi.fn(async () => true)
-    const w = await mountComposer({ onSend, selectedProviderId: 'x', providers: [{ id: 'x', name: 'X', acceptsImages: false }] })
+    const w = await mountComposer({ onSend })
     paste(w, [imageFile()])
     await settle()
-    await submit(w)
-    expect(onSend).not.toHaveBeenCalled()
     await pasteText(w, LONG)
     await submit(w)
     expect(snapshotOf(onSend)).toMatchObject({ images: [expect.any(String)], texts: [{ textId: textIdOf(1) }] })

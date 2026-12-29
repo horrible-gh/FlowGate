@@ -16,6 +16,7 @@ from flowgate.flow.workplan.plan import service as work_plan_service
 
 from flowgate.interaction.help.legacy.cards_area import chat_content
 from flowgate.ai.prompt.blocks.blocks import documents as _documents_block
+from flowgate.shared import ai_run_ports, commit_style
 
 _logger = logging.getLogger(__name__)
 from flowgate.interaction.help.legacy.cards_area.locale import (FALLBACK_LOCALE, NOTICE_LINES, QUESTION_HELP_COPY, _AUTHORING_GUIDE_TITLES, _ITEM_NOTES, _TR_AUTHORING_GUIDE, _copy, normalize_locale)
@@ -220,6 +221,13 @@ def _encoding_probe_for(ctx: dict) -> Optional[str]:
     return encoding_probe.probe_for(str(token_rec["token_id"]))
 
 
+def _styled_commit_message(on_edit: bool) -> str:
+    """The commit_message placeholder of a project with a style (``commit_message_style`` of the same answer)."""
+    return ("<The commit message of this TR's approval, written in this project's style: see `commit_message_style`."
+            + (" Omit only to retain a valid saved message; otherwise 422 invalid_commit_message.>" if on_edit else
+               " Missing, empty or overlong messages are rejected with 422 before registration.>"))
+
+
 def _content_submit(ctx: dict) -> dict:
     base = ctx["base_url"]
     scope = ctx.get("action_scope")
@@ -314,6 +322,7 @@ def _content_submit(ctx: dict) -> dict:
 
     module, group_name = _module_and_group(ctx)
     doc_type = ctx.get("doc_type") or "<Sequence undecided>"
+    style = ai_run_ports.project_commit_style(ctx.get("project") or (ctx.get("token_rec") or {}).get("project"))
     if scope == "edit":
         body = {
             "action": "edit",
@@ -326,7 +335,7 @@ def _content_submit(ctx: dict) -> dict:
             "force_encoding_reason": "<optional: only if a genuinely-flagged content must go through anyway>",
         }
         if str(doc_type).upper() == "TR":
-            body["commit_message"] = "<TR edit: English (ASCII) single line, max 200 characters; type(scope): summary recommended. Omit only to retain a valid saved message; otherwise 422 invalid_commit_message.>"
+            body["commit_message"] = _styled_commit_message(True) if style else "<TR edit: English (ASCII) single line, max 200 characters; type(scope): summary recommended. Omit only to retain a valid saved message; otherwise 422 invalid_commit_message.>"
     else:
         body = {
             "action": "new",
@@ -344,7 +353,7 @@ def _content_submit(ctx: dict) -> dict:
         if str(doc_type).upper() in tool_registry.SOURCE_WRITE_STEP_TYPES:
             body["content"] = "<Fill this in>\n\n" + tr_scope_service.tr_section_placeholder(ctx["locale"])
             if str(doc_type).upper() == "TR":
-                body["commit_message"] = (
+                body["commit_message"] = _styled_commit_message(False) if style else (
                     "<This TR's own approval commit subject, used verbatim. Conventional "
                     "commit format: type(scope): summary — e.g. "
                     "'fix(git): preserve finalized commit subject' or "
@@ -371,6 +380,8 @@ def _content_submit(ctx: dict) -> dict:
         "dry_run": dry_run,
         "encoding_guard": encoding_guard,
     }
+    if style and "commit_message" in body:
+        payload["commit_message_style"] = commit_style.section(style, ctx["locale"])
     probe = _encoding_probe_for(ctx)
     if probe and not is_work_plan:
         payload["encoding_probe"] = {"line": probe, "rule": _ENCODING_PROBE_RULE}

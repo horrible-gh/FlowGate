@@ -25,6 +25,7 @@ from flowgate.infra.git.locks import mutex as lock, manager as lock_manager
 from flowgate.delivery.gate.merge.branches import manual_path_policy as policy
 from flowgate.infra.git.base import scope as scope_base
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.shared import commit_style
 from flowgate.infra.git.command import (
     GIT_LOCAL_TIMEOUT_SEC, git_failure_details, git_failure_summary, git_subcommand)
 
@@ -415,6 +416,19 @@ def _commit_subject(message) -> str:
     return subject
 
 
+def _styled_message(message) -> tuple[str, str]:
+    """``(subject, body)`` of an AI message in the person's own style: only its size and characters are judged."""
+    problem = commit_style.problem(message)
+    if problem == commit_style.EMPTY:
+        raise GitServiceError(422, "commit_message_required", "A commit message is required")
+    if problem:
+        raise GitServiceError(422, "invalid_request",
+                              f"message must have a first line of at most {commit_style.SUBJECT_MAX} characters, "
+                              f"a body of at most {commit_style.BODY_MAX} and no control characters.",
+                              details={"reason": problem})
+    return commit_style.split(commit_style.clean(message))
+
+
 def _compare_tokens(current: dict, *, worktree_token: str | None = None,
                     index_token: str | None = None) -> None:
     if ((worktree_token is not None and worktree_token != current["worktree_token"])
@@ -435,10 +449,13 @@ def _require_history_recovered(group_id: str) -> None:
                               details={"reason": "tr_history_recovery_required"})
 
 
-def commit(group_id: str, *, message, worktree_token: str | None = None,
+def commit(group_id: str, *, message, styled: bool = False, worktree_token: str | None = None,
            index_token: str | None = None, before_commit=None) -> dict:
-    """Commit exactly the index. Never stages, unstages, absorbs, merges or pushes."""
-    subject = _commit_subject(message)
+    """Commit exactly the index. Never stages, unstages, absorbs, merges or pushes.
+
+    ``styled``: the AI wrote ``message`` in the project's commit message style, so its lines are kept; any other
+    message is one line."""
+    subject, body = _styled_message(message) if styled else (_commit_subject(message), "")
     with mutation_context(group_id) as (_, cfg, _, root):
         _require_history_recovered(group_id)
         ownership = policy.read_ownership(group_id)
@@ -469,7 +486,8 @@ def commit(group_id: str, *, message, worktree_token: str | None = None,
                                   details={"counts": counts, "paths": protected})
         if before_commit is not None:
             before_commit(root, current["snapshot"])
-        proc = gs._run_git([*gs._GIT_IDENT, "commit", "-q", "-m", subject], cwd=root,
+        proc = gs._run_git([*gs._GIT_IDENT, "commit", "-q", "-m", subject,
+                            *([commit_style.KEEP_LINES, "-m", body] if body else [])], cwd=root,
                            author_env=gs._author_env_from_cfg(cfg))
         if proc.returncode:
             gs._log.warning("Manual Git commit failed: %s", proc.stderr)

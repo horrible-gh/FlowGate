@@ -1,5 +1,5 @@
 """``POST /runs/{run_id}/nodes/{node_key}/time-machine`` on a real repository: which ranges are taken back and what the
-files hold afterwards. Joins and lines are in ``test_rewind_line_join.py``."""
+files hold afterwards. Joins and lines are in ``rewind_line_join/``."""
 import pytest
 
 from flowgate.delivery.gate.repository import git_integration

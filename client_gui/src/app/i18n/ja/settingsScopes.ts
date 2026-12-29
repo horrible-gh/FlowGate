@@ -267,6 +267,15 @@ export default {
       secret_set: '登録済み',
       secret_unset: '未登録',
     },
+    commit_message: {
+      title: 'コミットメッセージ',
+      format: '形式',
+      default: '基本 · type(scope): summary',
+      custom: 'ユーザー入力',
+      style: 'コミットメッセージスタイル',
+      hint: '例: 日本語で、[機能] 内容',
+      too_long: '{max}文字まで入力できます',
+    },
     errors: {
       bad_response: 'サーバー応答に必要な値がありません。',
       unauthorized: 'ログインが必要か、セッションの期限が切れたためプロジェクト一覧を読み込めませんでした。',
@@ -278,6 +287,9 @@ export default {
       git_unauthorized: 'ログインが必要か、セッションの期限が切れたため Git 設定を読み込めませんでした。',
       git_forbidden: 'このプロジェクトの Git 設定を見る権限がありません。',
       git_failed: 'Git 設定を読み込めませんでした。',
+      commit_message_unauthorized: 'ログインが必要か、セッションの期限が切れたためコミットメッセージの設定を読み込めませんでした。',
+      commit_message_forbidden: 'このプロジェクトのコミットメッセージの設定を見る権限がありません。',
+      commit_message_failed: 'コミットメッセージの設定を読み込めませんでした。',
     },
   },
   security: {

@@ -237,7 +237,8 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
                    execution_nonce: str | None = None, title_output: bool = False) -> probe.ProbeOutcome:
     """One prompt on the shared ai_invoke transports; no socket or process is opened here.
     `scratch`/`run_id` let a caller (AI Evaluation) run a CLI inside its own managed scratch.
-    `title_output`: a title request reads a server CLI's output with `_cli_title_output`."""
+    `title_output`: a request that finds its answer by its own mark (a chat title, a commit message)
+    reads a CLI's output with `_cli_title_output`, on this server and on an Agent."""
     if subject.exec_type == "api":
         post, jobs = None, []
         if subject.exec_location == "remote":
@@ -260,7 +261,7 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
         from flowgate.ai.invoke.engine.providers import remote_prompt
         return remote_prompt.complete_prompt(subject.provider or {}, prompt,
                                              owner_user_id=subject.owner_user_id,
-                                             timeout=timeout, handle=handle)
+                                             timeout=timeout, handle=handle, title_output=title_output)
     if subject.exec_type == "cli":
         return provider_cli.probe_cli_completion(
             project_id=subject.project_id, kind=subject.kind, command=subject.cli_command,

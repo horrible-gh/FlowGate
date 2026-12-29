@@ -342,7 +342,6 @@ export default {
       notice: {
         limit: '메시지당 5장까지 붙일 수 있습니다',
         not_image: '이미지 파일만 붙일 수 있습니다',
-        ai_unsupported: '이 AI는 이미지를 받지 못해 이미지만 보낼 수 없습니다',
         unsupported: 'PNG·JPEG·GIF·WebP 이미지만 붙일 수 있습니다',
         too_large: '이미지가 5MB를 넘습니다',
         unreadable: '이미지를 읽을 수 없습니다',

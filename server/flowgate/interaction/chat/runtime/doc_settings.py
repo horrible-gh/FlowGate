@@ -132,11 +132,16 @@ def context_window(
     settings: dict,
     *,
     head_seq_of: Callable[[str], int],
+    waiting_from: Optional[int] = None,
 ) -> dict:
     """The one window both context paths send: mode, limit, ``after_seq``, ``folded`` and the applied checkpoint.
 
     ``head_seq_of`` is the caller's own head reader, called only when the window counts back from the head.
     ``checkpoint_seq`` / ``checkpoint_kind`` are set only when a checkpoint actually decided the window.
+
+    ``waiting_from`` is the oldest message this call has to answer (sent while the AI was answering). A window that
+    starts after it reaches back to it, but never past the user's checkpoint, and then has no turn limit: counted
+    from the new start, the limit would cut off the newest turns.
     """
     mode = settings["context_mode"]
     turns = int(settings.get("checkpoint_max_turns", 5) if mode == "checkpoint_recent" else settings["context_turns"])
@@ -146,7 +151,7 @@ def context_window(
     after_seq, folded = chat_settings_service.resolve_context_window(
         head_seq=head_seq, mode=mode, turns=turns, checkpoint_seq=seq, checkpoint_include=include,
     )
-    return {
+    window = {
         "mode": mode,
         "through_seq": head_seq if chat_settings_service.window_needs_head(mode, seq) else None,
         "turns": turns,
@@ -156,3 +161,11 @@ def context_window(
         "checkpoint_seq": seq,
         "checkpoint_kind": None if seq is None else ("include" if include else "exclude"),
     }
+    if waiting_from is not None:
+        start = waiting_from - 1
+        if seq is not None:
+            start = max(start, seq - 1 if include else seq)
+        if start < after_seq:
+            window.update(after_seq=start, folded=start, limit=None)
+        window["waiting_from"] = waiting_from
+    return window
