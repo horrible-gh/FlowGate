@@ -1,8 +1,10 @@
-"""The commit message style of a person, and messages written in it.
+"""The commit message style of a project, and messages written in it.
 
-    commit_styles.write(user)                    # the person writes STYLE in their chat settings
-    commit_styles.write(user, mode="default")    # the text is kept, the default format counts again
-    commit_styles.default_words(text)            # the words of the default format that are left in a prompt
+    commit_styles.write(project)                    # STYLE in the settings of the project
+    commit_styles.write(project, mode="default")    # the text is kept, the default format counts again
+    commit_styles.default_words(text)               # the words of the default format that are left in a prompt
+
+``project`` is any row that names its project: a project, a Flow, a document.
 """
 from __future__ import annotations
 
@@ -18,10 +20,10 @@ MESSAGE = f"{SUBJECT}\n\n{BODY}"
 _DEFAULT_WORDS = re.compile(r"type\(scope\)|English \(ASCII\)|English line|English, |영어\(ASCII\)|英語\(ASCII\)|one-line commit")
 
 
-def write(user: dict, style: str = STYLE, mode: str = "custom") -> None:
-    from flowgate.interaction.chat.repository import user_chat_commit_style
+def write(project: dict, style: str = STYLE, mode: str = "custom") -> None:
+    from flowgate.workspace.project.repository import projects
 
-    user_chat_commit_style.upsert(user["user_id"], mode, style, "2026-01-01T00:00:00Z")
+    projects.save_commit_message(project["project_id"], {"commit_message_mode": mode, "commit_message_style": style})
 
 
 def default_words(text: str) -> list[str]:

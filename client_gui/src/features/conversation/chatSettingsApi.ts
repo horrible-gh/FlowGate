@@ -31,8 +31,6 @@ interface RawChatSettings {
     card_followup_limit?: number | null
     provider_id?: string | null
     edge_context_level?: string
-    commit_message_mode?: string
-    commit_message_style?: string | null
   } | null
   edge_context?: { name?: unknown } | null
   domain?: {
@@ -40,7 +38,6 @@ interface RawChatSettings {
     context_turns_min?: number
     context_turns_max?: number
     source_access_mode?: string[]
-    commit_message_style_max?: number
   } | null
 }
 
@@ -91,9 +88,6 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
     caseSelfCheckAutoApprove: s.case_self_check_auto_approve === true,
     edgeContextLevel: EDGE_LEVELS.find((v) => v === s.edge_context_level) ?? 'base',
     edgeContextName: textOrNull(raw?.edge_context?.name),
-    commitMessageMode: s.commit_message_mode === 'custom' ? 'custom' : 'default',
-    commitMessageStyle: s.commit_message_style ?? '',
-    commitMessageStyleMax: d.commit_message_style_max ?? 1000,
     timeoutSeconds: s.timeout_seconds ?? null,
     commandTimeoutSeconds: s.command_timeout_seconds ?? null,
     cardFollowupLimit: s.card_followup_limit ?? null,

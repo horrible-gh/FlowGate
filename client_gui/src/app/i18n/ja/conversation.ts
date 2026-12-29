@@ -392,13 +392,6 @@ export default {
       edge_mid_title: '理由と代案を伝えて合意します',
       edge_high: '強',
       edge_high_title: '許可するまで行いません',
-      // how the AI writes my commit messages (mine for every chat).
-      commit_message: 'コミットメッセージ',
-      commit_message_default: '基本 · type(scope): summary',
-      commit_message_custom: 'ユーザー入力',
-      commit_message_style: 'コミットメッセージスタイル',
-      commit_message_hint: '例: 日本語で、[機能] 内容',
-      commit_message_too_long: '{max}文字まで入力できます',
       // カード後続処理 (会話タブ): [3][回まで ▾ / しない].
       card_followup: 'カード後続処理',
       card_followup_times: '回まで',

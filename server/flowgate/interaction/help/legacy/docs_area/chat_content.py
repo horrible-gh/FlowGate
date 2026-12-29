@@ -60,7 +60,8 @@ def content(name, ctx):
             "conversation.turn", api_base=base, doc_id="{doc_id}", raw_token=token, token_id=token_id,
             payload_lines=json.dumps(example, ensure_ascii=False, indent=2).splitlines(),
             can_write=True, provider=None, locale=ctx["locale"],
-            commit_style=ai_run_ports.chat_commit_style((ctx.get("token_rec") or {}).get("issued_to")),
+            commit_style=ai_run_ports.project_commit_style(
+                ctx.get("project") or (ctx.get("token_rec") or {}).get("project")),
         )
         sections = ["\n".join(lines).replace(prompt_blocks.detail("conversation.encoding", token_id)[2],
                     "<encoding_probe supplied in this invocation; never copy this placeholder>")]

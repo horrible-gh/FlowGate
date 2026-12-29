@@ -1,5 +1,5 @@
 """The commit message rule of the report's prompt parts and of the tools an API provider gets: with a style it is the
-person's style, without one the default format in the words it always had."""
+project's style, without one the default format in the words it always had."""
 import pytest
 
 from flowgate.ai.invoke.engine import runtime_params, worker_launch, worker_tools
@@ -24,10 +24,10 @@ def test_remote_cli_rules_of_a_report_carry_the_style_or_the_default_format(loca
     assert "/inbox" in default and "/inbox" in styled
 
 
-def test_reply_tool_of_an_api_provider_describes_the_message_in_the_persons_style(store, admin_user):
-    run = {"issued_to": admin_user["user_id"], "continuation_locale": "ja"}
+def test_reply_tool_of_an_api_provider_describes_the_message_in_the_projects_style(project, admin_user):
+    run = {"project_id": project["project_id"], "issued_to": admin_user["user_id"], "continuation_locale": "ja"}
     before = worker_tools._chat_reply_tool(run)
-    commit_styles.write(admin_user)
+    commit_styles.write(project)
     after = worker_tools._chat_reply_tool(run)
 
     assert before == worker_tools._chat_reply_tool()
@@ -39,10 +39,10 @@ def test_reply_tool_of_an_api_provider_describes_the_message_in_the_persons_styl
 
 @pytest.mark.parametrize("scope, schema", [("new", None), ("edit", None), ("new", runtime_params._REGISTER_TOOL_SCHEMA)],
                          ids=["new", "edit", "new-after-a-decision"])
-def test_register_tool_of_an_api_provider_describes_the_message_in_the_persons_style(store, admin_user, scope, schema):
-    run = {"issued_to": admin_user["user_id"], "locale": "ko"}
+def test_register_tool_of_an_api_provider_describes_the_message_in_the_projects_style(project, admin_user, scope, schema):
+    run = {"project_id": project["project_id"], "issued_to": admin_user["user_id"], "locale": "ko"}
     default = api_server.register_schema(run, scope, schema)
-    commit_styles.write(admin_user)
+    commit_styles.write(project)
     styled = api_server.register_schema(run, scope, schema)
 
     assert default is (schema or api_server.REGISTER_SCHEMAS[scope])
@@ -64,7 +64,7 @@ def test_a_local_cli_is_told_the_style_for_a_report_only(flow, admin_user, stora
            "mode": "single", "api_base_url": "http://testserver/flowgate/api/v1", "locale": "ko",
            "token_scratch_dir": issued["scratch_dir"]}
     before = worker_launch._provider_prompt(run, provider, "Do the work.")
-    commit_styles.write(admin_user, mode=chosen)
+    commit_styles.write(flow, mode=chosen)
     after = worker_launch._provider_prompt(run, provider, "Do the work.")
 
     assert (commit_style.section(STYLE, "ko") in after) is added

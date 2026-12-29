@@ -384,7 +384,8 @@ projects = table("projects", *map(column, (
 
 project_settings = table("project_settings", *map(column, (
     "project_id", "group_structure", "digits_group", "digits_sub_group", "digits_type", "storage_root_override",
-    "updated_at", "branch", "source_mode_override", "ai_mode", "ai_default_provider_id", "tr_self_check_enabled")))
+    "updated_at", "branch", "source_mode_override", "ai_mode", "ai_default_provider_id", "tr_self_check_enabled",
+    "commit_message_mode", "commit_message_style")))
 
 groups = table("groups", *map(column, (
     "group_id", "project_id", "module", "parent_id", "title", "priority", "status", "created_at", "updated_at",
@@ -767,9 +768,6 @@ user_chat_case_self_check = table("user_chat_case_self_check", *map(column, (
 
 user_chat_edge_level = table("user_chat_edge_level", *map(column, (
     "user_id", "level", "created_at", "updated_at")))
-
-user_chat_commit_style = table("user_chat_commit_style", *map(column, (
-    "user_id", "mode", "style_text", "created_at", "updated_at")))
 
 chat_edge_lines = table("chat_edge_lines", *map(column, (
     "line_key", "sort_order", "text_ko", "text_en", "text_ja", "for_low", "for_mid", "for_high",

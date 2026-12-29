@@ -229,7 +229,7 @@ def _provider_prompt(run: dict, provider: dict, prompt: str) -> str:
 
 
 def _commit_style(run: dict) -> str:
-    return ai_run_ports.chat_commit_style(run.get("issued_to"))
+    return ai_run_ports.project_commit_style(run.get("project_id"))
 
 
 def _settled_prompt(run: dict, provider: dict, prompt: str) -> str:

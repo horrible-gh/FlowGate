@@ -70,10 +70,12 @@ def test_turn_leaf_shows_a_write_payload_with_placeholders_and_no_live_values():
     assert '"based_on_seq": "<head_seq from last read>"' in text
 
 
-def test_turn_leaf_of_a_person_with_a_commit_message_style_carries_it(store, admin_user):
-    call = {**ctx("ko"), "token_rec": {"issued_to": admin_user["user_id"]}}
+@pytest.mark.parametrize("named_by", ["context", "token"])
+def test_turn_leaf_in_a_project_with_a_commit_message_style_carries_it(project, named_by):
+    pid = project["project_id"]
+    call = {**ctx("ko"), **({"project": pid} if named_by == "context" else {"token_rec": {"project": pid}})}
     before = "\n".join(facade.content("chat_turn", call)["sections"])
-    commit_styles.write(admin_user)
+    commit_styles.write(project)
     after = "\n".join(facade.content("chat_turn", call)["sections"])
 
     assert before == "\n".join(facade.content("chat_turn", ctx("ko"))["sections"])

@@ -40,7 +40,7 @@ class AgentRule:
         if doc["type_code"] == "TR":
             from flowgate.delivery.report.commit import commit_message as tr_commit_message
             from flowgate.flow.card.document_edit.errors import GraphApiError
-            style = ai_run_ports.chat_commit_style(req.actor.user_id)
+            style = ai_run_ports.project_commit_style(doc["project_id"])
             # A message sent now is taken by the style of now; a saved one stays what it was received as.
             sent = "commit_message" in submitted
             styled = bool(style) if sent else commit_style.is_marked(doc)

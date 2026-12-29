@@ -61,17 +61,17 @@ WHEN = pytest.mark.parametrize("when", ["during", "then"], ids=["while-it-is-sto
 
 @WHEN
 @pytest.mark.parametrize("message", [commit_styles.SUBJECT, commit_styles.MESSAGE], ids=["one-line", "with-a-body"])
-def test_the_message_of_a_person_with_a_style_is_committed_as_it_was_written(answer_and_end, admin_user, message, when):
-    commit_styles.write(admin_user)
+def test_the_message_in_a_project_with_a_style_is_committed_as_it_was_written(answer_and_end, project, message, when):
+    commit_styles.write(project)
 
-    committed, turns = answer_and_end(message, **{when: lambda: commit_styles.write(admin_user, mode="default")})
+    committed, turns = answer_and_end(message, **{when: lambda: commit_styles.write(project, mode="default")})
 
     assert committed == message
     assert commit_styles.SUBJECT in turns and "게이트를 먼저 등록한다" not in turns
 
 
-def test_a_long_message_in_a_style_is_cut_not_refused(answer_and_end, admin_user):
-    commit_styles.write(admin_user)
+def test_a_long_message_in_a_style_is_cut_not_refused(answer_and_end, project):
+    commit_styles.write(project)
 
     committed, _turns = answer_and_end("가" * 201 + "\n\n" + "나" * 5001)
 
@@ -79,8 +79,8 @@ def test_a_long_message_in_a_style_is_cut_not_refused(answer_and_end, admin_user
 
 
 @WHEN
-def test_a_message_received_without_a_style_is_committed_the_default_way(answer_and_end, admin_user, when):
-    committed, _turns = answer_and_end("keep\nthe login", **{when: lambda: commit_styles.write(admin_user)})
+def test_a_message_received_without_a_style_is_committed_the_default_way(answer_and_end, project, when):
+    committed, _turns = answer_and_end("keep\nthe login", **{when: lambda: commit_styles.write(project)})
 
     assert re.fullmatch(r"\w+: keep the login", committed), committed
 

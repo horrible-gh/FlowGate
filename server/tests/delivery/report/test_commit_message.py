@@ -1,5 +1,5 @@
 """The commit message every report submission carries: one ASCII line of at most 200 characters, or a message in the
-person's own style."""
+project's own style."""
 import pytest
 
 from flowgate.delivery.report.commit import commit_message
@@ -23,7 +23,7 @@ def test_a_message_that_is_empty_not_ascii_multi_line_or_too_long_is_refused(raw
 
 
 @pytest.mark.parametrize("raw", [MESSAGE, "fix(git): use fix/feat", "wip", "가" * 200])
-def test_a_message_in_the_persons_style_is_taken_as_it_was_written(raw):
+def test_a_message_in_the_projects_style_is_taken_as_it_was_written(raw):
     assert commit_message.validate_styled(raw) == raw
 
 

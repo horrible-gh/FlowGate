@@ -351,6 +351,15 @@ export type ProjectGitConfigView =
   | { configured: true; config: ProjectGitConfig }
   | { configured: false; config: null }
 
+/** 'default' = `type(scope): summary`, 'custom' = in the style the project wrote. */
+export type CommitMessageMode = 'default' | 'custom'
+
+/** The two fields of GET / PATCH /projects/{project_id}/settings the Git section uses. The style stays while the default is chosen. */
+export interface ProjectCommitMessage {
+  commit_message_mode: CommitMessageMode
+  commit_message_style: string
+}
+
 // ── teams, project members and the change protocol ─────────────
 
 /** The four fixed project roles (the server stores nothing else). */

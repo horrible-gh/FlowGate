@@ -222,8 +222,8 @@ def _encoding_probe_for(ctx: dict) -> Optional[str]:
 
 
 def _styled_commit_message(on_edit: bool) -> str:
-    """The commit_message placeholder of a person who wrote a style (``commit_message_style`` of the same answer)."""
-    return ("<The commit message of this TR's approval, written in the user's style: see `commit_message_style`."
+    """The commit_message placeholder of a project with a style (``commit_message_style`` of the same answer)."""
+    return ("<The commit message of this TR's approval, written in this project's style: see `commit_message_style`."
             + (" Omit only to retain a valid saved message; otherwise 422 invalid_commit_message.>" if on_edit else
                " Missing, empty or overlong messages are rejected with 422 before registration.>"))
 
@@ -322,7 +322,7 @@ def _content_submit(ctx: dict) -> dict:
 
     module, group_name = _module_and_group(ctx)
     doc_type = ctx.get("doc_type") or "<Sequence undecided>"
-    style = ai_run_ports.chat_commit_style((ctx.get("token_rec") or {}).get("issued_to"))
+    style = ai_run_ports.project_commit_style(ctx.get("project") or (ctx.get("token_rec") or {}).get("project"))
     if scope == "edit":
         body = {
             "action": "edit",

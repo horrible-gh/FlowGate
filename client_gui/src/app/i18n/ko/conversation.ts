@@ -392,13 +392,6 @@ export default {
       edge_mid_title: '이유와 대안을 말하고 합의합니다',
       edge_high: '강',
       edge_high_title: '허용하기 전에는 하지 않습니다',
-      // how the AI writes my commit messages (mine for every chat).
-      commit_message: '커밋 메시지',
-      commit_message_default: '기본 · type(scope): summary',
-      commit_message_custom: '사용자 입력',
-      commit_message_style: '커밋 메시지 스타일',
-      commit_message_hint: '예: 한글로, [기능] 내용',
-      commit_message_too_long: '{max}자까지 입력할 수 있습니다',
       // 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
       card_followup: '카드 후속 처리',
       card_followup_times: '회까지',

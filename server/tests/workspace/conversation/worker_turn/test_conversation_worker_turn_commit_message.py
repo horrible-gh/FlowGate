@@ -43,10 +43,10 @@ def test_a_reply_without_a_commit_message_is_refused_while_the_worktree_holds_ch
     assert len(stored_turns(client, conversation)) == (0 if dry_run else 1)
 
 
-def test_a_person_with_a_style_gets_it_in_the_refusal_and_any_wording_is_taken(
-        client, conversation, admin_user, edit_chat, edit_worktree):
+def test_a_project_with_a_style_gets_it_in_the_refusal_and_any_wording_is_taken(
+        client, conversation, edit_chat, edit_worktree):
     worker, token = edit_chat
-    commit_styles.write(admin_user)
+    commit_styles.write(conversation)
     edit_worktree.dirty()
 
     refused = post(worker, conversation, token, commit_message=" \n ")
@@ -61,9 +61,9 @@ def test_a_person_with_a_style_gets_it_in_the_refusal_and_any_wording_is_taken(
 @pytest.mark.parametrize("dry_run", [False, True], ids=["submit", "dry-run"])
 @pytest.mark.parametrize("message", ["bell \x07", "subject\n\nbody\v"], ids=["inside", "at-a-line-end"])
 def test_a_message_in_a_style_with_a_control_character_is_refused_not_repaired(
-        client, conversation, admin_user, edit_chat, edit_worktree, message, dry_run):
+        client, conversation, edit_chat, edit_worktree, message, dry_run):
     worker, token = edit_chat
-    commit_styles.write(admin_user)
+    commit_styles.write(conversation)
     edit_worktree.dirty()
 
     refused = post(worker, conversation, token, commit_message=message, dry_run=dry_run)
@@ -76,8 +76,8 @@ def test_a_message_in_a_style_with_a_control_character_is_refused_not_repaired(
 
 
 def test_a_chat_that_cannot_edit_is_not_refused_for_the_message_it_is_not_asked_for(
-        conversation, admin_user, worker_client, chat_token):
-    commit_styles.write(admin_user)
+        conversation, worker_client, chat_token):
+    commit_styles.write(conversation)
 
     assert post(worker_client, conversation, chat_token, commit_message="bell \x07").status_code == 201
 
