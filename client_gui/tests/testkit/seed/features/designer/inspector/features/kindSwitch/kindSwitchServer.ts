@@ -35,8 +35,6 @@ export interface KindSwitchServer {
   refusal: Reply | null
   /** The switch judgement the document read carries (`root_conversion`), or null for none. */
   judgement: Record<string, unknown> | null
-  /** The `converted_from` link every document read carries, or null. */
-  convertedFrom: Record<string, unknown> | null
   /** When set, a switch answers a succession (the old document stays); otherwise it renames the document in place. */
   succession: { newDocId?: string; childCount: number } | null
   /** The Q&A thread answer of a document. */
@@ -48,6 +46,12 @@ export interface KindSwitchServer {
   activityReads: () => RecordedRequest[]
   converts: () => ConvertRequest[]
 }
+
+/** A judgement (`root_conversion`) that refuses the switch of the R root with a code. */
+export const judgedRefusal = (code: string): Record<string, unknown> => ({
+  target_type: 'B', decision: 'refused', mode: null, refusal: { code }, new_doc_id: null, new_doc_exact: false,
+  child_count: 0, chained: false, live_root_doc_id: null,
+})
 
 export const docIdOf = (request: RecordedRequest): string => decodeURIComponent(request.path.split('/')[4] ?? '')
 
@@ -78,7 +82,6 @@ export function kindSwitchServer(options: { quietReads?: boolean } = {}): KindSw
     running: false,
     refusal: null,
     judgement: null,
-    convertedFrom: null,
     succession: null,
     qa: (docId) => ({ qa: { doc_id: docId, status: null, items: [] } }),
     holdNextDocumentRead: undefined as never,
@@ -97,7 +100,7 @@ export function kindSwitchServer(options: { quietReads?: boolean } = {}): KindSw
     status: 'draft',
     doc_review_status: null,
     group_disposed: disposed,
-    converted_from: server.convertedFrom,
+    converted_from: null,
     converted_to: null,
     live_root_doc_id: docId,
     ...(judged && server.judgement ? { root_conversion: { read_at: '2026-10-16T10:04:50.007+09:00', ...server.judgement } } : {}),

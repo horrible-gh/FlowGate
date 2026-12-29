@@ -98,6 +98,8 @@ export default {
       },
     },
     card_menu: {
+      switch_to_bug: 'Switch to Bug',
+      switch_to_requirement: 'Switch to Requirement',
       hold_set: 'Set Hold',
       hold_release: 'Release Hold',
       time_machine: 'Rewind from here (Graph Time Machine)',

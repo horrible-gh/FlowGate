@@ -24,7 +24,7 @@ GET http://testserver/flowgate/api/v1/help (Index; help/items/{name}[/{child}])
 Read first: notices, conversation/read, conversation/turn, conversation/encoding
 When needed: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request
 Card discard or its cancel: not in reading mode; tell the user to use the card menu (Discard…) or switch to execute or edit mode.
-No kind change (R/B) in reading mode.
+No kind change (R/B) in reading mode; point to the start card's right-click menu or its kind badge (Requirement ▾ / Bug ▾).
 
 An empty `body` with `images` is a message sent as images only. Open the images before answering; without a file path for them, download each `url` in `images` with the same Authorization.
 

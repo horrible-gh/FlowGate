@@ -153,9 +153,13 @@ def test_kind_choice_marker_has_the_shape_the_client_reads():
         kind_tools.marker("d", "X")
     guide = kind_tools.JUDGE_GUIDE
     assert '<!--fg-kind-choice doc="<start card doc_id>" suggest="R|B|none"-->' in guide
-    for phrase in ("요구사항 채워 넣어", "never change the card kind yourself", "graph revision", "버그로 바꿔",
-                   "chat_read_mode_forbidden", "flow_owned_by_graph", "doc_type B"):
+    for phrase in ("요구사항 채워 넣어", "never change the card kind yourself", "버그로 바꿔", "without asking them to confirm",
+                   "chat_read_mode_forbidden", "right-click menu", "the reason, not the code", "flow_ai_running",
+                   "flow_test_running", "flow_merging", "flow_question_open", "Never tell the user a document number",
+                   "doc_type B"):
         assert phrase in guide, phrase
+    for gone in ("graph revision", "flow_owned_by_graph"):
+        assert gone not in guide, gone
 
 
 def test_kind_tool_is_offered_with_the_control_tools():

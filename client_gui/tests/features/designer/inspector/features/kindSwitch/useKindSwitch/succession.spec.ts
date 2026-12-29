@@ -135,7 +135,7 @@ describe('the judgement and the badge', () => {
   it.each([
     ['root_superseded', { live_root_doc_id: ROOT_B }, '이미 다른 문서로 전환되어 이어진 문서입니다. 이어 가는 문서에서 전환하세요. Canvas를 다시 읽었습니다.'],
     ['root_body_unreadable', { reason: 'file_not_found', mode: 'succession' }, '문서 본문을 읽을 수 없어 전환할 수 없습니다. 본문을 먼저 복구하거나 파일 권한·인코딩을 확인하세요.'],
-    ['front_matter_identity_unsafe', { reason: 'duplicate_key', field: 'type' }, '문서 머리말의 종류·번호를 안전하게 바꿀 수 없어 전환할 수 없습니다. 머리말을 고친 뒤 다시 전환하세요.'],
+    ['front_matter_identity_unsafe', { reason: 'duplicate_key', field: 'type' }, '문서 머리말의 종류를 안전하게 바꿀 수 없어 전환할 수 없습니다. 머리말을 고친 뒤 다시 전환하세요.'],
     ['attachment_target_rows_exist', { target_doc_id: ROOT_B, mode: 'succession' }, '첨부 파일 때문에 전환할 수 없습니다. 아무것도 바뀌지 않았습니다. 첨부를 확인한 뒤 다시 전환하세요.'],
     ['decision_taken', {}, '이미 단계 진행이 정해진 문서라 전환이 거절되었습니다. Canvas를 다시 읽었습니다.'],
   ])('disables the badge with its reason for a refused judgement (%s)', async (code, extra, text) => {
@@ -175,7 +175,7 @@ describe('refusals when the switch runs', () => {
   it.each([
     ['root_superseded', 'superseded', '이미 다른 문서로 전환되어 이어진 문서입니다. 이어 가는 문서에서 전환하세요. Canvas를 다시 읽었습니다.', true],
     ['root_body_unreadable', 'body_unreadable', '문서 본문을 읽을 수 없어 전환할 수 없습니다. 본문을 먼저 복구하거나 파일 권한·인코딩을 확인하세요.', false],
-    ['front_matter_identity_unsafe', 'identity_unsafe', '문서 머리말의 종류·번호를 안전하게 바꿀 수 없어 전환할 수 없습니다. 머리말을 고친 뒤 다시 전환하세요.', false],
+    ['front_matter_identity_unsafe', 'identity_unsafe', '문서 머리말의 종류를 안전하게 바꿀 수 없어 전환할 수 없습니다. 머리말을 고친 뒤 다시 전환하세요.', false],
     ['attachments_changed', 'attachment', '첨부 파일 때문에 전환할 수 없습니다. 아무것도 바뀌지 않았습니다. 첨부를 확인한 뒤 다시 전환하세요.', false],
     ['attachment_path_unsafe', 'attachment', '첨부 파일 때문에 전환할 수 없습니다. 아무것도 바뀌지 않았습니다. 첨부를 확인한 뒤 다시 전환하세요.', false],
   ])('shows the failure line of the 409 %s (failure.%s)', async (code, _kind, text, refreshes) => {

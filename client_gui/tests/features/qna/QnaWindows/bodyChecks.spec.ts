@@ -4,7 +4,7 @@ import { settle } from '@testkit/time/settle'
 import { serverError } from '@testkit/network/httpErrors'
 import { qnaDoc, qnaFlow, qnaServer } from '@testkit/seed/features/qna/qnaServer'
 import { qnaCardLine, qnaTarget } from '@testkit/seed/features/qna/qnaTargets'
-import { qnaMountWindows, qnaModeBadge, qnaReceive, qnaWindowHas, qnaWindowOf, qnaWindowText } from '@testkit/seed/features/qna/qnaWindowScreen'
+import { qnaMountWindows, qnaModeBadge, qnaReceive, qnaSend, qnaWindowHas, qnaWindowOf, qnaWindowText, qnaWrite } from '@testkit/seed/features/qna/qnaWindowScreen'
 
 const UNREADABLE = '본문을 읽을 수 없어 답변할 수 없습니다.'
 const UNCONFIRMED = '본문을 확인할 수 없어 답변할 수 없습니다.'
@@ -22,7 +22,7 @@ beforeEach(() => {
 describe('the window while the body of the document cannot be checked', () => {
   it.each([
     ['an unreadable body', [qnaCardLine(qnaDoc, { bodyState: 'file_not_found' })], UNREADABLE],
-    ['a blank body', [qnaCardLine(qnaDoc, { hasBody: false })], UNCONFIRMED],
+    ['no body and no word on its read', [qnaCardLine(qnaDoc, { hasBody: false })], UNCONFIRMED],
     ['a body not sent', [qnaCardLine(qnaDoc, { hasBody: undefined })], UNCONFIRMED],
     ['only another document’s card line', [qnaCardLine(OTHER_LINE_DOC)], UNCONFIRMED],
     ['no card line', [], UNCONFIRMED],
@@ -38,6 +38,16 @@ describe('the window while the body of the document cannot be checked', () => {
     expect(qnaWindowOf(11)!.querySelectorAll('[data-test="qna-window-answer"]')).toHaveLength(1)
     expect(qnaWindowHas(11, 'qna-window-blocked')).toBe(false)
     expect(server.writes()).toEqual([])
+  })
+
+  it('answers a question on a blank document whose body was read', async () => {
+    await qnaMountWindows(qnaTarget({ cardDocuments: [qnaCardLine(qnaDoc, { hasBody: false, bodyState: 'readable' })] }), [13])
+    expect(qnaWindowHas(13, 'qna-window-form')).toBe(true)
+    expect(qnaWindowHas(13, 'qna-window-ai')).toBe(true)
+    expect(qnaWindowHas(13, 'qna-window-blocked')).toBe(false)
+    await qnaWrite(13, '완료 기준입니다')
+    await qnaSend(13)
+    expect(server.answers().map((request) => request.path)).toEqual([`/api/v1/q/${qnaDoc}/items/13/answers`])
   })
 
   it('treats a document a later one superseded as history: read only with the reason, no form and no line, reading stays', async () => {

@@ -308,6 +308,14 @@ def set_root_bound(run_id: str, node_key: str, status: str, doc_id: str) -> int:
                 finished_at=now if status == "done" else None, updated_at=now))
 
 
+def move_root_result(run_id: str, old_doc_id: str, new_doc_id: str) -> int:
+    """An R↔B conversion gave the bound root a new document: the run's root row that names the old one names it."""
+    return _affected(
+        sa.update(tables.graph_node_runs)
+        .where(_equals(_n.run_id, run_id), _n.root_bound == 1, _equals(_n.result_doc_id, old_doc_id))
+        .values(result_doc_id=new_doc_id, updated_at=utc_now_ms()))
+
+
 def transition_node_run(run_id: str, node_key: str, expected_status: str, expected_doc_id: Optional[str],
                         status: str, result_doc_id: Optional[str], finished: bool) -> int:
     """Q-W11: status and result document in one conditional update (NULL and ``= ?`` split)."""

@@ -17,6 +17,16 @@ describe('server Graph source', () => {
     expect(graph.edges.map((e) => [e.id, e.edgeClass])).toEqual([['seq:doc:a>slot_b', 'execution'], ['ref:target:a>c', 'reference']])
   })
 
+  it.each([['R', 'B'], ['B', 'R']])('shows the type of the root document and keeps the stored one in the definition (%s -> %s)', (stored, shown) => {
+    const [start, other] = canvas().nodes
+    const graphNode = { nodeType: 'document', label: 'Start', paletteItemId: null, assignee: null, rootBound: true }
+    const graph = toFlowGraph(canvas({ nodes: [
+      { ...start, docType: stored, displayDocType: shown, graphNode },
+      { ...other, docType: stored, graphNode: { ...graphNode, rootBound: false } },
+    ] }))
+    expect(graph.nodes.map((n) => [n.docType, n.definition?.docType])).toEqual([[shown, stored], [stored, stored]])
+  })
+
   it('is not sample data, reads through the store loader and saves layout in the transport shape', async () => {
     const saved: Array<[string, FlowCanvasLayoutInput]> = []
     const reads: unknown[][] = []

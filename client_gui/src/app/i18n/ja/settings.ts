@@ -150,7 +150,7 @@ export default {
     },
     hints: {
       selfcheck_serial_reserve: '並列実行に回さない',
-      selfcheck_unblocked: 'このサーバーで解除する名前',
+      selfcheck_unblocked: 'セルフチェック · ケース実行コマンド · チャットの実行モード',
       policy_reject_limit: '同じ成果物をセクションごとに差し戻す回数。超えると方針未充足の表示で通過',
     },
     unblock: {
@@ -159,8 +159,12 @@ export default {
       fetch: '即時実行 {n}',
       pick: '選ぶ',
       title: '実行禁止リスト',
-      not_listed: 'ここにない実行ファイルは、もともとブロックされていません。登録しなくてもそのまま実行されます。',
-      applies: '名前を押すと解除、もう一度押すとブロックします。セルフチェックとケース実行コマンドにすぐ適用されます。',
+      marks: {
+        only: '実行モードのみ',
+        always_blocked: '実行モードでは常にブロック',
+        read_only: '実行モードでは参照のみ',
+        always_runs: '実行モードでは常に実行',
+      },
       all: 'すべて {n}',
       open: '解除中 {n}',
       search: '名前を探す',
@@ -184,6 +188,8 @@ export default {
         launch: '別のコマンドを代わりに実行',
         instant: '即時実行',
         build: 'タスク実行ツール',
+        execute_files: 'ファイルの変更',
+        execute_run: 'シェル · 別のコマンドを代わりに実行',
       },
     },
   },

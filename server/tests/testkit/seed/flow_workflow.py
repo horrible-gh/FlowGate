@@ -89,6 +89,22 @@ def filed_document(flow: dict, owner: dict, *, type_code: str = "N", body: str =
     return created
 
 
+def crowd(flow: dict, owner: dict, count: int = 200) -> None:
+    """File ``count`` approved memos in ``flow``, all changed later than every other document of it (no stored body)."""
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.repository import documents
+
+    flow_id, later = flow["group_id"], "2999-01-01T00:00:00+09:00"
+    with get_store().transaction():
+        for seq in range(5001, 5001 + count):
+            documents.create({
+                "doc_id": f"{flow_id}.{seq}-M", "project_id": flow["project_id"], "module": flow.get("module") or "none",
+                "group_id": flow_id, "type_code": "M", "seq": seq, "title": "Memo", "owner_id": owner["user_id"]})
+        get_store()._execute(
+            "UPDATE documents SET doc_review_status = 'approved', updated_at = ? WHERE group_id = ? AND seq > 5000",
+            [later, flow_id])
+
+
 def decide(client, root: dict, types: tuple = ("T",), *, doc_class: str = "R"):
     """Decide the workflow of ``root`` through the decide route; each type gets its report step automatically."""
     steps = [{"id": number, "type": code, "label": f"Step {code}"} for number, code in enumerate(types, start=1)]
@@ -296,6 +312,19 @@ def succeed_root(root: dict, live: dict) -> None:
 
     mark = {"mode": "succession", "doc_id": live["doc_id"]}
     documents.update(root["doc_id"], {"superseded_by": live["doc_id"], "meta": json.dumps({"converted_to": mark})})
+
+
+def convert_root(client, flow: dict, owner: dict, root: dict, new_type: str) -> dict:
+    """Convert ``root`` (it needs a stored body) through the root-type route of an unassigned Flow; returns the new root.
+
+    An approved memo that points at ``root`` is filed first: a root with a child document stays as history.
+    """
+    filed_document(flow, owner, type_code="M", doc_review_status="approved", target_id=root["doc_id"])
+    response = client.patch(f"/api/v1/documents/{root['doc_id']}/root-type", json={"new_type": new_type})
+    assert response.status_code == 200, response.text
+    live = response.json()["data"]
+    assert stored_document(root["doc_id"])["superseded_by"] == live["doc_id"], response.text
+    return live
 
 
 def add_blob_branch(checkout: Path, name: str = "blob-branch") -> str:

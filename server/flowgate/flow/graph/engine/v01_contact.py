@@ -12,7 +12,11 @@ engine moves it.
   Flow hands the event to the result binder, never changing the v0.1 response.
 - R↔B root conversion (``follow_root_conversion``): called by ``documents.root_conversion`` inside its
   Flow guard after the identity rewrite, so a card line holding the root follows its new id (the earlier change
-  ) and the draft cards holding it take the new type.
+  ) and the draft cards holding it take the new type. In a Graph Flow the root binding and the current run take the
+  new id instead, and no definition changes: its start card keeps the kind it was confirmed with.
+  ``is_start_card_document`` tells the one root of a Graph Flow that may be converted, ``conversion_blocking_code``
+  what going on in the Flow keeps it from being converted. In any other Flow only an unanswered question on the root
+  does (``open_question_code``).
 """
 from __future__ import annotations
 
@@ -20,8 +24,9 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
+from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.project.repository import groups as db_groups
-from flowgate.flow.graph.store import definition_store
+from flowgate.flow.graph.store import assignment_store, definition_store, run_store
 
 from flowgate.flow.graph.ports import card_document_ports
 from flowgate.flow.graph.engine.run import result_binder
@@ -95,15 +100,50 @@ def ownership_refusal(own: Ownership, doc_id: str, flow_id: str) -> Optional[V01
     return _refusal(own, doc_id, flow_id)
 
 
+def is_start_card_document(flow_id: str, doc_id: str) -> bool:
+    """Whether the live root ``doc_id`` of a Graph Flow is its start card's: the document the Flow is bound to (the
+    live end of its chain), or in a Flow confirmed without a root a document a card shows."""
+    from flowgate.workspace.document.core.roots.live import live_end_doc_id
+
+    binding = assignment_store.root_binding(flow_id)
+    if binding is None:
+        return doc_id in card_document_ports.card_line_doc_ids(flow_id, doc_id=doc_id)
+    return doc_id == binding["doc_id"] or doc_id == live_end_doc_id(db_documents.get_by_id(binding["doc_id"]))
+
+
+def conversion_blocking_code(flow_id: str, root_doc_id: str) -> Optional[str]:
+    """The code of the work going on in a Graph Flow that keeps its root from being converted now, or None."""
+    from flowgate.flow.graph.run import root_conversion_guard
+
+    return root_conversion_guard.blocking_code(flow_id, root_doc_id)
+
+
+def open_question_code(flow_id: str, root_doc_id: str) -> Optional[str]:
+    """The code of the unanswered question that keeps the root of a Flow no Graph owns from being converted, or None."""
+    from flowgate.flow.graph.run import root_conversion_guard
+
+    return root_conversion_guard.open_question_code(flow_id, root_doc_id)
+
+
 def follow_root_conversion(doc: Optional[dict], converted: Any, *, old_type: str, new_type: str,
                            actor: Optional[str] = None) -> list[str]:
     """After the R↔B identity rewrite, in its transaction (``root_conversion``, the earlier implementation 2.8): the card
     lines holding the converted root take its new id and kind, then the draft cards holding it as their
-    requirement line take the new type. Returns the node keys whose draft card changed."""
+    requirement line take the new type. Returns the node keys whose draft card changed.
+
+    A Graph Flow's draft is left alone (a start card of another kind than its binding cannot be confirmed again): the
+    root binding and the current run's root row take the new id, where they name the converted root."""
     flow_id = (doc or {}).get("group_id")
     if not flow_id or not isinstance(converted, dict) or converted.get("doc_id") in (None, doc.get("doc_id")):
         return []
     holders = card_document_ports.root_converted(flow_id, doc["doc_id"], converted)
+    if read_ownership(flow_id).state == "graph":
+        assignment_store.move_root_binding(flow_id, doc["doc_id"], converted["doc_id"])
+        run = run_store.current_run(flow_id)
+        if run is not None:
+            run_store.move_root_result(run["run_id"], doc["doc_id"], converted["doc_id"])
+        root_conversion_cards.announce_root_moved(flow_id, doc.get("project_id"), actor)
+        return []
     return root_conversion_cards.sync_draft_cards(flow_id, doc.get("project_id"), doc["doc_id"], holders,
                                                   old_type, new_type, actor)
 

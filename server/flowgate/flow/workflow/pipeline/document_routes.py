@@ -26,6 +26,7 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.commit import commit as tr_commit_service
 from flowgate.delivery.report.commit import scope as tr_scope_service
 from flowgate.workspace.document.core.mutation_policy import MutationPolicyError, human_principal
+from flowgate.workspace.document.core.roots.live import conversion_mark
 
 from flowgate.flow.workflow.pipeline.service import (
     PermissionError as WFPermissionError,
@@ -101,6 +102,12 @@ def approval_job_action_rpc(
     })
 
 
+def _first_root(group_id: str) -> dict | None:
+    """The root a final approval completes: the first by number among the group's current roots."""
+    return min(db_docs.list_current_roots(group_id), default=None,
+               key=lambda root: (root.get("seq") or 0, root.get("doc_id") or ""))
+
+
 # sync DB/git work only — plain `def` runs in the
 # threadpool instead of blocking the event loop.
 @router.post("/documents/workflow/finalize")
@@ -130,16 +137,11 @@ def finalize_workflow_endpoint(
     _guard_group_not_disposed(doc, body.doc_id)
     _guard_group_not_ai_running(doc, body.doc_id)
 
-    # Resolve the group's workflow-root document.
-    if doc.get("type_code") in {"R", "B"}:
+    # Resolve the group's workflow-root document; a root an R↔B conversion handed over is history.
+    if doc.get("type_code") in {"R", "B"} and conversion_mark(doc, "converted_to") is None:
         root_doc = doc
     else:
-        group_docs = db_docs.list_documents(
-            project_id=project_id, group_id=group_id, limit=200
-        )
-        roots = [item for item in group_docs if item.get("type_code") in {"R", "B"}]
-        roots.sort(key=lambda item: (item.get("seq") or 0, item.get("doc_id") or ""))
-        root_doc = roots[0] if roots else None
+        root_doc = _first_root(group_id)
     if not root_doc:
         raise HTTPException(status_code=404, detail="Workflow root document not found for group")
 
@@ -474,13 +476,9 @@ async def document_review_transition_endpoint(
                 project_id = result.get("project_id")
                 group_id = result.get("group_id")
                 if project_id and group_id:
-                    group_docs = db_docs.list_documents(
-                        project_id=project_id, group_id=group_id, limit=200
-                    )
-                    roots = [item for item in group_docs if item.get("type_code") in {"R", "B"}]
-                    roots.sort(key=lambda item: (item.get("seq") or 0, item.get("doc_id") or ""))
-                    if roots:
-                        db_docs.update(roots[0]["doc_id"], {"doc_review_status": "wf_done"})
+                    root_doc = _first_root(group_id)
+                    if root_doc:
+                        db_docs.update(root_doc["doc_id"], {"doc_review_status": "wf_done"})
                         # realize the git none→awaiting_choice transition
                         # NOW so the header badge SSE (git_pending_changed) fires at
                         # approval time instead of on the next status query. Never raises.

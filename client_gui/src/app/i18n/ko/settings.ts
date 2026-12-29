@@ -150,7 +150,7 @@ export default {
     },
     hints: {
       selfcheck_serial_reserve: '병렬 실행에 주지 않음',
-      selfcheck_unblocked: '이 서버에서 풀어 둘 이름',
+      selfcheck_unblocked: '셀프체크 · 케이스 실행 명령 · 채팅 실행 모드',
       policy_reject_limit: '같은 결과물을 섹션당 반려하는 횟수. 넘으면 방침 미충족 표시로 통과',
     },
     unblock: {
@@ -159,8 +159,12 @@ export default {
       fetch: '즉석 실행 {n}',
       pick: '고르기',
       title: '실행 금지 목록',
-      not_listed: '여기 없는 실행 파일은 원래 막혀 있지 않습니다. 등록하지 않아도 바로 실행됩니다.',
-      applies: '이름을 누르면 풀리고, 다시 누르면 막힙니다. 셀프체크와 케이스 실행 명령에 바로 적용됩니다.',
+      marks: {
+        only: '실행 모드만',
+        always_blocked: '실행 모드는 항상 막음',
+        read_only: '실행 모드는 조회만',
+        always_runs: '실행 모드는 항상 실행',
+      },
       all: '전체 {n}',
       open: '풀어 둔 것 {n}',
       search: '이름 찾기',
@@ -184,6 +188,8 @@ export default {
         launch: '다른 명령 대신 실행',
         instant: '즉석 실행',
         build: '작업 실행 도구',
+        execute_files: '파일 변경',
+        execute_run: '셸 · 다른 명령 대신 실행',
       },
     },
   },
