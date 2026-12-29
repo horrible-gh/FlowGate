@@ -80,11 +80,12 @@ describe('cancelling a gate from the Inspector and from a card', () => {
     expect(wrapper.find('[data-test="gate-cancel"]').exists()).toBe(false)
   })
 
-  it.fails('product bug: the held approval no longer draws its Time Machine hint', async () => {
+  it('shows a held approval as publishing without a Time Machine hint', async () => {
     const server = gateServer()
     server.setGate('open', 'idle', { decision_in_progress: true, can_decide: false, can_cancel: false })
     const wrapper = await mountGate(server)
-    expect(wrapper.text()).toContain('Time Machine')
+    expect(wrapper.get('[data-test="gate-result-value"]').text()).toBe('반영 중')
+    expect(wrapper.text()).not.toContain('Time Machine')
   })
 
   it('dismisses a cancel confirmation when the attempt changes', async () => {

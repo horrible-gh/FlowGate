@@ -180,14 +180,17 @@ def _eol_normalized_merge(root: Path, path: str, session: Optional[dict]) -> Opt
 def _conflict_text(root: Path, path: str, session: Optional[dict]) -> str:
     """The text a conflict window works on for ``path``: the worktree file — or, for a path the Graph Time Machine
     parked and still unmerged, its three stages merged in memory (ours = the current content, base = the reflection's
-    after, theirs = its before; zdiff3 markers). The worktree file itself is not written."""
+    after, theirs = its before; of later work laid on a moved branch again: what it was made on, and that work; zdiff3
+    markers). The worktree file itself is not written."""
     from flowgate.delivery.gate.merge import review as _gs
     try:
         current = (root / path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         current = ""
-    if not session or not isinstance(_gs.db_git.session_context(session).get(GRAPH_TIME_MACHINE_KEY), dict):
+    operation = _gs.db_git.session_context(session).get(GRAPH_TIME_MACHINE_KEY) if session else None
+    if not isinstance(operation, dict):
         return current
+    sides = ["-L", "original", "-L", "later work"] if operation.get("move") else ["-L", "after", "-L", "before"]
     stages = [_git_bytes(["cat-file", "blob", f":{n}:{path}"], root) for n in (2, 1, 3)]
     if any(stage is None or b"\x00" in stage for stage in stages):
         return current                      # added / deleted / binary: the file as it is, decided as a whole
@@ -199,7 +202,7 @@ def _conflict_text(root: Path, path: str, session: Optional[dict]) -> str:
             names.append(str(p))
         try:
             proc = subprocess.run(
-                ["git", "merge-file", "-p", "--zdiff3", "-L", "current", "-L", "after", "-L", "before", *names],
+                ["git", "merge-file", "-p", "--zdiff3", "-L", "current", *sides, *names],
                 capture_output=True, timeout=GIT_LOCAL_TIMEOUT_SEC,
             )
         except (OSError, subprocess.TimeoutExpired):

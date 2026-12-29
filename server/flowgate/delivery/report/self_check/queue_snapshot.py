@@ -19,6 +19,7 @@ from pathlib import Path
 
 from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
 from flowgate.infra.storage import filesystem as storage_fs
+from flowgate.infra.storage.readonly_dirs import allow_owner
 from flowgate.delivery.report.self_check.queue_place import (
     CopyPlace, FILES_DIR, LEGACY_SNAPSHOT_DIR, LIST_FILE, META_FILE, QueueError, RACY_NS, REQUEST_DIR, RUN_DIR,
     SHARED_DIRS, SNAPSHOT_FAILED, SNAPSHOT_MISSING, TEST_DIR, _copy_lock, _meta_place,
@@ -368,13 +369,16 @@ def _link_dir(source: Path, target: Path) -> None:
 def remove_snapshot_dir(path: str | Path | None) -> None:
     """Remove a request's capture (``{work}/test/req/<run>``) and its run folder
     (``{work}/test/run/<run>``); a legacy snapshot is removed from its old folder.
-    Anything else is refused. Raises on failure."""
+    Anything else is refused. Raises on failure. The Flow's own folders above the two are opened to
+    their owner first: a Flow cleanup that failed half way may have left them without access."""
     if not path:
         return
     base = Path(os.path.abspath(str(path)))
     if base.parent.name == REQUEST_DIR and base.parent.parent.name == TEST_DIR:
+        test_root = base.parent.parent
+        run = test_root / RUN_DIR / base.name
+        allow_owner(test_root.parent, test_root, base.parent, run.parent)
         storage_fs.remove_managed_tree(base, base.parent, missing_ok=True)
-        run = base.parent.parent / RUN_DIR / base.name
         storage_fs.remove_managed_tree(run, run.parent, missing_ok=True)
     elif base.parent.name == LEGACY_SNAPSHOT_DIR:
         storage_fs.remove_managed_tree(base, base.parent, missing_ok=True)
@@ -404,7 +408,8 @@ def snapshot_exists(row: dict) -> bool:
 
 def cleanup_snapshot(row: dict | None) -> bool:
     """Remove an ended run's capture and run folder; a failure is recorded as ``cleanup_pending``
-    for the next maintenance pass. True = removed (or nothing to remove). The test copy stays."""
+    for the next maintenance pass, and logged when it is not the error recorded before (every pass tries
+    again). True = removed (or nothing to remove). The test copy stays."""
     if not row or not row.get("snapshot_path"):
         return True
     rid = row["self_check_run_id"]
@@ -412,11 +417,13 @@ def cleanup_snapshot(row: dict | None) -> bool:
         remove_snapshot_dir(row["snapshot_path"])
     except Exception as exc:
         error = "snapshot_cleanup_failed %s: %s" % (type(exc).__name__, exc)
-        _log.warning("selfcheck %s: %s", rid, error)
+        stored = None
         try:
-            db_runs.set_cleanup_result(rid, cleanup_pending=True, cleanup_error=error)
+            stored = db_runs.set_cleanup_result(rid, cleanup_pending=True, cleanup_error=error)
         except Exception:
             _log.warning("selfcheck %s: recording snapshot cleanup failure failed", rid, exc_info=True)
+        if stored is None or stored["cleanup_error"] != row.get("cleanup_error"):
+            _log.warning("selfcheck %s: %s", rid, error)
         return False
     if row.get("cleanup_pending"):
         db_runs.set_cleanup_result(rid, cleanup_pending=False, cleanup_error=None)

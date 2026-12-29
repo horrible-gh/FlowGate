@@ -28,7 +28,9 @@ from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.frontier import (
     SUBFLOW_ENTERED, Decision, NodeRun, PendingPropagation, RunEvent, RunState, resolve,
 )
-from flowgate.flow.graph.model.graph_model import SUBFLOW_START_NODE_TYPE, Graph, GraphEdge
+from flowgate.flow.graph.model.graph_model import (
+    SOURCE_CARD_PALETTE_IDS, SUBFLOW_START_NODE_TYPE, Graph, GraphEdge,
+)
 from flowgate.flow.graph.model.run_policies import policies_of
 from flowgate.flow.graph.model.supersede import live_end
 from flowgate.flow.graph.projection.graph_projector import to_graph_node
@@ -108,6 +110,11 @@ def read_run_state(ctx: RunContext) -> RunState:
     discarded = frozenset(graph_execution_hooks.call("discarded_nodes", ctx.flow_id) or ())
     # a gate waiting for its round split after an abandoned recovery is never opened either.
     held |= frozenset(graph_execution_hooks.call("opening_held", ctx.flow_id) or ())
+    # A card of source changes no card made is done from the moment it is put in, also behind a card that still waits
+    # for a person: what follows it waits for the cards before it, as behind a discarded card. Taken back, it is a card
+    # to run like any other.
+    passed = frozenset(r["node_key"] for r in rows if r["status"] == "done" and (
+        ctx.node_rows.get(r["node_key"]) or {}).get("palette_item_id") in SOURCE_CARD_PALETTE_IDS)
     bound = ctx.binding["node_key"] if ctx.binding else None
     if bound and any(r["node_key"] == bound and r["status"] == "pending" and not int(r.get("root_bound") or 0)
                      for r in rows):
@@ -119,7 +126,7 @@ def read_run_state(ctx: RunContext) -> RunState:
     return RunState(status, nodes, pending, has_active_attempts=bool(graph_execution_hooks.call("working", ctx.run_id)),
                     mode=ctx.run.get("run_mode") or "full",
                     step_targets=frozenset(step) if step is not None else None,
-                    held=held | discarded, approval_wakes=wakes, discarded=discarded,
+                    held=held | discarded, approval_wakes=wakes, discarded=discarded | passed,
                     command_range=command_range(ctx),
                     end_waits=subflow.end_waits(ctx.node_rows, discarded) if discarded else {})
 

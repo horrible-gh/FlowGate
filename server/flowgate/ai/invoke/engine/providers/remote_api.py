@@ -39,6 +39,12 @@ from flowgate.ai.invoke.engine.runtime import ProbeCancelled, logger
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
 
 POLL_SEC = 0.5
+# The image files of one run's conversation together: what the Agent and a proxy before it take is not known.
+IMAGE_BYTES_MAX = 10 * 1024 * 1024
+# What the statement that stores a Job holds beside its input: the SQL text, the command line and the ids.
+_STATEMENT_REST_BYTES = 64 * 1024
+# Taken when a MySQL or MariaDB does not tell its own limit: the default of MariaDB, the smaller of the two.
+ASSUMED_STATEMENT_BYTES = 16 * 1024 * 1024
 # A call its caller left unbounded (a chat without a timeout) still gets a curl ceiling.
 UNBOUNDED_CALL_SEC = 1800
 # The Agent's own execution timer runs a little past curl's --max-time.
@@ -123,8 +129,12 @@ def _quote(value: object) -> str:
     return '"' + text + '"'
 
 
-def curl_config(url: str, headers: dict, body: dict, max_time: int, nonce: str) -> str:
+def curl_config(url: str, headers: dict, body: dict, max_time: int, nonce: str, body_behind: bool = False) -> str:
     """The curl config the Agent's curl reads from stdin (``-K -``).
+
+    ``body_behind``: the body follows the config as it is instead of being one of its lines. curl refuses a config
+    line above 10 MiB (above 100 KiB before 8.2), which a request with images passes; at ``data-binary = "@-"``,
+    therefore the last line, it takes the rest of stdin as the body.
 
     The caller's whole limit bounds the connection too, as ``urlopen(timeout=...)`` does on the
     local transport: a fixed shorter connect timeout would end a 60/120-minute call early with
@@ -141,9 +151,49 @@ def curl_config(url: str, headers: dict, body: dict, max_time: int, nonce: str) 
     ]
     for name, value in headers.items():
         lines.append(f"header = {_quote(f'{name}: {value}')}")
+    write_out = f"write-out = {_quote(chr(10) + _STATUS_MARK + nonce + '__%{http_code}' + chr(10))}"
+    if body_behind:
+        return "\n".join([*lines, write_out, 'data-binary = "@-"', json.dumps(body, ensure_ascii=True)])
     lines.append(f"data-binary = {_quote(json.dumps(body, ensure_ascii=True))}")
-    lines.append(f"write-out = {_quote(chr(10) + _STATUS_MARK + nonce + '__%{http_code}' + chr(10))}")
+    lines.append(write_out)
     return "\n".join(lines) + "\n"
+
+
+def stored_size(text: str) -> int:
+    """Bytes of ``text`` inside the statement pymysql sends: it writes a backslash before these characters."""
+    return len(text.encode("utf-8")) + sum(text.count(char) for char in "\0\n\r\x1a\"'\\")
+
+
+def statement_limit(store) -> tuple[Optional[int], bool]:
+    """``(bytes, verified)``: the largest statement the database takes, and whether that is known.
+
+    None bytes: there is no such limit (PostgreSQL, SQLite). Not verified: there is one, but it could not be read;
+    the bytes are ``ASSUMED_STATEMENT_BYTES`` then."""
+    from flowgate.infra.db import dialect
+    if store.dialect != dialect.MYSQL:
+        return None, True
+    try:
+        return int(store._fetch_one("SELECT @@max_allowed_packet AS packet_bytes")["packet_bytes"]), True
+    except Exception as exc:  # noqa: BLE001 - any failure leaves the limit unknown
+        logger.warning("remote API: the statement limit of the database is unreadable (%s); assuming %d bytes",
+                       type(exc).__name__, ASSUMED_STATEMENT_BYTES)
+        return ASSUMED_STATEMENT_BYTES, False
+
+
+def fitted_input(build: Callable[[], str], images, limit: Optional[int], verified: bool = True) -> str:
+    """The Job input ``build`` makes, with the oldest images left out until the statement storing it fits ``limit``.
+
+    A request that is too large without any image is refused only by a ``verified`` limit: an assumed one may be
+    smaller than the real one."""
+    while True:
+        text = build()
+        size = stored_size(text) + _STATEMENT_REST_BYTES
+        if limit is None or size <= limit:
+            return text
+        if not images.drop_oldest():
+            if not verified:
+                return text
+            raise RemoteApiError(provider_remote.JOB_REFUSED, f"request_too_large: {size} > {limit} bytes")
 
 
 def parse_output(stdout: str, nonce: str) -> tuple[Optional[int], str]:
@@ -215,7 +265,8 @@ class AgentTransport:
                  group_id: Optional[str] = None, token_id: Optional[str] = None,
                  cancelled: Callable[[], bool] = lambda: False,
                  on_job: Optional[Callable[[dict], None]] = None,
-                 on_failure: Optional[Callable[[RemoteApiError], None]] = None):
+                 on_failure: Optional[Callable[[RemoteApiError], None]] = None,
+                 limit_store=None):
         self.target = target_agent_id
         self.requester = requester
         self.ai_run_id = ai_run_id
@@ -226,7 +277,11 @@ class AgentTransport:
         self.cancelled = cancelled
         self.on_job = on_job
         self.on_failure = on_failure
+        # The database asked how large a statement may be. None: the one the Jobs are stored in.
+        self.limit_store = limit_store
         self.calls = 0
+        # The images of a chat run's conversation (``image_delivery.RequestImages``), set once it exists.
+        self.images = None
         # The Job of the current call, once it may exist. None: the call has none (yet).
         self.job: Optional[dict] = None
 
@@ -277,11 +332,21 @@ class AgentTransport:
     def _run_job(self, svc, owner, agent, url, headers, body, workdir, max_time, nonce,
                  job_id, attempt_id, info, handle) -> dict:
         from flowgate.ai.agents.registry import AgentError
+        verified = True
+        if self.images is not None and self.images.used:
+            limit, verified = statement_limit(self.limit_store or provider_remote._store())
+            if not verified:
+                self.images.note_size_unverified()
+            # ``body`` holds the messages the images are in, so it shrinks when one is left out.
+            stdin_text = fitted_input(lambda: curl_config(url, headers, body, max_time, nonce, body_behind=True),
+                                      self.images, limit, verified)
+        else:
+            stdin_text = curl_config(url, headers, body, max_time, nonce)
         enqueued = False
         try:
             svc.enqueue_remote_cli(
                 command_line=curl_command(agent.get("os")),
-                stdin_text=curl_config(url, headers, body, max_time, nonce),
+                stdin_text=stdin_text,
                 cwd=workdir, timeout_seconds=max_time + AGENT_MARGIN_SEC,
                 job_id=job_id, attempt_id=attempt_id, target_agent_id=self.target,
                 requested_by_user_id=self.requester, project_id=self.project_id,
@@ -302,7 +367,8 @@ class AgentTransport:
             if self.on_job is not None:
                 self.on_job(info)
             provider_remote._cancel_quietly(svc, {"run_id": self.ai_run_id}, job_id, attempt_id)
-            raise RemoteApiError(provider_remote.JOB_REFUSED, "enqueue_failed")
+            raise RemoteApiError(provider_remote.JOB_REFUSED,
+                                 "enqueue_failed" if verified else "enqueue_failed: request_size_unverified")
         self.job = info
         self.calls += 1
         if self.on_job is not None:

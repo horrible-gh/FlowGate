@@ -129,6 +129,14 @@ describe('AI run', () => {
       client_request_id: 'run-1', client_provider_origin: 'stored', client_source_access_mode: 'read_only' })
   })
 
+  it('carries the messages waiting for the answer as pending_message_seqs, and no field without one', async () => {
+    apiFake.on('POST /api/v1/ai-invoke/start', apiFake.ok({ ok: true, run_id: 'r1' }))
+    await startChatRun(CHAT, 'a', 'run-1', 'stored', 'read_only', undefined, [2, 4])
+    expect(lastSent('POST', '/api/v1/ai-invoke/start').body).toMatchObject({ pending_message_seqs: [2, 4] })
+    await startChatRun(CHAT, 'a', 'run-2', 'stored', 'read_only', undefined, [])
+    expect(lastSent('POST', '/api/v1/ai-invoke/start').body).not.toHaveProperty('pending_message_seqs')
+  })
+
   it('carries code and run id of a 409 run_in_progress', async () => {
     apiFake.on('POST /api/v1/ai-invoke/start', httpError(409, { code: 'run_in_progress', run_id: 'r9' }))
     const error = await startChatRun('p.m.0001.0002-CH', null).catch((e) => e)

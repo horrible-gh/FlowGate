@@ -273,6 +273,38 @@ def test_a_graph_attempt_takes_the_copy_of_its_line(flow, work, tmp_path, line_n
     assert place.tree.resolve() == (work / "test" / name).resolve()
 
 
+def test_a_capture_that_cannot_be_removed_is_logged_once_per_error(client, worktree_tr, root, tmp_path, caplog):
+    write(root, "probe.py", PROBE)
+    run_id = start(client, worktree_tr)
+    row = db_runs.get_run(run_id)
+    refused = {**row, "snapshot_path": str(tmp_path / "elsewhere" / run_id)}
+    caplog.clear()
+
+    assert queue.cleanup_snapshot(refused) is False
+    recorded = db_runs.get_run(run_id)
+    assert recorded["cleanup_pending"] is True
+    assert queue.cleanup_snapshot({**refused, "cleanup_error": recorded["cleanup_error"]}) is False
+    assert queue.cleanup_snapshot({**refused, "cleanup_error": "another error"}) is False
+
+    logged = [entry.getMessage() for entry in caplog.records if "snapshot_cleanup_failed" in entry.getMessage()]
+    assert logged == [f"selfcheck {run_id}: {recorded['cleanup_error']}"] * 2
+
+
+def test_one_maintenance_pass_at_a_time_removes_the_pending_folders(client, worktree_tr, root):
+    write(root, "probe.py", PROBE)
+    run_id = start(client, worktree_tr)
+    assert take_next() is True
+    finished(client, worktree_tr, run_id)
+    db_runs.set_cleanup_result(run_id, cleanup_pending=True, cleanup_error="left")
+
+    with queue._cleanup_pass:            # the other caller's pass is running
+        assert queue.maintain()["cleaned"] == 0
+    assert db_runs.get_run(run_id)["cleanup_pending"] is True
+
+    assert queue.maintain()["cleaned"] == 1
+    assert db_runs.get_run(run_id)["cleanup_pending"] is False
+
+
 def test_only_a_request_or_an_old_snapshot_folder_is_removed(tmp_path):
     elsewhere = tmp_path / "elsewhere" / "scr_x"
     elsewhere.mkdir(parents=True)
@@ -282,3 +314,16 @@ def test_only_a_request_or_an_old_snapshot_folder_is_removed(tmp_path):
 
     assert elsewhere.is_dir()
     os.rmdir(elsewhere)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+def test_a_run_folder_that_a_failed_flow_cleanup_left_without_access_is_removed(store, tmp_path):
+    work = tmp_path / "work"
+    run = work / "test" / "run" / "scr_x"
+    (run / "home").mkdir(parents=True)
+    for folder in (run / "home", run, run.parent, work / "test", work):
+        folder.chmod(0o200)
+
+    queue.remove_snapshot_dir(work / "test" / "req" / "scr_x")
+
+    assert (work / "test" / "run").is_dir() and not run.exists()

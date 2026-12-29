@@ -4,6 +4,8 @@
 // and the [작성] window of a card line without a document (openSlotWriteWindow, with the
 // lines written there) and the AI call window of a document (openDocumentAiWindow, with the runs it started).
 export { default as DocumentWindows } from './DocumentWindows.vue'
+// a card's reflection opens in the reflection window, which the same host mounts.
+export { openReflectionResultWindow } from '@/features/reflectionWindow'
 export * from './documentWindows'
 export * from './documentWindowModel'
 export { documentHistoryReasonKey, documentHistoryReasonText, documentHistoryVerdictKey, documentHistoryWhen } from './documentHistoryModel'

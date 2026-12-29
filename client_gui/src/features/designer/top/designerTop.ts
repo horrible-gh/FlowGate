@@ -188,7 +188,7 @@ export type DesignerWindowTab = 'project' | 'file' | 'palette' | 'conversation' 
 
 /** Window menu tab groups, one per panel, in display order. */
 export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])[] = [
-  ['project'],
+  ['project', 'file'],
   ['palette', 'conversation', 'git'],
 ]
 
@@ -196,7 +196,7 @@ export const DESIGNER_WINDOW_TAB_GROUPS: readonly (readonly DesignerWindowTab[])
 export interface DesignerWindowState {
   panels: Readonly<Record<DesignerWindowPanel, boolean>>
   activeTabs: readonly DesignerWindowTab[]
-  /** the tabs the person turned off in the Preferences window (their Window menu rows are unavailable). */
+  /** the tabs whose Window menu rows are unavailable: the Project Explorer while it is turned off in the Preferences window. */
   hiddenTabs?: readonly DesignerWindowTab[]
 }
 

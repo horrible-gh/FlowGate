@@ -15,8 +15,8 @@ import {
 } from '@testkit/seed/features/conversation/messageImageComposer'
 import { settle } from '@testkit/time/settle'
 
-// Taking an image out of the composer, the AI that cannot read images, and the image ids kept with a draft: a draft
-// image is shown again from its id and is checked on the server before the send may carry it.
+// Taking an image out of the composer, sending images alone, and the image ids kept with a draft: a draft image is
+// shown again from its id and is checked on the server before the send may carry it.
 afterEach(() => restoreImageWork())
 
 const png = () => apiFake.ok(new Blob(['x'], { type: 'image/png' }))
@@ -78,63 +78,26 @@ describe('taking an image out', () => {
   })
 })
 
-describe('the AI that cannot take images', () => {
-  const providers = [
-    { id: 'claude', name: 'Claude', acceptsImages: true },
-    { id: 'codex', name: 'Codex', acceptsImages: false },
-    { id: 'old', name: 'Old' },
-  ]
-  const notice = (w: VueWrapper) => w.find('[data-test="conv-image-unsupported-ai"]').exists()
-
-  it('shows no unsupported-AI notice and allows sending when accepts_images=false', async () => {
-    serveMessageImages()
-    const onSend = vi.fn(async () => true)
-    const w = await mountComposer({ providers, selectedProviderId: 'codex', onSend })
-    await type(w, 'look')
-    paste(w, [file()])
-    await settle()
-    expect(notice(w)).toBe(false)
-    expect(send(w).attributes('disabled')).toBeUndefined()
-    await submit(w)
-    expect(onSend).toHaveBeenCalledTimes(1)
-  })
+describe('images alone', () => {
+  const providers = [{ id: 'custom', name: 'Custom' }]
 
   it.each([
     ['an open chat', {}],
     ['a new chat', { chatId: null, draftIntentId: 'intent-1' }],
     ['a chat whose AI answers', { running: true, stopState: 'available' }],
-  ])('does not send images alone to an AI that cannot take them, says why and keeps them: %s', async (_case, props) => {
+  ])('sends images without any text and shows no notice: %s', async (_case, props) => {
     serveMessageImages()
     const onSend = vi.fn(async () => true)
-    const w = await mountComposer({ providers, selectedProviderId: 'codex', onSend, ...props })
+    const w = await mountComposer({ providers, selectedProviderId: 'custom', onSend, ...props })
     paste(w, [file()])
     await settle()
-    expect(w.find('[data-test="conv-image-notice"]').exists()).toBe(false)
+    expect(send(w).attributes('disabled')).toBeUndefined()
     await submit(w)
-    expect(onSend).not.toHaveBeenCalled()
-    expect(w.get('[data-test="conv-image-notice"]').text()).toContain('이 AI는 이미지를 받지 못해 이미지만 보낼 수 없습니다')
-    expect(thumbs(w)).toHaveLength(1)
-    // An AI that takes images: the notice goes and the same images are sent.
-    await w.setProps({ selectedProviderId: 'claude' })
-    expect(w.find('[data-test="conv-image-notice"]').exists()).toBe(false)
-    await submit(w)
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(onSend.mock.calls[0][0 as never]).toBe('')
     expect(sentImages(onSend)).toEqual([imageIdOf(1)])
-  })
-
-  it('keeps the unsupported-AI notice absent across AI changes and image removal', async () => {
-    serveMessageImages()
-    const w = await mountComposer({ providers, selectedProviderId: 'claude' })
-    paste(w, [file()])
-    await settle()
-    expect(notice(w)).toBe(false)
-    await w.setProps({ selectedProviderId: 'old' })
-    expect(notice(w)).toBe(false)
-    await w.setProps({ selectedProviderId: 'codex' })
-    expect(notice(w)).toBe(false)
-    await press(w, 'conv-image-remove')
-    expect(notice(w)).toBe(false)
-    const empty = await mountComposer({ providers, selectedProviderId: 'codex' })
-    expect(notice(empty)).toBe(false)
+    expect(w.find('[data-test="conv-image-notice"]').exists()).toBe(false)
+    expect(thumbs(w)).toHaveLength(0)
   })
 })
 

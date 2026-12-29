@@ -52,7 +52,7 @@ import { cardNodeRun, cardStateView, type CardStateView } from '../graph/cardSta
 import { COMMAND_NODE_TYPE, commandCardView, type CommandCardView } from '../graph/commandCardView'
 import type { CommandCardRef } from '../../inspector/features/commandCard/useCommandCard'
 import { arrowState, progressedEdgeIds } from '../graph/edgeProgress'
-import { lineWarns, type FlowGraph, type FlowGraphNode } from '../graph/flowGraph'
+import { lineWarns, sourceCardMark, type FlowGraph, type FlowGraphNode, type SourceCardMark } from '../graph/flowGraph'
 import { subflowRole, type SubflowRole } from '../graph/subflow'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
 import { isJoinNode, lineBand, lineColor, type LineBandView, type LineFocus } from './lineBands'
@@ -130,6 +130,13 @@ export interface FlowGateNodeData {
   lineDimmed?: boolean
   /** a join card (its own shape). */
   join?: boolean
+  /** a work card the project's chat or a pull made (its head-row mark). */
+  source?: SourceCardMark
+  /**
+   * the reflection button of a card without document buttons (chat, pull, join); absent on every other card. `empty`:
+   * the join has not run yet, `stored`: the server keeps the card, so there is something to open.
+   */
+  reflection?: { empty: boolean; stored: boolean }
   /** a subflow card with how far its inside is, or the start / end card of an inner Canvas; absent on every other card. */
   subflow?: SubflowCardData
   /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
@@ -231,7 +238,14 @@ export function toVueFlowNodes(
     if (role) data.subflow = subflowData(node, role)
     // its arrows read it like a document card's state
     if (role === 'card') data.state = arrowState(node)
-    if (!role) data.documents = cardDocumentButtons(node, graph.flowId)
+    const source = sourceCardMark(node)
+    const join = isJoinNode(node)
+    if (source) data.source = source
+    if (source || join) {
+      const status = cardNodeRun(node.nodeRun, runNode)?.status ?? 'pending'
+      data.reflection = { empty: join && status === 'pending', stored: !node.id.startsWith('tmp_') }
+    }
+    if (!role) data.documents = source ? [] : cardDocumentButtons(node, graph.flowId)
     if (node.cardDocuments?.some(lineWarns)) data.bodyUnreadable = true
     if (node.docType) data.docType = node.docType
     // the start and the end have no number
@@ -303,7 +317,7 @@ export function toVueFlowNodes(
     if (uncarried && uncarried.attempts > 0) data.uncarried = { files: uncarried.files, attempts: uncarried.attempts, unknown: uncarried.unknown }
     const band = lineBand(graph, node)
     if (band) data.line = band
-    if (isJoinNode(node)) data.join = true
+    if (join) data.join = true
     const dimmed = !!options.focusLine && !options.focusLine.nodeIds.has(node.id)
     if (dimmed) data.lineDimmed = true
     const mapped: FlowGateVueFlowNode = {

@@ -71,25 +71,26 @@ describe('the Inspector header of a join card', () => {
 })
 
 describe('the Inspector body of a join card', () => {
-  it('takes the merge feature alone from the real registry', () => {
+  it('takes the merge and reflection features alone from the real registry', () => {
     const target = targetOf(joinSelection(mergeCard(), null))
-    expect(contributionsFor(inspectorRegistry, target).map((entry) => entry.key)).toEqual(['merge'])
+    expect(contributionsFor(inspectorRegistry, target).map((entry) => entry.key)).toEqual(['merge', 'joinReflection'])
     const entry = { key: 'a', order: 1, requiresDocument: false, joinCard: 'yes', messages: { ko: {}, en: {}, ja: {} }, tab: { key: 'documents', component: {} } }
     expect(registrationViolations({ './features/a/register.ts': { default: entry } })).toEqual(['features/a: joinCard is not a boolean'])
   })
 
-  it('has no tab strip and an empty area without words while there is nothing to merge', async () => {
+  it('has no tab strip and no merge row while there is nothing to merge, only its reflection line', async () => {
     const { wrapper } = await mountJoin(null)
     expect(wrapper.find('[data-test="designer-inspector-tabs"]').exists()).toBe(false)
     const body = byTest(wrapper, 'designer-inspector-body')
     expect(body.attributes('role')).toBeUndefined()
-    expect(body.text()).toBe('')
+    expect(sectionKeys(wrapper)).toEqual(['joinReflection'])
+    expect(body.findAll('[data-test="inspector-slot-name"]').map((name) => name.text())).toEqual(['반영결과'])
   })
 
-  it.each([['pending', '대기'], ['integrating', '진행 중'], ['conflict', '충돌'], ['failed', '실패']])('shows the %s merge row alone, which opens the merge window', async (integrationStatus, label) => {
+  it.each([['pending', '대기'], ['integrating', '진행 중'], ['conflict', '충돌'], ['failed', '실패']])('shows the %s merge row above the reflection line, which opens the merge window', async (integrationStatus, label) => {
     const { card, wrapper } = await mountJoin({ integrationStatus })
     const requests = mergeOpenRequests()
-    expect(sectionKeys(wrapper)).toEqual(['merge'])
+    expect(sectionKeys(wrapper)).toEqual(['merge', 'joinReflection'])
     expect(mergeQ(wrapper, 'merge-row').get('[data-test="inspector-slot-state"]').text()).toBe(label)
     await mergeQ(wrapper, 'merge-open').trigger('click')
     expect(requests).toEqual([{ flowId: card.flow, nodeKey: card.node }])

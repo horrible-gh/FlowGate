@@ -172,7 +172,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
       timer = null
       send()
     }, failures ? Math.min(30000, 1000 * 2 ** Math.min(failures - 1, 5)) : delay)
-    setStatus(inFlight ? 'saving' : 'pending')
+    setStatus(inFlight ? 'saving' : errorCode !== null && errorCode !== 'draft_version_conflict' ? 'error' : 'pending')
   }
 
   function send() {
@@ -261,7 +261,7 @@ export function createDraftEditor(model: DraftModel, version: number, options: D
     if (made === 'new') history.push(item)
     else if (item) history.keep(made === 'undo' ? 'redo' : 'undo', item)
     editSeq += 1
-    if (status === 'error') errorCode = null
+    if (status === 'error') { errorCode = null; failures = 0 }
     schedule()
   }
 

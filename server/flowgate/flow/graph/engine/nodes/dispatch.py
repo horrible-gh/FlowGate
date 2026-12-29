@@ -81,7 +81,7 @@ import sqlalchemy as sa
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
-from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE, run_doc_type
+from flowgate.flow.graph.model.graph_model import SOURCE_CARD_PALETTE_IDS, SUBFLOW_END_NODE_TYPE, run_doc_type
 from flowgate.flow.graph.store import run_store
 from flowgate.account.identity.tokens import service as token_service
 
@@ -130,10 +130,17 @@ def _savepoint(name: str = "graph_dispatch"):
 def dispatch(ctx, node_key: str) -> Optional[dict]:
     """``dispatch_node``: the executor of the node's type, or ``None`` (no executor: no dispatch)."""
     row = ctx.node_rows.get(node_key) or {}
+    if _source_card(ctx, node_key):
+        return dispatch_source_card(ctx, row)
     if card_completion_ports.human_dispatch(ctx, node_key):
         return None
     executor = _EXECUTORS.get(row.get("node_type"))
     return executor(ctx, row) if executor else None
+
+
+def _source_card(ctx, node_key: str) -> bool:
+    """The card holds source changes no card made: the server runs it, whatever its settings say."""
+    return (ctx.node_rows.get(node_key) or {}).get("palette_item_id") in SOURCE_CARD_PALETTE_IDS
 
 
 REDISPATCH, REOPEN = "dispatch", "reopen"
@@ -157,7 +164,11 @@ def report_rerun(ctx, row: dict) -> bool:
 def redispatch_kind(ctx, row: dict) -> Optional[str]:
     """what an explicit command does with an open node — ``REDISPATCH`` (the dispatch again,
     the same attempt), ``REOPEN`` (an assigned attempt's wait / failure, or a waiting stage whose role changed: a new
-    attempt, L-2, the earlier implementation B-6) or None."""
+    attempt, L-2, the earlier implementation B-6) or None. A source card that failed is asked for again by its
+    integration; one opened before the server ran such cards is dispatched once."""
+    if _source_card(ctx, row["node_key"]):
+        waits = graph_execution_hooks.call("integration_waiting", ctx.run_id, row["node_key"])
+        return REDISPATCH if waits is False else None
     verdict = card_settings_ports.stage_needs_dispatch(ctx, row)
     if verdict in REOPEN_VERDICTS:
         return REOPEN
@@ -172,6 +183,8 @@ def needs_ai_dispatch(ctx, row: dict) -> bool:
     """An explicit command can retry a finished result writer with no result, or recover a
     default Designer card opened without dispatch (0063 B7). Result reconciliation runs first;
     the legacy no-dispatch repair still excludes staged nodes and explicit assignees."""
+    if _source_card(ctx, row["node_key"]):
+        return False
     node = ctx.node_rows.get(row["node_key"]) or {}
     verdict = card_settings_ports.stage_needs_dispatch(ctx, row)          # an assigned attempt's
     if verdict is not None:
@@ -288,6 +301,14 @@ def dispatch_join(ctx, row: dict) -> None:
     return None
 
 
+def dispatch_source_card(ctx, row: dict) -> None:
+    """The card of a chat's work or of a pull of the upstream branch, open again after a rewind: nothing is issued (no
+    token, no AI, ``dispatch`` null). Opening it asks for its work to be put into the source again through the run's
+    execution port (``source_card_open``: ``run.source_card.rerun.open_card``, in this guard)."""
+    graph_execution_hooks.call("source_card_open", ctx, row)
+    return None
+
+
 COMMAND_ISSUED_TO = "server"
 
 
@@ -319,12 +340,19 @@ def start_ai(job: dict) -> None:
             job = started
         _ai_starter(job)
     except Exception as exc:  # noqa: BLE001
-        _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
-        if not graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+        busy = _refused_as_busy(exc)
+        if not busy:
+            _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
+        if graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+            if busy:                                        # the kept request starts once the running AI ends
+                _log.debug("graph AI start waits run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
+        else:
             if _attempt_already_running(job, exc):
                 _log.info("graph AI start of run=%s node=%s overlapped its attempt's running execution: not a failure",
                           job["run_id"], job["node_key"])
                 return
+            if busy:
+                _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
             failure = {"start_failure": _start_failure(exc)}
             info = _start_failure_info(exc)
             if info:
@@ -339,14 +367,19 @@ def _detail_of(exc: BaseException) -> Any:
         return None
 
 
+def _refused_as_busy(exc: BaseException) -> bool:
+    """The start was refused ``run_in_progress``: another AI run of the Flow is still going."""
+    detail = _detail_of(exc)
+    return isinstance(detail, dict) and detail.get("code") == "run_in_progress"
+
+
 def _attempt_already_running(job: dict, exc: BaseException) -> bool:
     """A start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
     (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
     end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
     card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
     no live execution of the attempt -- is recorded as before. A read that fails records it too."""
-    detail = _detail_of(exc)
-    if not isinstance(detail, dict) or detail.get("code") != "run_in_progress":
+    if not _refused_as_busy(exc):
         return False
     try:
         attempt = job.get("graph_attempt_id") or run_store.active_attempt_id(job["run_id"], job["node_key"])

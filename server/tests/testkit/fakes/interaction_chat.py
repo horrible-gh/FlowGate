@@ -85,7 +85,8 @@ def live_chat(client, ai_executor, storage_root, command_controller):
     """Factory ``live_chat(flow, chat, mode="edit", policy="user_approval")`` -> ``LiveChatRun``.
 
     ``mode`` is the user's source access of the chat (``read_only``, ``execute``, ``edit``); ``policy`` the command
-    policy; ``keep_settings`` starts a further run under the settings the first run saved. Every run stays live until ``finish``; the fixture finishes the rest at the end of the test.
+    policy; ``keep_settings`` starts a further run under the settings the first run saved; ``device`` is the screen the
+    chat is called from (``mobile``, ``desktop``). Every run stays live until ``finish``; the fixture finishes the rest at the end of the test.
     """
     from flowgate.ai.invoke.engine import runtime
     from testkit import ai_lifecycle, seed, wait
@@ -95,14 +96,14 @@ def live_chat(client, ai_executor, storage_root, command_controller):
     ai.HOLD_LIMIT_SECONDS = HOLD_SECONDS
 
     def start(flow: dict, chat: dict, *, mode: str = "edit", policy: str = "user_approval",
-              keep_settings: bool = False) -> LiveChatRun:
+              keep_settings: bool = False, device: str | None = None) -> LiveChatRun:
         if not keep_settings:
             scope = {"project_id": flow["project_id"], "group_id": flow["group_id"]}
             saved = client.patch("/api/v1/me/chat-settings", params=scope,
                                  json={"source_access_mode": mode, "command_policy": policy})
             assert saved.status_code == 200, saved.text
         turn = client.post(f"/api/v1/documents/{chat['doc_id']}/conversation/turn",
-                           json={"body": "Please look at the repository.", "idempotency_key": f"turn-key-{next(_turns):06d}"})
+                           json={"body": "Please look at the repository.", "idempotency_key": f"live-turn-key-{next(_turns):06d}"})
         assert turn.status_code == 201, turn.text
         provider = seed.providers.register_provider()
         calls_before = len(ai_executor.calls)
@@ -110,7 +111,8 @@ def live_chat(client, ai_executor, storage_root, command_controller):
         _, module, number = flow["group_id"].split(".")
         started = client.post("/api/v1/ai-invoke/start", json={
             "project": flow["project_id"], "module": module, "group": number, "doc_ref": chat["doc_id"],
-            "action_scope": "chat", "mode": "single", "provider_id": provider["id"]})
+            "action_scope": "chat", "mode": "single", "provider_id": provider["id"],
+            **({"client_device": device} if device else {})})
         assert started.status_code == 200, started.text
         body = started.json()
         run_id = (body.get("run") or body).get("run_id")

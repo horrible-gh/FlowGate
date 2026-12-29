@@ -1,0 +1,83 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [
+      {
+        "doc_type": null,
+        "kind": "needs_intervention",
+        "node_key": "gn_00000000000000000000000000000002",
+        "reason": "issuer_lacks_approve",
+        "release": "issuer_permission",
+        "title": "Card a"
+      }
+    ],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": true,
+    "counts": {
+      "done": 0,
+      "failed": 0,
+      "waiting": 1
+    },
+    "end_seq": 6,
+    "ended": true,
+    "ended_at": "<t3>",
+    "failure": null,
+    "failures": [],
+    "flow_id": "<flow>",
+    "idle_reason": "needs_intervention",
+    "latest": true,
+    "message_count": 1,
+    "messages": [
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      }
+    ],
+    "next_state": "needs_intervention",
+    "nodes": [
+      {
+        "detail": null,
+        "doc_type": null,
+        "done_in_command": false,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "waiting",
+        "reason": "manual_write_wait",
+        "stage": "instruction",
+        "status": "open",
+        "title": "Card a"
+      }
+    ],
+    "roles": {
+      "execution": [],
+      "instruction": [
+        {
+          "ai_id": null,
+          "ai_name": null,
+          "kind": "person"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "idle",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "waiting"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}

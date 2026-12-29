@@ -249,7 +249,11 @@ def _completed(ctx, node: dict) -> bool:
 
 def _settle_closed(row: dict, expect) -> str:
     """The attempt's merge session is closed: its result in the group branch -> (e) with no second merge (the
-    resolution's commit, or one made outside), else ``failed`` (``conflict_aborted``)."""
+    resolution's commit, or one made outside), else ``failed`` (``conflict_aborted``). A source card's ends its own way
+    (``rerun.settle_closed``)."""
+    from flowgate.flow.graph.run.source_card import rerun as source_rerun
+    if source_rerun.is_source_card(row):
+        return source_rerun.settle_closed(row, expect)
     _project_id, root, _branch = _group_root(row)
     result = row.get("result_commit")
     if root is not None and result and git._is_ancestor(root, result, "HEAD"):
@@ -419,6 +423,10 @@ def integrating(run_id: str) -> list[dict]:
 
 
 def _recover_one(row: dict) -> None:
+    from flowgate.flow.graph.run.source_card import rerun as source_rerun
+    if source_rerun.is_source_card(row):
+        source_rerun.recover(row)
+        return
     project_id, root, _branch = _group_root(row)
     open_session = git.db_git.get_open_session_by_group(row["group_id"])
     if open_session is not None and db_git.session_kind(open_session) == SESSION_KIND and \

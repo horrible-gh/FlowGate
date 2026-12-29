@@ -1,7 +1,7 @@
 <template>
   <p v-if="!items.length">{{ t('gui.designer.top.notifications.empty_questions') }}</p>
   <ul v-else class="notification-list">
-    <NotificationQuestionDocument v-for="group in groups" :key="group.target.docId!" :target="group.target" :rows="group.rows" :flow-name="group.flowName" :project-name="group.projectName" :refresh-key="refreshKey" :open-project-id="openProjectId" />
+    <NotificationQuestionDocument v-for="group in groups" :key="group.target.docId!" :target="group.target" :rows="group.rows" :flow-name="group.flowName" :project-name="group.projectName" :refresh-key="refreshKey" :open-project-id="openProjectId" @flow-opened="emit('flow-opened')" />
   </ul>
 </template>
 <script setup lang="ts">
@@ -11,6 +11,7 @@ import type { QaOpenItem } from '@/features/document'
 import type { QnaTarget } from '@/features/qna/qnaTarget'
 import NotificationQuestionDocument from './NotificationQuestionDocument.vue'
 const props = defineProps<{ items: QaOpenItem[]; refreshKey: number; openProjectId: string | null }>()
+const emit = defineEmits<{ 'flow-opened': [] }>()
 const { t } = useI18n()
 const groups = computed(() => {
   const docs = new Map<string, QaOpenItem[]>()

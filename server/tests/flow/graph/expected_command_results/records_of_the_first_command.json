@@ -1,0 +1,144 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": false,
+    "counts": {
+      "done": 0,
+      "failed": 0,
+      "waiting": 1
+    },
+    "end_seq": 5,
+    "ended": true,
+    "ended_at": "<t3>",
+    "failure": null,
+    "failures": [],
+    "flow_id": "<flow>",
+    "idle_reason": "needs_intervention",
+    "latest": false,
+    "message_count": 3,
+    "messages": [
+      {
+        "ai_run_id": "aiv_at-first-start",
+        "at": "<t1>",
+        "attribution": "time",
+        "body": "",
+        "body_source": "not_preserved",
+        "confirmed": {
+          "ai_id": null,
+          "ai_name": null,
+          "models": [],
+          "reason": "custom_command",
+          "state": "unverifiable"
+        },
+        "doc_type": null,
+        "ended_at": "<t4>",
+        "error": false,
+        "error_text": null,
+        "inv_id": "at-first-start",
+        "kind": "invocation",
+        "launch_no": 1,
+        "node_key": "gn_00000000000000000000000000000002",
+        "purpose": "result_write",
+        "requested": {
+          "ai_id": null,
+          "model": null,
+          "reason": "cli_no_model_arg",
+          "state": "none"
+        },
+        "result": "succeeded",
+        "result_detail": null,
+        "role": "execution",
+        "round_no": null,
+        "stage": "result",
+        "title": "Card a"
+      },
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      },
+      {
+        "ai_run_id": "aiv_at-first-end",
+        "at": "<t3>",
+        "attribution": "time",
+        "body": "",
+        "body_source": "not_preserved",
+        "confirmed": {
+          "ai_id": null,
+          "ai_name": null,
+          "models": [],
+          "reason": "custom_command",
+          "state": "unverifiable"
+        },
+        "doc_type": null,
+        "ended_at": "<t5>",
+        "error": false,
+        "error_text": null,
+        "inv_id": "at-first-end",
+        "kind": "invocation",
+        "launch_no": 1,
+        "node_key": "gn_00000000000000000000000000000002",
+        "purpose": "result_write",
+        "requested": {
+          "ai_id": null,
+          "model": null,
+          "reason": "cli_no_model_arg",
+          "state": "none"
+        },
+        "result": "succeeded",
+        "result_detail": null,
+        "role": "execution",
+        "round_no": null,
+        "stage": "result",
+        "title": "Card a"
+      }
+    ],
+    "next_state": "needs_intervention",
+    "nodes": [
+      {
+        "detail": null,
+        "doc_type": null,
+        "done_in_command": false,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "waiting",
+        "reason": "manual_write_wait",
+        "stage": "instruction",
+        "status": "open",
+        "title": "Card a"
+      }
+    ],
+    "roles": {
+      "execution": [],
+      "instruction": [
+        {
+          "ai_id": null,
+          "ai_name": null,
+          "kind": "person"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "idle",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "waiting"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}

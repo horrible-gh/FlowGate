@@ -19,6 +19,7 @@ from typing import Iterable, Iterator, Optional
 
 from flowgate.infra.storage import filesystem as storage_fs
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.infra.storage.readonly_dirs import allow_owner
 
 _log = logging.getLogger(__name__)
 
@@ -146,11 +147,23 @@ class Spool(tempfile.SpooledTemporaryFile):
         self.close()
 
 
-def _named(root: Path, name: re.Pattern) -> list[Path]:
+def _scan(root: Path, name: re.Pattern) -> list[Path]:
+    with os.scandir(root) as entries:
+        return sorted(root / entry.name for entry in entries
+                      if name.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False))
+
+
+def _named(work: Path, root: Path, name: re.Pattern) -> list[Path]:
+    """The folders called ``name`` in ``root``, a folder of ``work``. A Flow cleanup that failed half way may have
+    left the folders from ``work`` down to ``root`` without access: they are opened to their owner and read again."""
     try:
-        with os.scandir(root) as entries:
-            return sorted(root / entry.name for entry in entries
-                          if name.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False))
+        try:
+            return _scan(root, name)
+        except PermissionError:
+            above = [folder for folder in root.parents if folder == work or work in folder.parents]
+            if not allow_owner(*reversed(above), root):
+                raise
+            return _scan(root, name)
     except FileNotFoundError:
         return []
     except OSError:
@@ -179,7 +192,8 @@ def left_folders(flows: Iterable[tuple[str, str]]) -> list[Path]:
         except Exception:
             _log.warning("run folders of project %s could not be listed", project_id, exc_info=True)
     return [folder for work in works
-            for folder in (*_named(_card_root(work), _CARD_RUN_NAME), *_named(work / "tmp", _KIND_RUN_NAME))]
+            for folder in (*_named(work, _card_root(work), _CARD_RUN_NAME),
+                           *_named(work, work / "tmp", _KIND_RUN_NAME))]
 
 
 def remove_left(folders: Iterable[Path]) -> int:

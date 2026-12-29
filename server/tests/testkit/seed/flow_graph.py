@@ -99,7 +99,7 @@ def drawn(flow: dict, user: dict, main, inside=()) -> dict:
     aliases, arrows = _of_chains(main)
     keys = save_draft(flow, user, [_of_alias(alias) for alias in aliases], arrows)["keys"]
     for node in definition_store.draft(flow["group_id"])["nodes"]:
-        if node.get("subflow_key") == keys["s"]:
+        if node.get("subflow_key") is not None and node["subflow_key"] == keys.get("s"):
             keys[node["node_type"].removeprefix("subflow_")] = node["node_key"]
     aliases, arrows = _of_chains(inside)
     if not aliases:

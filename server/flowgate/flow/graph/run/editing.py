@@ -198,13 +198,14 @@ def settings_locked(flow_id: str, node_key: str) -> bool:
 
 
 def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False,
-                       ignore=frozenset()) -> None:
+                       ignore=frozenset(), placed=frozenset()) -> None:
     """Compare against the execution revision, never the mutable draft/latest revision.
 
     Called before draft side effects as well as confirmation and revision adoption.
     Retired identities cannot reappear; retained pending nodes may freely change.
     ``ignore``: started cards the caller puts back to pending before the definition is used
     (``revision.protect_run_definition``); they are judged as pending cards. An unresolved gate is never ignored.
+    ``placed``: cards the server itself puts in (``run.source_card``); an arrow out of one changes no card's input.
     """
     run = run if run is not None else run_store.current_run(flow_id)
     if not run:
@@ -246,7 +247,7 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     def incoming(items, key, skip=frozenset()):
         return {e["edge_id"]: e for e in items
                 if e["target"] == key and e["source"] not in skip and e["edge_id"] not in joined}
-    changed.update(k for k in protected if incoming(before["edges"], k, gone) != incoming(edges, k))
+    changed.update(k for k in protected if incoming(before["edges"], k, gone) != incoming(edges, k, placed))
     if changed:
         raise GraphApiError(409, "graph_node_protected", {"flow_id": flow_id,
                             "run_id": run["run_id"], "node_keys": sorted(changed)})
@@ -283,14 +284,15 @@ def current_actor() -> str:
     return _ACTOR.get()
 
 
-def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None, ignore=frozenset()) -> None:
+def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None, ignore=frozenset(),
+                      placed=frozenset()) -> None:
     """Refuse a new arrow out of a card whose next card has started (409 ``graph_anchor_closed``).
 
     Called next to ``protect_definition`` at the same three points: a draft save, a draft confirmation and the run's
     revision adoption. New arrows are found against the execution revision (never the mutable draft), by
     (source card, target card); an arrow whose end moved is new. Arrows already there are never judged, so a Flow that
     breaks the rule opens and saves as before; a Flow without a run takes cards anywhere. An arrow that only bypasses a
-    deleted discarded card is not judged either.
+    deleted discarded card is not judged either, nor one into or out of a card the server itself puts in (``placed``).
     """
     actor = actor or current_actor()
     if actor not in ANCHOR_RULE_ACTORS:
@@ -330,6 +332,8 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     for e in edges:
         pair = (e["source"], e["target"])
         if pair in old_pairs or e["source"] not in present or e["target"] in waiting or e["edge_id"] in joined:
+            continue
+        if e["source"] in placed or e["target"] in placed:
             continue
         ran = sorted(nexts.get(e["source"], set()) & started)
         if ran:

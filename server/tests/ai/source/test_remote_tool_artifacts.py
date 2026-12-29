@@ -108,3 +108,30 @@ def test_a_removal_is_logged_with_its_path_and_a_refusal_with_its_result(remote,
         {"op": "remove", "result": "error", "error_code": "invalid_request", "target_path": "app",
          "target_pattern": None, "bytes_processed": None},
     ]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX directory permissions")
+@pytest.mark.parametrize("mode", [0o555, 0o200], ids=oct)
+def test_a_debris_folder_whose_directories_deny_their_owner_is_deleted(remote, source, token, mode):
+    source.put("node_modules/pkg/lib/util.js", "z")
+    for name in ("node_modules/pkg/lib", "node_modules/pkg"):
+        (source.root / name).chmod(mode)
+
+    status, body = remote(token, "remove", {"path": "node_modules", "recursive": True})
+
+    assert status == 200 and body["removed"] is True
+    assert not (source.root / "node_modules").exists()
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="POSIX directory permissions, which root ignores")
+def test_a_file_that_its_read_only_folder_keeps_is_refused_and_keeps_its_mode(remote, source, token):
+    kept = source.put("sealed/keep.txt", "x")
+    kept.chmod(0o644)
+    kept.parent.chmod(0o555)
+    try:
+        status, body = remote(token, "remove", {"path": "sealed/keep.txt"})
+
+        assert status == 409 and body["error"]["details"]["reason"] == "path_locked"
+        assert kept.stat().st_mode & 0o777 == 0o644
+    finally:
+        kept.parent.chmod(0o755)

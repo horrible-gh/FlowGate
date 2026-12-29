@@ -8,7 +8,9 @@
 //     anything; a Flow or Group not in it (deleted, or another Project's) is left out. A tree read refused with
 //     403 / 404 drops the snapshot and leaves the Designer without the Project it set; a passing failure (network,
 //     5xx) keeps the Project and the snapshot as they are and is shown over the Explorer's tree with its retry; the
-//     restore reads again once the Explorer has read the tree again (that retry, or its refresh).
+//     restore reads again once the Explorer has read the tree again (that retry, or its refresh). A Flow of another
+//     Project asked for meanwhile (a question's [Open Flow]) does not wait for that: the saved tabs come back first,
+//     unchecked, and it opens beside them (`bringBackBefore`).
 //   · Flows open as the Explorer's activation opens them, without a default node or a recent entry. A restored tab
 //     whose Graph read is refused with 403 / 404 closes (and so leaves the snapshot); a passing failure stays as an
 //     error tab with its retry. The saved selection is set without unfolding its Group: the open Groups are as saved.
@@ -23,7 +25,7 @@
 //     user closed is not opened again, and restored tabs go after the tabs the user opened.
 //   · Saving starts when the restore ends, or at the user's first change while it waits; the saved items it has not
 //     confirmed and the user has not changed are kept as `pending`, so the entry state never replaces them.
-import { nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, nextTick, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { createRunResultWatch } from '@/features/ai'
 import { useProjectStore, type DesignerSessionSnapshot, type DesignerSessionTab, type GroupTreeNode } from '@/features/project'
@@ -115,7 +117,7 @@ interface RestoreRun {
   otherTrees?: Map<string, OtherTree>
 }
 
-/** another Project's tree, refused (403 / 404), or a passing failure (its tabs open unchecked). */
+/** a Project's tree, refused (403 / 404), or a passing failure (its tabs open unchecked). */
 type OtherTree = GroupTreeNode[] | 'refused' | 'failed'
 
 /** the screen items of a snapshot (no names, Groups of tabs, pending or run watches), to tell a changed screen. */
@@ -201,10 +203,13 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
 
   // The failed tree read of a waiting restore ('' = no server message), shown by the Project Explorer with its retry.
   const restoreError = ref<string | null>(null)
+  const entered = ref(false)
+  const reading = ref(false)
 
   function endRestore() {
     restoreSeq += 1
     restoring = null
+    reading.value = false
     restoreError.value = null
   }
 
@@ -280,6 +285,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
 
   async function readRestoreTree(run: RestoreRun) {
     run.phase = 'reading'
+    reading.value = true
     restoreError.value = null
     const others = run.otherTrees ? Promise.resolve(run.otherTrees) : readOtherTrees(run)
     let nodes: GroupTreeNode[] | null
@@ -292,6 +298,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
       if (status === 403 || status === 404) nodes = null
       else {
         run.phase = 'pending'
+        reading.value = false
         run.failedTree = projectStore.getCachedGroupTree(run.pid)
         restoreError.value = error instanceof Error ? error.message.trim() : ''
         return
@@ -300,7 +307,16 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     run.otherTrees = await others
     // The Explorer takes the new Project (which clears its Group context) before that context is asked for.
     await nextTick()
-    if (restoreAlive(run)) applyRestore(run, nodes)
+    if (restoreAlive(run)) applyRestore(run, nodes ?? 'refused')
+  }
+
+  /** Before a Flow of Project `pid` opens: a restore waiting for another Project's tree would end with that Project change
+   *  and its saved tabs be lost, so they come back now without the tree. Done once the Explorer has taken its Groups. */
+  async function bringBackBefore(pid: string) {
+    const run = restoring
+    if (!run || run.phase !== 'pending' || run.pid === pid || !restoreAlive(run)) return
+    applyRestore(run, 'failed')
+    await nextTick()
   }
 
   // A passing failure: the Explorer's next successful tree read (its retry / refresh) is the restore's retry.
@@ -324,7 +340,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     }
   }
 
-  function applyRestore(run: RestoreRun, nodes: GroupTreeNode[] | null) {
+  function applyRestore(run: RestoreRun, own: OtherTree) {
     noteUserChanges(run)
     const { target, touched, closed, pid } = run
     // Ended first, so nothing the restore changes below is taken for the user's.
@@ -332,7 +348,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
     // each Project's tree (null: a passing failure, its tabs open unchecked); a refused Project is left out.
     const trees = new Map<string, ReturnType<typeof treeOf> | null>()
     const refused = new Set<string>()
-    const answers: [string, OtherTree][] = [[pid, nodes ?? 'refused'], ...(run.otherTrees ?? [])]
+    const answers: [string, OtherTree][] = [[pid, own], ...(run.otherTrees ?? [])]
     for (const [id, tree] of answers) {
       if (tree === 'refused') refused.add(id)
       else trees.set(id, tree === 'failed' ? null : treeOf(id, tree))
@@ -384,7 +400,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
             ? groupIds.has(selected.id)
             : flows.has(selected.id)
     const select = touched.has('selection') ? explorerSelection.value : inTree ? selected : null
-    const expand = touched.has('expanded') ? [] : target.expandedGroupIds.filter((id) => groupIds.has(id))
+    const expand = touched.has('expanded') ? [] : target.expandedGroupIds.filter((id) => own === 'failed' || groupIds.has(id))
     if (!refused.has(pid) && (expand.length > 0 || !sameSelection(select, explorerSelection.value))) requestExplorer({ select, expand, reveal: false })
 
     // The panel tabs after that request, which brings the Project Explorer to the front.
@@ -534,7 +550,10 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
 
   return {
     restoreError,
+    /** The entry is over: the saved tabs are back, there were none, or their read failed for now (it may take long to succeed). */
+    settled: computed(() => entered.value && !reading.value),
     endRestore,
+    bringBackBefore,
     /** Entry: the F5 restore, else the screen is saved from here on. */
     begin() {
       startRestore()
@@ -542,6 +561,7 @@ export function useDesignerRestore(deps: DesignerRestoreDeps) {
         saving = true
         save()
       }
+      entered.value = true
     },
     /** Designer Close: an explicit close is not an F5 — neither a waiting restore nor a later change writes the snapshot again. */
     close() {
