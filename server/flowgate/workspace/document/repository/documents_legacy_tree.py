@@ -64,14 +64,15 @@ def get_docs_for_tree_by_project(project_id: str) -> list[dict]:
 
 
 def get_terminal_group_ids(project_id: str, store=None) -> set[str]:
-    """Return terminal groups using the workflow-root/DC source of truth."""
-    rows = (store or get_store())._fetch_all(
+    """Return terminal groups using the workflow-root/DC source of truth. A root an R↔B conversion handed over is
+    history and completes nothing."""
+    store = store or get_store()
+    discarded = store._fetch_all(
         sa.select(_d.group_id).distinct()
-        .where(_d.project_id == project_id, _d.group_id.is_not(None),
-               sa.or_(sa.and_(_d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done"),
-                      _d.type_code == "DC"))
+        .where(_d.project_id == project_id, _d.group_id.is_not(None), _d.type_code == "DC")
     )
-    return {row["group_id"] for row in rows if row.get("group_id")}
+    done = _groups_with_done_root(sa.and_(_d.project_id == project_id, _d.group_id.is_not(None)), store)
+    return {group_id for group_id in done | {row["group_id"] for row in discarded} if group_id}
 
 
 def get_docs_for_hidden_tree(project_id: str, visible_group_ids: set[str]) -> list[dict]:
@@ -212,11 +213,11 @@ def list_current_roots(group_id: Optional[str]) -> list[dict]:
     ))
 
 
-def _groups_with_done_root(condition) -> set:
+def _groups_with_done_root(condition, store=None) -> set:
     """The groups with a root in final approval, without the roots an R↔B conversion handed over."""
     from flowgate.workspace.document.core.roots.live import conversion_mark
 
-    rows = get_store()._fetch_all(
+    rows = (store or get_store())._fetch_all(
         sa.select(_d.group_id, _d.meta)
         .where(condition, _d.type_code.in_(["R", "B"]), _d.doc_review_status == "wf_done")
     )

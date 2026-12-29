@@ -297,15 +297,17 @@ def convert_root_type(
 
     The type code is part of the document identity
     (doc_id, filename, inbound references), so a plain field update cannot flip it.
-    This is allowed ONLY on a pristine root — before the workflow decision is taken
-    — and rewrites the identity atomically. Rejections: 404 (missing), 422 (not a
-    root / invalid target), 409 (decision already taken or target id collision).
+    This is allowed on a root before the v0.1 workflow decision is taken and on the root of a
+    Flow a Graph owns, and rewrites the identity atomically. Rejections: 404 (missing), 422 (not a
+    root / invalid target), 409 (decision already taken, target id collision or work going on).
 
     The conversion runs through the engine
-    router's v0.1 contact. A Flow owned by a Graph definition (or claimed by both engines)
-    is refused with the v0.1 flat 409 (``flow_owned_by_graph`` / ``flow_ownership_conflict``)
-    before anything is rewritten — its root binding and start Node keep the old identity
-    and a revision is never rewritten. An unassigned Flow converts inside the Flow guard;
+    router's v0.1 contact. The root of a Graph Flow always converts by succession: its root binding
+    and current run follow the new document, no revision or draft is rewritten, and work going on in the Flow
+    refuses it (409 ``flow_ai_running`` / ``flow_test_running`` / ``flow_merging`` / ``flow_question_open``). Another
+    root document of such a Flow is not its start card's and is refused (409 ``root_not_start_card``).
+    A Flow claimed by both engines is refused with the v0.1 flat 409 (``flow_ownership_conflict``)
+    before anything is rewritten. An unassigned Flow converts inside the Flow guard;
     a v0.1 Flow and a document without a group convert exactly as before.
     In that guard a Designer card line holding the root follows the new id.
     ``root_conversion.execute_root_conversion`` is the
@@ -313,7 +315,7 @@ def convert_root_type(
     moves the attachment rows and files, the card lines and the draft cards, and removes the old files
     only after the commit. The response adds ``conversion``; new refusals answer with a flat 409.
     The ``x-canvas-client-id`` header (invalid values are ignored, never refused) becomes the
-    draft card event's ``origin_client_id`` so the requesting tab reads its Canvas once for the answer and the event.
+    Canvas event's ``origin_client_id`` so the requesting tab reads its Canvas once for the answer and the event.
     """
     from flowgate.workspace.document.core.roots import conversion as root_conversion
 
