@@ -245,16 +245,10 @@ class RequestImages:
         self._record = {"images_total": 0, "images_delivered": 0, "images_undelivered": 0, "images_omitted": 0,
                         "images_copy_failed": 0, "provider_id": provider.get("id")}
         self.used = False       # an image was in a request of this attempt, also when none is left now
-        self.expected = False   # the conversation holds an image the model is told of or may read of, also when
-                                # its file cannot be delivered
 
     @property
     def present(self):
         return bool(self._blocks)
-
-    def expect_before(self, before_seq):
-        """The model may read the turns before ``before_seq`` during the run: note whether they hold an image."""
-        self.expected = self.expected or image_count(self._conversation_id, 0, before_seq - 1) > 0
 
     def put(self, holder, turns, shown=None):
         """Put the images of ``turns`` before the text of ``holder``; tells whether the holder changed.
@@ -265,7 +259,6 @@ class RequestImages:
                  if item["image_id"] not in self._given and (shown is None or item["image_id"] in shown)]
         if not found:
             return False
-        self.expected = True
         if self._refused:
             self._count(None, [item[2] for item in found if item[2] not in self._outcomes])
             return False

@@ -6,6 +6,7 @@ import pytest
 from flowgate.ai.source.tools.api_server import ToolError
 from flowgate.infra.crypto.api_key import ApiKeyCryptoError
 from testkit.fakes.ai_api_loop import api_loop, call  # noqa: F401  (fixture)
+from testkit.fakes.claude_messages import claude_messages  # noqa: F401  (fixture)
 
 DOCUMENT = {"title": "Report", "content": "# Report", "doc_type": "NR"}
 SUBMIT = call("register_document", DOCUMENT, "submit")
@@ -46,6 +47,29 @@ def test_claude_adapter_receives_tool_results_as_user_messages(api_loop):
     assert request.conversation[0]["role"] == "system"
     assert request.conversation[-1] == {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": "read", "content": '{"ok": true}'}]}
+
+
+@pytest.mark.parametrize("scope, read, submit", [
+    ("chat", READ, call("send_chat_reply", {"body": "Hello."}, "submit")),
+    ("new", READ, SUBMIT),
+    ("resolve_conflict", call("read_source_file", {"path": "a.py"}, "read"),
+     call("resolve_git_conflict", {"files": [], "complete": True}, "submit")),
+], ids=["chat", "document", "conflict"])
+def test_a_server_with_the_rules_of_claude_takes_every_request_of_a_run_without_images(
+        claude_messages, api_loop, scope, read, submit):
+    claude_messages.answers(read).answers(submit)
+
+    assert api_loop.execute(scope=scope, provider="claude") == ("started_ok", None)
+
+    assert claude_messages.refusals == []
+    first, second = claude_messages.requests
+    assert first["system"] == second["system"] and first["system"].startswith("You are a FlowGate API agent.")
+    assert [message["role"] for message in second["messages"][-2:]] == ["assistant", "user"]
+    assert second["messages"][-1]["content"] == [
+        {"type": "tool_result", "tool_use_id": "read", "content": '{"ok": true}'}]
+    submitted = [tool_input for _name, _token, tool_input in api_loop.sent]
+    submitted += [request["body"] for request in api_loop.http.requests]
+    assert submitted[-1] == submit["input"]
 
 
 @pytest.mark.parametrize("provider, extra", [("claude", {"max_tokens": 16384}), ("openai", {})])

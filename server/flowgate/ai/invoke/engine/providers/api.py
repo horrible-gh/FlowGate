@@ -683,12 +683,12 @@ def probe_api_completion(
 def _call_anthropic(
     base_url: str, model: str, key: str, conversation: list[dict], timeout: float,
     tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False,
-    max_tokens: Optional[int] = None, post=None, system_apart: bool = False,
+    max_tokens: Optional[int] = None, post=None,
 ) -> tuple[Optional[str], Optional[dict], dict]:
     # ``post``: a remote API connection's Agent transport; None = this server's wire.
-    # ``system_apart``: send the leading system message as the top-level ``system`` field, where the Messages API
-    # documents it (a system message with content may not be the first of ``messages``).
-    apart = system_apart and bool(conversation) and conversation[0].get("role") == "system"
+    # The Messages API refuses a system message with content as the first of ``messages``, so the leading one is sent
+    # as the top-level ``system`` field.
+    apart = bool(conversation) and conversation[0].get("role") == "system"
     multi = isinstance(tool_name, list)
     specs = tool_name if multi else [{"name": tool_name, "description": tool_desc, "schema": tool_schema}]
     data = (post or _svc()._http_post_json)(

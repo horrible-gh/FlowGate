@@ -296,8 +296,6 @@ def prepare_loop(
             (run.get("message_image_context") or {}).get("locale") or terminal_spec.get("locale"),
             max_bytes=provider_remote_api.IMAGE_BYTES_MAX if remote else None)
         images.put(conversation[-1], chat_context.get("turns"))
-        if chat_context.get("older_history"):
-            images.expect_before(chat_context["older_history"]["before_seq"])
         if remote:
             remote_wire["post"].images = images
     # A chat that can neither write source (no `commit` in its block) nor run commands is
