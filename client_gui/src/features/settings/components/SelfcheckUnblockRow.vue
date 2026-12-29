@@ -25,7 +25,7 @@
       </button>
     </div>
 
-    <ModalShell :open="open" size="md" phone-full close-on-backdrop :aria-label="t('gui.settings.run.unblock.title')" @close="open = false">
+    <ModalShell :open="open" size="md" surface-class="sur-dialog" phone-full close-on-backdrop :aria-label="t('gui.settings.run.unblock.title')" @close="open = false">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.run.unblock.title') }}</h2></template>
       <div class="sur-body" data-testid="unblock-dialog">
         <p class="sur-lead" data-testid="unblock-not-listed">{{ t('gui.settings.run.unblock.not_listed') }}</p>
@@ -218,6 +218,9 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 .sur-fetch { color: var(--fg2-theme-warn, #ecc77e); }
 .fgs-row-label small.fgs-error, .sur-problem { color: var(--fg2-status-danger-fg, #ff8c94); }
 
+/* This dialog only: 560px wide, and the body's side space is the title's 22px instead of being added to the shell's. */
+:global(.ui-modal-surface.ui-modal-surface--md.sur-dialog) { max-width: 560px; }
+:global(.ui-modal-surface.sur-dialog > .ui-modal-body) { padding-inline: 0; }
 .sur-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 22px 0; }
 .sur-lead { margin: 0; padding: 8px 11px; border: 1px solid var(--fg2-theme-info-line, #2b5a86); border-radius: 8px; background: var(--fg2-theme-panel, #10283f); color: var(--fg2-theme-text, #d5e8fb); font-size: 13px; }
 .sur-sub { margin: 0; color: var(--fg2-theme-muted, #94a8c0); font-size: 12px; line-height: 1.45; }
@@ -247,9 +250,9 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 .sur-name:disabled { border-style: var(--fg2-theme-solid, dashed); background: transparent; color: var(--fg2-theme-muted, #6f839b); cursor: not-allowed; }
 .sur-group.locked { border-style: var(--fg2-theme-solid, dashed); }
 .sur-empty { margin: 24px 0; text-align: center; color: var(--fg2-theme-muted, #7f95ad); font-size: 13px; }
-/* The footer is outside the padded body: on the PC the button keeps the place it had at the end of the body. */
-.sur-foot-problem { padding: 6px 46px 0; }
-.sur-actions { padding: 20px 46px 22px; }
+/* The footer is outside the padded body and lines up with it. */
+.sur-foot-problem { padding: 6px 22px 0; }
+.sur-actions { padding: 20px 22px 22px; }
 
 /* On a phone the names scroll with the whole middle, not in a box of their own, above the footer that stays. */
 .is-phone-full .sur-body { padding: 8px 0 12px; }
