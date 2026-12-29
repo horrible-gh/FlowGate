@@ -1,6 +1,6 @@
 """Submission checks of the inbound endpoint: the localized refusal copies, the design template check, the
-TR scope summary, the origin provider name, disposed groups and full-body edits, the context-binding check,
-the change summary, the rejected-resubmission ids and the TS specification check.
+TR scope summary, the origin provider name, disposed groups, converted roots and full-body edits, the
+context-binding check, the change summary, the rejected-resubmission ids and the TS specification check.
 
 Split out of ``routes.py``, which re-exports every name defined here.
 """
@@ -13,10 +13,11 @@ from fastapi.responses import JSONResponse
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.project.templates import provision as template_provision
 from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.workspace.document.core.roots import live as live_root
 from flowgate.ai.source import register_binding
 from flowgate.delivery.report.commit import scope as tr_scope_service
 
-from flowgate.workspace.document.inbox.routes_common import _fail
+from flowgate.workspace.document.inbox.routes_common import _fail, _help_url
 
 
 # task 4-5 / the review: the unbranched-Korean workflow-head-type-mismatch
@@ -252,6 +253,19 @@ def _disposed_group_fail(group_id: Optional[str], action: str) -> Optional[JSONR
     if group_id and process_service.is_group_disposed(group_id):
         return _fail(409, f"{action} not allowed: the group has been disposed.")
     return None
+
+
+def _converted_root_fail(doc: Optional[dict]) -> Optional[JSONResponse]:
+    """Return a 409 ``root_superseded`` when doc is a root an R↔B conversion succeeded, else None.
+
+    The old root is read-only history. The body is the flat one of the workflow decision routes (``error``,
+    ``detail``, ``doc_id``, ``live_root_doc_id``) with the inbox envelope's own fields beside it.
+    """
+    refusal = live_root.converted_root_refusal(doc)
+    if refusal is None:
+        return None
+    return JSONResponse(status_code=409, content={
+        "ok": False, "http_status": 409, "error_message": refusal["detail"], "help_url": _help_url(), **refusal})
 
 
 def _conversation_full_body_edit_fail(doc: Optional[dict]) -> Optional[JSONResponse]:

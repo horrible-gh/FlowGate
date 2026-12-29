@@ -102,6 +102,7 @@ from flowgate.workspace.document.inbox.routes_encoding import (  # noqa: F401 - 
 )
 from flowgate.workspace.document.inbox.routes_checks import (  # noqa: F401 - re-exported
     _attach_rejection_response, _build_change_summary, _check_context_binding, _conversation_full_body_edit_fail,
+    _converted_root_fail,
     _DESIGN_TEMPLATE_SUBMISSION_COPY, _design_template_submission_error, _disposed_group_fail, _permission_denied,
     _prior_tr_declared, _record_change_summary, _resolve_origin_provider_name, _SERVER_ASSEMBLED_NEW_COPY,
     _spec_ts_submission_failure, _submitted_rejection_id, _submitted_review_id, _TR_SCOPE_FALLBACK_COPY,

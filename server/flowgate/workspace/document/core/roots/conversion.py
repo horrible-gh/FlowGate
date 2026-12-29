@@ -1,9 +1,10 @@
 """R↔B root conversion: judgement, coordinator and file stage.
 
 ``judge_root_conversion`` is a pure read: no number reservation, no file, no DB write. Its order is its
-result — type, document, root, same type (no-op), disposed, AI run, Flow ownership, workflow decision,
-superseded root, children / succession chain (the mode), target id, target attachment rows, body state, front
-matter identity, and for a succession the expected number (``peek``, never ``reserve``) and its attachment rows.
+result — type, document, root, converted root (history), same type (no-op), disposed, AI run, Flow ownership,
+workflow decision, root superseded without a conversion (its card's document was replaced), children / succession
+chain (the mode), target id, target attachment rows, body state, front matter identity, and for a succession the
+expected number (``peek``, never ``reserve``) and its attachment rows.
 
 ``execute_root_conversion`` is the one entry point of the route and the v0.1 contact. Inside one Flow guard
 transaction (the document's own row lock for a document without a Flow) it reads the document and its
@@ -182,6 +183,12 @@ def _body_identity(doc: dict) -> tuple[str, Optional[identity.IdentityCheck]]:
     return state, identity.check(data, doc.get("type_code") or "", _code(doc["doc_id"]))
 
 
+def _superseded(doc: dict, doc_id: str) -> Judgement:
+    live = live_root.live_end_doc_id(doc)
+    return _refused(ConversionRefused("root_superseded", doc_id=doc_id, live_root_doc_id=live), "root_superseded",
+                    children=child_count(doc), chained=live_root.in_succession_chain(doc), live_root_doc_id=live)
+
+
 def judge_root_conversion(doc: Optional[dict], new_type: Any, context: ConversionContext) -> Judgement:
     """Pure read, the order is the result."""
     doc_id = (doc or {}).get("doc_id") or context.doc_id
@@ -197,6 +204,8 @@ def judge_root_conversion(doc: Optional[dict], new_type: Any, context: Conversio
         return _refused(HTTPException(
             status_code=422,
             detail=f"Only workflow root documents (R/B) can be converted; {doc_id} is {current}."), "not_root")
+    if live_root.is_converted_root(doc):          # before the no-op: asking for its own type is refused too
+        return _superseded(doc, doc_id)
     if current == t:
         return Judgement(NOOP)
     if context.disposed is not None:
@@ -211,10 +220,8 @@ def judge_root_conversion(doc: Optional[dict], new_type: Any, context: Conversio
         return _refused(HTTPException(
             status_code=409, detail="Cannot convert root type after the workflow decision was taken."),
             "decision_taken")
-    if str(doc.get("superseded_by") or "").strip():
-        live = live_root.live_end_doc_id(doc)
-        return _refused(ConversionRefused("root_superseded", doc_id=doc_id, live_root_doc_id=live), "root_superseded",
-                        children=child_count(doc), chained=live_root.in_succession_chain(doc), live_root_doc_id=live)
+    if live_root.is_succeeded_root(doc):          # replaced on its card only
+        return _superseded(doc, doc_id)
     children = child_count(doc)
     chained = live_root.in_succession_chain(doc)          # The meta marks, parsed here
     mode = NUMBER_SWAP if children == 0 and not chained else SUCCESSION

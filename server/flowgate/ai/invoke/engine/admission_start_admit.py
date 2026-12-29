@@ -12,6 +12,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from flowgate.workspace.project.templates import provision as template_provision
 from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.workspace.document.core.roots import live as live_root
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
 from flowgate.infra.db.connection import now_iso
@@ -283,7 +284,9 @@ def _start_select_provider(
     # any lease, token, run record, or worker side effect. This is the server authority: UI
     # badges are advisory and a caller cannot supply its own capability map.
     from flowgate.ai.providers.provider_capability import capability_finding
-    doc_type = (db_docs.get_by_id(doc_ref) or {}).get("type")
+    doc_at_start = db_docs.get_by_id(doc_ref)
+    doc_known = doc_at_start is not None           # read again once the lease is held (_refuse_converted_root)
+    doc_type = (doc_at_start or {}).get("type")
     capability_warning = capability_finding(doc_ref, doc_type, chain[0])
     if capability_warning is not None:
         detail = {
@@ -326,12 +329,28 @@ def _cancelled_chat_run(doc_ref) -> "dict | None":
     return None
 
 
+def _refuse_converted_root(doc_ref, group_id, doc_known) -> None:
+    """409 ``root_superseded`` when the start's document is a root an R<->B conversion succeeded, or its row is gone.
+
+    Called once this start owns the Flow (its lease, or the claimed Graph execution): a conversion is refused from
+    then on, so the row read here is final. One that committed after the start first read the document is seen here,
+    before a token is issued. The raise gives the lease or the claim back through the start's own rollback.
+    """
+    doc = db_docs.get_by_id(doc_ref)
+    if doc is None:
+        refusal = live_root.gone_document_refusal(doc_ref, group_id) if doc_known else None
+    else:
+        refusal = live_root.converted_root_refusal(doc)
+    if refusal is not None:
+        raise _http_error(409, refusal["error"], refusal["detail"], **refusal)
+
+
 def _start_acquire_lease(
     *, project_id, module, group_id, doc_ref, action_scope, mode, issued_to, provider_id, chain, chain_id,
     merge_id, continuation_target_seq, continuation_to_end, continuation_review_mode,
     continuation_instruction_mode, continuation_auto_approve_item_seqs, continuation_locale,
     completion_oracle, graph_exec_id, graph_attempt_id, graph_execution_hooks, chat_followup=False,
-    client_source_access_mode=None,
+    client_source_access_mode=None, doc_known=False,
     **_rest,
 ) -> dict:
     # (rejection 1-2) - a PROJECT-scoped run has no group of its own, so it
@@ -414,6 +433,8 @@ def _start_acquire_lease(
         run_id = _svc()._next_run_id()
         claim_identity()
         graph_attempt_id = graph_execution_hooks.call("admit", graph_exec_id, run_id, group_id, graph_attempt_id)
+        if not project_scoped:
+            _refuse_converted_root(doc_ref, group_id, doc_known)
     # refuse before minting a token / creating scratch — a run that would
     # execute in the base tree must not start at all, and failing here keeps the
     # rollback trivial (nothing has been created yet). The doc's branch is only the
@@ -572,5 +593,7 @@ def _start_acquire_lease(
 
     if not project_scoped and not graph_exec_id:
         admission_run_id.set(run_id)
+        if not read_chat:
+            _refuse_converted_root(doc_ref, group_id, doc_known)
     del _rest
     return locals()
