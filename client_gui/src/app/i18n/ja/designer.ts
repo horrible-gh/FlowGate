@@ -113,6 +113,7 @@ export default {
         run_not_idle: '実行が止まっているときのみ',
         busy: '別の要求を処理中',
         links_first: '先に前後の線を整理してください',
+        already_published: 'マージ・プッシュ済み',
       },
       hold_failed: 'Hold を変更できませんでした',
       // a multi-card command that left cards out.
@@ -340,9 +341,11 @@ export default {
       flow_disposed: '破棄されたフローは変更できません。',
     },
   },
-  // the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch), and where a work card came from.
   lines: {
     join_card: '合流',
+    chat_card: 'チャット',
+    pull_card: '取り込み',
   },
   // Designer Palette part (categories, default items, add dialog).
   palette: {

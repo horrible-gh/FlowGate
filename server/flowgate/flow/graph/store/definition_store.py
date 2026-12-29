@@ -244,6 +244,29 @@ def insert_revision_from_draft(flow_id: str, revision_no: int, draft_version: in
     return now
 
 
+def insert_revision(flow_id: str, revision_no: int, nodes: list[dict], edges: list[dict], source_draft_version: int,
+                    base_revision_no: Optional[int], by: Optional[str]) -> str:
+    """A revision the server makes itself, from ``nodes`` / ``edges`` as ``revision`` reads them: the Flow's draft is
+    neither read nor changed. Returns ``confirmed_at``."""
+    store = get_store()
+    now = utc_now_ms()
+    store._execute(sa.insert(tables.graph_revisions).values(
+        group_id=flow_id, revision_no=revision_no, source_draft_version=source_draft_version,
+        base_revision_no=base_revision_no, confirmed_at=now, confirmed_by=by))
+    for ordinal, n in enumerate(nodes):
+        store._execute(sa.insert(tables.graph_revision_nodes).values(
+            group_id=flow_id, revision_no=revision_no, ordinal=ordinal,
+            **{name: n.get(name) for name in _NODE_COLUMNS if name != "ordinal"}))
+    for ordinal, e in enumerate(edges):
+        condition = e.get("condition")
+        store._execute(sa.insert(tables.graph_revision_edges).values(
+            group_id=flow_id, revision_no=revision_no, edge_id=e["edge_id"], ordinal=ordinal,
+            source_node_key=e["source"], target_node_key=e["target"],
+            condition_json=None if condition is None else json.dumps(condition, ensure_ascii=False, sort_keys=True)))
+    subflow_store.write_revision(flow_id, revision_no, nodes)
+    return now
+
+
 def as_graph_parts(record: Optional[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
     if not record:
         return [], []

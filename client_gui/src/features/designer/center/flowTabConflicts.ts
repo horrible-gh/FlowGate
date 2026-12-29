@@ -36,6 +36,9 @@ export const TAB_CONFLICT_EVENTS: readonly string[] = [
   'gate_publish_job_changed', 'git_status_changed', 'ai_invoke_started', 'ai_invoke_finished',
 ]
 
+/** The events that end a merge or a push of a group. */
+const PUBLISHED_EVENTS: readonly string[] = ['git_finalize_done', 'gate_publish_job_changed']
+
 /** raised by the Git panel when the shown Flow's conflict appeared, changed or went. */
 const panelChanges = ref(0)
 /** The Git panel saw a Flow's conflict change (a resolve, an abort, Abort session): the tabs read git/status again now, so a
@@ -59,6 +62,8 @@ export interface FlowTabConflictOptions {
   graphConflicts: () => Readonly<Record<string, boolean | undefined>>
   /** tests pass one; otherwise the Project store of the running app (none without Pinia: the Graph alone decides). */
   source?: FlowTabConflictSource | null
+  /** An open tab's group was merged or pushed, wherever that was asked. */
+  published?: (flowId: string) => void
   pollMs?: number
 }
 
@@ -175,6 +180,7 @@ export function useFlowTabConflicts(options: FlowTabConflictOptions): ComputedRe
       } else if (options.graphConflicts()[id]) void readStatus()
       return
     }
+    if (PUBLISHED_EVENTS.includes(type)) options.published?.(id)
     void readStatus()
   }
 

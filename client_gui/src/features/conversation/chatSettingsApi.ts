@@ -1,5 +1,6 @@
 import { getRequest, patchRequest } from '@shared/api'
-import { API, call, doc } from './apiRequest'
+import { API, call, doc, textOrNull } from './apiRequest'
+import { EDGE_LEVELS } from './types'
 import type {
   ChatDocSettings,
   ChatDocSettingsPatch,
@@ -29,7 +30,9 @@ interface RawChatSettings {
     command_timeout_seconds?: number | null
     card_followup_limit?: number | null
     provider_id?: string | null
+    edge_context_level?: string
   } | null
+  edge_context?: { name?: unknown } | null
   domain?: {
     context_turns_presets?: number[]
     context_turns_min?: number
@@ -83,6 +86,8 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
       : [],
     commandPolicy,
     caseSelfCheckAutoApprove: s.case_self_check_auto_approve === true,
+    edgeContextLevel: EDGE_LEVELS.find((v) => v === s.edge_context_level) ?? 'base',
+    edgeContextName: textOrNull(raw?.edge_context?.name),
     timeoutSeconds: s.timeout_seconds ?? null,
     commandTimeoutSeconds: s.command_timeout_seconds ?? null,
     cardFollowupLimit: s.card_followup_limit ?? null,

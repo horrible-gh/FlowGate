@@ -136,14 +136,16 @@ def commit_tr_conflict(
             except git_revert.GitReadError as exc:
                 raise GitServiceError(409, "invalid_state", "the parked Time Machine conflict cannot be committed",
                                       diagnostic=str(exc)[:200])
-            try:            # never blocks: the operation's next step records it again (the first record stays)
-                from flowgate.delivery.report.reflection import record as reflection
-                reflection.record_commit(
-                    group_id=group_id, node_key=time_machine.get("node_key") or "", commit_sha=commit,
-                    commit_kind="conflict_resolution", root=root, project_id=project_id,
-                    attempt_id=time_machine.get("attempt_id"))
-            except Exception:  # noqa: BLE001
-                _log.warning("reflection of the resolution %s not recorded yet", commit, exc_info=True)
+            # a commit laid on a moved branch again keeps its kind: the operation records it with the others
+            if not time_machine.get("move"):
+                try:        # never blocks: the operation's next step records it again (the first record stays)
+                    from flowgate.delivery.report.reflection import record as reflection
+                    reflection.record_commit(
+                        group_id=group_id, node_key=time_machine.get("node_key") or "", commit_sha=commit,
+                        commit_kind="conflict_resolution", root=root, project_id=project_id,
+                        attempt_id=time_machine.get("attempt_id"))
+                except Exception:  # noqa: BLE001
+                    _log.warning("reflection of the resolution %s not recorded yet", commit, exc_info=True)
         elif not empty:
             proc = _gs._run_git(
                 [*_gs._GIT_IDENT, "commit", "-m", context.get("subject") or "", "-m", context.get("body") or ""],
@@ -160,7 +162,8 @@ def commit_tr_conflict(
                 reflection.record_commit(
                     group_id=group_id, node_key=context.get("node_key") or "", commit_sha=commit,
                     commit_kind="conflict_resolution", root=root, project_id=project_id,
-                    doc_id=context.get("doc_id") or None, attempt_id=context.get("attempt_id"))
+                    doc_id=context.get("doc_id") or None, attempt_id=context.get("attempt_id"),
+                    **(context.get("join_origin") or {}))      # a join card's: the line it merged and its last card
         if not time_machine:
             # Either way the revert is over; the sequencer state is what is left of it.
             _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)

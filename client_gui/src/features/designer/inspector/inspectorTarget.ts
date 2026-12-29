@@ -5,9 +5,11 @@
 // decided once and never again per feature.
 // (B1): the card's own title state and whether it may be edited now (the session's titleEdit) —
 // the Inspector header edits the title; the title text rules it checks before sending are the Canvas's (nodeTitle.ts).
-import { JOIN_NODE_TYPE } from '../center/canvas/lineBands'
+import { JOIN_NODE_TYPE, isJoinNode } from '../center/canvas/lineBands'
 import { cardApprovalFailureView, cardStateView, type CardApprovalFailureView, type CardStateView } from '../center/graph/cardStateView'
 import type { FlowCardRef } from '@/features/project'
+import { sourceCardMark, type SourceCardMark } from '../center/graph/flowGraph'
+import { JOIN_KIND_VIEW, flowNodeKindView } from '../../palette/flowNodeKinds'
 import type {
   FlowGraph,
   FlowGraphCardDocument,
@@ -136,6 +138,10 @@ export interface InspectorTarget {
   readonly exhaustedUpstream?: readonly InspectorExhaustedCard[]
   /** the card is inside a subflow: Git reflection and the archive belong to the main Canvas's Confirm card. */
   readonly insideSubflow?: true
+  /** a work card the project's chat or a pull made; absent on every other card. It has a reflection and no document line. */
+  readonly sourceCard?: SourceCardMark
+  /** on a join card, the Graph's numbered cards by their node key (its own included): kind name key and number. */
+  readonly joinCardNames?: Readonly<Record<string, { readonly labelKey: string; readonly local: string }>>
 }
 
 const CARD_KIND_BY_DOC_TYPE: ReadonlyMap<string, InspectorCardKind> = new Map(
@@ -274,6 +280,14 @@ export function exhaustedUpstream(graph: Pick<FlowGraph, 'nodes' | 'edges'>, nod
     }))
 }
 
+/** The Graph's numbered cards as a join's reflection names them. */
+function cardNames(graph: Pick<FlowGraph, 'nodes'>): NonNullable<InspectorTarget['joinCardNames']> {
+  return Object.fromEntries(graph.nodes.flatMap((node) => (node.cardRef ? [[node.id, {
+    labelKey: isJoinNode(node) ? JOIN_KIND_VIEW.labelKey : flowNodeKindView(node.kind, node.definition?.docType ?? node.docType).labelKey,
+    local: node.cardRef.local,
+  }]] : [])))
+}
+
 /** Selection context -> InspectorTarget; null when nothing is selected. */
 export function toInspectorTarget(selection: FlowGraphSelection | null | undefined): InspectorTarget | null {
   if (!selection) return null
@@ -322,6 +336,8 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
     ...(node.definition?.nodeType === 'gate' ? { exhaustedUpstream: exhaustedUpstream(graph, node.id) } : {}),
     ...(node.commands !== undefined ? { commands: node.commands } : {}),
     ...(graph.subflow ? { insideSubflow: true as const } : {}),
+    ...(sourceCardMark(node) ? { sourceCard: sourceCardMark(node)! } : {}),
+    ...(isJoinNode(node) ? { joinCardNames: cardNames(graph) } : {}),
   }
 }
 

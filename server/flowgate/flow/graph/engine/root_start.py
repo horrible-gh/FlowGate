@@ -11,7 +11,9 @@ card into the draft when the definition has no card of the root's type yet. It i
   ): the cards already placed stay as they are;
 - by the chat card API (``chat_control.service.place``), whatever the draft already holds.
 
-No edge is made: a person connects the start card (a card nothing connects is left out of a run, as before). Nothing
+No edge is made: a person connects the start card (a card nothing connects is left out of a run, as before). Only a Flow
+confirmed with nothing but cards of source changes gets its start card bound and connected in front of them
+(``run.source_card.late_root``). Nothing
 happens for a Flow owned by v0.1 or already confirmed with its root bound, with no or several live roots, with a card
 of the root's type already there (also one with an input edge: the structure stays the person's), or whose project
 does not register the root's type. The card takes the place the root's document node had on the Canvas.
@@ -75,13 +77,21 @@ def ensure_start_card(group: dict, user_id: Optional[str], locale: Optional[str]
     ``graph_service.write_draft``: version, card lines, Canvas event). Its node key, else None (nothing to do)."""
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.run.source_card import late_root
     flow_id = group["group_id"]
     root = start_root(flow_id)
-    if root is None:
+    late = late_root.missing_root(flow_id) if root is None else None
+    if root is None and late is None:
         return None
     registered = registered_doc_types(group.get("project_id"))
-    if root["doc_type"] not in registered:
+    if (root or late)["doc_type"] not in registered:
         return None
+    if late is not None:
+        doc_type, at = late["doc_type"], layout_store.positions(flow_id).get(doc_key(late["doc_id"]))
+        key = late_root.put_in_front(group, late, ROOT_PALETTE_IDS[doc_type],
+                                     default_title("root", _locale(locale), doc_type=doc_type), user_id, _locale(locale))
+        _take_place(flow_id, at, key)
+        return key
     draft = definition_store.draft(flow_id)
     record = draft or {"nodes": [], "edges": []}
     nodes = [_node_input(i, n) for i, n in enumerate(record["nodes"])]
@@ -95,10 +105,13 @@ def ensure_start_card(group: dict, user_id: Optional[str], locale: Optional[str]
     key = saved["key_map"][CLIENT_START]
     stored = definition_store.draft(flow_id) or {"nodes": []}
     card_settings_ports.cards_created(group, user_id, [n for n in stored["nodes"] if n["node_key"] == key])
-    at = layout_store.positions(flow_id).get(doc_key(root["doc_id"]))
+    _take_place(flow_id, layout_store.positions(flow_id).get(doc_key(root["doc_id"])), key)
+    return key
+
+
+def _take_place(flow_id: str, at, key: str) -> None:
     if at is not None:
         layout_store.save_position_if_absent(flow_id, key, at[0], at[1])
-    return key
 
 
 def ensure_in_guard(flow_id: str, user_id: Optional[str] = None, locale: Optional[str] = None) -> Optional[str]:

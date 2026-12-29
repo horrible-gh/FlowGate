@@ -242,6 +242,8 @@ export interface DesignerCenterSession {
    * once for the two (whichever comes first).
    */
   refreshFlow(flowId: string, answered?: { readonly originClientId: string }): void
+  /** Reads an open Flow's run again; its Graph and an edit in progress stay as they are. */
+  refreshRun?(flowId: string): void
   /** Single selection of one Node, or none. */
   selectNode(flowId: string, nodeId: string | null): void
   /** the Selection becomes these Nodes of the Flow (the Canvas in Select mode). */

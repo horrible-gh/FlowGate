@@ -28,8 +28,9 @@ import type { FlowEditLock } from './flowRunLock'
 
 export type FlowCardMenuKey = 'switch_to_bug' | 'switch_to_requirement' | 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel' | 'delete'
 
-/** Why an item waits: the run locks it, its status is not confirmed, the card is done, the run is not idle, busy. */
-export type FlowCardMenuReason = 'run_locked' | 'run_unknown' | 'done_node' | 'run_not_idle' | 'busy' | 'links_first'
+/** Why an item waits: the run locks it, its status is not confirmed, the card is done, the run is not idle, busy; or
+ *  why it never comes back: the card's result is merged into the target branch or pushed. */
+export type FlowCardMenuReason = 'run_locked' | 'run_unknown' | 'done_node' | 'run_not_idle' | 'busy' | 'links_first' | 'already_published'
 
 export interface FlowCardMenuItem {
   readonly key: FlowCardMenuKey
@@ -63,6 +64,8 @@ export interface FlowCardMenuInput {
   readonly nodeStatus: string | null
   readonly gate?: boolean
   readonly gateRecoveryResetRequired?: boolean
+  /** The card's result is merged into the target branch or pushed (absent: not told). */
+  readonly alreadyPublished?: boolean
   /** The card's Hold, or null when not known. */
   readonly hold: boolean | null
   /** The card is a Graph node stored on the server (not a `tmp_` card of the draft, not a v0.1 document card). */
@@ -141,6 +144,7 @@ export function flowCardMenu(input: FlowCardMenuInput): FlowCardMenuItem[] {
   if (input.canTimeMachine && (done || gateRework) && input.ownership === 'graph') {
     let reason: FlowCardMenuReason | null = null
     if (!input.known) reason = 'run_unknown'
+    else if (input.alreadyPublished === true) reason = 'already_published'
     else if (input.run?.status !== 'idle') reason = 'run_not_idle'
     items.push(item('time_machine', reason ?? busy, true))
   }

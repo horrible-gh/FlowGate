@@ -20,6 +20,8 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.account.settings.ai import service as ai_settings_service
 
+from flowgate.shared import ai_run_ports
+
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.ai.invoke.engine import oracle
 from flowgate.ai.invoke.engine import review
@@ -350,7 +352,7 @@ def _start_acquire_lease(
     merge_id, continuation_target_seq, continuation_to_end, continuation_review_mode,
     continuation_instruction_mode, continuation_auto_approve_item_seqs, continuation_locale,
     completion_oracle, graph_exec_id, graph_attempt_id, graph_execution_hooks, chat_followup=False,
-    client_source_access_mode=None, doc_known=False,
+    client_source_access_mode=None, doc_known=False, edge_allowance_id=None,
     **_rest,
 ) -> dict:
     # (rejection 1-2) - a PROJECT-scoped run has no group of its own, so it
@@ -381,13 +383,18 @@ def _start_acquire_lease(
             raise _http_error(409, "start_pending", "The stopped AI call is still being cleaned up; ask again shortly.",
                               run_id=cleaning["run_id"])
     if action_scope == "chat" and not graph_exec_id:
-        source_access, deferred, card_read = token_service.resolve_chat_call_access(
-            issued_to, project_id, group_id,
-            token_service.CARD_RUN_REFUSE if chat_followup else token_service.CARD_RUN_DOWNGRADE,
-            continuation_locale,
-            # A call the screen showed narrower is admitted narrower (a read one as a plain read chat).
-            client_mode=client_source_access_mode)
-        read_chat = source_access == "read" and not deferred
+        if edge_allowance_id:
+            token_service.refuse_while_card_runs(group_id, continuation_locale)
+        # A call that goes on with the edit-once of the blocked call edits, whatever mode is saved or shown by now.
+        if not ai_run_ports.chat_edge_allowance_carries(edge_allowance_id):
+            source_access, deferred, card_read = token_service.resolve_chat_call_access(
+                issued_to, project_id, group_id,
+                token_service.CARD_RUN_REFUSE if chat_followup or edge_allowance_id
+                else token_service.CARD_RUN_DOWNGRADE,
+                continuation_locale,
+                # A call the screen showed narrower is admitted narrower (a read one as a plain read chat).
+                client_mode=client_source_access_mode)
+            read_chat = source_access == "read" and not deferred
     if not project_scoped:
         _refuse_frozen_group(group_id)
     # Durable lease admission is authoritative. Memory remains only a UI/live-process signal.

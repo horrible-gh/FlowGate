@@ -48,7 +48,7 @@ from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.model.graph_model import (
-    JOIN_NODE_TYPE, NODE_KEY_PREFIX, SUBFLOW_NODE_TYPE, SUBFLOW_NODE_TYPES)
+    JOIN_NODE_TYPE, NODE_KEY_PREFIX, SOURCE_CARD_PALETTE_IDS, SUBFLOW_NODE_TYPE, SUBFLOW_NODE_TYPES)
 from flowgate.flow.graph.model.root_binding import doc_key, resolve_root
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
 from flowgate.flow.graph.engine import graph_service, root_start, subflow_edit
@@ -64,6 +64,7 @@ from flowgate.flow.graph.store import definition_store, layout_memory, layout_st
 
 from flowgate.interaction.chat.control import (
     card_role_store, placement, placement_roles, run_settings, tidying, topology)
+from flowgate.interaction.chat.edge import card_guard
 
 # The place / layout request parsing lives in ``place_parse``. Every name this module used to define
 # there is re-exported here, so ``flowgate.interaction.chat.control.service`` keeps its API.
@@ -786,6 +787,8 @@ def missing_instructions(flow_id: str, record: dict, subflow_key: Optional[str] 
         if (node.get("node_type") != "document" or node.get("doc_type") not in WORK_TYPES
                 or node.get("doc_type") == "TS"):
             continue
+        if node.get("palette_item_id") in SOURCE_CARD_PALETTE_IDS:
+            continue                                    # the server runs it: there is no instruction to write
         if (rows.get(node["node_key"]) or {}).get("status") in PROTECTED:
             continue
         if card_lines.instruction_omitted(flow_id, node["node_key"], cs.INSTRUCTION, node.get("doc_type")):
@@ -834,17 +837,19 @@ def waiting(view: Optional[dict]) -> list[dict]:
     return out
 
 
-def start(group: dict, user_id: str, body: Any = None) -> dict:
+def start(group: dict, user_id: str, body: Any = None, token: Optional[dict] = None) -> dict:
     """Confirm the chat's draft (when there is one) and start / go on with the Flow's run in ``full`` mode, for the
-    whole Flow or for the cards inside one subflow (``subflow``)."""
+    whole Flow or for the cards inside one subflow (``subflow``). ``token``: the chat's own, whose edge level may
+    refuse a work card (``edge.card_guard``)."""
     flow_id = group["group_id"]
     allow, subflow_key = parse_start(body)
     from flowgate.flow.graph.run import editing
     with editing.acting_as(editing.AI):          # the confirmation and the adoption judge the AI's cards
-        return _start(group, user_id, body, flow_id, allow, subflow_key)
+        return _start(group, user_id, body, flow_id, allow, subflow_key, token)
 
 
-def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool, subflow_key: Optional[str]) -> dict:
+def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool, subflow_key: Optional[str],
+           token: Optional[dict]) -> dict:
     draft = definition_store.draft(flow_id)
     latest = definition_store.latest_revision_no(flow_id)
     record = draft if draft is not None else (definition_store.revision(flow_id, latest) if latest else None)
@@ -860,6 +865,7 @@ def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool, subf
     if expected is not None:
         from flowgate.flow.graph.run.recovery import basis as recovery_basis
         recovery_basis.require_context(group, expected, expected.get("node_key"))
+    card_guard.require_start(token, flow_id, record, subflow_key)
     confirmed = None
     if draft is not None:
         confirmed = confirm_service.confirm_revision(group, user_id, int(draft["draft_version"]), latest,

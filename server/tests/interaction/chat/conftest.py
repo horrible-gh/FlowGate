@@ -1,11 +1,13 @@
 """Fixtures of the interaction/chat tests: a project, a Flow, chats, callers, live chat runs and a Git worktree."""
 import pytest
 
-from testkit import seed, wait
+from testkit import git, seed, wait
 from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture
+from testkit.fakes.chat_edge import (  # noqa: F401 -- fixtures
+    api_chat_context, full_chat_mention, no_edge_level_table, stop_when_held)
 from testkit.fakes.interaction_chat import (  # noqa: F401 -- fixtures
     db_lease_recovery, live_chat, no_ai_role_tables, no_chat_role_record, scripted_lease_stamps, short_approval_wait)
-from testkit.seed import delivery_gate, interaction_chat
+from testkit.seed import delivery_gate, interaction_chat, source_cards
 
 UNDO_WORDS = "Put the cards back where they were."
 
@@ -69,6 +71,38 @@ def worktree_flow(project, flow, remote, storage_root):
 @pytest.fixture
 def worktree_chat(worktree_flow, admin_user):
     return seed.conversations.create_conversation(worktree_flow, admin_user)
+
+
+@pytest.fixture
+def repo(worktree_flow):
+    return worktree_flow["path"]
+
+
+@pytest.fixture
+def talk(live_chat, worktree_flow, worktree_chat):
+    """``talk(work)``: an edit-mode chat whose AI does ``work()`` in the worktree and ends; ``work`` runs after the start,
+    since the first run of a Flow resets its new worktree. Returns ``(where the branch stood at the start, run)``."""
+    def go(work=lambda: None, **options):
+        run = live_chat(worktree_flow, worktree_chat, mode="edit", **options)
+        start = source_cards.head(worktree_flow["path"])
+        work()
+        run.finish()
+        run.ended()
+        return start, run
+
+    return go
+
+
+@pytest.fixture
+def pull(remote, repo):
+    """``pull(name)``: the upstream branch got the file ``name`` and is merged into the Flow branch; the merge."""
+    def go(name: str, *options: str) -> str:
+        delivery_gate.remote_commit(remote, "main", name, f"{name} upstream\n")
+        git.run(["fetch", "origin"], repo)
+        git.run(["merge", *(options or ("--no-ff",)), "-m", "an ordinary subject", "origin/main"], repo)
+        return source_cards.head(repo)
+
+    return go
 
 
 @pytest.fixture

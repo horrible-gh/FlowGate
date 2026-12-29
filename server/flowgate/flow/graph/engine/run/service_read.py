@@ -73,11 +73,13 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
         attempts = run_store.current_attempts(run_id)
         held = frozenset(graph_execution_hooks.call("held_nodes", run["group_id"]) or ())          #
         discarded = frozenset(graph_execution_hooks.call("discarded_nodes", run["group_id"]) or ())
+        published = frozenset(graph_execution_hooks.call("published_nodes", run_id, run["group_id"]) or ())
         asked = question_nodes(run_id, run["group_id"])                                           # 0063
         raised = raised_questions(run_id, run["group_id"])
         gates = gate_wire(run, rows)                                                              #
         out["node_runs"] = [{**node_run_wire(r, run["group_id"], attempts.get(r["node_key"]), held, asked,
                                              discarded, raised),
+                             "already_published": r["node_key"] in published,
                              **({"gate": gates[r["node_key"]]} if r["node_key"] in gates else {})} for r in rows]
     return out
 

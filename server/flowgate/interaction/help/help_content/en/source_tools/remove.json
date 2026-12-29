@@ -81,6 +81,16 @@
       "http_status": 403,
       "code": "forbidden",
       "when": "This token does not have the remove scope."
+    },
+    {
+      "http_status": 409,
+      "code": "chat_edge_step_missing",
+      "when": "At the level \"High\" a step is missing, so the chat AI may not change the source (details.missing_steps). Do not repeat the request; tell the user which step is missing and about the [Allow this time] button."
+    },
+    {
+      "http_status": 409,
+      "code": "chat_edge_check_failed",
+      "when": "At the level \"High\" it could not be checked whether a step is missing. Do not repeat the request; tell the user that the check failed and about the [Allow this time] button."
     }
   ]
 }

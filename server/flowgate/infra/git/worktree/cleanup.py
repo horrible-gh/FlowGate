@@ -53,9 +53,7 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
 import stat
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -395,23 +393,16 @@ def _phase(ctx: store.JobContext, phase: str, **evidence) -> None:
 
 
 def _remove_entry(path: Path) -> None:
-    def _retry(func, target, _exc):
-        try:
-            os.chmod(target, stat.S_IWRITE)
-            func(target)
-        except Exception:
-            _log.debug("cleanup could not remove %s", target, exc_info=True)
-
+    from flowgate.infra.git.worktree.service import _force_rmtree
     try:
         if path.is_dir() and not path.is_symlink():
-            if sys.version_info >= (3, 12):
-                shutil.rmtree(path, onexc=_retry)
-            else:
-                shutil.rmtree(path, onerror=_retry)
+            _force_rmtree(path)
         else:
             try:
                 path.unlink()
             except PermissionError:
+                if os.name != "nt":
+                    raise       # the folder decides here, and chmod would follow a link out of it
                 os.chmod(path, stat.S_IWRITE)
                 path.unlink()
     except FileNotFoundError:

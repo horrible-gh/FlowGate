@@ -113,6 +113,7 @@ export default {
         run_not_idle: 'only while the run is idle',
         busy: 'another request is being answered',
         links_first: 'Tidy the arrows around it first',
+        already_published: 'Already merged or pushed',
       },
       hold_failed: 'Could not change the Hold',
       // a multi-card command that left cards out.
@@ -340,9 +341,11 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
-  // the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch), and where a work card came from.
   lines: {
     join_card: 'Join',
+    chat_card: 'Chat',
+    pull_card: 'Pull',
   },
   // Designer Palette part (categories, default items, add dialog).
   palette: {

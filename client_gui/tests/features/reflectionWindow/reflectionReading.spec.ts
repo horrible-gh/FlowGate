@@ -1,16 +1,52 @@
 import { describe, expect, it } from 'vitest'
 import { APP_MESSAGES } from '@/app/i18n'
 import { reflectionDispositionName, toReflectionFileContent, toReflectionList, toReflectionSummary } from '@/features/reflectionWindow/reflectionApi'
-import { reflectionEmpty, reflectionErrorKey, reflectionKindCounts, reflectionSummaryKey, reflectionSummaryParams, reflectionTimeText } from '@/features/reflectionWindow/reflectionModel'
+import { reflectionEmpty, reflectionErrorKey, reflectionKindCounts, reflectionSummaryText, reflectionSummaryWords, reflectionTimeText } from '@/features/reflectionWindow/reflectionModel'
+
+
+const LOCALES = ['ko', 'en', 'ja'] as const
+type Locale = (typeof LOCALES)[number]
+
+/** The words of one language, read from the app's own dictionary (a missing key shows as itself). */
+const wordsOf = (locale: Locale) => (key: string, params: { n: number }) => {
+  const found = key.replace(/^gui\./, '').split('.').reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], APP_MESSAGES[locale])
+  return typeof found === 'string' ? found.replace('{n}', String(params.n)) : key
+}
+
+const rewind = { operation_id: 'op1', removed_at: '2026-12-26T20:00:00', commits: [] }
+
+/** What the server answers for a card, and the words of that state in each language. */
+const STATES = [
+  { state: 'a work card in the source',
+    body: { in_source: true, commit_count: 3, work_count: 2, merge_count: 1, conflict_count: 0, file_count: 4, counts: { M: 3, A: 1 }, rewinds: [] },
+    kinds: 'M3 A1',
+    words: { ko: '작업 2 · 4파일', en: 'Work 2 · 4 file(s)', ja: '作業 2 · 4ファイル' } },
+  { state: 'a work card a rewind took out',
+    body: { in_source: false, commit_count: 4, work_count: 0, merge_count: 0, conflict_count: 0, revert_count: 1, file_count: 0, counts: {}, rewinds: [rewind] },
+    kinds: '',
+    words: { ko: '되돌렸음 · 지금 소스에 없음', en: 'Rewound · not in the source now', ja: '取り消し済み · 現在のソースにありません' } },
+  { state: 'a work card run again after a rewind',
+    body: { in_source: true, commit_count: 6, work_count: 1, merge_count: 1, conflict_count: 0, revert_count: 1, file_count: 4, counts: { M: 4 }, rewinds: [rewind] },
+    kinds: 'M4',
+    words: { ko: '작업 1 · 4파일', en: 'Work 1 · 4 file(s)', ja: '作業 1 · 4ファイル' } },
+  { state: 'a join',
+    body: { in_source: true, commit_count: 3, work_count: 0, merge_count: 2, conflict_count: 1, file_count: 6, counts: { M: 5, A: 1 }, rewinds: [] },
+    kinds: 'M5 A1',
+    words: { ko: '머지 2 · 충돌 해결 1 · 6파일', en: 'Merge 2 · Conflict resolution 1 · 6 file(s)', ja: 'マージ 2 · 競合解決 1 · 6ファイル' } },
+  { state: 'a pull',
+    body: { in_source: true, commit_count: 1, work_count: 0, merge_count: 1, conflict_count: 0, file_count: 112, counts: { M: 112 }, rewinds: [] },
+    kinds: 'M112',
+    words: { ko: '머지 1 · 112파일', en: 'Merge 1 · 112 file(s)', ja: 'マージ 1 · 112ファイル' } },
+]
 
 // The reflection screens' reading of the server's answers and the words they build from them (no DOM, no network).
 describe('reflection reading', () => {
   it('reads the summary numbers from the API, flat or nested', () => {
     const flat = { commit_count: 3, work_count: 2, file_count: 7, counts: { M: 4, A: 2, D: 1 }, unrecorded_count: 1, store_available: true }
-    expect(reflectionSummaryParams(toReflectionSummary(flat))).toEqual({ commits: 2, reverts: 0, files: 7, kinds: 'M4 A2 D1' })
+    expect(toReflectionSummary(flat)).toMatchObject({ workCount: 2, fileCount: 7, inSource: null, mergeCount: 0, conflictCount: 0, rewindCount: 0 })
     expect(toReflectionSummary(flat).commitCount).toBe(3)
     expect(toReflectionSummary({ summary: flat }).unrecordedCount).toBe(1)
-    expect(reflectionSummaryParams(toReflectionSummary({ commit_count: 1, file_count: 1, counts: { M: 1 } })).kinds).toBe('M1')
+    expect(toReflectionSummary({ commit_count: 1, file_count: 1, counts: { M: 1 } }).workCount).toBe(1)
     expect(reflectionEmpty(toReflectionSummary({ commit_count: 0 }))).toBe(true)
     expect(reflectionEmpty(null)).toBe(false)
     expect(reflectionKindCounts(toReflectionSummary(flat))).toEqual([{ type: 'M', n: 4 }, { type: 'A', n: 2 }, { type: 'D', n: 1 }])
@@ -36,7 +72,7 @@ describe('reflection reading', () => {
     expect(list.summary.storeAvailable).toBe(false)
   })
 
-  it('words a plain card as "Work 1 · 5files" and lists only what a merge changed itself', () => {
+  it('lists only what a merge changed itself', () => {
     const files = ['a', 'b', 'c', 'd', 'e'].map((name, index) => ({ file_id: index + 1, path: `${name}.txt`, change_type: 'M', before: { exists: true }, after: { exists: true } }))
     const list = toReflectionList({
       summary: { commit_count: 2, work_count: 1, file_count: 5, counts: { M: 5 }, unrecorded_count: 0 },
@@ -45,32 +81,45 @@ describe('reflection reading', () => {
         { commit_sha: 'a'.repeat(40), commit_kind: 'work', recorded: true, files },
       ],
     })
-    expect(reflectionSummaryParams(list.summary)).toEqual({ commits: 1, reverts: 0, files: 5, kinds: 'M5' })
-    expect(String(APP_MESSAGES.ko.reflection_window.line.summary).replace('{commits}', '1').replace('{files}', '5').replace(' {kinds}', '')).toBe('작업 1 · 5파일')
+    expect(reflectionSummaryText(list.summary, wordsOf('ko'))).toBe('작업 1 · 5파일 M5')
     expect(list.commits.map((commit) => [commit.kind, commit.files.map((file) => file.path), commit.repeatedFileCount])).toEqual([
       ['merge', ['a.txt'], 4],
       ['work', ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'], 0],
     ])
   })
 
-  it('words a reverted card as "Work 1 · Revert 1 · 0files" and keeps "Work 1 · 5files" when nothing was reverted', () => {
-    const fill = (words: unknown, params: Record<string, number | string>) =>
-      Object.entries(params).reduce((text, [key, value]) => text.replace(`{${key}}`, String(value)), String(words)).trim()
-    const ko = APP_MESSAGES.ko.reflection_window as Record<string, unknown> & { line: Record<string, unknown> }
-    const reverted = toReflectionSummary({ commit_count: 2, work_count: 1, revert_count: 1, file_count: 0, counts: {} })
-    expect(reflectionSummaryParams(reverted)).toEqual({ commits: 1, reverts: 1, files: 0, kinds: '' })
-    expect(reflectionSummaryKey(reverted, 'summary_head')).toBe('summary_head_reverted')
-    expect(reflectionSummaryKey(reverted, 'summary')).toBe('summary_reverted')
-    expect(fill(ko.line[reflectionSummaryKey(reverted, 'summary')], reflectionSummaryParams(reverted))).toBe('작업 1 · 되돌림 1 · 0파일')
-    const again = toReflectionSummary({ summary: { commit_count: 3, work_count: 2, revert_count: 1, file_count: 2, counts: { M: 1, A: 1 } } })
-    expect(fill(ko[reflectionSummaryKey(again, 'summary_head')], reflectionSummaryParams(again))).toBe('작업 2 · 되돌림 1 · 2파일')
-    expect(fill(ko[reflectionSummaryKey(again, 'summary')], reflectionSummaryParams(again))).toBe('작업 2 · 되돌림 1 · 2파일 M1 A1')
-    // no revert (or an older server that sends no revert_count): the words stay "작업 1 · 5파일"
-    const plain = toReflectionSummary({ commit_count: 2, work_count: 1, file_count: 5, counts: { M: 5 } })
-    expect(plain.revertCount).toBe(0)
-    expect(reflectionSummaryKey(plain, 'summary_head')).toBe('summary_head')
-    expect(fill(ko.line[reflectionSummaryKey(plain, 'summary_head')], reflectionSummaryParams(plain))).toBe('작업 1 · 5파일')
-    expect(toReflectionSummary({ commit_count: 1, revert_count: -1 }).revertCount).toBe(0)
+  it.each(STATES.flatMap((entry) => LOCALES.map((locale) => ({ ...entry, locale }))))('words $state in $locale', ({ body, kinds, words, locale }) => {
+    const summary = toReflectionSummary(body)
+    expect(reflectionSummaryWords(summary, wordsOf(locale))).toBe(words[locale])
+    expect(reflectionSummaryText(summary, wordsOf(locale))).toBe([words[locale], kinds].filter(Boolean).join(' '))
+    expect(reflectionKindCounts(summary).map(({ type, n }) => `${type}${n}`).join(' ')).toBe(kinds)
+  })
+
+  it('leaves out a merge kind that did not occur, and never says a card was rewound unless the server names the rewind', () => {
+    const words = (body: Record<string, unknown>) => reflectionSummaryWords(toReflectionSummary(body), wordsOf('ko'))
+    expect(words({ in_source: true, commit_count: 1, work_count: 0, merge_count: 0, conflict_count: 1, file_count: 6 })).toBe('충돌 해결 1 · 6파일')
+    // Work committed and not merged yet is not in the source either: nothing took it out.
+    expect(words({ in_source: false, commit_count: 1, work_count: 0, merge_count: 0, file_count: 0, rewinds: [] })).toBe('작업 0 · 0파일')
+    // What the server cannot tell is not said to be gone.
+    expect(words({ in_source: null, commit_count: 2, work_count: 1, merge_count: 1, file_count: 4, rewinds: [rewind] })).toBe('작업 1 · 4파일')
+    expect(words({ commit_count: 0 })).toBe('아직 커밋 없음')
+  })
+
+  it('reads the line a join merged and the last card of that line', () => {
+    const { commits } = toReflectionList({ commits: [
+      { commit_sha: 'c'.repeat(40), commit_kind: 'conflict_resolution', line_no: 3, source_node_key: 'gn_5' },
+      { commit_sha: 'a'.repeat(40), commit_kind: 'work', line_no: null, source_node_key: null },
+    ] })
+    expect(commits.map((commit) => [commit.lineNo, commit.sourceNodeKey])).toEqual([[3, 'gn_5'], [null, null]])
+  })
+
+  it('reads when a rewind took a commit out, but not for the commit a rewind itself made', () => {
+    const { commits } = toReflectionList({ commits: [
+      { commit_sha: 'd'.repeat(40), commit_kind: 'revert', undoes: true, removed_at: '2026-12-26T21:00:00' },
+      { commit_sha: 'c'.repeat(40), commit_kind: 'merge', undoes: false, removed_at: '2026-12-26T20:00:00' },
+      { commit_sha: 'a'.repeat(40), commit_kind: 'merge', removed_at: null },
+    ] })
+    expect(commits.map((commit) => commit.rewoundAt)).toEqual([null, '2026-12-26T20:00:00', null])
   })
 
   it('reads a new file with an empty Before apply and a binary file with no text', () => {

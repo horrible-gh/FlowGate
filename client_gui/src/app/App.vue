@@ -72,9 +72,10 @@
 //
 // a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
 // person chose the PC screen; the PC frame then offers the way back (in the workspace, at the end of its taskbar).
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useDevice } from '@/core/device'
+import { provideDesignerOpener } from '@/core/overlay/flowOpenPort'
 import { DESIGNER_PANE, PaneScope } from '@/core/overlay/panes'
 import { DocumentWindows } from '@/features/documentWindow'
 import { LicenseInfoWindow } from '@/features/licenses'
@@ -116,7 +117,7 @@ watch([() => route.name, workspace.active], ([name, open]) => {
 
 // A blocked, aborted or redirected move (anything that does not end on the Designer) counts
 // as "did not happen".
-async function openDesigner(): Promise<void> {
+async function showDesigner(): Promise<boolean> {
   if (workspace.active.value) await workspace.openTab(DESIGNER_PANE)
   else {
     try {
@@ -125,7 +126,12 @@ async function openDesigner(): Promise<void> {
       // Same as any other move that did not end on the Designer, handled below.
     }
   }
-  if (router.currentRoute.value.name !== 'designer') projectStore.takeExplicitOpen()
+  return router.currentRoute.value.name === 'designer'
+}
+onBeforeUnmount(provideDesignerOpener(showDesigner))
+
+async function openDesigner(): Promise<void> {
+  if (!(await showDesigner())) projectStore.takeExplicitOpen()
 }
 
 function closeDesigner(): void {

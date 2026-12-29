@@ -8,6 +8,7 @@ import json
 
 import sqlalchemy as sa
 
+from flowgate.delivery.report.repository import tr_commit_ledger
 from flowgate.workspace.document.repository import documents
 from flowgate.account.identity.repository import tokens
 from flowgate.flow.workflow.repository import workflow_events
@@ -21,6 +22,10 @@ EVENT = "graph_result_slot_bound"
 
 _m = tables.graph_run_token_map.c
 _e = tables.workflow_events.c
+_a = tables.graph_node_attempts.c
+_r = tables.graph_runs.c
+
+REWOUND = "time_machine"    # ``graph_node_attempts.invalidated_reason`` of an attempt a rewind took back
 
 
 def refused(reason):
@@ -53,6 +58,25 @@ def snapshot(flow_id, run_id, node):
             "attempt_id": attempt}
 
 
+def work_taken_back(flow_id, node_key):
+    """A rewind took the card's work out of the source and no later attempt put work there again.
+
+    The latest attempt whose work reached the source decides. An attempt that ended without a change, or was stopped
+    before its work was merged, says nothing about the source."""
+    for row in get_store()._fetch_all(
+            sa.select(_a.attempt_id, _a.status, _a.invalidated_reason, _a.input_commit, _a.result_commit)
+            .select_from(tables.graph_node_attempts).join(tables.graph_runs, _r.run_id == _a.run_id)
+            .where(_r.group_id == flow_id, _a.node_key == node_key, _a.integrated_commit.is_not(None),
+                   _a.integrated_commit != sa.func.coalesce(_a.input_commit, ""))
+            .order_by(_a.created_at.desc(), _a.attempt_id.desc())):
+        if row["result_commit"] and row["result_commit"] == row["input_commit"]:
+            continue
+        if (tr_commit_ledger.by_attempt(row["attempt_id"]) or {}).get("state") == "no_commit":
+            continue
+        return row["status"] == "invalidated" and row["invalidated_reason"] == REWOUND
+    return False
+
+
 def apply_job(job):
     if job.get("stage") != "result":
         return job
@@ -63,7 +87,11 @@ def apply_job(job):
                    result_doc_type=documents.get_by_id(binding["doc_id"])["type_code"],
                    result_slot_binding=binding,
                    ref_doc_ids=list(dict.fromkeys(d for d in refs if d and d != binding["doc_id"])))
-        job["result_first_write"] = not lines.has_body(documents.get_by_id(binding["doc_id"]))
+        document = documents.get_by_id(binding["doc_id"])
+        job["result_first_write"] = not lines.has_body(document)
+        # The report still holds the text of the work a rewind took back: writing it is no revision of a document.
+        job["result_redo"] = (not job["result_first_write"] and document.get("doc_review_status") != "rejected"
+                              and work_taken_back(job["flow_id"], job["node_key"]))
     return job
 
 

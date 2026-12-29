@@ -94,8 +94,8 @@ interface ItemDisplay {
   readonly disabledReason?: DisabledReason
   /** a ready-to-show text a disabled item gives as its tooltip and accessible description (the Flow Archive's reason, the toolbar's text); a `disabledReason` wins over it. */
   readonly tooltip?: string
-  /** a small line under the label (a message key of the menu and its values), e.g. Delete Group's state. */
-  readonly hint?: { readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
+  /** a small line under the label (a message key of the menu and its values, or a ready text), e.g. Delete Group's state. */
+  readonly hint?: { readonly key: string; readonly params?: Readonly<Record<string, string | number>> } | { readonly text: string }
 }
 export interface MenuAction extends ItemDisplay {
   readonly kind: 'action'

@@ -8,7 +8,7 @@ export default {
     // The Git station window (GitStation*.vue).
     station: {
       title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ', to_tab: 'タブで開く', to_window: '小さいウィンドウで開く',
-      find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '名前', import: 'ローカルに取り込む',
+      project: 'プロジェクト', find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '名前', import: 'ローカルに取り込む',
       merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (基準)', base_branch: '基準ブランチ', old_branches: '以前のブランチ', swap: '入れ替え', no_remote: 'リモートなし',
       to_remote: '{name} → リモート', push_count: 'コミット {n} 件をプッシュ', conflicts: 'マージ競合 {n}', conflicts_unknown: 'マージ競合', resize_left: '左の列の幅を調節', resize_right: '右の列の幅を調節',
       delete_title: 'ブランチを削除', merge_running: 'マージ進行中',
@@ -346,6 +346,7 @@ export default {
     },
     connect: {
       title: 'Git 連携',
+      settings: 'Git 設定',
       restore: 'Git 連携ウィンドウを復元',
       remote: 'リポジトリ URL',
       remote_placeholder: 'https://github.com/org/repo.git',

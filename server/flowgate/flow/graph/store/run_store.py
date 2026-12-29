@@ -31,7 +31,7 @@ from typing import Optional
 
 import sqlalchemy as sa
 
-from flowgate.flow.graph.model.graph_model import Graph
+from flowgate.flow.graph.model.graph_model import BASE_PULL_PALETTE_ID, Graph
 from flowgate.flow.graph.model.run_scope_ports import run_scope
 
 from flowgate.infra.db import tables
@@ -450,6 +450,61 @@ def current_attempts(run_id: str) -> dict[str, str]:
         if r["status"] == ATTEMPT_ACTIVE:
             active.add(r["node_key"])
     return out
+
+
+# ── Attempts of the cards the server makes for source changes no card made ───
+
+def insert_source_attempt(run_id: str, node_key: str, revision_no: int, before_sha: str, result_sha: str,
+                          reason: Optional[str] = None) -> str:
+    """The ended attempt of such a card: its commits are on the Flow branch already, from after ``before_sha`` up to
+    ``result_sha``. Nothing worked in it, so it names no input attempt."""
+    attempt_id = ATTEMPT_ID_PREFIX + secrets.token_hex(12)
+    now = utc_now_ms()
+    get_store()._execute(sa.insert(tables.graph_node_attempts).values(
+        attempt_id=attempt_id, run_id=run_id, node_key=node_key, revision_no=revision_no, status="ended",
+        active_node_key=None, input_commit=before_sha, created_at=now, ended_at=now, result_commit=result_sha,
+        integration_status="integrated", integration_reason=reason, integrated_commit=result_sha))
+    return attempt_id
+
+
+def move_source_attempt(attempt_id: str, expected_sha: str, result_sha: str) -> int:
+    """Later work gathered into the card: its ended attempt goes up to ``result_sha``. Affected rows."""
+    return _affected(sa.update(tables.graph_node_attempts)
+                     .where(_equals(_a.attempt_id, attempt_id), _a.status == "ended",
+                            _a.integrated_commit == expected_sha)
+                     .values(result_commit=result_sha, integrated_commit=result_sha))
+
+
+def committed_attempts(flow_id: str) -> list[dict]:
+    """The Flow's attempts that name a commit, oldest first, each with the palette id of its card."""
+    if not available():
+        return []
+    node = tables.graph_revision_nodes.c
+    return _all(
+        sa.select(_a.attempt_id, _a.run_id, _a.node_key, _a.status, _a.input_commit, _a.result_commit,
+                  _a.integrated_commit, node.palette_item_id)
+        .select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .outerjoin(tables.graph_revision_nodes,
+                   sa.and_(node.group_id == _r.group_id, node.revision_no == _a.revision_no,
+                           node.node_key == _a.node_key))
+        .where(_r.group_id == flow_id,
+               sa.or_(_a.result_commit.is_not(None), _a.integrated_commit.is_not(None)))
+        .order_by(_a.created_at, _a.attempt_id))
+
+
+def pulling_card(flow_id: str, input_commit: str) -> Optional[str]:
+    """The card of a pull that is run again now and pulled from ``input_commit`` on: what that pull brings in is its."""
+    node = tables.graph_revision_nodes.c
+    row = _one(
+        sa.select(_a.node_key).select_from(tables.graph_node_attempts)
+        .join(tables.graph_runs, _r.run_id == _a.run_id)
+        .join(tables.graph_revision_nodes,
+              sa.and_(node.group_id == _r.group_id, node.revision_no == _a.revision_no, node.node_key == _a.node_key))
+        .where(_r.group_id == flow_id, _a.status == ATTEMPT_ACTIVE, _a.input_commit == input_commit,
+               _a.integration_status.in_(["integrating", "conflict"]), node.palette_item_id == BASE_PULL_PALETTE_ID)
+        .limit(1))
+    return row["node_key"] if row else None
 
 
 # ── Token map (T18) ──────────────────────────────────────────────────────────

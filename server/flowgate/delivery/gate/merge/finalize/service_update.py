@@ -21,6 +21,7 @@ from flowgate.delivery.gate.merge.finalize.service_helpers import (
     _tracked_merge_blockers,
     _untracked_merge_blockers,
 )
+from flowgate.shared import ai_run_ports
 
 
 def _finalize_context(group_id: str) -> tuple[dict, dict, str, Path, Path]:
@@ -53,8 +54,9 @@ def _guard_group_update_ai_idle(group_id: str) -> None:
         raise GitServiceError(409, "group_lease_active", "an AI lease is active for this group")
 
 
-def update_from_base(group_id: str, *, require_clean: bool = False, reconstruct: bool = False, before_update=None) -> dict:
-    """Explicit-only refresh from the group's effective work base."""
+def update_from_base(group_id: str, *, require_clean: bool = False, reconstruct: bool = False, before_update=None,
+                     actor: Optional[str] = None) -> dict:
+    """Explicit-only refresh from the group's effective work base; ``actor`` is the user who asked for it."""
     from flowgate.delivery.gate.merge import review as _gs
     _gs.guard_group_branch_merge_free(group_id)
     cfg, state, project_id, base_root, wt_path = _gs._finalize_context(group_id)
@@ -94,12 +96,18 @@ def update_from_base(group_id: str, *, require_clean: bool = False, reconstruct:
                 raise GitServiceError(409, "group_lease_active", "group update lease was lost")
             if ai_invoke_service.has_active_run(group_id):
                 raise GitServiceError(409, "run_already_active", "an AI run is active for this group")
-            return _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_path,
-                                            lock_ctx=lock_ctx, require_clean=require_clean, reconstruct=reconstruct, before_update=before_update)
+            answer = _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_path,
+                                              lock_ctx=lock_ctx, require_clean=require_clean, reconstruct=reconstruct,
+                                              before_update=before_update, actor=actor)
         finally:
             group_ai_leases.release(group_id, lease_run_id, reason="group_update_finished")
     finally:
         _group_unlock(lock_ctx, lock_key)
+    if (answer.get("result") or {}).get("status") == "updated" and not reconstruct:
+        # The job of the pull's card was stored with the pull: it takes G itself, and no next card opens before the card
+        # is there, so neither G nor the lease has to be held for it.
+        ai_run_ports.base_pulled(group_id)
+    return answer
 
 
 def group_update_untracked_recover(

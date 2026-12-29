@@ -16,7 +16,7 @@ from flowgate.flow.graph.time_machine.repository import read_snapshot
 
 
 def _assess(flow_id: str, node_key: str, locale: str) -> dict:
-    result = calculate(read_snapshot(flow_id), node_key)
+    result = calculate(read_snapshot(flow_id), node_key, joins=True)
     result["reasons"] = time_machine_reasons(result["reasons"], locale)
     return result
 

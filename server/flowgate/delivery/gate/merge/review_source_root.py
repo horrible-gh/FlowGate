@@ -102,7 +102,8 @@ def effective_src_root_ex(
     base tree left zero evidence. Two of them are routine (integration off / no
     group context) and log at debug; the rest mean a worktree was *expected* and
     is not there — notably ``worktree_unregistered``, which is what a post-merge
-    re-run hits (CLEANUP_STATUSES clears the flag) — so they log at warning.
+    re-run hits (CLEANUP_STATUSES clears the flag) — so they log at warning
+    (``worktree_unregistered`` once per Flow and status, not on every read).
     Never raises.
 
     (NR Set D): ``state`` lets a caller that ALREADY holds this
@@ -137,14 +138,17 @@ def effective_src_root_ex(
             )
             return None, SRC_ROOT_NO_STATE
         if not state.get("worktree_registered"):
-            # The server start asks for every completed Flow and logs their number instead.
-            if not log_counts.counted(SRC_ROOT_UNREGISTERED, state.get("status")):
+            # The server start asks for every completed Flow and logs their number instead. Every later read of a
+            # Flow asks again, so its line comes once per status.
+            status = state.get("status")
+            if (not log_counts.counted(SRC_ROOT_UNREGISTERED, status)
+                    and log_counts.changed(SRC_ROOT_UNREGISTERED, group_id, status)):
                 _log.warning(
                     "effective_src_root: base tree for %s (%s, status=%s) — the worktree "
                     "was never registered or was released (merged/pushed cleanup)",
                     group_id,
                     SRC_ROOT_UNREGISTERED,
-                    state.get("status"),
+                    status,
                 )
             return None, SRC_ROOT_UNREGISTERED
         branch = (state.get("branch") or "").strip()

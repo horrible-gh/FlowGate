@@ -10,7 +10,7 @@ import { aiRolePayload, settingsNodeRead, settingsNodeWrite, type SettingsNode }
 import { CARD_SETTINGS_FIELDS, cardSettingsIsSourcedField } from '../inspector/features/settings/cardSettingsModel'
 import { CLIENT_KEY_PREFIX, type DraftNode } from './edit/draftModel'
 import type { DraftController } from './edit/draftController'
-import type { FlowGraph, FlowGraphNode } from './graph/flowGraph'
+import { sourceCardMark, WORK_PALETTE_ITEM, type FlowGraph, type FlowGraphNode } from './graph/flowGraph'
 import type { FlowGraphSource } from './graph/flowGraphSource'
 import { subflowRole } from './graph/subflow'
 import type { FlowRunMarks } from './run/flowRunLock'
@@ -97,7 +97,8 @@ export function createCenterCardEdit(deps: CenterCardEditDeps) {
       cards: nodes.map((node) => ({
         from: node.id,
         node: {
-          nodeType: node.definition!.nodeType, docType: node.definition!.docType, paletteItemId: node.definition!.paletteItemId,
+          // the copy of a chat or pull card is an ordinary work card: neither made it.
+          nodeType: node.definition!.nodeType, docType: node.definition!.docType, paletteItemId: sourceCardMark(node) ? WORK_PALETTE_ITEM : node.definition!.paletteItemId,
           label: node.title || node.definition!.label, assignee: node.definition!.assignee, kind: node.kind, x: node.x, y: node.y,
         },
         settings: stored(flowId, node.id) ? settingsNodeRead(flowId, node.id).then(copiedSettings, () => []) : Promise.resolve([]),

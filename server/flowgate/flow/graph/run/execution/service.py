@@ -19,6 +19,7 @@ from flowgate.flow.graph.run.execution import store as ledger, workspace, schedu
 from flowgate.flow.graph.run import stop, hold, editing, command
 from flowgate.flow.graph.run.result import merge as result_merge
 from flowgate.flow.graph.run.result import join as join_card
+from flowgate.flow.graph.run.source_card import rerun as source_rerun
 
 # Moved out of this module; re-exported so ``service.<name>`` keeps working for callers and tests.
 from flowgate.flow.graph.run.execution.service_requests import (
@@ -722,6 +723,11 @@ def _settle():
     return settle
 
 
+def _published():
+    from flowgate.flow.graph.time_machine import published
+    return published
+
+
 def execution_wire(run_id, flow_id, attempt_id=None):
     """The execution counts of a run read (``scheduling.wire``); the run read itself (no attempt) also tells
     the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
@@ -768,6 +774,8 @@ def _command_cards():
 _ACTIONS = {
     # The join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
+    # A source card open again after a rewind: its work is put into the source again
+    "source_card_open": source_rerun.open_card,
     "start_node_commands": lambda job: _command_cards().start_from_run(job),
     "command_card_wire": lambda flow_id, node_key: _command_cards().wire(flow_id, node_key),
     # a discarded card's commands: asked to end inside the discard's transaction, their workers told after it
@@ -821,6 +829,8 @@ _ACTIONS = {
     "held_nodes": lambda flow_id: _discard().not_openable(flow_id),
     # The Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
     "discarded_nodes": lambda flow_id: _discard().discarded(flow_id),
+    # The cards a rewind from which is refused: their join is merged into the target branch or pushed (the run read).
+    "published_nodes": lambda run_id, flow_id: _published().nodes(run_id, flow_id),
     # gates waiting for a round split after an abandoned recovery, never opened either (not a Hold).
     "opening_held": lambda flow_id: _settle().opening_held(flow_id),
     # (T-2): a run read's idle reason, a stored ``waiting_approval`` read as waiting_confirm /

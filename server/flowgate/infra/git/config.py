@@ -161,13 +161,18 @@ def save_config(project_id: str, body: dict) -> dict:
     provider = body.get("provider") or "generic"
     if provider not in PROVIDER_VALUES:
         raise GitServiceError(422, "invalid_request", f"invalid provider: {provider!r}")
-    action = body.get("default_finalize_action") or "wait"
+    existing = _gs.db_git.get_config(project_id)
+    # default_finalize_action: omitted → keep stored (or 'wait' on a new row). The connect
+    # window does not send the field, so saving from it must not reset the stored action.
+    if "default_finalize_action" in body:
+        action = body.get("default_finalize_action") or "wait"
+    else:
+        action = (existing.get("default_finalize_action") if existing else None) or "wait"
     if action not in DEFAULT_FINALIZE_ACTION_VALUES:
         raise GitServiceError(
             422, "invalid_request", f"invalid default_finalize_action: {action!r}"
         )
 
-    existing = _gs.db_git.get_config(project_id)
     secret = body.get("secret", None)
     if secret is None:
         secret_enc = existing.get("secret_enc") if existing else None  # keep

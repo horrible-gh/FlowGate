@@ -17,7 +17,7 @@
       <p v-if="cancelError" class="notification-note is-alert" role="alert">{{ t('gui.designer.top.notifications.cancel_error') }}</p>
       <NotificationRunsTab v-if="tab === 'runs' && !runsError && (!initialLoading || rows.length > 0)" :rows="rows" :merge-items="mergeRows" :qa-rows="qaResponders" :busy="busy" @stop="stop" @open-document="openDocumentWindow" @open-merge="openMerge" />
       <NotificationAiTab v-if="tab === 'ai' && !initialLoading && !feedError && !degraded" :items="feed?.ai_invoke_runs?.items || []" :total="feed?.ai_invoke_runs?.total" :has-more="feed?.ai_invoke_runs?.has_more" />
-      <NotificationQuestionsTab v-show="tab === 'questions'" v-if="!initialLoading && !questionsError" :items="displayQuestions" :refresh-key="refreshKey" :open-project-id="projectId" />
+      <NotificationQuestionsTab v-show="tab === 'questions'" v-if="!initialLoading && !questionsError" :items="displayQuestions" :refresh-key="refreshKey" :open-project-id="projectId" @flow-opened="close()" />
     </div>
   </section>
 </template>

@@ -51,8 +51,8 @@
       :run-refused-reason="runRefusalText"
       :test-cases-open="testCaseHost?.isOpen ?? false" :test-cases-busy="testCaseHost?.isBusy ?? false"
       @command="onTopCommand"
-      @toggle-panel="onTogglePanel"
-      @show-tab="onShowWindowTab"
+      @toggle-panel="onMenuPanel"
+      @show-tab="onMenuTab"
       @update:density="onDensity"
       @update:zoom="onZoomSelect"
       @open-recent="onOpenRecent"
@@ -277,6 +277,7 @@ import {
   nextRunPhase,
   type DesignerArrangeCommand,
   type DesignerTopCommand,
+  type DesignerWindowPanel,
   type DesignerWindowState,
   type DesignerWindowTab,
 } from '../top/designerTop'
@@ -292,7 +293,7 @@ import {
   createDesignerLayout, leftColumnWidth, leftFolded, rightColumnWidth, rightFolded,
   shownLeftMode, visibleLeftModes,
 } from './designerLayout'
-import { dockedTools, focusFloatingTool, openFile, shownDockTab, shownDockTool } from './rightDockTools'
+import { dockedTools, focusFloatingTool, isToolFloating, openFile, rightDockTools, shownDockTab, shownDockTool } from './rightDockTools'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
 import { useCardKindSwitch, useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
@@ -304,9 +305,10 @@ import { useDesignerRestore } from './useDesignerRestore'
 import { useFlowArchive } from './useFlowArchive'
 import { useTargetProject } from './useTargetProject'
 import { closeSettingsWindows, openPreferencesWindow, setCardManageFlow } from '@/core/overlay/settingsWindows'
+import { dropWaitingFlowOpen, receiveFlowOpens, type FlowOpenRequest } from '@/core/overlay/flowOpenPort'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
 import { loadFontScale } from '@/core/display/fontScaleSettings'
-import { hiddenTabs, loadDesignerView, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
+import { hiddenTabs, loadDesignerView, setTabHidden, startDensity, startDensityChangeCount, startDensityRead } from '@/core/display/designerViewSettings'
 import { loadRightDockSettings, reloadRightDockSettings } from '@/core/display/rightDockSettings'
 import { enterDesignerFontScale, uiZoom, zoomStyle } from '@/core/display/fontScale'
 
@@ -526,20 +528,32 @@ const {
 // window is restored and raised instead of choosing a tab the Dock no longer has; a tab is opened as before. The menu's
 // mark is on the tab the Dock really shows (`shownDockTool`), never on a tool out in a window. With no work target the Dock
 // shows the File tab when it is one (DesignerRightDock `shownTool`).
-// the menu's Files row is the right Dock's File tool now (the left Dock no longer has a File mode): it opens it in its
-// last place like the [파일] button, or brings it forward. Its row is never unavailable — the File tool is not in
-// 「탭 보이기」 (`designer_tab_hidden_file` is not used on screen) — and its mark is on while the File tool is the tab shown.
+// the menu's Files row is the right Dock's File tool: it opens it in its last place like the [파일] button, or brings it
+// forward. Its mark is on while the File tool is the tab shown.
 function onShowWindowTab(tab: DesignerWindowTab) {
   if (tab === 'file') { openFile(); return }
   if (tab !== 'project' && focusFloatingTool(tab)) return
   onShowTab(tab)
+}
+// The Window menu alone opens a closed right tool again (its tab switch in the Preferences window goes on); `show-tool`
+// leaves it closed.
+function onMenuTab(tab: DesignerWindowTab) {
+  if (tab !== 'project' && tab !== 'file') setTabHidden(tab, false)
+  onShowWindowTab(tab)
+}
+// With no tab in the right Dock its row opens the tool chosen last; when that one's place is a window, the first tool
+// whose place is the Dock, if any.
+function onMenuPanel(panel: DesignerWindowPanel) {
+  if (panel !== 'right' || rightTools.value.length > 0) { onTogglePanel(panel); return }
+  const last = layout.activeRightTool
+  onMenuTab(isToolFloating(last) ? rightDockTools.order.find((tool) => !isToolFloating(tool)) ?? last : last)
 }
 const menuWindowState = computed<DesignerWindowState>(() => {
   const right = !hasWorkTarget.value && rightTools.value.includes('file') ? 'file' : shownDockTab(layout.activeRightTool)
   const activeTabs: DesignerWindowTab[] = []
   if (!hiddenTabs[shownLeft.value] && shownLeft.value !== 'file') activeTabs.push(shownLeft.value)
   if (right) activeTabs.push(right)
-  return { ...windowState.value, activeTabs, hiddenTabs: (windowState.value.hiddenTabs ?? []).filter((tab) => tab !== 'file') }
+  return { ...windowState.value, activeTabs }
 })
 
 // a density the person picks (View menu, Toolbar) is theirs from then on: the saved start density no longer applies.
@@ -794,6 +808,22 @@ function onTopCommand(command: DesignerTopCommand) {
 
 const restore = useDesignerRestore({ center, layout, projectId, explorerSelection, explorerExpanded, runResult, requestExplorer, menuToast })
 const restoreError = restore.restoreError
+// A question's [Open Flow] (core/overlay/flowOpenPort) is taken once the saved tabs are back: a Flow of another Project
+// opened before that would end the restore, and those tabs would be lost. When their tree cannot be read for now, they
+// come back unchecked before it opens.
+async function openAskedFlow(detail: FlowOpenRequest) {
+  await restore.bringBackBefore(detail.projectId)
+  window.dispatchEvent(new CustomEvent('fg:open_flow', { detail }))
+}
+let stopFlowOpens: (() => void) | null = null
+watch(restore.settled, (settled) => {
+  stopFlowOpens?.()
+  stopFlowOpens = settled ? receiveFlowOpens(openAskedFlow) : null
+}, { flush: 'post' })
+onBeforeUnmount(() => {
+  stopFlowOpens?.()
+  dropWaitingFlowOpen()
+})
 
 const {
   archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,

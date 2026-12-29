@@ -73,7 +73,7 @@ async def post_run(flow_id: str, request: Request):
 
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
-        result = service.start(caller.group, caller.scope.user_id, _body(raw))
+        result = service.start(caller.group, caller.scope.user_id, _body(raw), caller.token)
         return card_followup.after_start(caller, result)   # called again when the run stops (followup)
 
     return await run_in_threadpool(response, request, handle, 201)
