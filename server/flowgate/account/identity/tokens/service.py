@@ -284,8 +284,7 @@ def _copied_call_mode(user_id: str, project: str, group_id: str, chat_doc_id: st
                       client_mode: Optional[str]) -> Optional[str]:
     """The mode a mention copied now is capped to: the one its screen sent, and while a call of the user answers in
     the conversation no more than that call may do, which is what the screen shows."""
-    from flowgate.interaction.chat.runtime import shown_mode
-    answering = shown_mode.answering_mode(user_id, project, group_id, chat_doc_id)
+    answering = ai_run_ports.chat_answering_mode(user_id, project, group_id, chat_doc_id)
     if answering is None:
         return client_mode
     return narrow_chat_mode(client_mode, answering) if client_mode in _MODE_WIDTH else answering

@@ -20,6 +20,10 @@ API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 SOURCE_CHANGES = "source_changes"
 BASE_PULLED = "base_pulled"
+# the mode the chat screens show (interaction/chat/runtime/shown_mode): a card run took or left the Flow, so it may be
+# another one; and the mode of the user's call that answers in a conversation now
+CHAT_CARDS_CHANGED = "chat_cards_changed"
+CHAT_ANSWERING_MODE = "chat_answering_mode"
 # the edge level of a chat call (interaction/chat/edge)
 CHAT_EDGE_LEVEL = "chat_edge_level"
 CHAT_EDGE_ISSUED = "chat_edge_issued"
@@ -36,15 +40,14 @@ CHAT_EDGE_ALLOWANCE_CHECK = "chat_edge_allowance_check"
 CHAT_EDGE_ALLOWANCE_CARRIES = "chat_edge_allowance_carries"
 CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
 CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
-# a card run took or left the Flow: the mode the chat screens show may be another one
-CHAT_CARDS_CHANGED = "chat_cards_changed"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
+              CHAT_CARDS_CHANGED, CHAT_ANSWERING_MODE,
               CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
-              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, CHAT_CARDS_CHANGED)
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -273,3 +276,9 @@ def chat_cards_changed(**change) -> None:
     person stopped it). Told after the open transaction commits; never the caller's failure."""
     if registered(CHAT_CARDS_CHANGED):
         _call(CHAT_CARDS_CHANGED, **change)
+
+
+def chat_answering_mode(user_id: str, project_id: str, group_id: str, chat_doc_id: str) -> Optional[str]:
+    """The mode the user's call that answers in the conversation has now (None: none answers). A copied mention is
+    capped to it, so with no handler registered this raises instead of telling that none answers."""
+    return _call(CHAT_ANSWERING_MODE, user_id, project_id, group_id, chat_doc_id)

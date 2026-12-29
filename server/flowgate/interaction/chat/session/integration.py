@@ -236,11 +236,10 @@ HANDLERS = {
 }
 
 
-def _run_port_handlers() -> dict:
-    """The edge level of a chat call, for token issue, the prompts and the conversation turns; and the word of the
-    Graph runs and leases that a card took or left the Flow, for the mode the chat screens show."""
+def _edge_handlers() -> dict:
+    """The edge level of a chat call, for token issue, the prompts and the conversation turns."""
     from flowgate.interaction.chat.edge import allowance, calls, guard, marker, section, turn_view
-    from flowgate.interaction.chat.runtime import settings, shown_mode
+    from flowgate.interaction.chat.runtime import settings
     return {
         ai_run_ports.CHAT_EDGE_LEVEL: settings.edge_level_for_call,
         ai_run_ports.CHAT_EDGE_ISSUED: calls.issued,
@@ -256,7 +255,15 @@ def _run_port_handlers() -> dict:
         ai_run_ports.CHAT_EDGE_ALLOWANCE_CARRIES: allowance.carries,
         ai_run_ports.CHAT_EDGE_ALLOWANCE_HOLD: allowance.hold,
         ai_run_ports.CHAT_EDGE_ALLOWANCE_START_FAILED: allowance.start_failed,
+    }
+
+
+def _shown_mode_handlers() -> dict:
+    """The mode the chat screens show, for the Graph runs and leases (a card took or left the Flow) and token issue."""
+    from flowgate.interaction.chat.runtime import shown_mode
+    return {
         ai_run_ports.CHAT_CARDS_CHANGED: shown_mode.cards_changed,
+        ai_run_ports.CHAT_ANSWERING_MODE: shown_mode.answering_mode,
     }
 
 
@@ -272,7 +279,7 @@ def register() -> None:
     card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
-    for name, handler in _run_port_handlers().items():
+    for name, handler in (_edge_handlers() | _shown_mode_handlers()).items():
         ai_run_ports.register(name, handler)
 
 
@@ -285,7 +292,7 @@ def unregister() -> None:
     card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
-    for name in _run_port_handlers():
+    for name in _edge_handlers() | _shown_mode_handlers():
         ai_run_ports.unregister(name)
 
 
