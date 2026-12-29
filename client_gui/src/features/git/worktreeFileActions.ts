@@ -1,11 +1,10 @@
 // File and commit actions of the Group worktree session (gitWorktreeSession.ts): Stage, revert / remove, commit, AI draft.
-import {
-  WORKTREE_MESSAGE_MAX,
-  type WorktreeCommitSnapshot,
-  type WorktreeNoticeArea,
-  type WorktreeState,
-  type WorktreeTicket,
-  type WorktreeWrite,
+import type {
+  WorktreeCommitSnapshot,
+  WorktreeNoticeArea,
+  WorktreeState,
+  WorktreeTicket,
+  WorktreeWrite,
 } from './gitWorktreeModel'
 import type { WorktreeNotice, WorktreeSelection, WorktreeStatus, WorktreeStatusAfter } from './types'
 import { stageTargets, unstageTargets } from './worktreeList'
@@ -117,7 +116,13 @@ export function createWorktreeFileActions(state: WorktreeState, deps: WorktreeFi
     const status = state.status
     const held = ticket()
     if (!status || !held || !allowed('commit')) return null
-    return { count: status.counts.staged ?? 0, indexToken: status.indexToken, message: state.message, ticket: held }
+    return {
+      count: status.counts.staged ?? 0,
+      indexToken: status.indexToken,
+      message: state.message,
+      ...(state.suggestion?.styled ? { styled: true as const } : {}),
+      ticket: held,
+    }
   }
 
   // Only in the context the dialog was opened in: never another Flow's or project's index.
@@ -126,7 +131,7 @@ export function createWorktreeFileActions(state: WorktreeState, deps: WorktreeFi
     return write(
       'commit',
       'commit',
-      (wt, gid) => wt.commit(gid, snapshot.message, snapshot.indexToken),
+      (wt, gid) => wt.commit(gid, snapshot.message, snapshot.indexToken, ...(snapshot.styled ? ([true] as const) : ([] as const))),
       (result, seq) => {
         state.message = ''
         state.suggestion = null
@@ -148,8 +153,13 @@ export function createWorktreeFileActions(state: WorktreeState, deps: WorktreeFi
       'suggest',
       (wt, gid) => wt.suggestCommitMessage(gid, providerId),
       (draft) => {
-        state.message = draft.suggested.slice(0, WORKTREE_MESSAGE_MAX)
-        state.suggestion = { indexToken: draft.indexToken, inputTruncated: draft.inputTruncated }
+        // As the server answered it: it has checked the size.
+        state.message = draft.suggested
+        state.suggestion = {
+          indexToken: draft.indexToken,
+          inputTruncated: draft.inputTruncated,
+          ...(draft.styled ? { styled: true as const } : {}),
+        }
       },
       held,
     )

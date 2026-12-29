@@ -384,7 +384,8 @@ projects = table("projects", *map(column, (
 
 project_settings = table("project_settings", *map(column, (
     "project_id", "group_structure", "digits_group", "digits_sub_group", "digits_type", "storage_root_override",
-    "updated_at", "branch", "source_mode_override", "ai_mode", "ai_default_provider_id", "tr_self_check_enabled")))
+    "updated_at", "branch", "source_mode_override", "ai_mode", "ai_default_provider_id", "tr_self_check_enabled",
+    "commit_message_mode", "commit_message_style")))
 
 groups = table("groups", *map(column, (
     "group_id", "project_id", "module", "parent_id", "title", "priority", "status", "created_at", "updated_at",

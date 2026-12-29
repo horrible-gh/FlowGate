@@ -1,14 +1,17 @@
-"""Agent (machine) routes, the follow reads of the settings screen and the help site: never refused by the rate limit.
+"""Agent (machine) routes, the follow reads of the settings screen, the lists of the notification bell and the help
+site: the rate limit must not refuse them.
 
 A claim answered 429 for a whole window while heartbeats kept the Agent online, so the queued job timed
 out unclaimed. Machine routes are authenticated before the limiter; public and user routes stay limited.
 A tool install or login is read once a second, which used up the hourly limit before the person was done.
 Every help page loads the same files, so people sharing one address would use up the limit of those files.
+The bell reads its lists every five seconds, so new questions stopped showing a few minutes after the app was opened.
 
 The suite runs the assembled app with a very high default limit (one address issues every request), so the
 behaviour is observed on a small app that mounts the real route handlers behind a limiter allowing two
-requests a minute and exempted by the server's own ``exempt_machine_routes``. The follow reads and the help site are
-marked by the access boundary, so they are observed behind it, with every route of the server mounted.
+requests a minute and exempted by the server's own ``exempt_machine_routes``. The follow reads, the bell's lists
+and the help site are marked by the access boundary, so they are observed behind it, with every route of the server
+mounted.
 """
 import pytest
 from fastapi import FastAPI
@@ -23,6 +26,7 @@ from config import settings
 from flowgate.account.identity.auth.access_boundary import (
     FOLLOW_ROUTES,
     HELP_ROUTES,
+    NOTIFICATION_ROUTES,
     AccessBoundaryMiddleware,
     exempt_machine_routes,
 )
@@ -43,6 +47,8 @@ LIMITED = [
     ("GET", "/auth/me", "/auth/me"),
 ]
 FOLLOWED = ["/api/v1/system/tools/installs/any", "/api/v1/system/tools/logins/any"]
+BELL_LISTS = ["/api/v1/q", "/api/v1/notifications", "/api/v1/merge-items", "/api/v1/ai-invoke/active-all",
+              "/api/v1/ai-invoke/flow-activity"]
 
 
 def paced_copy(app, keep=None):
@@ -102,16 +108,24 @@ def test_following_a_tool_uses_up_no_limit_and_leaves_the_cancel_free(app, clien
     assert cancelled == [404] * ALLOWED + [429]
 
 
+@pytest.mark.parametrize("path", BELL_LISTS)
+def test_lists_of_the_notification_bell_are_never_refused_by_the_rate_limit(app, client, path):
+    server = paced_server(app, client.token)
+
+    assert statuses(server, "GET", path, ALLOWED * 4) == [200] * (ALLOWED * 4)
+
+
 def test_other_reads_of_a_signed_in_user_stay_rate_limited(app, client):
     server = paced_server(app, client.token)
 
     assert statuses(server, "GET", "/api/v1/system/tools", ALLOWED + 1)[ALLOWED:] == [429]
 
 
-def test_follow_read_without_sign_in_is_refused(app):
+@pytest.mark.parametrize("path", [FOLLOWED[0], *BELL_LISTS])
+def test_unlimited_read_without_sign_in_is_refused(app, path):
     server = paced_server(app, "")
 
-    assert statuses(server, "GET", FOLLOWED[0], ALLOWED * 2) == [401] * (ALLOWED * 2)
+    assert statuses(server, "GET", path, ALLOWED * 2) == [401] * (ALLOWED * 2)
 
 
 @pytest.mark.parametrize("path", ["/help", "/help/", "/help/assets/site.css"])
@@ -136,7 +150,7 @@ def test_every_unlimited_route_is_a_route_of_the_server(app):
     served = {f"{method} {route.path_format.removeprefix(CONTEXT)}" for route in app.routes
               if isinstance(route, APIRoute) for method in route.methods}
 
-    assert FOLLOW_ROUTES | HELP_ROUTES <= served
+    assert FOLLOW_ROUTES | HELP_ROUTES | NOTIFICATION_ROUTES <= served
 
 
 def test_exempt_handlers_are_exactly_the_five_machine_handlers(app):

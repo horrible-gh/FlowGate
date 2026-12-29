@@ -121,6 +121,7 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
       try {
         const execution = await api.startExecution(held.groupId, {
           scope, target: state.mergeTarget, message: state.message, provider_id: state.providerId,
+          ...(state.suggestion?.styled ? { styled: true as const } : {}),
           // crypto.randomUUID() is secure-context-only — undefined on a plain-http origin
           // (http://flowgate.test2), where the run never reached the server ("Request failed. ()").
           ...selection, request_id: randomUuid(),
@@ -146,7 +147,7 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
     state.busy = 'execution'
     ++marks.e1Seq
     try {
-      await executeGit(state.execution, api, { ...held, message: state.message,
+      await executeGit(state.execution, api, { ...held, message: state.message, styled: state.suggestion?.styled,
         providerId: state.providerId, selection, current: () => isCurrent(held) })
     } finally {
       if (isCurrent(held)) {

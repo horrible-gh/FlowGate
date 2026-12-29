@@ -22,6 +22,7 @@ from flowgate.ai.invoke.engine.runtime import (
     API_CONFLICT_MAX_TURNS, API_CONFLICT_TURNS_PER_CHUNK, _CHAT_TOOL_DESC, _CHAT_TOOL_NAME,
     _CHAT_TOOL_SCHEMA, _REGISTER_TOOL_NAME, _absolute_remaining_sec, _svc, logger,
 )
+from flowgate.shared import ai_run_ports, commit_style
 
 
 _API_TRACE_MAX_TURNS = 20
@@ -73,7 +74,23 @@ _TEXT_READ_TOOL_SCHEMA = {
 _CHAT_COMMAND_WITHHELD = "chat_command_capability_required"
 
 
-def _chat_tool_definitions() -> list[dict]:
+def _chat_reply_tool(run: Optional[dict] = None) -> dict:
+    """The reply tool of one call. In a project with a commit message style commit_message is told as that style."""
+    run = run or {}
+    schema, style = _CHAT_TOOL_SCHEMA, ai_run_ports.project_commit_style(run.get("project_id"))
+    if style:
+        locale = run.get("continuation_locale") or run.get("locale")
+        message = {"type": "string", "description": (
+            f"The commit message, written in this project's style under {commit_style.heading(locale)} below. Required "
+            "whenever the flow's worktree holds uncommitted changes (for example after you changed source files): "
+            "without it the reply is refused with 422 commit_message_required. FlowGate commits the worktree with it "
+            "when this chat ends. Leave it out only when there is nothing to commit.\n\n"
+            + commit_style.section(style, locale))}
+        schema = {**schema, "properties": {**schema["properties"], "commit_message": message}}
+    return {"name": _CHAT_TOOL_NAME, "description": _CHAT_TOOL_DESC, "schema": schema, "completion": True}
+
+
+def _chat_tool_definitions(run: Optional[dict] = None) -> list[dict]:
     """API-chat tools: optional discovery/history reads followed by one reply."""
     return [
         {
@@ -120,12 +137,7 @@ def _chat_tool_definitions() -> list[dict]:
             "description": chat_command_service.TOOL_DESCRIPTION,
             "schema": chat_command_service.TOOL_SCHEMA,
         },
-        {
-            "name": _CHAT_TOOL_NAME,
-            "description": _CHAT_TOOL_DESC,
-            "schema": _CHAT_TOOL_SCHEMA,
-            "completion": True,
-        },
+        _chat_reply_tool(run),
     ]
 
 

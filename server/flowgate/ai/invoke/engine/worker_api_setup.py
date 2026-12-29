@@ -10,7 +10,7 @@ from flowgate.ai.prompt import terminal_prompt
 from flowgate.ai.source.tools import api_server as api_server_tools
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.ai.invoke.engine.worker_tools import (
-    chat_command_service, _chat_tool_definitions, _conflict_turn_budget, _registration_error_summary,
+    chat_command_service, _chat_reply_tool, _chat_tool_definitions, _conflict_turn_budget, _registration_error_summary,
 )
 from flowgate.account.settings.ai import service as ai_settings_service
 from flowgate.infra.crypto.api_key import ApiKeyCryptoError
@@ -19,7 +19,7 @@ from flowgate.ai.invoke.engine.providers import (
 )
 from flowgate.ai.invoke.engine.provenance import effective_action_scope
 from flowgate.ai.invoke.engine.runtime import (
-    API_CONFLICT_SOURCE_CALLS_PER_TURN, _CHAT_TOOL_DESC, _CHAT_TOOL_NAME, _CHAT_TOOL_SCHEMA,
+    API_CONFLICT_SOURCE_CALLS_PER_TURN,
     _RESOLVE_TOOL_DESC, _RESOLVE_TOOL_NAME, _RESOLVE_TOOL_SCHEMA, _svc, logger,
 )
 from flowgate.ai.invoke.engine.worker_register import _run_register_context
@@ -192,16 +192,13 @@ def prepare_loop(
         # The history/help reads of _chat_tool_definitions stay; the port's tools replace
         # its in-module run_command, and the reply tool closes the list.
         chat_tool_specs = [
-            spec for spec in _chat_tool_definitions()
+            spec for spec in _chat_tool_definitions(run)
             if not spec.get("completion") and spec["name"] != chat_command_service.TOOL_NAME
             and spec["name"] not in chat_tool_handlers
         ] + [
             {"name": tool["name"], "description": tool["description"], "schema": tool["schema"]}
             for tool in chat_tools if tool.get("prompt_visible", True)
-        ] + [{
-            "name": _CHAT_TOOL_NAME, "description": _CHAT_TOOL_DESC,
-            "schema": _CHAT_TOOL_SCHEMA, "completion": True,
-        }]
+        ] + [_chat_reply_tool(run)]
 
     def loop_remaining() -> float:
         # A chat tool (run_command) may wait for the user and run a command for longer
