@@ -18,9 +18,9 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Match, Mount, Route
 
-from flowgate.account.identity.auth.middleware import get_current_user, verify_token
+from flowgate.account.identity.auth.middleware import SignInExpired, get_current_user, verify_token
 from flowgate.account.identity.rbac import access
-from flowgate.infra.observability import current_request_id
+from flowgate.infra.observability import current_request_id, mark_sign_in_expired
 from flowgate.infra.process import route_logging
 
 _log = route_logging.get_logger(__name__)
@@ -277,6 +277,8 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 # the client fallback, the last route that matches, instead of the route that answers.
                 request.state._rate_limiting_complete = True
         except HTTPException as exc:
+            if isinstance(exc, SignInExpired):
+                mark_sign_in_expired(request.scope)
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return await call_next(request)
 
