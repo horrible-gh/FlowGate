@@ -124,12 +124,16 @@ def describe(keys: tuple[str, ...] | None = None) -> dict:
 
 def _deny_list() -> dict:
     """The Self-check deny list as the screen draws it: every group in order, which groups are
-    locked, and the names that fetch and run a package once unblocked."""
+    locked, and the names that fetch and run a package once unblocked. Beside it, never inside it,
+    ``execute_groups`` and ``execute_marks``: what a chat in execute mode does differently, from
+    the chat's own rules. None of those names can be unblocked or saved here."""
     from flowgate.delivery.report.self_check import policy
+    from flowgate.shared import ai_run_ports
     return {
         "groups": [{"id": group, "locked": group in policy.LOCKED_GROUPS, "names": list(names)}
                    for group, names in policy.DENY_GROUPS.items()],
         "fetch_and_run": list(policy.FETCH_AND_RUN),
+        **ai_run_ports.chat_execute_mode_view(),
     }
 
 
