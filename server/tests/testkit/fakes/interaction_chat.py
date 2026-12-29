@@ -103,7 +103,7 @@ def live_chat(client, ai_executor, storage_root, command_controller):
                                  json={"source_access_mode": mode, "command_policy": policy})
             assert saved.status_code == 200, saved.text
         turn = client.post(f"/api/v1/documents/{chat['doc_id']}/conversation/turn",
-                           json={"body": "Please look at the repository.", "idempotency_key": f"turn-key-{next(_turns):06d}"})
+                           json={"body": "Please look at the repository.", "idempotency_key": f"live-turn-key-{next(_turns):06d}"})
         assert turn.status_code == 201, turn.text
         provider = seed.providers.register_provider()
         calls_before = len(ai_executor.calls)
