@@ -432,10 +432,11 @@ def _conversation_context(run: dict, raw_token: str) -> tuple[int, dict]:
 
 
 def _texts_by_tool(page: dict) -> dict:
-    """An API model has no HTTP: its text files are named by id for the two tools, without an address."""
+    """An API model has no HTTP: its text files are named by id for the two tools and its images come inside the
+    request, both without an address."""
     for turn in page.get("turns") or []:
-        for text in turn.get("texts") or []:
-            text.pop("url", None)
+        for file in [*(turn.get("texts") or []), *(turn.get("images") or [])]:
+            file.pop("url", None)
     return page
 
 

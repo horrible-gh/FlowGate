@@ -60,10 +60,14 @@ def select_tools(run: dict, setup: LoopSetup, state: LoopState, this_turn: LoopT
 def call_model(
     provider: dict, run: dict, setup: LoopSetup, state: LoopState, this_turn: LoopTurn,
 ) -> Step:
-    """Call the model; only a transient transport failure of the first turn is tried again.
+    """Call the model; a transient transport failure of the first turn is tried again, and a request whose images
+    the model server refuses is sent once more without them.
 
     When the run's time is up before a call, the loop ends here: there is no answer to handle.
     """
+    images = state.images
+    if images is not None:
+        state.conversation.extend(images.follow_ups())
     # ( 2/3.3): counted whether the call below succeeds, raises, or
     # times out -- "how many model calls did this hop make" is the question, not
     # "how many succeeded". model_last_http_status uses the same 0/exc.code sentinel
@@ -87,6 +91,8 @@ def call_model(
                     setup.base_url, setup.model, setup.key, state.conversation, call_timeout,
                     this_turn.tool_name, this_turn.tool_desc, this_turn.tool_schema, True,
                     **({"max_tokens": API_CONFLICT_MAX_TOKENS} if setup.conflict_pending else {}),
+                    # From the first call on: one that fails never gets to read the earlier turns with the images.
+                    **({"system_apart": True} if images is not None and images.expected else {}),
                     **setup.remote_wire,
                 )
             else:
@@ -107,6 +113,16 @@ def call_model(
                 this_turn.trace["startup_result"] = "started"
             return PROCEED
         except urllib.error.HTTPError as exc:
+            if (images is not None and images.present and not run["cancel_event"].is_set()
+                    and provider_api.is_image_refusal(exc)):
+                role_invocations.api_response(run, exc=exc, called_again=True)
+                run["model_last_http_status"] = exc.code
+                _api_trace_turn(run, state.turn, model_status=exc.code)["disposition"] = "model_images_refused"
+                images.withdraw(exc.code)
+                logger.warning("ai-invoke %s: the model server refused the images (HTTP %s); calling again without them",
+                               run["run_id"], exc.code)
+                startup_attempt -= 1  # not one of the transport retries
+                continue
             role_invocations.api_response(run, exc=exc)
             state.model_call_failed = True
             run["model_last_http_status"] = exc.code
