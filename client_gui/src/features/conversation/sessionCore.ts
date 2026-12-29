@@ -94,6 +94,7 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
       ...(item.images?.length ? { images: [...item.images] } : {}),
       ...(item.texts?.length ? { texts: [...item.texts] } : {}),
       ...(item.audio ? { audio: item.audio } : {}),
+      ...(item.draftStamp ? { draftStamp: item.draftStamp } : {}),
     }
   }
   /** Writes the send as `phase` (starting to keep it when this session did not yet). */

@@ -91,6 +91,9 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   const ordering = ref(false)
   const stickyOn = shallowRef<ReadonlySet<number>>(new Set())
   const onceOn = shallowRef<ReadonlySet<number>>(new Set())
+  /** Counts the presses that turned a once button on; `onceAt` = the last one of each button. */
+  let presses = 0
+  const onceAt = new Map<number, number>()
   let scope: { userId: string } | null = null
   let generation = 0
 
@@ -143,7 +146,10 @@ export function useQuickMessages(options: QuickMessagesOptions) {
       if (scope) saveStickyIds(scope.userId, next)
     } else {
       const next = new Set(onceOn.value)
-      if (!next.delete(id)) next.add(id)
+      if (!next.delete(id)) {
+        next.add(id)
+        onceAt.set(id, ++presses)
+      }
       onceOn.value = next
     }
   }
@@ -156,9 +162,12 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     return true
   }
 
-  /** After an accepted send: the once buttons that went with it turn off (sticky ones stay on). */
-  function consume(sent: readonly QuickMessage[]): void {
-    const ids = sent.filter((item) => item.kind === 'once').map((item) => item.id)
+  /**
+   * After an accepted send: the once buttons that went with it turn off (sticky ones stay on). With `upTo` (the
+   * `pressCount` at the send) one turned on again since stays on: it is for the next message.
+   */
+  function consume(sent: readonly QuickMessage[], upTo = Infinity): void {
+    const ids = sent.filter((item) => item.kind === 'once' && (onceAt.get(item.id) ?? 0) <= upTo).map((item) => item.id)
     if (!ids.length) return
     const next = new Set(onceOn.value)
     for (const id of ids) next.delete(id)
@@ -282,7 +291,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   }
 
   return {
-    items, status, visible, active, isOn, load, toggle, toggleAt, consume,
+    items, status, visible, active, isOn, load, toggle, toggleAt, consume, pressCount: () => presses,
     canEdit, editing, ordering, setEditing, create, update, remove, move,
   }
 }

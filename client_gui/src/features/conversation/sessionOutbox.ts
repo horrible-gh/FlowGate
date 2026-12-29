@@ -75,6 +75,8 @@ export interface StoredSend {
   texts?: TurnText[]
   /** Id of the voice recording the message carries (sent again with the same key after F5). */
   audio?: string
+  /** The stamp of the stored draft its text was sent from. Absent: no draft goes with it (also an entry kept before this field). */
+  draftStamp?: string
 }
 
 export function outboxStorageKey(userId: string, projectId: string): string {

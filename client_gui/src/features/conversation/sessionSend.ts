@@ -1,10 +1,11 @@
 // Conversation session: sending, retrying and resending messages, and the read mark.
 import { ConversationRequestError, newIdempotencyKey } from './api'
-import { type DraftSendSnapshot, draftUserId } from './drafts'
+import { type DraftOwner, type DraftSendSnapshot, draftStamp, draftUserId, saveDraft } from './drafts'
 import { beginChatActivity } from './flowChatActivity'
-import type { SessionContext, SessionSendMembers } from './sessionContext'
+import type { SendOwner, SessionContext, SessionSendMembers } from './sessionContext'
 import { SEND_RETRY_MAX, type SendTarget } from './sessionContract'
 import { textIds } from './messageTexts'
+import { typedTextOf } from './quickMessages/quickMarkup'
 import { sameAudio, sameImageIds, sameTexts } from './sessionHelpers'
 import { isInterruptedSendFailure, isTerminalSendFailure, patchStoredSend } from './sessionOutbox'
 import { knownSendAction, settleSendAction } from './sessionProviders'
@@ -219,7 +220,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
       persistSend(item, ownerScope, chatId, null, 'sending')
       trace.frame('pending_frame', chatId)
-      return finishSend(chatId, ctx.chatGen, owner, item, trace, inScope)
+      return finishSend(chatId, ctx.chatGen, owner, item, trace, inScope, true)
     }
     const receipt = retryReceipts.get(owner)
     retryReceipts.delete(owner)
@@ -241,14 +242,19 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
       publishOutbox(owner, (outbox.get(owner) ?? []).filter((p) => !stale.includes(p)))
     }
     if (failed) {
-      if (snapshot) pendingDrafts.set(failed.localId, { ...snapshot, owner: { ...snapshot.owner } })
+      // Sent from the input again, it goes with the draft of this press.
+      const again: PendingTurn = snapshot ? { ...failed, draftStamp: snapshot.draftStamp ?? null } : failed
+      if (snapshot) {
+        pendingDrafts.set(failed.localId, { ...snapshot, owner: { ...snapshot.owner } })
+        publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === failed.localId ? again : p))
+      }
       if (target && !failed.sendAction) unsettledPins.set(failed.localId, target)
       if (!offScreen) return retry(failed.localId, true)
       dropResend(failed.localId)
       publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === failed.localId ? { ...p, failed: false, failure: null, resendAt: undefined } : p))
       publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
-      if (ownerScope) persistSend(failed, ownerScope, chatId, null, 'sending')
-      return finishSend(chatId, ctx.chatGen, owner, failed, traces.get(failed.localId) ?? trace)
+      if (ownerScope) persistSend(again, ownerScope, chatId, null, 'sending')
+      return finishSend(chatId, ctx.chatGen, owner, again, traces.get(failed.localId) ?? trace, false, true)
     }
     const gen = ctx.chatGen
     const key = newIdempotencyKey()
@@ -263,7 +269,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const item: PendingTurn = { localId: key, idempotencyKey: key, body, basedOnSeq, createdAt: new Date().toISOString(), failed: false, providerId,
       ...(providerOrigin ? { providerOrigin } : {}), ...(sendAction ? { sendAction } : {}),
       ...(snapshot?.images?.length ? { images: [...snapshot.images] } : {}), ...(snapshot?.texts?.length ? { texts: [...snapshot.texts] } : {}),
-      ...(snapshot?.audio ? { audio: snapshot.audio } : {}) }
+      ...(snapshot?.audio ? { audio: snapshot.audio } : {}), ...(snapshot?.draftStamp ? { draftStamp: snapshot.draftStamp } : {}) }
     traces.set(key, trace)
     if (target?.stopAi) stoppedSends.add(key)
     if (target && !sendAction) unsettledPins.set(key, target)
@@ -274,10 +280,28 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     if (ownerScope) persistSend(item, ownerScope, chatId, null, 'sending')
     trace.frame('pending_frame', chatId)
     // The Flow shown now reads its list again only when it is the CH's own Flow.
-    return finishSend(chatId, gen, owner, item, trace, inScope)
+    return finishSend(chatId, gen, owner, item, trace, inScope, true)
   }
 
-  async function finishSend(chatId: string, gen: number, owner: string, item: PendingTurn, trace: SubmissionTrace, refresh = false): Promise<boolean> {
+  /**
+   * A message stored without the input's own submit leaves the draft it was sent from: the stored one, also of a chat
+   * that is not open, and the input on screen. Only that very draft (its stamp), never the same words written since.
+   * True when either still held it, and for quick messages alone: no draft holds those, so the same ones sent later are
+   * always another message.
+   */
+  function leaveDraft(chatId: string, item: PendingTurn, flow: SendOwner, snapshot: DraftSendSnapshot | undefined): boolean {
+    const stamp = item.draftStamp ?? null
+    if (!stamp && !snapshot?.quickIds?.length) return false
+    const owner: DraftOwner = { userId: flow.userId, projectId: flow.projectId, groupId: flow.groupId, intentId: '', chatId }
+    const stored = stamp !== null && draftStamp(owner) === stamp
+    if (stored) saveDraft(owner, '')
+    const shown = options.onResent?.({ owner, stamp, ...(snapshot ? { snapshot } : {}) }) ?? false
+    const quickAlone = !!snapshot?.quickIds?.length && !snapshot.images?.length && !snapshot.texts?.length && !typedTextOf(snapshot.body)
+    return stored || shown || quickAlone
+  }
+
+  /** `bySubmit`: the input that sent the message waits for the result and empties itself. */
+  async function finishSend(chatId: string, gen: number, owner: string, item: PendingTurn, trace: SubmissionTrace, refresh = false, bySubmit = false): Promise<boolean> {
     const result = await postPending(chatId, gen, owner, item, trace, refresh)
     if (result !== true) {
       // A stop belonged to this press; a later retry is a new decision to call the AI. Stopped, it is not sent again by itself.
@@ -296,6 +320,12 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const flow = sendOwners.get(item.localId)
     const scope = flow ? { projectId: flow.projectId, groupId: flow.groupId } : null
     const action = item.sendAction ?? knownSendAction(state.settings, scope)
+    if (!bySubmit) {
+      const snapshot = pendingDrafts.get(item.localId)
+      // A receipt is for an input that still holds the message; left behind, it would swallow the next one like it.
+      const left = !!flow && leaveDraft(chatId, item, flow, snapshot)
+      if (snapshot && !left) retryReceipts.set(owner, snapshot)
+    }
     if (action) settleStoredSend(item.localId)
     pendingDrafts.delete(item.localId)
     publishProgress(owner, null)
@@ -325,12 +355,9 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     publishProgress(owner, { phase: 'sending', stage: 'send', attempt: 1 })
     if (state.scope) persistSend(item, state.scope, chatId, null, 'sending')
     const gen = ctx.chatGen
-    const snapshot = pendingDrafts.get(localId)
     // The first attempt failed before its send action, so the accepted retry runs it once — on the AI and the action
     // pinned at the first send (`item` in finishSend), not on those of this moment.
-    const ok = await finishSend(chatId, gen, owner, item, traces.get(localId) ?? createSubmissionTrace())
-    if (ok && !fromComposer && snapshot) retryReceipts.set(owner, snapshot)
-    return ok
+    return finishSend(chatId, gen, owner, item, traces.get(localId) ?? createSubmissionTrace(), false, fromComposer)
   }
 
 

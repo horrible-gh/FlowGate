@@ -221,6 +221,7 @@ import { draftKey, draftStamp, draftUserId, loadDraft, saveDraft, type DraftOwne
 import { bodyBytes, inputText, isLongText, MAX_BODY_BYTES, storedBody, textIds } from './messageTexts'
 import { typedTextOf } from './quickMessages/quickMarkup'
 import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
+import type { ResentMessage } from './sessionContract'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, ConversationTurn, SourceAccessMode } from './types'
 import { deleteMessageAudio, type TurnAudio } from './voice/api'
@@ -325,8 +326,8 @@ function readDraft(owner: DraftOwner | null): string {
   if (owner) stamps.set(draftKey(owner), draftStamp(owner))
   return loadDraft(owner)
 }
-function writeDraft(owner: DraftOwner, text: string): void {
-  stamps.set(draftKey(owner), saveDraft(owner, text))
+function writeDraft(owner: DraftOwner, text: string, moved?: string | null): void {
+  stamps.set(draftKey(owner), saveDraft(owner, text, moved))
 }
 const stampOf = (owner: DraftOwner) => stamps.get(draftKey(owner)) ?? null
 const draft = ref(readDraft(visibleOwner))
@@ -346,7 +347,8 @@ watch(
       visibleOwner && draftKey(visibleOwner) === draftKey(snapshot.owner))
     if (transfer && owner && visibleOwner && !loadDraft(owner)) {
       revisions.set(draftKey(owner), revisions.get(draftKey(visibleOwner)) ?? 0)
-      writeDraft(owner, draft.value)
+      // Still the same draft: a message sent from it finds it in the chat by its stamp.
+      writeDraft(owner, draft.value, stampOf(visibleOwner))
       // The input moves to the chat: it does not stay in the new-chat draft too. Another window's text there does.
       if (draftStamp(visibleOwner) === stampOf(visibleOwner)) writeDraft(visibleOwner, '')
       attach.transfer(visibleOwner, owner)
@@ -606,10 +608,11 @@ async function submit(): Promise<void> {
   // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.
   const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: quickSent.length ? outgoing : draftBody,
     revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}),
-    ...(textFiles.length ? { texts: textFiles } : {}) }
+    ...(textFiles.length ? { texts: textFiles } : {}), ...(quickSent.length ? { quickIds: quickSent.map((item) => item.id), quickPress: quick.pressCount() } : {}) }
   // Persist before the first await, even if this owner is hidden by the time it fails. A draft another window
   // stored since stays: it is that window's unsent text.
   if (!loadDraft(owner) || draftStamp(owner) === stampOf(owner)) writeDraft(owner, draftBody)
+  if (text) snapshot.draftStamp = stampOf(owner)
   const send = { snapshot, owners: [snapshot.owner], draftBody, stamps: new Map([[draftKey(owner), stampOf(owner)]]) }
   pending.add(send)
   let ok = false
@@ -673,6 +676,31 @@ function draftSent({ owner, body, images, texts }: DraftSendSnapshot): void {
   void nextTick(autoGrow)
 }
 
+/**
+ * A message of this chat was stored without this input's submit. The input is emptied while it still holds the draft
+ * that message was sent from, and the once quick messages sent with it turn off; the focus stays where it is.
+ * The buttons are the same ones in every chat: with another chat on screen they turn off too, or they would go with
+ * its next message. One turned on again since the send stays on.
+ */
+function resent({ owner, stamp, snapshot }: ResentMessage): boolean {
+  const key = draftKey(owner)
+  const quickIds = snapshot?.quickIds ?? []
+  const quickSent = quick.items.value.filter((item) => quickIds.includes(item.id))
+  if (!visibleOwner || draftKey(visibleOwner) !== key) {
+    quick.consume(quickSent, snapshot?.quickPress)
+    return false
+  }
+  // Quick messages alone leave no draft to know the input by: it is unchanged while still empty at that revision.
+  const same = stamp !== null ? stampOf(owner) === stamp
+    : quickIds.length > 0 && !draft.value && (revisions.get(key) ?? 0) === snapshot?.revision
+  if (!same) return false
+  draft.value = ''
+  stamps.set(key, null)
+  quick.consume(quickSent)
+  void nextTick(autoGrow)
+  return true
+}
+
 /** [+] on the blank new chat already on screen: shows what another window stored in it since. */
 function reread(): void {
   if (!visibleOwner || draft.value) return
@@ -682,7 +710,7 @@ function reread(): void {
   void nextTick(autoGrow)
 }
 
-defineExpose({ focus: () => inputEl.value?.focus(), draftStampOf: stampOf, draftSent, reread })
+defineExpose({ focus: () => inputEl.value?.focus(), draftStampOf: stampOf, draftSent, resent, reread })
 </script>
 
 <style scoped src="./conversationComposer.css"></style>
