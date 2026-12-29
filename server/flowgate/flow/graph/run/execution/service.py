@@ -775,6 +775,8 @@ _ACTIONS = {
     "cancel_card_commands": lambda asked: _command_cards().cancel_asked(asked),
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
+    # a base update's group lease, taken inside the Flow guard
+    "guarded_lease": scheduling.guarded_lease,
     # a refused start that only repeated a start of the same execution (no refusal record)
     "duplicate_start": scheduling.duplicate_start,
     "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,

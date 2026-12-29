@@ -71,11 +71,15 @@ def update_from_base(group_id: str, *, require_clean: bool = False, reconstruct:
         _guard_group_update_ai_idle(group_id)
         from flowgate.ai.invoke.repository import group_ai_leases
         from flowgate.ai.invoke import service as ai_invoke_service
+        from flowgate.delivery.gate.merge.branches.manual import graph_execution_hooks
 
         # AI admission uses this same atomic group lease. Hold it across the
         # worktree mutation, so an AI start after the idle probe cannot pass.
         lease_run_id = f"group-update:{uuid.uuid4()}"
-        lease = group_ai_leases.acquire(
+        # Taken inside the Flow guard, and only taken: the worktree work below runs outside it. (The hook comes through
+        # ``manual``, the one module of this package that imports it.)
+        lease = graph_execution_hooks.call(
+            "guarded_lease", group_ai_leases.acquire,
             group_id=group_id, project_id=project_id, run_id=lease_run_id,
             chain_id=None, action_scope="group_update", worker_identity=None,
         )

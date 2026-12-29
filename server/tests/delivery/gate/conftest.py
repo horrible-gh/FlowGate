@@ -6,6 +6,7 @@ from testkit import seed
 from testkit.fakes.delivery_gate import (  # noqa: F401 -- fixtures served to this folder
     gate_notices, merge_session_rows, merge_workspace_steps, scope_record,
 )
+from testkit.fakes.flow_graph import short_flow_guard_wait  # noqa: F401 -- served to this folder
 from testkit.seed import delivery_gate, infra_git
 
 
