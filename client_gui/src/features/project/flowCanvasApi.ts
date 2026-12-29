@@ -681,7 +681,7 @@ export function toReportPolicy(value: unknown): ReportPolicyRecord | null {
   return { rejections, reasons, unmet, limit }
 }
 
-/** a node run's `raised_questions` — the questions the card's own AI asked on any document of the Flow; a malformed row is skipped. */
+/** a node run's `raised_questions` — the questions of all the card's attempts on any document of the Flow; a malformed row is skipped. */
 export function toRaisedQuestions(value: unknown): FlowRaisedQuestion[] {
   if (!Array.isArray(value)) return []
   return value
