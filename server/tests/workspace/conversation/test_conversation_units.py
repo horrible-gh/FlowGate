@@ -149,10 +149,12 @@ def test_header_that_gives_no_size_is_refused(media, data):
 
 @pytest.mark.parametrize("kind,exec_type,location,expected", [
     ("claude", "cli", "local", True), ("claude", "cli", "remote", True), ("codex", "cli", "local", True),
-    ("codex", "cli", None, True), ("claude", "api", "local", False), ("copilot", "cli", "local", False),
-    ("codex", "cli", "ssh", False),
+    ("codex", "cli", None, True), ("custom", "cli", "local", True), ("custom", "cli", "remote", True),
+    ("custom", "cli", None, True), ("copilot", "cli", "local", True), ("copilot", "cli", "remote", True),
+    ("gemini", "cli", "local", True), ("gemini", "cli", "remote", True), ("claude", "api", "local", False),
+    ("custom", "api", "remote", False), ("codex", "cli", "ssh", False),
 ])
-def test_only_local_or_remote_claude_and_codex_clis_take_images(kind, exec_type, location, expected):
+def test_every_local_or_remote_cli_takes_images(kind, exec_type, location, expected):
     row = {"kind": kind, "exec_type": exec_type, "exec_location": location}
 
     assert image.provider_accepts_images(row) is expected
@@ -185,8 +187,27 @@ def test_local_claude_gets_the_image_copied_into_the_scratch_folder(conversation
     copied = tmp_path.resolve() / "images" / "1-0.png"
     assert copied.read_bytes() == chats.png_bytes(3, 2)
     assert f"- Message #1: {copied}" in prompt and "Open these image files with the Read tool." in prompt
+    assert "could not view it" not in prompt
     assert (run["images_total"], run["images_delivered"], run["images_undelivered"]) == (1, 1, 0)
     assert "message_image_cli_args" not in run
+
+
+@pytest.mark.parametrize("kind", ["custom", "copilot", "gemini"])
+def test_any_other_local_cli_gets_the_image_in_its_working_folder_without_an_argument(
+        kind, conversation, admin_user, tmp_path):
+    chats.add_image_turn(conversation, admin_user, data=chats.png_bytes(3, 2))
+    work = tmp_path / "work"
+    work.mkdir()
+    run = delivery_run(conversation, tmp_path, scratch_dir=str(work))
+
+    prompt = image_delivery.provider_prompt("question", provider(kind), run)
+
+    copied = work.resolve() / "images" / "1-0.png"
+    assert copied.read_bytes() == chats.png_bytes(3, 2)
+    assert f"- Message #1: {copied}" in prompt and "an image viewing tool such as Read or view_image" in prompt
+    assert "say that you could not view it" in prompt and "not delivered" not in prompt
+    assert (run["images_delivered"], run["images_undelivered"]) == (1, 0)
+    assert "message_image_cli_args" not in run and not (tmp_path / "images").exists()
 
 
 def test_codex_gets_the_images_as_command_line_arguments(conversation, admin_user, tmp_path):
@@ -218,7 +239,21 @@ def test_a_remote_provider_is_offered_download_urls_instead_of_files(conversatio
 
     url = f"https://flowgate.test/api/v1/conversation/{conversation['doc_id']}/images/{uploaded['image_id']}/content"
     assert f"- Message #1, image 1 (image/png): GET {url}" in prompt
+    assert "could not view it" not in prompt
     assert run["images_download_available"] == 1 and run["images_delivered"] == 0
+
+
+@pytest.mark.parametrize("kind", ["custom", "copilot", "gemini"])
+def test_any_other_remote_cli_is_offered_download_urls_without_an_argument(kind, conversation, admin_user, tmp_path):
+    uploaded, _ = chats.add_image_turn(conversation, admin_user)
+    run = delivery_run(conversation, tmp_path, scratch_dir=str(tmp_path), api_base_url="https://flowgate.test/api/v1")
+
+    prompt = image_delivery.provider_prompt("question", provider(kind, location="remote"), run)
+
+    url = f"https://flowgate.test/api/v1/conversation/{conversation['doc_id']}/images/{uploaded['image_id']}/content"
+    assert f"GET {url}" in prompt and "say that you could not view it" in prompt
+    assert "not delivered" not in prompt and str(tmp_path) not in prompt
+    assert "message_image_cli_args" not in run and not (tmp_path / "images").exists()
 
 
 def test_only_the_latest_ten_images_are_delivered(conversation, admin_user, tmp_path):

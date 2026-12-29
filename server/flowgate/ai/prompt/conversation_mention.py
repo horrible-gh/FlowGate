@@ -214,7 +214,7 @@ def _compact_chat_mention(
     help_context = resolve_context(token, loc, api_base)
     through_seq = window.get("through_seq")
     image_context = dict(conversation_id=doc_id, after_seq=window["after_seq"],
-                         through_seq=through_seq, locale=loc)
+                         through_seq=through_seq, waiting_from=window.get("waiting_from"), locale=loc)
     image_count = message_image_delivery.image_count(doc_id, window["after_seq"], through_seq)
     if in_app and image_count:
         # The legacy provider hook delivers actual image inputs for each provider attempt.
@@ -306,6 +306,8 @@ def build_conversation_mention(
     client_device: Optional[str] = None,
     # The mode the screen showed on this call; a call shown as read is not a card read.
     client_source_access_mode: Optional[str] = None,
+    # The messages the screen says wait for this answer; the window reaches back to the oldest one still unread.
+    pending_message_seqs: Optional[list[int]] = None,
 ) -> str:
     """Build the single-turn chat mention used by copy and in-app invoke paths.
 
@@ -327,6 +329,7 @@ def build_conversation_mention(
     # chat's checkpoint, or the last 5 turns without one) is sent identically on both paths.
     window = chat_doc_settings_service.context_window(
         user_id, doc_id, settings, head_seq_of=conversation_turns.current_head_seq,
+        waiting_from=conversation_turns.oldest_unread_user_seq(doc_id, pending_message_seqs or []),
     )
     api_base = api_base_url.rstrip("/")
     # an edit-mode chat names its commit; FlowGate commits at the run end.
@@ -441,7 +444,8 @@ def build_conversation_mention(
     if policy:
         lines += ["", f"## {question_policy.heading(_locale(locale))}", "---", policy]
     from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
-    context = {"conversation_id": doc_id, "after_seq": after_seq, "through_seq": window.get("through_seq"), "locale": _locale(locale)}
+    context = {"conversation_id": doc_id, "after_seq": after_seq, "through_seq": window.get("through_seq"),
+               "waiting_from": window.get("waiting_from"), "locale": _locale(locale)}
     from flowgate.ai.prompt.blocks.compose import compose
     # Deduplicate only generated credential lines; never rewrite policy or conversation data.
     auth = f"Authorization: Bearer {raw_token}"
