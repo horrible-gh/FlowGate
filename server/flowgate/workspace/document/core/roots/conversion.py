@@ -3,9 +3,9 @@
 ``judge_root_conversion`` is a pure read: no number reservation, no file, no DB write. Its order is its
 result — type, document, root, converted root (history), same type (no-op), disposed, AI run, a Flow both engines
 own, workflow decision, root superseded without a conversion (its card's document was replaced), a root of a Graph
-Flow that is not its start card's document, work going on in a Graph Flow, Graph Flow / children / succession chain
-(the mode), target id, target attachment rows, body state, front matter identity, and for a succession the expected
-number (``peek``, never ``reserve``) and its attachment rows.
+Flow that is not its start card's document, work going on in a Graph Flow or an unanswered question on the root of any
+other Flow, Graph Flow / children / succession chain (the mode), target id, target attachment rows, body state, front
+matter identity, and for a succession the expected number (``peek``, never ``reserve``) and its attachment rows.
 
 ``execute_root_conversion`` is the one entry point of the route and the v0.1 contact. Inside one Flow guard
 transaction (the document's own row lock for a document without a Flow) it reads the document and its
@@ -89,7 +89,7 @@ class ConversionContext:
     ownership: str = "unassigned"                 # read_ownership(...).state
     ownership_refusal: Optional[dict] = None      # the v0.1 flat body for conflict
     beside_start_card: bool = False               # a Graph Flow: the root is not its start card's document
-    work_going_on: Optional[str] = None           # a Graph Flow: the code of what keeps its root as it is now
+    work_going_on: Optional[str] = None           # the code of what keeps the root as it is now (work, a question)
 
 
 @dataclass
@@ -154,10 +154,13 @@ def read_context(doc_id: str, doc: Optional[dict]) -> ConversionContext:
         context.ownership = own.state
         if own.state == "conflict":
             context.ownership_refusal = v01_contact.ownership_refusal(own, doc.get("doc_id") or doc_id, flow_id).body()
-        elif own.state == "graph" and live_root.is_root_type(doc) and not live_root.is_succeeded_root(doc):
-            context.beside_start_card = not v01_contact.is_start_card_document(flow_id, doc["doc_id"])
-            if not context.beside_start_card:
-                context.work_going_on = v01_contact.conversion_blocking_code(flow_id, doc["doc_id"])
+        elif live_root.is_root_type(doc) and not live_root.is_succeeded_root(doc):
+            if own.state != "graph":
+                context.work_going_on = v01_contact.open_question_code(flow_id, doc["doc_id"])
+            else:
+                context.beside_start_card = not v01_contact.is_start_card_document(flow_id, doc["doc_id"])
+                if not context.beside_start_card:
+                    context.work_going_on = v01_contact.conversion_blocking_code(flow_id, doc["doc_id"])
     return context
 
 

@@ -2,7 +2,7 @@
 import pytest
 
 from testkit import seed
-from testkit.seed import flow_card, flow_graph
+from testkit.seed import flow_card, flow_graph, flow_workflow
 
 
 @pytest.fixture
@@ -89,6 +89,56 @@ def test_the_root_of_a_graph_owned_flow_converts_by_succession(client, flow, adm
     new = response.json()["data"]
     assert new["type_code"] == "B" and response.json()["conversion"]["mode"] == "succession"
     assert flow_card.document(old)["superseded_by"] == new["doc_id"]
+
+
+@pytest.fixture(params=[False, True], ids=["root-alone", "with-a-child"])
+def asked_root(request, flow, admin_user, storage_root):
+    """``{"doc_id", "item_id"}``: a filed root of an unassigned Flow with an unanswered question, alone or with a
+    document that points at it (its conversion then keeps the old root as history)."""
+    root = flow_workflow.filed_document(flow, admin_user, type_code="R")
+    if request.param:
+        flow_workflow.filed_document(flow, admin_user, type_code="M", target_id=root["doc_id"])
+    return {"doc_id": root["doc_id"], "item_id": flow_card.question(root["doc_id"], admin_user)}
+
+
+def conversion_refusal(client, doc_id):
+    """The refusal code the document read tells before anybody asks for the change."""
+    read = client.get(f"/api/v1/documents/{doc_id}", params={"include": "root_conversion"}).json()
+    return (read["root_conversion"]["refusal"] or {}).get("code")
+
+
+def test_an_unanswered_question_on_the_root_refuses_the_conversion_and_is_told_before(client, asked_root):
+    doc_id = asked_root["doc_id"]
+    before = flow_card.document(doc_id)
+
+    told = conversion_refusal(client, doc_id)
+    response = client.patch(f"/api/v1/documents/{doc_id}/root-type", json={"new_type": "B"})
+
+    assert told == "flow_question_open"
+    assert (response.status_code, response.json()["error"]) == (409, "flow_question_open"), response.text
+    assert flow_card.document(doc_id) == before
+
+
+def test_the_root_converts_once_its_question_is_answered(client, asked_root):
+    doc_id = asked_root["doc_id"]
+    answered = client.post(f"/api/v1/q/{doc_id}/items/{asked_root['item_id']}/answers", json={"body": "Port 9090."})
+    assert answered.status_code in (200, 201), answered.text
+
+    told = conversion_refusal(client, doc_id)
+    response = client.patch(f"/api/v1/documents/{doc_id}/root-type", json={"new_type": "B"})
+
+    assert told is None
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["type_code"] == "B"
+
+
+def test_a_question_on_another_document_does_not_refuse_the_conversion(client, flow, admin_user, root):
+    other = seed.documents.create_document(flow, admin_user)
+    flow_card.question(other["doc_id"], admin_user)
+
+    response = client.patch(f"/api/v1/documents/{root['doc_id']}/root-type", json={"new_type": "B"})
+
+    assert response.status_code == 200, response.text
 
 
 def test_converting_a_document_that_is_not_a_root_is_refused(client, document):

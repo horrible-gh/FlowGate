@@ -205,7 +205,8 @@ export async function kindSwitchConvert(docId: string, newType: KindSwitchType, 
  * reference the root (409); collision = the target doc_id exists (409); disposed = the group was
  * disposed (409); running = an AI run owns the group (423 GROUP_AI_RUN_LOCKED, run_in_progress) or AI works in the
  * confirmed Flow (409 flow_ai_running); test_running / merging / question_open = a test runs, a result is being merged,
- * a question waits for its answer in the confirmed Flow (409 flow_test_running / flow_merging / flow_question_open);
+ * a question waits for its answer (409 flow_test_running / flow_merging in the confirmed Flow, flow_question_open in
+ * any Flow);
  * conflict = another 409; invalid = 400 / 422 (not a root, bad type) or not the start card (409 root_not_start_card);
  * forbidden 403; not_found 404;
  * network = no answer.

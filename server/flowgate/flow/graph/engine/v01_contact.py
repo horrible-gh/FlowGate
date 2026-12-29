@@ -15,7 +15,8 @@ engine moves it.
   ) and the draft cards holding it take the new type. In a Graph Flow the root binding and the current run take the
   new id instead, and no definition changes: its start card keeps the kind it was confirmed with.
   ``is_start_card_document`` tells the one root of a Graph Flow that may be converted, ``conversion_blocking_code``
-  what going on in the Flow keeps it from being converted.
+  what going on in the Flow keeps it from being converted. In any other Flow only an unanswered question on the root
+  does (``open_question_code``).
 """
 from __future__ import annotations
 
@@ -115,6 +116,13 @@ def conversion_blocking_code(flow_id: str, root_doc_id: str) -> Optional[str]:
     from flowgate.flow.graph.run import root_conversion_guard
 
     return root_conversion_guard.blocking_code(flow_id, root_doc_id)
+
+
+def open_question_code(flow_id: str, root_doc_id: str) -> Optional[str]:
+    """The code of the unanswered question that keeps the root of a Flow no Graph owns from being converted, or None."""
+    from flowgate.flow.graph.run import root_conversion_guard
+
+    return root_conversion_guard.open_question_code(flow_id, root_doc_id)
 
 
 def follow_root_conversion(doc: Optional[dict], converted: Any, *, old_type: str, new_type: str,

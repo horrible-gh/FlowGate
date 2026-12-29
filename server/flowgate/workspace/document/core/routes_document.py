@@ -307,8 +307,8 @@ def convert_root_type(
     refuses it (409 ``flow_ai_running`` / ``flow_test_running`` / ``flow_merging`` / ``flow_question_open``). Another
     root document of such a Flow is not its start card's and is refused (409 ``root_not_start_card``).
     A Flow claimed by both engines is refused with the v0.1 flat 409 (``flow_ownership_conflict``)
-    before anything is rewritten. An unassigned Flow converts inside the Flow guard;
-    a v0.1 Flow and a document without a group convert exactly as before.
+    before anything is rewritten. An unassigned Flow converts inside the Flow guard, unless its root has an
+    unanswered question (409 ``flow_question_open``); a document without a group converts exactly as before.
     In that guard a Designer card line holding the root follows the new id.
     ``root_conversion.execute_root_conversion`` is the
     one entry point. Inside the guard it judges again, stages the new body file next to the original,
