@@ -277,9 +277,18 @@ def run_job(job_id: str) -> dict:
     return store.get_job(job_id)
 
 
+def _pass(clock, seconds: int) -> None:
+    """Move the time and let this server tell that it is alive, as it does every few seconds. The heartbeat's own thread
+    runs on real time: once it told a time of ``clock``, the next step would find the server dead."""
+    from flowgate.infra.git.locks import instance_registry
+
+    clock.advance(seconds)
+    instance_registry.heartbeat_once()
+
+
 def run_again(job_id: str, clock) -> dict:
     """The wait the job asked for is over: take it once more."""
-    clock.advance(120)
+    _pass(clock, 120)
     return run_job(job_id)
 
 
@@ -287,7 +296,7 @@ def recover_expired(clock) -> int:
     """The server was away until every job lease lapsed; the Sweeper judges what died. Returns the jobs it took."""
     from flowgate.delivery.gate.jobs import sweeper
 
-    clock.advance(3600)
+    _pass(clock, 3600)
     return sweeper.step_expired_leases()
 
 
