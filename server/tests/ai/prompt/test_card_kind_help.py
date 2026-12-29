@@ -20,6 +20,11 @@ PLACE_LINES = {
     "en": "Card position, tidy or undo request: read the canvas and cards/place before you answer.",
     "ja": "カードの位置・整理・元に戻す依頼: 回答する前にキャンバスとcards/placeを読みます。",
 }
+MENU_AND_BADGE = {
+    "ko": ("⇄ 버그로 전환", "⇄ 요구사항으로 전환", "요구사항 ▾", "버그 ▾"),
+    "en": ("⇄ Switch to Bug", "⇄ Switch to Requirement", "Requirement ▾", "Bug ▾"),
+    "ja": ("⇄ バグに切り替え", "⇄ 要件に切り替え", "要件 ▾", "バグ ▾"),
+}
 
 
 @pytest.mark.parametrize("can_write", [False, True])
@@ -44,7 +49,12 @@ def test_cards_state_names_the_conversion_address_the_rule_and_the_marker(locale
     assert item["request"]["root_kind"] == "{{route:cards.root_kind}}"
     judgement = item["request"]["kind_judgement"]
     assert 'suggest="R|B|none"-->' in judgement and "<!--fg-kind-choice doc=" in judgement and "root_kind" in judgement
-    assert "chat_read_mode_forbidden" in item["response"] and "flow_owned_by_graph" in item["errors"]
+    assert "chat_read_mode_forbidden" in item["response"]
+    assert all(name in item["response"] for name in MENU_AND_BADGE[locale])
+    assert all(code in item["errors"] for code in (
+        "flow_ai_running", "flow_test_running", "flow_merging", "flow_question_open"))
+    assert "flow_owned_by_graph" not in item["errors"]
+    assert not any(word in judgement for word in ("확정", "confirmed", "確定"))
     assert content["request"]["root_kind"] == f"POST https://example.invalid/flowgate/api/v2/chat/flows/{FLOW}/root-kind"
 
 
