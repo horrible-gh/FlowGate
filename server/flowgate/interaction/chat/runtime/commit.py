@@ -11,13 +11,13 @@ anything -- the chat stays a chat:
 1. The AI names the commit message. A chat AI that changed source sends
    ``commit_message`` with its reply turn (the worker turn route, or the API worker's
    ``send_chat_reply`` tool); :func:`receive_message` reads it once per request and
-   :func:`record_message` keeps it on the live run. A person who
-   wrote a commit message style gets the AI's message as it was written, its lines included.
+   :func:`record_message` keeps it on the live run. A project with
+   a commit message style gets the AI's message as it was written, its lines included.
    this is enforced, not asked. An edit-mode chat reply that
    arrives without a message while the worktree holds changes the run end would commit
    is refused (422 ``commit_message_required``, :func:`message_required_paths`), dry runs
    included. The AI resends with a message; nothing is registered meanwhile. A message in the
-   person's style that holds a control character is refused the same way
+   project's style that holds a control character is refused the same way
    (422 ``invalid_commit_message``, :func:`message_problem`).
 2. When an edit-mode chat run ends (its token held ``source_access=read_write``),
    FlowGate commits the group worktree (:func:`commit_on_finalize`) with that message.
@@ -142,12 +142,12 @@ class ReceivedMessage:
 
 
 def receive_message(token: Optional[dict], raw: Optional[str]) -> ReceivedMessage:
-    """What the call of ``token`` sent, by the style its person has now. With a style the lines stay as they are; a
+    """What the call of ``token`` sent, by the style its project has now. With a style the lines stay as they are; a
     long one is cut like the other one, one with a control character is not taken (``problem``).
 
     Read once per request: the check before the reply is stored and the record after it get the same answer, whatever
-    the person changes in between."""
-    style = ai_run_ports.chat_commit_style((token or {}).get("issued_to"))
+    is saved in between."""
+    style = ai_run_ports.project_commit_style((token or {}).get("project"))
     if not style:
         return ReceivedMessage(normalize_message(raw), "")
     if commit_style.has_control(raw):

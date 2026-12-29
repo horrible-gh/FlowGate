@@ -96,7 +96,7 @@ class WorktreeCommitBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     message: str
-    # The message is the AI's, written in the person's commit message style: its lines are kept.
+    # The message is the AI's, written in the project's commit message style: its lines are kept.
     styled: bool = False
     worktree_token: str | None = None
     index_token: str | None = None
@@ -160,7 +160,7 @@ def post_group_commit_suggest(group_id: str, body: CommitSuggestBody | None = No
     from flowgate.delivery.gate.merge import commit_suggest
     try:
         return {"ok": True, "result": commit_suggest.suggest(
-            group_id, provider_id=body.provider_id if body else None, user_id=user["user_id"])}
+            group_id, provider_id=body.provider_id if body else None)}
     except GitServiceError as exc:
         return _manual_guard(exc)
 
@@ -201,8 +201,7 @@ def post_git_execution(group_id: str, body: GitExecutionBody, user=Depends(get_c
         return _error_response(422, "invalid_request_id", "request_id must be a UUID")
     from flowgate.infra.git import execution
     try:
-        return {"ok": True, "result": {"execution": execution.start(
-            group_id, user_id=user["user_id"], **body.model_dump())}}
+        return {"ok": True, "result": {"execution": execution.start(group_id, **body.model_dump())}}
     except GitServiceError as exc:
         return _manual_guard(exc)
 

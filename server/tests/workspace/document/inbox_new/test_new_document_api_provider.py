@@ -1,5 +1,5 @@
 """The first registration of a report by an API provider, from the tool it is offered to the stored document: the tool
-tells how to write the commit message, and the message it sends is taken the way the person's setting says."""
+tells how to write the commit message, and the message it sends is taken the way the project's setting says."""
 import pytest
 
 from flowgate.shared import commit_style
@@ -37,8 +37,8 @@ def test_a_default_message_is_asked_for_and_stored(report_step, api_author):
     assert row["commit_message"] == COMMIT and commit_style.MARK not in row["meta"]
 
 
-def test_a_message_in_the_persons_style_is_asked_for_and_stored_with_its_lines(report_step, api_author):
-    commit_styles.write(report_step.owner)
+def test_a_message_in_the_projects_style_is_asked_for_and_stored_with_its_lines(report_step, api_author):
+    commit_styles.write(report_step.flow)
 
     run = api_author.register(report_step, {**DOCUMENT, "commit_message": MESSAGE})
 
@@ -51,7 +51,7 @@ def test_a_message_in_the_persons_style_is_asked_for_and_stored_with_its_lines(r
 def test_a_report_sent_without_a_message_is_refused_and_taken_when_it_is_sent_again(
         report_step, api_author, styled, message):
     if styled:
-        commit_styles.write(report_step.owner)
+        commit_styles.write(report_step.flow)
 
     run = api_author.register(report_step, DOCUMENT, {**DOCUMENT, "commit_message": message})
 

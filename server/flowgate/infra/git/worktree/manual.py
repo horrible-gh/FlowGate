@@ -453,7 +453,7 @@ def commit(group_id: str, *, message, styled: bool = False, worktree_token: str 
            index_token: str | None = None, before_commit=None) -> dict:
     """Commit exactly the index. Never stages, unstages, absorbs, merges or pushes.
 
-    ``styled``: the AI wrote ``message`` in the person's commit message style, so its lines are kept; any other
+    ``styled``: the AI wrote ``message`` in the project's commit message style, so its lines are kept; any other
     message is one line."""
     subject, body = _styled_message(message) if styled else (_commit_subject(message), "")
     with mutation_context(group_id) as (_, cfg, _, root):

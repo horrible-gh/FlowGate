@@ -75,13 +75,13 @@ _CHAT_COMMAND_WITHHELD = "chat_command_capability_required"
 
 
 def _chat_reply_tool(run: Optional[dict] = None) -> dict:
-    """The reply tool of one call. A person who wrote a commit message style is given that style for commit_message."""
+    """The reply tool of one call. In a project with a commit message style commit_message is told as that style."""
     run = run or {}
-    schema, style = _CHAT_TOOL_SCHEMA, ai_run_ports.chat_commit_style(run.get("issued_to"))
+    schema, style = _CHAT_TOOL_SCHEMA, ai_run_ports.project_commit_style(run.get("project_id"))
     if style:
         locale = run.get("continuation_locale") or run.get("locale")
         message = {"type": "string", "description": (
-            f"The commit message, written in the user's style under {commit_style.heading(locale)} below. Required "
+            f"The commit message, written in this project's style under {commit_style.heading(locale)} below. Required "
             "whenever the flow's worktree holds uncommitted changes (for example after you changed source files): "
             "without it the reply is refused with 422 commit_message_required. FlowGate commits the worktree with it "
             "when this chat ends. Leave it out only when there is nothing to commit.\n\n"

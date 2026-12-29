@@ -19,6 +19,7 @@ import type {
   MemberCandidate,
   PolicyResource,
   ProjectAccess,
+  ProjectCommitMessage,
   ProjectCreatePolicy,
   ProjectDirectMember,
   ProjectGitConfigView,
@@ -467,12 +468,12 @@ export const deletePersonalAgent = (id: string) =>
   call(() => deleteRequest<unknown>(personalAgent(id)), 'action_failed')
 
 // ── Project lookup · project selection and its all-projects table (D §2.3/§2.4/§2.8) ──────
-// Three existing GETs and nothing else: the project list (status=all; the "활성" filter is the
-// screen's own display rule, not a server permission filter), one project's storage Root and one
-// project's Git config. No settings / paths GET, no /system/settings/storage-root, no legacy
-// /projects · /list/projects, and no write of any kind (settings / paths PATCH, storage migrate,
-// Git PUT / DELETE / test-connection / provision / reconnect / finalize). The answers are returned
-// as sent; the views check their shape.
+// Four existing GETs: the project list (status=all; the "활성" filter is the screen's own display
+// rule, not a server permission filter), one project's storage Root, its Git config and its settings
+// (for the commit message style). The one write is the PATCH of that style, the changed field only.
+// No paths GET, no /system/settings/storage-root, no legacy /projects · /list/projects, and no other
+// write (other settings / paths PATCH, storage migrate, Git PUT / DELETE / test-connection /
+// provision / reconnect / finalize). The answers are returned as sent; the views check their shape.
 
 export const listAllProjects = async () =>
   (await call(() => getRequest<{ projects?: unknown } | null>(`${API}/projects`, { status: 'all' }), 'load_failed'))?.projects
@@ -482,6 +483,16 @@ export const getProjectStorageRoot = (id: string) =>
 
 export const getProjectGitConfig = (id: string) =>
   call(() => getRequest<ProjectGitConfigView>(`${project(id)}/git/config`), 'load_failed')
+
+export const getProjectCommitMessage = (id: string) =>
+  call(() => getRequest<ProjectCommitMessage>(`${project(id)}/settings`), 'load_failed')
+
+export const updateProjectCommitMessage = (id: string, changes: Partial<ProjectCommitMessage>) => {
+  const body: Partial<ProjectCommitMessage> = {}
+  if (changes.commit_message_mode !== undefined) body.commit_message_mode = changes.commit_message_mode
+  if (changes.commit_message_style !== undefined) body.commit_message_style = changes.commit_message_style
+  return call(() => patchRequest<ProjectCommitMessage>(`${project(id)}/settings`, body), 'save_failed')
+}
 
 // ── System › "보안" (mockup 14) ───────────────────────────────────────────────────
 

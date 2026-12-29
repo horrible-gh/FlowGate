@@ -101,10 +101,9 @@ def latest(group_id):
     return view(max(active or rows, key=lambda j: _json(j.get("payload")).get("sequence", 0))) if rows else None
 
 
-def start(group_id, *, scope, target=None, message="", styled=False, provider_id=None, user_id=None,
+def start(group_id, *, scope, target=None, message="", styled=False, provider_id=None,
           paths=None, all=False, request_id, resume_from=None, commit_remaining=False):
-    """``user_id``: who started it; an AI-written message follows this person's commit message style. ``styled``:
-    ``message`` is such a message already."""
+    """``styled``: ``message`` is the AI's already, written in the project's commit message style."""
     if scope not in STEPS or bool(paths is not None) == bool(all) or (paths is not None and not paths):
         raise GitServiceError(422, "invalid_request", "Choose a scope and files")
     project_id = gs._project_of_group(group_id)
@@ -156,7 +155,7 @@ def start(group_id, *, scope, target=None, message="", styled=False, provider_id
         if scope != "commit" and not target:
             target = manual_merge.merge_view(group_id)["default_target"]
         payload = dict(scope=scope, target=target, steps=STEPS[scope], message=message,
-            styled=styled, provider_id=provider_id, user_id=user_id, selection={"paths": paths} if paths is not None else {"all": True},
+            styled=styled, provider_id=provider_id, selection={"paths": paths} if paths is not None else {"all": True},
             worktree_token=state["worktree_token"], completed=completed, skipped=skipped,
             skipped_detail=skipped_detail, retry_sync=retry_sync, merged_id=merged_id,
             sequence=max((_json(j.get("payload")).get("sequence", 0) for j in rows), default=0)+1)
@@ -231,7 +230,7 @@ def _commit(ctx, p, ev):
         if not message.strip():
             if not p.get("provider_id"):
                 _fail("commit_message_required")
-            suggestion = commit_suggest.suggest(gid, provider_id=p["provider_id"], user_id=p.get("user_id"))
+            suggestion = commit_suggest.suggest(gid, provider_id=p["provider_id"])
             if suggestion["index_token"] != state["index_token"]:
                 _fail("worktree_changed")
             message, styled = suggestion["suggested"], bool(suggestion.get("styled"))

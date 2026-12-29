@@ -65,7 +65,7 @@ class NewSubmission:
     title_override: Optional[str] = None
     commit_message_raw: str = ""
     commit_message_draft: Optional[str] = None
-    commit_message_styled: bool = False         # check_content: received with the person's commit message style
+    commit_message_styled: bool = False         # check_content: received with the project's commit message style
     token_rec: dict = field(default_factory=dict)
     actor_user_id: str = ""
     # check_document
@@ -387,7 +387,7 @@ def check_content(new: NewSubmission, request: Request, body: dict) -> Optional[
     if doc_type.upper() == "TR":
         from flowgate.delivery.report.commit import commit_message as tr_commit_message
         from flowgate.shared import ai_run_ports
-        style = ai_run_ports.chat_commit_style(token_rec.get("issued_to"))
+        style = ai_run_ports.project_commit_style(group["project_id"])
         check = tr_commit_message.validate_styled if style else tr_commit_message.validate
         new.commit_message_styled = bool(style)
         try:

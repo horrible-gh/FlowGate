@@ -46,7 +46,7 @@ def _tr_commit_type(group_id: Optional[str]) -> str:
 
 
 def commit_text(doc: dict) -> str:
-    """What the commit of the TR says: the whole message when it was received with the person's commit message style,
+    """What the commit of the TR says: the whole message when it was received with the project's commit message style,
     as it was written; else :func:`commit_subject`."""
     return _styled_message(doc) or commit_subject(doc)
 

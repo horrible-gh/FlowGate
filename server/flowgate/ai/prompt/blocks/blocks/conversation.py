@@ -79,7 +79,7 @@ def conversation_turn_submission_lines(*, api_base, doc_id, raw_token, token_id,
         lines += [
             "",
             "If you changed source files in this chat, put the commit message in commit_message:",
-            (f"written in the user's style under {style_rules.heading(locale)} below. Do not commit yourself: when this chat"
+            (f"written in this project's style under {style_rules.heading(locale)} below. Do not commit yourself: when this chat"
              if commit_style else
              "English, `type(scope): summary`, one line. Do not commit yourself: when this chat"),
             "ends FlowGate commits the flow's worktree with that message and writes the result",
@@ -126,7 +126,7 @@ def conversation_turn_brief(*, api_base, doc_id, raw_token, token_id,
     if can_write:
         lines += [
             "If the worktree has uncommitted changes (including earlier edits), commit_message is required:",
-            (f"written in the user's style under {style_rules.heading(locale)} below." if commit_style else
+            (f"written in this project's style under {style_rules.heading(locale)} below." if commit_style else
              "one English line, type(scope): summary.")
             + " Do not commit yourself; FlowGate commits when this chat ends.",
             "422 commit_message_required registers nothing, even in dry_run; resend with commit_message.",

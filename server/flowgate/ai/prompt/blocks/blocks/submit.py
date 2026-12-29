@@ -25,7 +25,7 @@ _TR_COMMIT_MESSAGE: dict[str, str] = {
     ),
 }
 
-# The same for a person who wrote a commit message style; the style follows in its own section.
+# The same for a project with a commit message style; the style follows in its own section.
 _TR_COMMIT_MESSAGE_STYLED: dict[str, str] = {
     "ko": (
         "TR을 edit로 제출할 때도 commit_message를 아래 {heading}에 맞춰 넣으십시오. "
@@ -133,7 +133,7 @@ REMOTE_CLI_Q_ANSWER_TRANSPORT: dict[str, str] = {
 
 
 def tr_commit_style(style: str, locale: str = "ko") -> str:
-    """The TR commit message rule of a person who wrote a style, with the style."""
+    """The TR commit message rule of a project with a style, with the style."""
     rule = _TR_COMMIT_MESSAGE_STYLED[locale].format(heading=commit_style.heading(locale))
     return f"{rule}\n{commit_style.section(style, locale)}"
 

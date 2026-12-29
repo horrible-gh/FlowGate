@@ -246,7 +246,7 @@ def _compact_chat_mention(
     self_check = brief("cards.case_self_check", api_base, raw_token) \
         if in_app and cards and mode != "chat.read" else ""
     # The template names no commit message format of its own.
-    style = ai_run_ports.chat_commit_style(token.get("issued_to")) if can_write else ""
+    style = ai_run_ports.project_commit_style(token.get("project")) if can_write else ""
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
@@ -410,7 +410,7 @@ def build_conversation_mention(
     lines += conversation_turn_brief(
         api_base=api_base, doc_id=doc_id, raw_token=raw_token, token_id=token_id,
         payload_lines=payload_lines, can_write=can_write, provider=provider,
-        commit_style=ai_run_ports.chat_commit_style(user_id), locale=_locale(locale),
+        commit_style=ai_run_ports.project_commit_style(project), locale=_locale(locale),
     )
     for section in _chat_lookup_sections(
         base=api_base, raw_token=raw_token, project=project, group_name=group_name,

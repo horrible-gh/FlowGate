@@ -9,7 +9,7 @@ import { PROJECT_ACTIONS, wireBlock } from '@testkit/seed/shared/permissions/cap
 import { apiFake } from '@testkit/network/apiFake'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
-import { GIT, LIST, ROOT, projectState, resetProjectState, seedProjectSettingsAccess, serveProjects } from '@testkit/seed/features/settings/projectReplies'
+import { GIT, LIST, ROOT, projectState, resetProjectState, seedProjectSettingsAccess, SETTINGS, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
 // The Project selection area with its all-projects table, and the General / Storage paths / Git sections on the
 // real /app router. Only the transport is replaced; every read is recorded so each screen's request list is checked.
@@ -130,10 +130,10 @@ describe('the project selection', () => {
     expect(requests()).toEqual([LIST, ROOT('p1')])
   })
 
-  it('the git section reads only the git config of that project', async () => {
+  it('the git section reads only the git config and the commit message style of that project', async () => {
     const w = await open('/settings/project/p1/git')
     await waitFor(w, '[data-testid="git-repo-url"]')
-    expect(requests()).toEqual([LIST, GIT('p1')])
+    expect(requests()).toEqual([LIST, SETTINGS('p1'), GIT('p1')])
   })
 
   it.each(['general', 'paths', 'git'])('an unknown project shows not-found for %s and reads no detail', async (section) => {

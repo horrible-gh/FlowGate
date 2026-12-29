@@ -215,8 +215,6 @@ export function createConversationSourceFake(init: Partial<ConversationFakeData>
       if ('card_followup_limit' in patch) data.settings.cardFollowupLimit = patch.card_followup_limit as number | null
       if ('case_self_check_auto_approve' in patch) data.settings.caseSelfCheckAutoApprove = patch.case_self_check_auto_approve as boolean
       if (patch.edge_context_level) data.settings.edgeContextLevel = patch.edge_context_level as ChatSettings['edgeContextLevel']
-      if (patch.commit_message_mode) data.settings.commitMessageMode = patch.commit_message_mode as ChatSettings['commitMessageMode']
-      if ('commit_message_style' in patch) data.settings.commitMessageStyle = patch.commit_message_style as string
       return { ...data.settings, sourceAccessScope: scope ?? null }
     },
     issueChatMention: async (chatId) => `@mention ${chatId}`,

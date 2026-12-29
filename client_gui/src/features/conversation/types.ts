@@ -628,9 +628,6 @@ export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
 export type EdgeLevel = 'base' | 'low' | 'mid' | 'high'
 export const EDGE_LEVELS: readonly EdgeLevel[] = ['base', 'low', 'mid', 'high']
 
-/** 'default' = `type(scope): summary`, 'custom' = in the style I wrote. */
-export type CommitMessageMode = 'default' | 'custom'
-
 /** GET/PATCH /me/chat-settings. */
 export interface ChatSettings {
   /** Mine, one value each (null = default): chat timeout, command timeout, card follow-up limit. */
@@ -655,11 +652,6 @@ export interface ChatSettings {
   edgeContextLevel?: EdgeLevel
   /** The server's name of the edge level setting, the same in every language; null / absent = the server gave none. */
   edgeContextName?: string | null
-  /** Mine: how the AI writes commit messages (absent = default), the style I wrote and its longest length. The style
-   *  is kept while the default is picked. */
-  commitMessageMode?: CommitMessageMode
-  commitMessageStyle?: string
-  commitMessageStyleMax?: number
   /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
   providerId?: string | null
 }
@@ -696,8 +688,6 @@ export interface ChatSettingsPatch {
   command_policy?: CommandPolicy
   case_self_check_auto_approve?: boolean
   edge_context_level?: EdgeLevel
-  commit_message_mode?: CommitMessageMode
-  commit_message_style?: string
   /** The Flow's AI; needs the Flow scope. */
   provider_id?: string | null
 }

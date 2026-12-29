@@ -1,4 +1,4 @@
-"""Commit messages written in a person's own style: what is kept, what is refused and how a prompt carries the style."""
+"""Commit messages written in a project's own style: what is kept, what is refused and how a prompt carries the style."""
 import json
 
 import pytest

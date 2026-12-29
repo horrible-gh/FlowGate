@@ -21,10 +21,10 @@ const pressed = (wrapper: VueWrapper) => buttons(wrapper).filter((b) => b.attrib
 const saves = (wrapper: VueWrapper) => (wrapper.emitted('save') ?? []) as [Record<string, unknown>, (ok: boolean) => void][]
 
 describe('edge level row', () => {
-  it('is the last row but one of the Conversation tab: the server name and four buttons, weakest first', async () => {
+  it('is the last row of the Conversation tab: the server name and four buttons, weakest first', async () => {
     const wrapper = await openWindow()
     const rows = wrapper.findAll('[data-test="conv-chat-settings"] > *')
-    const row = rows[rows.length - 2]!
+    const row = rows[rows.length - 1]!
     expect(row.attributes('data-test')).toBe('conv-setting-edge-row')
     expect(row.find('.csx-label').text()).toBe(NAME)
     expect(row.find('b').exists()).toBe(false)

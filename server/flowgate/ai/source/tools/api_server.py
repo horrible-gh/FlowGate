@@ -275,21 +275,21 @@ def writes_tr(run: dict) -> bool:
     return _is_tr_new(run)
 
 
-# What commit_message is told as when the person of the run wrote a style of their own.
+# What commit_message is told as when the project of the run has a style of its own.
 _STYLED_MESSAGE_RULES = {
-    "new": ("TR: the commit message in the user's style under {heading} below. Required for a TR; ignored for other "
-            "document types."),
-    "edit": ("TR edit: the commit message in the user's style under {heading} below. Required unless a valid saved "
+    "new": ("TR: the commit message in this project's style under {heading} below. Required for a TR; ignored for "
+            "other document types."),
+    "edit": ("TR edit: the commit message in this project's style under {heading} below. Required unless a valid saved "
              "message exists. Rejected for other document types."),
 }
 
 
 def register_schema(run: dict, scope: str, schema: dict | None = None) -> dict:
     """The registration schema of ``scope`` (``schema``: another one for the same scope), with the commit message style
-    of the run's person in place of the default format."""
+    of the run's project in place of the default format."""
     schema = schema or REGISTER_SCHEMAS[scope]
     rule = _STYLED_MESSAGE_RULES.get(scope)
-    style = ai_run_ports.chat_commit_style(run.get("issued_to")) if rule else ""
+    style = ai_run_ports.project_commit_style(run.get("project_id")) if rule else ""
     if not style:
         return schema
     locale = run.get("continuation_locale") or run.get("locale")
