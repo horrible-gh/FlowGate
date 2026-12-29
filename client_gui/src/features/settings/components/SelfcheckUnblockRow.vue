@@ -29,6 +29,10 @@
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.run.unblock.title') }}</h2></template>
       <div class="sur-body" data-testid="unblock-dialog">
         <p class="sur-lead" data-testid="unblock-not-listed">{{ t('gui.settings.run.unblock.not_listed') }}</p>
+        <div class="sur-scope" data-testid="unblock-scope">
+          <span v-for="place in APPLIES" :key="place" class="sur-chip on"><span aria-hidden="true">✓ </span>{{ t(`gui.settings.run.unblock.scope.${place}`) }}</span>
+          <span class="sur-chip">{{ t('gui.settings.run.unblock.scope.edit') }}</span>
+        </div>
         <p class="sur-sub">{{ t('gui.settings.run.unblock.applies') }}</p>
         <div class="sur-bar">
           <div class="sur-tabs" role="tablist">
@@ -45,6 +49,7 @@
             <header class="sur-ghead">
               <strong><span v-if="group.locked" aria-hidden="true">🔒 </span>{{ groupLabel(group.id) }}</strong>
               <span class="sur-gcount">{{ group.locked ? t('gui.settings.run.unblock.locked') : `${group.open} / ${group.all}` }}</span>
+              <span v-if="group.mark" class="sur-mark" data-testid="unblock-group-mark">{{ t(`gui.settings.run.unblock.marks.${group.mark}`) }}</span>
               <button v-if="!group.locked && !needle" type="button" class="fgs-btn ghost sm sur-bulk" data-testid="unblock-bulk"
                 @click="bulk(group.id, group.open < group.all)">
                 {{ group.open < group.all ? t('gui.settings.run.unblock.open_all') : t('gui.settings.run.unblock.close_all') }}
@@ -62,7 +67,7 @@
                 :title="nameTitle(group.locked, name)"
                 :data-name="name"
                 @click="toggle(name)"
-              ><span v-if="picked.has(name)" aria-hidden="true">✓ </span>{{ name }}</button>
+              ><span v-if="picked.has(name)" aria-hidden="true">✓ </span>{{ name }}<span v-if="!group.mark && marks[name]" class="sur-mark">{{ t(`gui.settings.run.unblock.marks.${marks[name]}`) }}</span></button>
             </div>
           </section>
           <p v-if="!shown.length" class="sur-empty" data-testid="unblock-empty">
@@ -81,18 +86,23 @@
 </template>
 
 <script setup lang="ts">
-// System › AI execution › Self-check › Unblock. Self-check (and a Case's execution command) refuses 96 program
-// names; this line unblocks some of them for this deployment without touching the server source. The line itself is
-// one button whatever the number unblocked ("32unblocked · Run on demand 2 · Pick ▸"); the dialog lists the 96 names by
-// group — press a name to unblock it, press again to block it, [모두 풀기] for a whole group. Shells, privilege tools
-// and programs that run another program are locked (🔒): the server refuses them as well. A program that is not in
-// the list was never blocked by name, which the dialog says first. Every press is saved at once (the screen has no
-// save button); presses made while a save is out are sent together when it returns, and a refused save puts the
-// list back as the server has it.
+// System › Command execution › Blocked commands. Self-check, a Case's execution command and a chat in execute mode
+// refuse the listed program names; this line unblocks some of them for this deployment without touching the server
+// source. The line itself is one button whatever the number unblocked ("32unblocked · Run on demand 2 · Pick ▸"); the
+// dialog lists the names by group — press a name to unblock it, press again to block it, [모두 풀기] for a whole group.
+// Shells, privilege tools and programs that run another program are locked (🔒): the server refuses them as well. A
+// program that is not in the list needs no registration, which the dialog says first. Every press is saved at once (the
+// screen has no save button); presses made while a save is out are sent together when it returns, and a refused save
+// puts the list back as the server has it.
+// Execute mode has rules of its own: the server sends the names it alone refuses (two locked groups at the end) and
+// the listed names it treats differently (marks). Neither is part of the deny list or of what is saved.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModalShell from '@/components/ui/ModalShell.vue'
-import type { RuntimeItem } from '../systemRuntimeApi'
+import type { DenyGroup, ExecuteMark, RuntimeItem } from '../systemRuntimeApi'
+
+/** Where the list applies; a chat in edit mode keeps its own fixed list. */
+const APPLIES = ['selfcheck', 'case', 'execute'] as const
 
 const props = withDefaults(
   defineProps<{
@@ -112,7 +122,18 @@ const { t, te } = useI18n()
 const parse = (text: unknown) => new Set(String(text ?? '').split(',').map((name) => name.trim()).filter(Boolean))
 const textOf = (names: Iterable<string>) => [...names].sort().join(',')
 
-const groups = computed(() => props.item.groups ?? [])
+type ListedGroup = DenyGroup & { mark?: ExecuteMark | 'only' }
+
+const marks = computed<Partial<Record<string, ExecuteMark>>>(() => props.item.execute_marks ?? {})
+/** The mark every name of a group shares: shown once in its head instead of on each name. */
+function sharedMark(names: string[]): ExecuteMark | undefined {
+  const first = marks.value[names[0] ?? '']
+  return names.every((name) => marks.value[name] === first) ? first : undefined
+}
+const groups = computed<ListedGroup[]>(() => [
+  ...(props.item.groups ?? []).map((group) => ({ ...group, mark: sharedMark(group.names) })),
+  ...(props.item.execute_groups ?? []).map((group) => ({ ...group, locked: true, mark: 'only' as const })),
+])
 const fetchSet = computed(() => new Set(props.item.fetch_and_run ?? []))
 const lockedNames = computed(() => new Set(groups.value.filter((group) => group.locked).flatMap((group) => group.names)))
 const total = computed(() => groups.value.reduce((sum, group) => sum + group.names.length, 0))
@@ -169,6 +190,7 @@ const shown = computed(() => groups.value
   .map((group) => ({
     id: group.id,
     locked: group.locked,
+    mark: group.mark,
     all: group.names.length,
     open: group.names.filter((name) => picked.value.has(name)).length,
     names: group.names.filter((name) =>
@@ -199,6 +221,9 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 .sur-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 22px 0; }
 .sur-lead { margin: 0; padding: 8px 11px; border: 1px solid var(--fg2-theme-info-line, #2b5a86); border-radius: 8px; background: var(--fg2-theme-panel, #10283f); color: var(--fg2-theme-text, #d5e8fb); font-size: 13px; }
 .sur-sub { margin: 0; color: var(--fg2-theme-muted, #94a8c0); font-size: 12px; line-height: 1.45; }
+.sur-scope { display: flex; flex-wrap: wrap; gap: 6px; }
+.sur-chip { padding: 3px 10px; border: 1px var(--fg2-theme-solid, dashed) var(--fg2-theme-line-strong, #38516e); border-radius: 13px; color: var(--fg2-theme-muted, #94a8c0); font-size: 12px; line-height: 1.5; }
+.sur-chip.on { border: 1px solid var(--fg2-theme-ok-line, #19665c); background: var(--fg2-theme-ok-bg, #0d3735); color: var(--fg2-theme-ok, #74e1c5); }
 .sur-bar { display: flex; align-items: center; gap: 10px; }
 .sur-tabs { display: inline-flex; border: 1px solid var(--fg2-theme-line-strong, #2b415a); border-radius: 8px; overflow: hidden; flex: none; }
 .sur-tab { padding: 6px 12px; border: 0; background: transparent; color: var(--fg2-theme-muted, #94a8c0); font: inherit; font-size: var(--fg2-theme-fs-body, 12.5px); cursor: pointer; }
@@ -210,6 +235,8 @@ function nameTitle(locked: boolean, name: string): string | undefined {
 .sur-ghead { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-bottom: 6px; }
 .sur-ghead strong { font-size: var(--fg2-theme-fs-body, 12.5px); color: var(--fg2-theme-text, #ebf3fe); }
 .sur-gcount { color: var(--fg2-theme-muted, #7f95ad); font-size: 12px; }
+.sur-mark { padding: 0 6px; border: 1px solid var(--fg2-theme-info-line, #2f5a9a); border-radius: 6px; color: var(--fg2-status-info-fg, #9cc0f5); font: 11px/1.5 system-ui, sans-serif; white-space: nowrap; }
+.sur-name .sur-mark { margin-left: 5px; padding: 0; border: 0; }
 .sur-bulk { margin-left: auto; min-height: 26px; padding: 3px 9px; }
 .sur-names { display: flex; flex-wrap: wrap; gap: 5px; }
 .sur-name { padding: 3px 9px; border: 1px solid var(--fg2-theme-line-strong, #2b415a); border-radius: 13px; background: var(--fg2-btn, #0d1d30); color: var(--fg2-theme-text-2, #c3d3e6); cursor: pointer;

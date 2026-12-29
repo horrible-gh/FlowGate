@@ -254,6 +254,12 @@ def _edge_handlers() -> dict:
     }
 
 
+def _settings_handlers() -> dict:
+    """What the System settings screens show about the chat."""
+    from flowgate.interaction.chat.session import command_policy
+    return {ai_run_ports.CHAT_EXECUTE_MODE_VIEW: command_policy.execute_mode_view}
+
+
 def register() -> None:
     """Connect every Conversation handler to its port (idempotent)."""
     from flowgate.flow.graph.ports import first_names_hooks
@@ -266,7 +272,7 @@ def register() -> None:
     card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
-    for name, handler in _edge_handlers().items():
+    for name, handler in {**_edge_handlers(), **_settings_handlers()}.items():
         ai_run_ports.register(name, handler)
 
 
@@ -279,7 +285,7 @@ def unregister() -> None:
     card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
-    for name in _edge_handlers():
+    for name in (*_edge_handlers(), *_settings_handlers()):
         ai_run_ports.unregister(name)
 
 

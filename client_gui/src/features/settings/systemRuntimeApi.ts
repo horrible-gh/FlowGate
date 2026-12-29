@@ -19,6 +19,15 @@ export interface DenyGroup {
   names: string[]
 }
 
+/** Names refused by a chat in execute mode only; they are not on the deny list and cannot be unblocked. */
+export interface ExecuteGroup {
+  id: string
+  names: string[]
+}
+
+/** How execute mode treats a listed name: refused although unblocked, git reads only, runs although blocked. */
+export type ExecuteMark = 'always_blocked' | 'read_only' | 'always_runs'
+
 export interface RuntimeItem {
   key: string
   /** `names` = program names as "a,b,c" (selfcheck_unblocked). */
@@ -30,6 +39,9 @@ export interface RuntimeItem {
   /** selfcheck_unblocked only: the whole deny list, and the names that fetch and run a package once unblocked. */
   groups?: DenyGroup[]
   fetch_and_run?: string[]
+  /** selfcheck_unblocked only: what a chat in execute mode does beside that list. */
+  execute_groups?: ExecuteGroup[]
+  execute_marks?: Record<string, ExecuteMark>
 }
 
 export interface StartupItem {
