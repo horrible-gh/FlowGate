@@ -179,12 +179,13 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     for (const old of stale) forgetFailedSend(old.localId)
     const list = stale.length ? all.filter((p) => !stale.includes(p)) : all
     const item: PendingTurn = same
-      ? { ...same, failed: false, failure: null, ...(hold.snapshot ? { draftStamp: hold.snapshot.draftStamp ?? null } : {}) }
+      ? { ...same, failed: false, failure: null, ...(hold.snapshot ? { draftStamp: hold.snapshot.draftStamp ?? null, quickPresses: hold.snapshot.quickPresses } : {}) }
       : { localId: '', idempotencyKey: '', body, basedOnSeq: 0, createdAt: new Date().toISOString(), failed: false,
           providerId: hold.providerId, ...(hold.providerOrigin ? { providerOrigin: hold.providerOrigin } : {}),
           sendAction: hold.sendAction, createIntentId: hold.createIntentId,
           ...(hold.images?.length ? { images: [...hold.images] } : {}), ...(hold.texts?.length ? { texts: [...hold.texts] } : {}), ...(hold.audio ? { audio: hold.audio } : {}),
-          ...(hold.snapshot?.draftStamp ? { draftStamp: hold.snapshot.draftStamp } : {}) }
+          ...(hold.snapshot?.draftStamp ? { draftStamp: hold.snapshot.draftStamp } : {}),
+          ...(hold.snapshot?.quickPresses ? { quickPresses: hold.snapshot.quickPresses } : {}) }
     if (!same) item.localId = item.idempotencyKey = newIdempotencyKey()
     // Its chat may be made and not opened: the message then waits there with what the input sent. Tried again from its
     // bubble it has left the input for good.

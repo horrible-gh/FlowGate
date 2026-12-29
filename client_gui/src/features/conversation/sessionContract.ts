@@ -291,6 +291,8 @@ export interface ConversationSession {
    * timeline shows the first messages held for it (holdFirstSend).
    */
   showDraft(intentId: string | null): void
+  /** The messages of this draft owner (a chat, or a new chat not made yet) the server has not stored yet. */
+  unsentOf(owner: DraftOwner): readonly PendingTurn[]
   /**
    * shows the first message of a new chat at once — before its chat is created — as a bubble
    * marked Sending, and keeps it in this browser until the server answers (F5). Keyed by user x Flow x draft intent;
@@ -388,6 +390,8 @@ export interface ResentMessage {
   stamp: string | null
   /** What the input sent; absent after a reload. */
   snapshot?: DraftSendSnapshot
+  /** The once quick messages that went with it; absent after a reload. */
+  quickPresses?: Readonly<Record<number, number>>
 }
 
 export interface ConversationSessionOptions {

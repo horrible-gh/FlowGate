@@ -39,8 +39,8 @@ export interface DraftSendSnapshot {
   draftStamp?: string | null
   /** ids of the quick messages that were on and went with it. */
   quickIds?: number[]
-  /** The composer's count of quick message presses at the send: tells a button turned on again since. */
-  quickPress?: number
+  /** The once ones of them, each with the press that had turned it on: tells a button turned on again since. */
+  quickPresses?: Readonly<Record<number, number>>
   createIntentId?: string
   createdChatId?: string
 }

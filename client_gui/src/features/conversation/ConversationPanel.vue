@@ -158,6 +158,7 @@
       :run-starting="state.runId === 'starting'"
       :unsent-image-ids="unsentImageIds"
       :unsent-text-ids="unsentTextIds"
+      :unsent-of="session.unsentOf"
       :turns="state.turns"
       :cancelling="state.cancelling"
       :stop-state="stopState"

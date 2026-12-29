@@ -2,7 +2,7 @@
 import type { ComputedRef, DeepReadonly, Reactive, Ref, WatchHandle } from 'vue'
 import type { BackgroundReadOption, CreateChatOptions } from './api'
 import type { ConversationSource } from './conversationSource'
-import type { DraftSendSnapshot } from './drafts'
+import type { DraftOwner, DraftSendSnapshot } from './drafts'
 import type { FollowUpMark, FollowUpView, RunEnd } from './followUps'
 import type { RunBodyState, TurnReadResult } from './runAssessment'
 import type { ChatRefresh, ConversationSessionOptions, ConversationState, CreateChatContext, CreateChatResult, FirstSendHold, SendTarget, StartStopState } from './sessionContract'
@@ -99,6 +99,7 @@ export interface SessionCoreMembers {
   draftOwnerKey: (scope: ConversationScope, userId: string, intentId: string) => string
   visibleOwner: (key: string) => boolean
   visiblePending: () => PendingTurn[]
+  unsentOf: (owner: DraftOwner) => readonly PendingTurn[]
   sendOwners: Map<string, SendOwner>
   persistSend: (item: PendingTurn, scope: ConversationScope, chatId: string | null, intentId: string | null, phase: StoredSendPhase) => void
   storeSendPhase: (localId: string, phase: StoredSendPhase) => void

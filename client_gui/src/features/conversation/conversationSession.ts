@@ -61,7 +61,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
     replayStartStops, replyNow, reportRead, rereadActivities, resendInterrupted, retry, retryChatProvider, running, saveSettings,
     selectChat, selectProvider, send, setChatTitle, setCheckpoint, setManualCopyText, setScope, setSourceMode,
     showDraft, source, startDraft, startStop, state, stopRun, submission, timeline, titleGuard, titleRevision,
-    wakeFlowWait } = ctx
+    unsentOf, wakeFlowWait } = ctx
 
   void loadSettings(state.scope)
   replayStartStops()
@@ -91,6 +91,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
     createChat,
     startDraft,
     showDraft,
+    unsentOf,
     holdFirstSend,
     heldDraftIntent,
     setChatTitle,

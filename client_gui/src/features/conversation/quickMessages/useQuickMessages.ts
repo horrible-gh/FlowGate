@@ -6,6 +6,8 @@
 // - 'sticky' (Continuous) buttons stay on until pressed again. Their on-state lives in the browser (localStorage), per user
 //   only — never on the server, never per project — so it survives F5 and a project switch, and a failed load does not clear it.
 // - 'once' (Once) buttons are on for the next send only; the composer calls `consume` after the server accepted it.
+//   A chat left while a message of it is not stored yet takes that message's 'once' buttons with it (`park`): they are
+//   off in every other chat and on again when it is opened (`unpark`).
 // - A failed load hides the row: nothing is appended then, and nothing can be managed.
 // - Card 3: once the list is read, the same row always adds / edits / deletes / reorders the user's own buttons. While
 //   editing, the buttons do not turn on or off. A deleted sticky button is also dropped from the stored on-state; a reorder
@@ -75,6 +77,9 @@ export interface QuickMessagesOptions {
   restoreOrder?: (before: readonly QuickMessage[]) => Promise<void>
 }
 
+/** The once buttons that went with a message: button id -> the press that had turned it on. */
+export type QuickPresses = Readonly<Record<number, number>>
+
 const byRow = (a: QuickMessage, b: QuickMessage) => a.sortOrder - b.sortOrder || a.id - b.id
 
 export function useQuickMessages(options: QuickMessagesOptions) {
@@ -91,9 +96,13 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   const ordering = ref(false)
   const stickyOn = shallowRef<ReadonlySet<number>>(new Set())
   const onceOn = shallowRef<ReadonlySet<number>>(new Set())
-  /** Counts the presses that turned a once button on; `onceAt` = the last one of each button. */
+  /** Counts the presses that turned a once button on; `onceAt` = the one each button is on by. */
   let presses = 0
   const onceAt = new Map<number, number>()
+  /** The presses turned off because their chat was left (press -> button). */
+  const parked = new Map<number, number>()
+  /** What the unsent messages of the chat on screen carried when it was opened. */
+  let opened: readonly QuickPresses[] = []
   let scope: { userId: string } | null = null
   let generation = 0
 
@@ -113,6 +122,8 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     const userId = options.userId()
     scope = { userId }
     onceOn.value = new Set()
+    parked.clear()
+    opened = []
     stickyOn.value = new Set(loadStickyIds(userId))
     editing.value = false
     status.value = 'loading'
@@ -146,7 +157,8 @@ export function useQuickMessages(options: QuickMessagesOptions) {
       if (scope) saveStickyIds(scope.userId, next)
     } else {
       const next = new Set(onceOn.value)
-      if (!next.delete(id)) {
+      if (next.delete(id)) forgetParked(id)
+      else {
         next.add(id)
         onceAt.set(id, ++presses)
       }
@@ -162,16 +174,64 @@ export function useQuickMessages(options: QuickMessagesOptions) {
     return true
   }
 
+  /** The button is decided anew in the chat on screen: its messages do not turn it on again. */
+  function forgetParked(id: number): void {
+    for (const sent of opened) if (id in sent) parked.delete(sent[id])
+  }
+
+  /** The once buttons of `sent` go with a message of the chat on screen, by these presses. */
+  function take(sent: readonly QuickMessage[]): QuickPresses {
+    const once = sent.filter((item) => item.kind === 'once')
+    for (const item of once) forgetParked(item.id)
+    return Object.fromEntries(once.map((item) => [item.id, onceAt.get(item.id) ?? 0]))
+  }
+
   /**
-   * After an accepted send: the once buttons that went with it turn off (sticky ones stay on). With `upTo` (the
-   * `pressCount` at the send) one turned on again since stays on: it is for the next message.
+   * After an accepted send: the once buttons that went with it turn off (sticky ones stay on). With `by` (what `take`
+   * gave at the send) only while on by that same press: another one is for the next message, or another chat's.
    */
-  function consume(sent: readonly QuickMessage[], upTo = Infinity): void {
-    const ids = sent.filter((item) => item.kind === 'once' && (onceAt.get(item.id) ?? 0) <= upTo).map((item) => item.id)
+  function consume(sent: readonly QuickMessage[], by?: QuickPresses): void {
+    const ids = sent.filter((item) => item.kind === 'once' && (!by || (item.id in by && onceAt.get(item.id) === by[item.id]))).map((item) => item.id)
     if (!ids.length) return
     const next = new Set(onceOn.value)
     for (const id of ids) next.delete(id)
     onceOn.value = next
+  }
+
+  /** The chat on screen is left; `unsent` = what its messages not stored yet carried. Those buttons turn off. */
+  function park(unsent: readonly QuickPresses[]): void {
+    opened = []
+    const next = new Set(onceOn.value)
+    for (const sent of unsent) {
+      for (const [key, press] of Object.entries(sent)) {
+        const id = Number(key)
+        if (onceAt.get(id) === press && next.delete(id)) parked.set(press, id)
+      }
+    }
+    if (next.size !== onceOn.value.size) onceOn.value = next
+  }
+
+  /**
+   * A chat is opened: what `park` turned off of its messages still `unsent` turns on again, by the press it went with.
+   * A button on by another press stays on by that one, and what was parked waits for the next time.
+   */
+  function unpark(unsent: readonly QuickPresses[]): void {
+    opened = unsent
+    const next = new Set(onceOn.value)
+    for (const sent of unsent) {
+      for (const [key, press] of Object.entries(sent)) {
+        const id = Number(key)
+        if (next.has(id) || !parked.delete(press)) continue
+        next.add(id)
+        onceAt.set(id, press)
+      }
+    }
+    if (next.size !== onceOn.value.size) onceOn.value = next
+  }
+
+  /** On by a press of another chat, over the one an unsent message of this chat went with. */
+  function isBorrowed(id: number): boolean {
+    return opened.some((sent) => id in sent && parked.has(sent[id]))
   }
 
   /** ✎ Edit / ✓ Done. Only while the row is shown. */
@@ -232,6 +292,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   }
 
   function dropOnState(id: number): void {
+    for (const [press, button] of parked) if (button === id) parked.delete(press)
     if (stickyOn.value.has(id)) {
       const next = new Set(stickyOn.value)
       next.delete(id)
@@ -291,7 +352,7 @@ export function useQuickMessages(options: QuickMessagesOptions) {
   }
 
   return {
-    items, status, visible, active, isOn, load, toggle, toggleAt, consume, pressCount: () => presses,
+    items, status, visible, active, isOn, load, toggle, toggleAt, take, consume, park, unpark, isBorrowed,
     canEdit, editing, ordering, setEditing, create, update, remove, move,
   }
 }
