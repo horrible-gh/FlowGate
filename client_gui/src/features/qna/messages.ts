@@ -75,6 +75,12 @@ const messages = {
     ai_waiting: 'AI 답변 대기 중',
     ai_failed: 'AI 답변 요청 실패',
     ask_failed: '질문 등록 실패',
+    open_flow: '플로우 열기',
+    open_flow_failure: {
+      deleted: '삭제된 플로우라 열 수 없습니다.',
+      forbidden: '이 플로우를 볼 권한이 없어 열 수 없습니다.',
+      other: '플로우를 열지 못했습니다. 다시 시도해 주세요.',
+    },
     window: {
       title: 'Q&A',
       view: '읽기 전용',
@@ -199,6 +205,12 @@ const messages = {
     ai_waiting: 'Waiting for the AI answer',
     ai_failed: 'AI answer not requested',
     ask_failed: 'Question not registered',
+    open_flow: 'Open Flow',
+    open_flow_failure: {
+      deleted: 'This Flow was deleted and cannot be opened.',
+      forbidden: 'You do not have permission to open this Flow.',
+      other: 'Could not open the Flow. Try again.',
+    },
     window: {
       title: 'Q&A',
       view: 'Read only',
@@ -323,6 +335,12 @@ const messages = {
     ai_waiting: 'AI の回答待ち',
     ai_failed: 'AI 回答の依頼に失敗',
     ask_failed: '質問の登録に失敗',
+    open_flow: 'フローを開く',
+    open_flow_failure: {
+      deleted: '削除されたフローのため開けません。',
+      forbidden: 'このフローを表示する権限がないため開けません。',
+      other: 'フローを開けませんでした。もう一度お試しください。',
+    },
     window: {
       title: 'Q&A',
       view: '読み取り専用',

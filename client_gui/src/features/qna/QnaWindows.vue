@@ -40,6 +40,14 @@
           <span v-if="windowItem(win.itemId)!.createdAt" class="inspector-qna-sub" data-test="qna-window-asked-at">{{ t(k('detail.asked_at'), { at: formatAt(windowItem(win.itemId)!.createdAt!) }) }}</span>
           <InspectorStatusChip v-if="awaiting.has(win.itemId)" :label="t(k('ai_waiting'))" tone="running" dot data-test="qna-window-ai-waiting" />
         </div>
+        <!-- A history Q&A lives in a document window, so it has no Flow line. -->
+        <div v-if="!history" class="inspector-qna-window-flow" data-test="qna-window-flow">
+          <LineIcon name="workflow" class="inspector-qna-doc-icon" />
+          <p class="inspector-qna-window-flow-name" :title="`${flowPlace.project} · ${flowPlace.name}`" data-test="qna-window-flow-name">{{ flowPlace.project }} · <b>{{ flowPlace.name }}</b></p>
+          <!-- The Designer is a PC screen. -->
+          <Button v-if="isDesktop" class="inspector-qna-window-flow-open" variant="secondary" size="sm" :disabled="opening" data-test="qna-window-open-flow" @click="openFlow(win.itemId)"><LineIcon name="workflow" />{{ t(k('open_flow')) }}</Button>
+        </div>
+        <p v-if="openFailure && openedFrom === win.itemId" class="inspector-qna-window-flow-failure" role="alert" data-test="qna-window-open-flow-failure"><LineIcon name="alert" class="inspector-qna-doc-icon" />{{ t(k(`open_flow_failure.${openFailure}`)) }}</p>
         <span v-if="windowItem(win.itemId)!.docId" class="inspector-qna-sub inspector-qna-window-doc" data-test="qna-window-doc"><LineIcon name="file" class="inspector-qna-doc-icon" />{{ t(k('detail.doc'), { docId: windowItem(win.itemId)!.docId }) }}</span>
         <p v-if="windowItem(win.itemId)!.title" class="inspector-qna-window-q">{{ windowItem(win.itemId)!.title }}</p>
         <p class="inspector-qna-text inspector-qna-qbody" data-test="qna-window-body">{{ windowItem(win.itemId)!.body }}</p>
@@ -135,7 +143,7 @@
 // the ↗ windows of one document (moved here from QnaTab): the Frame's window host draws them for
 // every document with an open window (QnaWindowHost), and a history Q&A (a document window's aside) draws its own.
 // The questions, the answer form and the AI line read and write through their own useQna of `target`.
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '../../components/ui/Button.vue'
 import LineIcon from '../../components/ui/LineIcon.vue'
@@ -146,11 +154,14 @@ import InspectorFailureIcon from '../../components/inspector/InspectorFailureIco
 import InspectorPaneState from '../../components/inspector/InspectorPaneState.vue'
 import InspectorReason from '../../components/inspector/InspectorReason.vue'
 import InspectorStatusChip, { type InspectorChipTone } from '../../components/inspector/InspectorStatusChip.vue'
+import { useDevice } from '@/core/device'
+import { flowLabel } from '@/features/project/cardIds'
+import { useFlowOpen } from '@/features/project/useFlowOpen'
 import type { QnaTarget } from './qnaTarget'
 import { qnaBodyLine, type QnaAvailability, type QnaItemState, type QnaItemView, type QnaSide } from './qnaModel'
 import { useQna } from './useQna'
 import { installQnaMessages } from './messages'
-import type { QnaFlowWritable, QnaWindow } from './useQnaWindows'
+import { qnaDrafts, qnaWindowId, qnaWindowKey, type QnaDraft, type QnaFlowWritable, type QnaWindow, type QnaWindowFlow } from './useQnaWindows'
 
 const props = defineProps<{
   /** The target the windows were opened for (its document's questions). */
@@ -161,6 +172,8 @@ const props = defineProps<{
   history?: boolean
   /** The archive check an answer or an AI request waits for; absent: none, or the one the Q&A tab gave the document. */
   writable?: QnaFlowWritable
+  /** The names of the target's Flow; absent: its ids are shown. */
+  flow?: QnaWindowFlow
 }>()
 
 const emit = defineEmits<{ close: [itemId: number] }>()
@@ -194,6 +207,28 @@ const availability = computed<QnaAvailability>(() =>
 
 /** the window's one line while the body cannot be checked, or null. */
 const bodyLine = computed(() => qnaBodyLine(availability.value))
+
+// --- The Flow line ----------------------------------------------------------------------------------
+
+const { isDesktop } = useDevice()
+const { opening, failure: openFailure, open } = useFlowOpen()
+/** The window whose button was pressed last, which shows why its Flow did not open. */
+const openedFrom = ref<number | null>(null)
+
+/** `F7(name)` of the Flow, or its id while the name is not known. */
+const flowPlace = computed(() => {
+  const { projectId, flowId } = props.target
+  const name = props.flow?.flowName
+  const label = flowLabel(flowId)
+  return { project: props.flow?.projectName || projectId, name: !name || name === flowId ? flowId : label ? `${label}(${name})` : name }
+})
+
+async function openFlow(itemId: number) {
+  if (opening.value) return
+  openedFrom.value = itemId
+  const { projectId, flowId } = props.target
+  await open({ projectId, flowId, flowName: props.flow?.flowName || flowId })
+}
 
 // --- The AI line (0056 F1) ------------------------------------------------------------------------
 
@@ -231,22 +266,18 @@ async function requestAiFor(itemId: number) {
 
 // --- Drafts ----------------------------------------------------------------------------------------
 
-interface Draft {
-  body: string
-  picked: string | null
-}
-
 // Unsent answers per question of this document (written by the handlers only, never in render). They stay while the
-// windows stay — whatever is selected — and go with the last window of the document.
-const drafts = reactive<Record<number, Draft>>({})
+// windows stay — whatever is selected, and whichever host draws them (useQnaWindows) — and go with their window.
+const draftKey = (itemId: number) => qnaWindowId(qnaWindowKey(props.target) ?? '', itemId)
 
-function draftOf(itemId: number): Draft {
-  if (!drafts[itemId]) drafts[itemId] = { body: '', picked: null }
-  return drafts[itemId]
+function draftOf(itemId: number): QnaDraft {
+  const key = draftKey(itemId)
+  if (!qnaDrafts.has(key)) qnaDrafts.set(key, { body: '', picked: null })
+  return qnaDrafts.get(key)!
 }
 
-const bodyOf = (itemId: number) => drafts[itemId]?.body ?? ''
-const pickedId = (itemId: number) => drafts[itemId]?.picked ?? null
+const bodyOf = (itemId: number) => qnaDrafts.get(draftKey(itemId))?.body ?? ''
+const pickedId = (itemId: number) => qnaDrafts.get(draftKey(itemId))?.picked ?? null
 const pickedOf = (itemId: number) => {
   const picked = pickedId(itemId)
   return picked === null ? [] : [picked]
@@ -270,14 +301,15 @@ function canSend(itemId: number): boolean {
 const answerTitle = computed(() => (availability.value.answer.reason ? t(k(availability.value.answer.reason)) : undefined))
 
 async function submit(itemId: number) {
-  if (await answer(itemId, bodyOf(itemId), pickedOf(itemId))) delete drafts[itemId]
+  const key = draftKey(itemId)
+  if (await answer(itemId, bodyOf(itemId), pickedOf(itemId))) qnaDrafts.delete(key)
 }
 
 // A closed window's unsent answer and AI pick go with it (the other windows of the document keep theirs).
 watch(
   () => props.windows.map((win) => win.itemId),
-  (open) => {
-    for (const id of Object.keys(drafts).map(Number)) if (!open.includes(id)) delete drafts[id]
+  (open, before) => {
+    if (!props.history) for (const id of before) if (!open.includes(id)) qnaDrafts.delete(draftKey(id))
     for (const id of Object.keys(aiPicks).map(Number)) if (!open.includes(id)) delete aiPicks[id]
   },
 )
@@ -558,9 +590,53 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   overflow-wrap: anywhere;
 }
 
-.inspector-qna-window-doc .inspector-qna-doc-icon {
+.inspector-qna-window-doc .inspector-qna-doc-icon,
+.inspector-qna-window-flow > .inspector-qna-doc-icon,
+.inspector-qna-window-flow-failure .inspector-qna-doc-icon {
   width: 14px;
   height: 14px;
+}
+
+/* [project · Flow name (ellipsis) · Open Flow]; why it did not open is on the line under it. */
+.inspector-qna-window-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--fg2-text-3);
+}
+
+.inspector-qna-window-flow-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fg2-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-qna-window-flow-name b {
+  color: var(--fg2-text);
+  font-weight: 650;
+}
+
+.inspector-qna-window-flow-open {
+  flex: none;
+}
+
+.inspector-qna-window-flow-open :deep(svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.inspector-qna-window-flow-failure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg2-status-danger-fg);
+  font-size: var(--fg2-fs-sub);
 }
 
 .inspector-qna-window-q {

@@ -4,7 +4,8 @@ The browser says it on ``/ai-invoke/start`` (``client_device``: ``mobile`` for t
 for the PC screen); the value is fixed on the chat token at issue time and never changes afterwards. Not told (an
 older browser, a server-started call, the copy path, any other scope) is ``None`` and behaves as the PC screen.
 
-A chat called from the mobile screen works in the chat alone. For that token the card surface does not exist: the
+A chat called from the mobile screen works in the chat alone. What it does to the source gets no card
+(``interaction.chat.runtime.source_card``). For that token the card surface does not exist: the
 instructions never name it, help has no such area, the AI tool list carries no such tool, and the card API answers
 exactly as an address that was never there (404). Nothing says why, so the AI has nothing to explain or refuse --
 it reads and changes the source and documents directly, as in any other chat call.

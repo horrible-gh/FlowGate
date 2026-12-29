@@ -34,6 +34,8 @@ export default defineConfig({
     include: ['tests/**/*.spec.ts'],
     clearMocks: true,
     restoreMocks: true,
+    // Style sheets are left out of every test but the one a spec applies itself, by an `?inline` import.
+    css: { include: [/\/flowNodeCard\.css\?inline$/] },
     unstubGlobals: true,
     unstubEnvs: true,
     reporters: ['default', './tests/setup/fileTimeReporter.ts'],

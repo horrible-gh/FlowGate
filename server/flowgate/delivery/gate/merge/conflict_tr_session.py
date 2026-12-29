@@ -255,7 +255,7 @@ def settle_committed_graph_merge(group_id: str) -> Optional[int]:
     return merge_id
 
 
-def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) -> dict:
+def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False, keep_commits: bool = False) -> dict:
     """Give up on a TR conflict: restore the worktree, close the session, keep the row.
 
     The body is the old :func:`restore_after_failed_revert` — ``revert --quit`` then
@@ -264,7 +264,7 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
     (a cancel that gave up) or still cancelled (a reapply that gave up).
 
     a ``graph_attempt_merge`` session is aborted under the group's G
-    (:func:`_abort_graph_attempt_merge`; ``no_wait`` for the sweep).
+    (:func:`_abort_graph_attempt_merge`; ``no_wait`` for the sweep). ``keep_commits``: see ``git_revert.abort_conflict``.
     """
     from flowgate.delivery.gate.merge import review as _gs
     session, _cfg, project_id, root = _gs._session_context(group_id, merge_id)
@@ -275,7 +275,8 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
         return _abort_graph_attempt_merge(group_id, merge_id, project_id, root, no_wait=no_wait)
     context = _gs.db_git.session_context(session)
     if isinstance(context.get(GRAPH_TIME_MACHINE_KEY), dict):
-        return _abort_time_machine_conflict(group_id, merge_id, project_id, root, context, no_wait=no_wait)
+        return _abort_time_machine_conflict(group_id, merge_id, project_id, root, context, no_wait=no_wait,
+                                            keep_commits=keep_commits)
     _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
     _gs._run_git(["reset", "--hard", "HEAD"], cwd=root, timeout=GIT_LOCAL_TIMEOUT_SEC)
     _gs.db_git.close_session(merge_id, "aborted")
@@ -292,6 +293,7 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
 
 def _abort_time_machine_conflict(
     group_id: str, merge_id: int, project_id: str, root: Path, context: dict, *, no_wait: bool = False,
+    keep_commits: bool = False,
 ) -> dict:
     """give up on a conflict the Graph Time Machine parked. Under the group's G its files go back exactly as
     the step found them — index and worktree of those paths only (``git_revert.abort_conflict``); never
@@ -309,7 +311,7 @@ def _abort_time_machine_conflict(
         fresh = _gs.db_git.get_session(merge_id)
         if fresh is None or fresh.get("status") != "open":
             raise GitServiceError(409, "invalid_state", f"merge session {merge_id} is no longer open")
-        if not git_revert.abort_conflict(root, str(time_machine.get("operation_id") or "")):
+        if not git_revert.abort_conflict(root, str(time_machine.get("operation_id") or ""), keep_commits=keep_commits):
             raise GitServiceError(500, "git_error", "the conflict state remains after the abort",
                                   details={"merge_id": merge_id})
         _gs._set_status(group_id, context.get("prev_status") or "waiting")

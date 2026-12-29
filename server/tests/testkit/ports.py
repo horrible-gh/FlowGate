@@ -12,9 +12,9 @@ import importlib
 
 # In the order of flowgate.app.lifecycle.run_all.
 INTEGRATIONS = (
+    "flowgate.flow.card.document_edit.integration",
     "flowgate.interaction.chat.session.integration",
     "flowgate.flow.card.documents.integration",
-    "flowgate.flow.card.document_edit.integration",
     "flowgate.flow.card.settings.integration",
     "flowgate.flow.card.completion.integration",
     "flowgate.flow.card.memos.integration",

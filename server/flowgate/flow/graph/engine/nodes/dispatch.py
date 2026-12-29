@@ -81,7 +81,7 @@ import sqlalchemy as sa
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
-from flowgate.flow.graph.model.graph_model import SUBFLOW_END_NODE_TYPE, run_doc_type
+from flowgate.flow.graph.model.graph_model import SOURCE_CARD_PALETTE_IDS, SUBFLOW_END_NODE_TYPE, run_doc_type
 from flowgate.flow.graph.store import run_store
 from flowgate.account.identity.tokens import service as token_service
 
@@ -130,10 +130,17 @@ def _savepoint(name: str = "graph_dispatch"):
 def dispatch(ctx, node_key: str) -> Optional[dict]:
     """``dispatch_node``: the executor of the node's type, or ``None`` (no executor: no dispatch)."""
     row = ctx.node_rows.get(node_key) or {}
+    if _source_card(ctx, node_key):
+        return dispatch_source_card(ctx, row)
     if card_completion_ports.human_dispatch(ctx, node_key):
         return None
     executor = _EXECUTORS.get(row.get("node_type"))
     return executor(ctx, row) if executor else None
+
+
+def _source_card(ctx, node_key: str) -> bool:
+    """The card holds source changes no card made: the server runs it, whatever its settings say."""
+    return (ctx.node_rows.get(node_key) or {}).get("palette_item_id") in SOURCE_CARD_PALETTE_IDS
 
 
 REDISPATCH, REOPEN = "dispatch", "reopen"
@@ -157,7 +164,11 @@ def report_rerun(ctx, row: dict) -> bool:
 def redispatch_kind(ctx, row: dict) -> Optional[str]:
     """what an explicit command does with an open node — ``REDISPATCH`` (the dispatch again,
     the same attempt), ``REOPEN`` (an assigned attempt's wait / failure, or a waiting stage whose role changed: a new
-    attempt, L-2, the earlier implementation B-6) or None."""
+    attempt, L-2, the earlier implementation B-6) or None. A source card that failed is asked for again by its
+    integration; one opened before the server ran such cards is dispatched once."""
+    if _source_card(ctx, row["node_key"]):
+        waits = graph_execution_hooks.call("integration_waiting", ctx.run_id, row["node_key"])
+        return REDISPATCH if waits is False else None
     verdict = card_settings_ports.stage_needs_dispatch(ctx, row)
     if verdict in REOPEN_VERDICTS:
         return REOPEN
@@ -172,6 +183,8 @@ def needs_ai_dispatch(ctx, row: dict) -> bool:
     """An explicit command can retry a finished result writer with no result, or recover a
     default Designer card opened without dispatch (0063 B7). Result reconciliation runs first;
     the legacy no-dispatch repair still excludes staged nodes and explicit assignees."""
+    if _source_card(ctx, row["node_key"]):
+        return False
     node = ctx.node_rows.get(row["node_key"]) or {}
     verdict = card_settings_ports.stage_needs_dispatch(ctx, row)          # an assigned attempt's
     if verdict is not None:
@@ -285,6 +298,14 @@ def dispatch_join(ctx, row: dict) -> None:
     the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged. A subflow's end
     card merges the lines inside the subflow the same way."""
     graph_execution_hooks.call("join_open", ctx, row)
+    return None
+
+
+def dispatch_source_card(ctx, row: dict) -> None:
+    """The card of a chat's work or of a pull of the upstream branch, open again after a rewind: nothing is issued (no
+    token, no AI, ``dispatch`` null). Opening it asks for its work to be put into the source again through the run's
+    execution port (``source_card_open``: ``run.source_card.rerun.open_card``, in this guard)."""
+    graph_execution_hooks.call("source_card_open", ctx, row)
     return None
 
 

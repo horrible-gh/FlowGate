@@ -150,6 +150,7 @@
           <button v-if="can('discard_rerun')" type="button" class="mz-b is-dng" :disabled="busy" data-test="merge-discard" @click="confirmOpen = true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.rerun" /></svg>{{ t('gui.inspector.merge.needs_choice.discard') }}
           </button>
+          <button v-if="can('give_up')" type="button" class="mz-b" :disabled="busy" data-test="merge-give-up" @click="stopHere">{{ t('gui.inspector.merge.needs_choice.give_up') }}</button>
         </div>
       </template>
       <template v-else-if="screen === 'needs_choice'">
@@ -172,6 +173,7 @@
           <button v-if="can('discard_rerun')" type="button" class="mz-b is-dng" :disabled="busy" data-test="merge-discard" @click="confirmOpen = true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.rerun" /></svg>{{ t('gui.inspector.merge.needs_choice.discard') }}
           </button>
+          <button v-if="can('give_up')" type="button" class="mz-b" :disabled="busy" data-test="merge-give-up" @click="stopHere">{{ t('gui.inspector.merge.needs_choice.give_up') }}</button>
         </div>
       </template>
       <template v-else-if="screen === 'pick'">
@@ -274,7 +276,7 @@ type Side = (typeof SIDES)[number]
 type StepState = 'ok' | 'run' | 'todo'
 const STEP_MARKS: Record<StepState, string> = { ok: '✓', run: '●', todo: '○' }
 
-const { state, screen, readFailed, error, busy, picking, providers, aiResolved, reload, aiResolve, pick, merge, discardRerun, retry, loadProviders } =
+const { state, screen, readFailed, error, busy, picking, providers, aiResolved, reload, aiResolve, pick, merge, discardRerun, giveUp, retry, loadProviders } =
   useMerge(() => props.target, () => props.win?.refresh())
 
 const shell = ref<InstanceType<typeof ModelessShell> | null>(null)
@@ -297,7 +299,7 @@ const summary = computed(() => ({ before: tc('gui.inspector.merge.needs_choice.b
 const reasonText = computed(() => {
   const reason = state.value?.reason ?? null
   if (!reason) return ''
-  return t(`gui.inspector.merge.reasons.${mergeReasonKey(reason)}`, { reason })
+  return t(`gui.inspector.merge.reasons.${mergeReasonKey(reason)}`)
 })
 
 // The server's automatic conflict resolution: shown as it is read; this screen never starts or stops it.
@@ -350,13 +352,13 @@ const autoNote = computed(() => {
   return auto.state === 'succeeded' || auto.state === 'stopped_by_person' || auto.state === 'skipped_paused' ? t(`gui.inspector.merge.auto.states.${auto.state}`) : ''
 })
 
+/** Why an action was refused, in words: a code the server names is never shown. */
 const errorText = computed(() => {
   const failure = error.value
   if (!failure) return ''
-  const code = failure.network ? 'network' : failure.code ?? 'error'
-  const known = `gui.inspector.merge.error_codes.${code}`
-  const message = te(known) ? t(known) : failure.message || String(failure.status ?? '')
-  return t('gui.inspector.merge.error', { code, message })
+  const known = `gui.inspector.merge.error_codes.${failure.network ? 'network' : failure.code ?? 'other'}`
+  if (te(known)) return t(known)
+  return /\s/.test(failure.message ?? '') ? failure.message! : t('gui.inspector.merge.error_codes.other')
 })
 
 // ① the step log and the bar: the files the AI has reconciled so far, or the merge itself.
@@ -424,6 +426,10 @@ const confirmOpen = ref(false)
 async function discard(): Promise<void> {
   confirmOpen.value = false
   await discardRerun()
+}
+
+async function stopHere(): Promise<void> {
+  if (await giveUp()) close()
 }
 
 // [Cancel merge] of a merge an AI resolved — the Designer's Graph Time Machine

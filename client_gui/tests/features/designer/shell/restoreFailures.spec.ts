@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { openFlowInDesigner } from '@/core/overlay/flowOpenPort'
 import { useProjectStore } from '@/features/project'
 import { forbidden, serverError } from '@testkit/network/httpErrors'
 import { byTest } from '@testkit/seed/features/designer/shell/designerShellScreen'
@@ -116,5 +117,58 @@ describe('restoring the Designer screen when a read fails', () => {
     expect(activeTabId(wrapper)).toBe('p.ui.0003')
     expect(wrapper.find('[data-test="project-explorer-refresh-error"]').exists()).toBe(false)
     expect(storedSession().pending).toBeUndefined()
+  })
+})
+
+describe('Open Flow of a question while the tree of the stored screen cannot be read for now', () => {
+  const betaFlow = { projectId: 'q', flowId: 'q.m.0001', flowName: 'Beta Flow' }
+  const groups = ['module:p:core']
+
+  beforeEach(() => {
+    server.onTree = (projectId) => (projectId === 'p' ? serverError() : undefined)
+    seedSession({
+      projects: [{ projectId: 'p', expandedGroupIds: groups }],
+      tabs: [sessionTab('p.ui.0001'), sessionTab('p.ui.0002')],
+      activeFlowId: 'p.ui.0002',
+      explorer: { selection: null, expandedGroupIds: groups },
+    })
+  })
+
+  it.each(['before the Designer is entered', 'while the restore waits'])('keeps the saved tabs beside a Flow of another Project asked for %s, and an F5 brings all back', async (when) => {
+    const early = when === 'before the Designer is entered'
+    if (early) await openFlowInDesigner(betaFlow)
+    let wrapper = await enterDesigner()
+    if (!early) {
+      expect(tabIds(wrapper)).toEqual([])
+      await openFlowInDesigner(betaFlow)
+      await settle(8)
+    }
+    const all = ['p.ui.0001', 'p.ui.0002', 'q.m.0001']
+    expect([tabIds(wrapper), activeTabId(wrapper)]).toEqual([all, 'q.m.0001'])
+    expect(storedSession().projectId).toBe('q')
+    expect(flowIdsOf(storedSession().tabs)).toEqual(all)
+    expect(storedSession().pending).toBeUndefined()
+    expect(storedSession().projects).toContainEqual({ projectId: 'p', expandedGroupIds: groups })
+
+    server.onTree = null
+    wrapper = await enterDesigner()
+    expect([tabIds(wrapper), activeTabId(wrapper)]).toEqual([all, 'q.m.0001'])
+  })
+
+  it('closes a saved tab brought back that way when its Graph read is refused (403)', async () => {
+    server.onCanvas = (flowId) => (flowId === 'p.ui.0001' ? forbidden() : undefined)
+    const wrapper = await enterDesigner()
+    await openFlowInDesigner(betaFlow)
+    await settle(8)
+    expect(tabIds(wrapper)).toEqual(['p.ui.0002', 'q.m.0001'])
+    expect(flowIdsOf(storedSession().tabs)).toEqual(['p.ui.0002', 'q.m.0001'])
+  })
+
+  it('keeps the restore waiting when the Flow is of the same Project', async () => {
+    const wrapper = await enterDesigner()
+    await openFlowInDesigner({ projectId: 'p', flowId: 'p.core.0001', flowName: 'Engine' })
+    await settle(8)
+    expect(tabIds(wrapper)).toEqual(['p.core.0001'])
+    expect(flowIdsOf(storedSession().pending.tabs)).toEqual(['p.ui.0001', 'p.ui.0002'])
   })
 })

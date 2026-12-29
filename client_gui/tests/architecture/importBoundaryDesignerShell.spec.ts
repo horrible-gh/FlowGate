@@ -57,8 +57,9 @@ const SHELL_IMPORTS = [
   /^\.\.\/contextMenu\/attach\/designerMenuConnector$/,
   // The shared single-axis drag interaction of the dock resize handles.
   /^\.\.\/\.\.\/\.\.\/core\/interaction\/axisResize$/,
-  // The workspace: whether the Designer is the shown tab, and what the taskbar under the tabs needs of the Shell.
-  /^@\/core\/overlay\/(settingsWindows|panes|taskbarPort)$/,
+  // The workspace: whether the Designer is the shown tab, what the taskbar under the tabs needs of the Shell, and the Flows
+  // a part outside the Designer asks it to open.
+  /^@\/core\/overlay\/(settingsWindows|panes|taskbarPort|flowOpenPort)$/,
   /^@\/core\/display\/(designerViewSettings|rightDockSettings|fontScaleSettings)$/,
 ]
 

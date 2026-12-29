@@ -7,6 +7,7 @@ import { closeAllQnaWindows } from '@/features/qna/useQnaWindows'
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
+import { serverError } from '@testkit/network/httpErrors'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { alphaPlace, betaPlace, serveNotifications } from '@testkit/seed/features/notifications/notificationReplies'
@@ -60,6 +61,21 @@ describe('project event streams of the question rows', () => {
     expect(allStreams(events)).toEqual(['p'])
   })
 
+  it('closes the popover when the Flow of a question opens, and stays when it does not', async () => {
+    serveTwoProjects()
+    apiFake.on('GET /api/v1/flows/:id/archive', serverError(), apiFake.ok({ ok: true, archived: false, eligible: false }))
+    const { wrapper: w } = await openNotifications({}, 'ko', { realQuestionRows: true })
+    await settle(2)
+    const press = async () => {
+      await w.findAll('[data-test="notification-open-flow"]')[1]!.trigger('click')
+      await settle(2)
+    }
+    await press()
+    expect(w.emitted('close')).toBeUndefined()
+    await press()
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
   it('leaves the events of a question window opened from a row of another project as they are', async () => {
     const events = eventSourceFake()
     serveTwoProjects()
@@ -74,7 +90,7 @@ describe('project event streams of the question rows', () => {
     await settle(2)
     expect(openStreams(events)).toEqual([])
 
-    await w.findAll('[data-test="notification-question"]')[1]!.get('.question-actions button').trigger('click')
+    await w.findAll('[data-test="notification-question"]')[1]!.get('.question-actions button:not([data-test="notification-open-flow"])').trigger('click')
     await settle(2)
     expect(openStreams(events)).toEqual(['q'])
     await w.setProps({ bell: false })

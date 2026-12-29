@@ -24,7 +24,7 @@ from flowgate.delivery.gate.publish import base as base_publish
 from flowgate.infra.git.locks import manager as lock_manager
 from flowgate.infra.git.base import scope as scope_base
 from flowgate.infra.git.credentials import GitServiceError
-from flowgate.shared import commit_style
+from flowgate.shared import ai_run_ports, commit_style
 
 KIND = "git_execution"
 STEPS = {"commit": ["commit"], "merge": ["commit", "update", "merge"],
@@ -252,13 +252,17 @@ def _update(ctx, ev):
             store.ensure_lease(ctx)
             scope_base.record_update(pid, ctx.job["group_id"], root,
                 source_ref=proof["source_ref"], source_sha=proof["source_sha"],
-                floor_before=proof["floor_before"], path="clean", config=cfg)
+                floor_before=proof["floor_before"], path="clean", config=cfg,
+                recorded_with=lambda head: store.insert_pull_card(
+                    pid, ctx.job["group_id"], start_head=proof["head"], result_head=head,
+                    requested_by=ctx.job.get("requested_by")))
+        ai_run_ports.base_pulled(ctx.job["group_id"])
         return {"status": "updated"}
     def before_update(evidence):
         ev["update"] = evidence
         _save(ctx, "update_apply", ev)
-    return finalize.update_from_base(ctx.job["group_id"], require_clean=True,
-                                     before_update=before_update)["result"]
+    return finalize.update_from_base(ctx.job["group_id"], require_clean=True, before_update=before_update,
+                                     actor=ctx.job.get("requested_by"))["result"]
 
 
 def _sync(ctx, p, ev):

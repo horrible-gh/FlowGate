@@ -927,6 +927,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     moveFlow,
     retryGraph,
     refreshFlow,
+    refreshRun: (flowId) => runControl.read(flowId),
     selectNode,
     selectNodes,
     selectAll,

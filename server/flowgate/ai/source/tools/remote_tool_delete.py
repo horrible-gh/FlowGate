@@ -13,6 +13,7 @@ from typing import Optional
 
 # proposal 5-c: uses the same rule as the screens and the check so that only debris cleanup may delete recursively.
 from flowgate.ai.source import path_exclusion_rules
+from flowgate.infra.storage.readonly_dirs import allow_owner_in_tree
 from flowgate.infra.storage.safe_path import resolve_in_root
 from flowgate.ai.source.tools.remote_tool_common import (
     _OpError,
@@ -26,6 +27,7 @@ def _clear_readonly_and_retry(func, path, _exc_info) -> None:
     : object files git has just created are read-only, so ``os.remove`` raises
     PermissionError. Python's standard idiom is to grant permission and call again, and that
     alone removed the 21 files that "would never delete" in this incident.
+    Windows only: elsewhere the folder decides, and a lone write bit would lock *path*.
     """
     os.chmod(path, stat.S_IWRITE)
     func(path)
@@ -38,6 +40,8 @@ def _delete_file(target: Path) -> None:
             os.remove(target)
         except PermissionError:
             try:
+                if os.name != "nt":
+                    raise
                 _clear_readonly_and_retry(os.remove, str(target), None)
             except OSError:
                 raise _OpError(409, details={"reason": "path_locked"})
@@ -50,16 +54,25 @@ def _delete_tree(target: Path) -> int:
         failures: list[str] = []
 
         def _on_error(func, path, exc_info):
+            if os.name != "nt":
+                failures.append(str(path))
+                return
             try:
                 _clear_readonly_and_retry(func, path, exc_info)
             except OSError:
                 failures.append(str(path))
 
-        # Python 3.12+ deprecates onerror in favour of onexc. The handler ignores the third argument.
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(str(target), onexc=_on_error)
-        else:
-            shutil.rmtree(str(target), onerror=_on_error)
+        def _delete() -> None:
+            # Python 3.12+ deprecates onerror in favour of onexc. The handler ignores the third argument.
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(str(target), onexc=_on_error)
+            else:
+                shutil.rmtree(str(target), onerror=_on_error)
+
+        _delete()
+        if failures and allow_owner_in_tree(target):
+            failures.clear()
+            _delete()
         if failures:
             raise _OpError(409, details={"reason": "path_locked"})
         return count

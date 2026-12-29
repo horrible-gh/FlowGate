@@ -1,5 +1,6 @@
 """Stand-ins for the git tests: a fake ``/proc`` for the lockfile tests, a held group lock and a server that
-dies in the middle of a Git execution step (``execution_crash``).
+dies in the middle of a Git execution step (``execution_crash``), of a rewind that moves branches (``move_crash``) or
+of a source card that runs again (``source_card_crash``).
 
 ``lockfile.live_git`` looks at the OS process list, so the verdict on an old lock would depend on the
 machine the test runs on. ``process_table`` points the module at a folder built here instead: the test
@@ -8,6 +9,7 @@ decides exactly which git processes exist, and a missing or hidden table is a ta
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -178,3 +180,62 @@ class ExecutionCrash:
 @pytest.fixture
 def execution_crash(monkeypatch):
     return ExecutionCrash(monkeypatch)
+
+
+class ServerStop(BaseException):
+    """The server process ended here: no handler of the product runs for it, only what a ``finally`` lets go."""
+
+
+class BranchMoveCrash:
+    """``with move_crash.after("move"):`` the server stops once that phase of a rewind that moves branches is done.
+    ``files``: the first branch has its new files, its ref not yet."""
+
+    def __init__(self, monkeypatch):
+        self._monkeypatch = monkeypatch
+
+    @contextmanager
+    def after(self, phase: str):
+        from flowgate.flow.graph.time_machine import branch_moves, moved_ids
+
+        owner, name = {"files": (branch_moves, "_set_ref"), "record": (moved_ids, "prepare")}.get(
+            phase, (branch_moves._Work, phase))
+        real = getattr(owner, name)
+
+        def stopping(*args, **kwargs):
+            if phase != "files":
+                real(*args, **kwargs)
+            raise ServerStop(phase)
+
+        with self._monkeypatch.context() as patch, pytest.raises(ServerStop):
+            patch.setattr(owner, name, stopping)
+            yield
+
+
+@pytest.fixture
+def move_crash(monkeypatch):
+    return BranchMoveCrash(monkeypatch)
+
+
+class SourceCardCrash:
+    """``with source_card_crash.before_the_record():`` the server stops once a source card that runs again has its
+    commits on the branch and before anything of them is recorded."""
+
+    def __init__(self, monkeypatch):
+        self._monkeypatch = monkeypatch
+
+    @contextmanager
+    def before_the_record(self):
+        from flowgate.delivery.report.reflection import record
+
+        def stopping(**_told):
+            raise ServerStop("record")
+
+        with self._monkeypatch.context() as patch, pytest.raises(ServerStop):
+            patch.setattr(record, "record_direct_commit", stopping)
+            patch.setattr(record, "record_pull_commit", stopping)
+            yield
+
+
+@pytest.fixture
+def source_card_crash(monkeypatch):
+    return SourceCardCrash(monkeypatch)
