@@ -149,27 +149,31 @@ describe('project event hub', () => {
     stream.open()
     expect([canvasResync.mock.calls.length, other.resync.mock.calls.length]).toEqual([0, 0])
 
-    // Interrupted: the browser retries the same stream itself, the hub only resyncs on its open.
+    // Interrupted: the hub closes it and opens a new one after the retry wait, which resyncs on its open.
     first.fail()
-    first.open()
+    expect(first.closed).toBe(true)
+    await clock.advance(PROJECT_STREAM_RETRY_MS)
+    await settle()
+    const again = stream.events.connections[1]
+    again.open()
     expect([canvasResync.mock.calls.length, other.resync.mock.calls.length]).toEqual([1, 1])
-    expect(stream.events.connections).toHaveLength(1)
+    expect(stream.events.connections).toHaveLength(2)
 
     // Closed (e.g. 401 on a rotated token): reopened after the retry wait with the new token.
     sessionStorage.setItem('fg_access_token', 'jwt-2')
-    giveUp(first)
-    expect(first.closed).toBe(true)
+    giveUp(again)
+    expect(again.closed).toBe(true)
     // A subscriber joining while the reopen waits is listened for on the new connection.
     const late = recordingSubscription(['qna_answer_registered'])
     const stopLate = hub('flowgate', late.subscription)
-    expect(stream.events.connections).toHaveLength(1)
+    expect(stream.events.connections).toHaveLength(2)
     await clock.advance(PROJECT_STREAM_RETRY_MS - 1)
     await settle()
-    expect(stream.events.connections).toHaveLength(1)
+    expect(stream.events.connections).toHaveLength(2)
     await clock.advance(1)
     await settle()
-    expect(stream.events.connections).toHaveLength(2)
-    const second = stream.events.connections[1]
+    expect(stream.events.connections).toHaveLength(3)
+    const second = stream.events.connections[2]
     expect(new URL(second.url).searchParams.get('token')).toBe('jwt-2')
     expect(
       ['graph_canvas_changed', 'flow_ownership_changed', 'doc_review_status_changed', 'qna_answer_registered'].map((t) =>
@@ -208,7 +212,7 @@ describe('project event hub', () => {
     expect(stream.events.connections).toHaveLength(2)
   })
 
-  it('a failing subscriber does not keep the event or the resync from the Canvas', () => {
+  it('a failing subscriber does not keep the event or the resync from the Canvas', async () => {
     const logs = consoleCapture(['error'])
     const stopBad = hub('flowgate', {
       events: ['graph_canvas_changed'],
@@ -226,7 +230,9 @@ describe('project event hub', () => {
     stream.open()
     stream.emit('graph_canvas_changed', { payload: { flow_id: 'f.0051' }, groupId: 'f.0051' })
     es.fail()
-    es.open()
+    await clock.advance(PROJECT_STREAM_RETRY_MS)
+    await settle()
+    stream.open()
     expect(changed).toEqual(['f.0051'])
     expect(resync).toHaveBeenCalledTimes(1)
     expect(logs.messages('error')).toHaveLength(2)

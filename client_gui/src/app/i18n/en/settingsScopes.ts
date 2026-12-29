@@ -267,6 +267,15 @@ export default {
       secret_set: 'Registered',
       secret_unset: 'Not registered',
     },
+    commit_message: {
+      title: 'Commit message',
+      format: 'Format',
+      default: 'Default · type(scope): summary',
+      custom: 'Custom',
+      style: 'Commit message style',
+      hint: 'e.g. [feature] what changed, under 50 characters',
+      too_long: 'Up to {max} characters',
+    },
     errors: {
       bad_response: 'The server answer is missing required values.',
       unauthorized: 'Sign-in is required or the session expired, so the project list could not be loaded.',
@@ -278,6 +287,9 @@ export default {
       git_unauthorized: 'Sign-in is required or the session expired, so the Git settings could not be loaded.',
       git_forbidden: 'You are not allowed to view this project\'s Git settings.',
       git_failed: 'Could not load the Git settings.',
+      commit_message_unauthorized: 'Sign-in is required or the session expired, so the commit message setting could not be loaded.',
+      commit_message_forbidden: 'You are not allowed to view this project\'s commit message setting.',
+      commit_message_failed: 'Could not load the commit message setting.',
     },
   },
   security: {

@@ -394,9 +394,11 @@ defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleS
 
 /** The changed values, or null. The self-check approval goes alone: it changes nothing of the other settings. */
 function buildPatch(): ChatSettingsPatch | null {
+  const s = props.settings
+  const own: ChatSettingsPatch = {}
+  if (draftSelfCheckAuto.value !== s.caseSelfCheckAutoApprove) own.case_self_check_auto_approve = draftSelfCheckAuto.value
   const patch = buildChatPatch()
-  if (draftSelfCheckAuto.value === props.settings.caseSelfCheckAutoApprove) return patch
-  return { ...patch, case_self_check_auto_approve: draftSelfCheckAuto.value }
+  return Object.keys(own).length ? { ...patch, ...own } : patch
 }
 
 /**

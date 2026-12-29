@@ -91,7 +91,7 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
         ref = workspace.attempt_head(row, project_id)
         outcome = git_commit.create_attempt_commit(
             project_id, root, branch, row["input_commit"], attempt_id, doc_id,
-            tr_commit_service.commit_subject(doc), **({"ref": ref} if ref else {}))
+            tr_commit_service.commit_text(doc), **({"ref": ref} if ref else {}))
         if outcome.get("committed") and outcome.get("commit_sha"):
             # the card's work commit gets its reflection now; never blocks the commit.
             reflection.record_commit(group_id=flow_id, node_key=row["node_key"], commit_sha=outcome["commit_sha"],

@@ -8,6 +8,7 @@ import startup
 from flowgate.app import lifecycle
 from flowgate.ai.evaluation.repository.ai_evaluations import AlreadyRunning
 from flowgate.delivery.gate import run_folders
+from flowgate.flow.graph.ports import card_document_ports
 from flowgate.infra.process import command_queue, command_requests
 from testkit import seed
 from testkit.seed import ai_evaluation as evaluation_seed
@@ -223,6 +224,21 @@ def test_the_folder_of_a_command_that_is_not_proved_ended_stays(left_command, tm
 
     row = command_queue.db.get(left["run_id"])
     assert folder.is_dir() and (row["status"], row["cancel_requested"]) == ("running", True)
+
+
+def test_start_opens_the_write_gate_before_any_step_that_deletes_folders():
+    steps = ["register_document_write_gate", "preload_singletons", "start_scratch_sweeps", "recover_git_sessions",
+             "start_left_run_folder_cleanup"]
+
+    assert [name for name in lifecycle.run_all.__code__.co_names if name in steps] == steps
+
+
+def test_the_registered_write_gate_answers_a_delete(store, storage_root):
+    lifecycle.register_document_write_gate()
+
+    assert card_document_ports.registered(card_document_ports.DOCUMENT_WRITE_GATE)
+    with card_document_ports.write_paths([], trees=[storage_root / "scratch" / "none"]):
+        pass
 
 
 def test_start_ends_the_left_requests_after_the_listing_and_before_the_command_queue_starts():

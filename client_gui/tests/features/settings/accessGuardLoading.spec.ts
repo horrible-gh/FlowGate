@@ -98,8 +98,8 @@ describe('settings screens while the permission answer is out', () => {
     ['/settings/project', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all']],
     ['/settings/system/projects', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all']],
     ['/settings/project/p1/paths', '[data-panel="project-paths"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/storage-root']],
-    ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/git/config']],
-  ])('%s, answer A: the view mounts only now with the list read, then the one read of that project', async (url, panel, calls) => {
+    ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/settings', 'GET /api/v1/projects/p1/git/config']],
+  ])('%s, answer A: the view mounts only now with the list read, then the reads of that project', async (url, panel, calls) => {
     const w = await enterWhileLoading(url)
     me.release(apiFake.ok(ME_ADMIN))
     await waitUntil(() => w.find(panel).exists())

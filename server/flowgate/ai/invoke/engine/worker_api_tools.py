@@ -219,6 +219,8 @@ def run_tools(
         _api_trace_tool(this_turn.trace, call["name"], _status)
         result_msg = _svc()._tool_result_msg(setup.kind, call, result_text[:API_TOOL_RESULT_MAX_CHARS])
         state.conversation.append(result_msg)
+        if call["name"] == _CHAT_HISTORY_TOOL_NAME and state.images is not None and 200 <= _status < 300:
+            state.images.put_tool_result(result_msg, resp.get("turns"), result_text[:API_TOOL_RESULT_MAX_CHARS])
         if setup.conflict_pending:
             state.conflict_read_msgs.append((state.turn, result_msg))
         if not 200 <= _status < 300:

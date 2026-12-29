@@ -196,12 +196,39 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     if (verdict !== 'send') {
       return verdict.then((v) => {
         if (v === 'fail') throw heldGetError(config)
-        return prepareRequest(config)
+        return authorizeRequest(config)
       })
     }
   }
-  return prepareRequest(config)
+  return authorizeRequest(config)
 })
+
+/**
+ * Prepares a request and, when its access token has expired, holds it until the token is renewed. After a sleep or an
+ * outage every open screen asks again at once: without this each of those requests goes out only to be answered 401.
+ */
+function authorizeRequest(
+  config: InternalAxiosRequestConfig,
+): InternalAxiosRequestConfig | Promise<InternalAxiosRequestConfig> {
+  prepareRequest(config)
+  const renewal = renewExpiredAccessToken()
+  if (renewal === null) return config
+  return renewal.then(
+    (token) => {
+      config.headers.Authorization = `Bearer ${token}`
+      return config
+    },
+    (error: AxiosError) => {
+      // The server cannot be reached: this request fails the same way, so the usual re-send and recovery apply to it.
+      if (isConnectionFailure(error)) {
+        throw new AxiosError(error.message, error.code, config, error.request, error.response)
+      }
+      // The server refused the renewal. The request goes out as it is, and its own answer decides what happens to the
+      // session (the response interceptor); a route that needs no session still works.
+      return config
+    },
+  )
+}
 
 /**
  * A read the person did not start — a timer or a pushed event refreshing something already on show
@@ -277,6 +304,7 @@ const runRefresh = async (): Promise<string> => {
     }, { timeout: DEFAULT_TIMEOUT_MS })
     window.__accessToken__ = data.access_token
     sessionStorage.setItem('fg_access_token', data.access_token)
+    clockRunsAhead = looksExpired(data.access_token)
     storeRefreshToken(data.refresh_token)
     publishSharedRefresh(data.access_token, data.refresh_token)
     if (refreshIsShared()) {
@@ -317,10 +345,11 @@ const ensureFreshToken = (): Promise<string> => {
 // then means (a) every expiry surfaces at least one 401 in the browser console, and (b) the
 // SSE stream can sit pinned to a dead token until the next user action ("[Workflow Decision] not
 // refreshing"). We instead rotate the token slightly BEFORE it expires, so live requests
-// never carry an expired token. The reactive interceptor below stays as a safety net.
+// never carry an expired token. A timer that could not run in time (sleep, a throttled tab, an outage) is covered by
+// renewExpiredAccessToken, which a request waits for; the reactive interceptor below stays as a safety net.
 // ①: the token reaches the SSE stream through fg:access_token_refreshed, which the project
-// event hub (features/project/projectEvents.ts) listens to — it replaces a stream that is not open (one the browser
-// retries on its old URL, or a closed one waiting to reopen) with one carrying the new token. An open stream is kept:
+// event hub (features/project/projectEvents.ts) listens to — it replaces a stream that is not open (one still
+// connecting, or a closed one waiting to reopen) with one carrying the new token. An open stream is kept:
 // the server checks the token only when the stream connects.
 const REFRESH_SKEW_MS = 15000
 const MIN_REFRESH_DELAY_MS = 2000
@@ -349,6 +378,29 @@ const decodeExpMs = (token: string): number | null => {
   } catch {
     return null
   }
+}
+
+// A token this close to its expiry may run out on the way to the server.
+const EXPIRY_MARGIN_MS = 2_000
+// A token the server has only just issued already looks expired: this computer's clock is ahead of the server's. The
+// clock then says nothing about an expiry, and renewing by it would send a rotation before every single request.
+let clockRunsAhead = false
+
+const looksExpired = (token: string): boolean => {
+  const expMs = decodeExpMs(token)
+  return expMs !== null && expMs - Date.now() <= EXPIRY_MARGIN_MS
+}
+
+/**
+ * Renews the access token when it has expired, through the one rotation in flight. Null when there is nothing to wait
+ * for: the token is still good, its expiry cannot be told, the session has no refresh token, or a logout is under way.
+ * Used before a request and before the project event stream connects, so neither presents an expired token.
+ */
+export const renewExpiredAccessToken = (): Promise<string> | null => {
+  const token = currentAccessToken()
+  if (!token || clockRunsAhead || !looksExpired(token)) return null
+  if (!getStoredRefreshToken() || sessionStorage.getItem('fg_logout_in_progress')) return null
+  return ensureFreshToken()
 }
 
 function clearProactiveRefresh() {
@@ -605,6 +657,12 @@ export const shouldRetryGet = (error: AxiosError): boolean => {
 // The endpoint performs an uncached-per-request DB read even when auth caches are warm.
 const connectionRecovery = createConnectionRecovery(
   async signal => {
+    try {
+      await renewExpiredAccessToken()
+    } catch (error) {
+      // A refused renewal is settled below, by the refusal of the check itself.
+      if (!isAuthRejection(error)) throw error
+    }
     const check = () => axios.get(`${getBaseUrl()}/auth/connection-check`, {
       signal, timeout: 5000,
       headers: { Authorization: `Bearer ${currentAccessToken() || ''}` },
@@ -641,11 +699,15 @@ const connectionRecovery = createConnectionRecovery(
   },
 )
 
+/** The server was not reached, or a gateway answered in its place. */
+const isConnectionFailure = (error: AxiosError): boolean =>
+  error.response ? GET_RETRY_STATUSES.has(error.response.status)
+    : isTimeoutError(error) || error.code === 'ERR_NETWORK'
+
 const isRecoveryFailure = (error: AxiosError): boolean => {
   const config = error.config
   if (!config || config.signal?.aborted || error.code === 'ERR_CANCELED') return false
-  return error.response ? GET_RETRY_STATUSES.has(error.response.status)
-    : isTimeoutError(error) || error.code === 'ERR_NETWORK'
+  return isConnectionFailure(error)
 }
 
 api.interceptors.response.use(

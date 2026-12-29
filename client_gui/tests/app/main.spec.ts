@@ -21,6 +21,7 @@ import {
   unmountStartedApp,
   warmApp,
   watchFor,
+  type StartScreen,
 } from '@testkit/seed/app/appBootstrap'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
@@ -30,13 +31,22 @@ import { waitUntil } from '@testkit/time/waitUntil'
 // /auth/me is held until the test answers it, so "before the answer" is what a direct entry or a refresh really shows.
 
 // The former /settings/system/projects stays here: redirected, then judged like the new address.
-const LOADING_URLS = ['/settings/system/agents', '/settings/project', '/settings/system/projects', '/settings/project/p1/paths', '/settings/project/p1/git']
+// The router loads the screen of the opened address before the overview takes its place, so each case names that screen too.
+const LOADING_URLS: [url: string, screens: StartScreen[]][] = [
+  ['/settings/system/agents', ['hub', 'agents']],
+  ['/settings/project', ['hub', 'projectLayout']],
+  ['/settings/system/projects', ['hub', 'projectLayout']],
+  ['/settings/project/p1/paths', ['hub', 'projectLayout', 'projectPaths']],
+  ['/settings/project/p1/git', ['hub', 'projectLayout', 'projectGit']],
+]
 // Manage > Users at its address and at the former one (redirected first) are checked on their own.
 const USERS_URLS = ['/settings/manage/users', '/settings/system/users']
 
 beforeAll(async () => {
   await warmApp()
   await import('@/features/settings/views/SettingsHubView.vue')
+  // The largest screen of the cases: compiled here, a case only loads it.
+  await import('@/features/settings/views/ProjectGitReadView.vue')
 })
 
 beforeEach(() => {
@@ -48,9 +58,9 @@ afterEach(() => {
 })
 
 describe('the start of /app shows a neutral loading state until /auth/me answers', () => {
-  it.each(LOADING_URLS)('%s, answer without system actions, opens the overview with the access notice and sends no management request beyond menu permission reads', async (url) => {
+  it.each(LOADING_URLS)('%s, answer without system actions, opens the overview with the access notice and sends no management request beyond menu permission reads', async (url, screens) => {
     const { me } = serveStartup()
-    const router = await startApp(url, ['hub'])
+    const router = await startApp(url, screens)
     expectStartupLoadingOnly(router, url)
 
     me.release(apiFake.ok(MEMBER_ME))

@@ -7,10 +7,13 @@ from flowgate.infra.db.resilience import auth_unavailable
 from flowgate.account.identity.auth.token_store import is_blacklisted
 from flowgate.account.identity.auth.session_store import is_session_active
 oauth2_scheme=OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+class SignInExpired(HTTPException):
+    """The 401 of a correctly signed token whose time ran out; the client renews it and asks again."""
+    def __init__(self):super().__init__(401,"Token has expired",headers={"WWW-Authenticate":"Bearer"})
 def _access_payload(token):
     credentials=HTTPException(401,"Invalid authentication credentials",headers={"WWW-Authenticate":"Bearer"})
     try:payload=decode_token(token)
-    except jwt.ExpiredSignatureError:raise HTTPException(401,"Token has expired",headers={"WWW-Authenticate":"Bearer"})
+    except jwt.ExpiredSignatureError:raise SignInExpired()
     except jwt.InvalidTokenError:raise credentials
     if payload.get("type")!="access":raise credentials
     if payload.get("totp_pending"):raise HTTPException(401,"2FA verification required")
