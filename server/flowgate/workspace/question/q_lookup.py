@@ -11,10 +11,15 @@ from typing import Any, Optional
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.workspace.question.repository import question_items as db_question_items
 from flowgate.workspace.question.repository import answers as db_answers
+from flowgate.workspace.question.repository import ended_questions
 from flowgate.account.identity.repository import users as db_users
 from flowgate.workspace.question.q_common import _parse_options
 
 logger = logging.getLogger(__name__)
+
+# Rides on every ended question of a document read, so that an AI that has read no help knows what ``ended`` asks of it.
+ENDED_NOTE = ("This question ended with an earlier attempt of its card; no answer will come. "
+              "If you still need the answer, register it again as a new question.")
 
 
 # ── Lookup ───────────────────────────────────────────────────────────────────────
@@ -100,6 +105,8 @@ def get_qa_detail(doc_id: str) -> dict:
     {ai_run_id, ai_provider_id, ai_provider_name} shape every other AI-provenance
     surface uses, rather than exposing the raw column names to the API.
     Every answer also carries ``author_name`` (``_attach_author_names``, the earlier change T-B5).
+    Every item carries ``ended``: true for an unanswered one of an attempt its card has left behind
+    (``repository.ended_questions``), which nobody has to answer any more.
     """
     container = db_questions.get_container_by_doc(doc_id)
     if container is None:
@@ -114,8 +121,10 @@ def get_qa_detail(doc_id: str) -> dict:
     result["search_prechecks"] = search_records
     result["items"] = []
     all_answers: list[dict] = []
+    ended = ended_questions.ended_items_of_document(doc_id, items)
     for item in items:
         item_dict = dict(item)
+        item_dict["ended"] = item["id"] in ended
         item_dict["options"] = _parse_options(item)
         item_dict["asker_provider"] = _provider_view(
             item_dict.pop("asker_ai_run_id", None),
@@ -168,30 +177,38 @@ def _attach_author_names(answers: list[dict]) -> None:
 def get_answers_for_document(doc_id: str) -> list[dict]:
     """Array of Q&A pairs for document doc_id (legacy document_routes compatibility).
 
-    Returns [{"id": item_id, "doc_id": doc_id, "Q": item_body, "A": latest_answer_body_or_null}, ...].
+    Returns [{"id": item_id, "doc_id": doc_id, "Q": item_body, "A": latest_answer_body_or_null}, ...]. An unanswered
+    question that ended with an earlier attempt of its card also carries ``"ended": True`` and ``"note"``
+    (``ENDED_NOTE``); no other question has these keys.
     """
     # this was 2 + N queries (container, items, then
     # one answers SELECT per item) on the GET /document path, which every worker
     # hits. question_items.qa_bundle_by_doc is the same data as one LEFT JOIN
     # already ordered by (seq, answer created_at), so the whole thing is one
-    # query regardless of item count. Rows for an unanswered item carry
+    # query regardless of item count (``qa_bundle_by_doc`` adds a fixed few only
+    # while an item is unanswered). Rows for an unanswered item carry
     # answer_body = NULL, which is exactly the "A": None this returned before.
     result: list[dict] = []
-    for row in db_question_items.qa_bundle_by_doc(doc_id):
+    for row in qa_bundle_by_doc(doc_id):
         seq = row.get("seq")
         if result and result[-1]["_seq"] == seq:
             # Later row for the same item = later answer (ORDER BY a.created_at).
             result[-1]["A"] = row.get("answer_body")
         else:
-            result.append({"_seq": seq, "id": row.get("id"), "Q": row.get("body"), "A": row.get("answer_body")})
-    return [{"id": r["id"], "doc_id": doc_id, "Q": r["Q"], "A": r["A"]} for r in result]
+            result.append({"_seq": seq, "id": row.get("id"), "Q": row.get("body"), "A": row.get("answer_body"),
+                           "ended": row["ended"]})
+    return [{"id": r["id"], "doc_id": doc_id, "Q": r["Q"], "A": r["A"],
+             **({"ended": True, "note": ENDED_NOTE} if r["ended"] else {})} for r in result]
 
 
 def open_item_snapshot(
     project_id: Optional[str] = None, access: tuple[str, list] = ("", [])
 ) -> list[dict]:
-    """Read the shared open-question row snapshot, including document title enrichment."""
-    return db_questions.list_open_items(project_id, access)
+    """Read the shared open-question row snapshot, including document title enrichment. Without the questions that
+    ended with an earlier attempt of their card (``repository.ended_questions``, as ``get_qa_detail`` marks them)."""
+    rows = db_questions.list_open_items(project_id, access)
+    ended = ended_questions.ended_item_ids(rows)
+    return [row for row in rows if row["item_id"] not in ended]
 
 
 def project_open_items(rows: list[dict]) -> list[dict]:
@@ -231,5 +248,12 @@ def list_open_items(
 
 
 def qa_bundle_by_doc(doc_id: str) -> list[dict]:
-    """Q&A bundle for ment assembly."""
-    return db_question_items.qa_bundle_by_doc(doc_id)
+    """Q&A bundle for ment assembly. Every row carries ``ended``, as ``get_qa_detail`` marks it; when that cannot be
+    told, no row is marked (the document and the ment are read on)."""
+    rows = db_question_items.qa_bundle_by_doc(doc_id)
+    try:
+        ended = ended_questions.ended_items_of_document(doc_id, rows)
+    except Exception:  # noqa: BLE001
+        logger.warning("[q] ended questions read failed for %s", doc_id, exc_info=True)
+        ended = set()
+    return [{**row, "ended": row["id"] in ended} for row in rows]

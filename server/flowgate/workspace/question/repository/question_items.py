@@ -235,8 +235,8 @@ def list_by_doc(doc_id: str) -> list[dict]:
 def qa_bundle_by_doc(doc_id: str) -> list[dict]:
     """Flattened question + answer rows for a document (the mention-assembly data provider).
 
-    Each row: {seq, title, body, asker_kind, options, author_kind, answer_body,
-    answer_selected_options}. A question with no answer yields one row with
+    Each row: {id, doc_id, seq, title, body, asker_kind, asker_ai_run_id, answer_count, options, author_kind,
+    answer_body, answer_selected_options}. A question with no answer yields one row with
     answer_body/author_kind = NULL (LEFT JOIN).
     """
     store = get_store()

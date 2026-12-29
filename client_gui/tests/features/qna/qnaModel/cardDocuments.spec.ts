@@ -5,6 +5,7 @@ import type { QnaTarget } from '@/features/qna/qnaTarget'
 const T_DOC = 'p.m.1.0002-T'
 const TR_DOC = 'p.m.1.0003-TR'
 const R_DOC = 'p.m.1.0001-R'
+const OLD_TR_DOC = 'p.m.1.0004-TR'
 
 const INSTRUCTION = { slot: 'instruction', docId: T_DOC, docType: 'T' }
 const REPORT = { slot: 'report', docId: TR_DOC, docType: 'TR' }
@@ -27,6 +28,11 @@ describe('the documents a card’s Q&A covers', () => {
       'the questions its AI asked: its own documents once, another document by question',
       target({ nodeRun: { raisedQuestions: [raised(7, TR_DOC, 'TR'), raised(8, R_DOC, 'R'), raised(9, R_DOC, 'R')] } }),
       [OWN_T, OWN_TR, [R_DOC, 'doc_name.requirement', [8, 9]]],
+    ],
+    [
+      'the report an earlier attempt left behind, by question',
+      target({ nodeRun: { attemptId: 'att_2', raisedQuestions: [raised(4, OLD_TR_DOC, 'TR'), raised(5, OLD_TR_DOC, 'TR')] } }),
+      [OWN_T, OWN_TR, [OLD_TR_DOC, 'doc_name.report', [4, 5]]],
     ],
   ])('%s', (_label, value, expected) => {
     expect(covered(value)).toEqual(expected)
@@ -60,8 +66,10 @@ describe('the list over several documents', () => {
       qnaItemView(item(2, 1, { askerKind: 'human' }), T_DOC),
       qnaItemView(item(3, 2), T_DOC),
       qnaItemView(item(4, 1), T_DOC),
-      qnaItemView(item(5, 1, { answerCount: 1 }), T_DOC),
+      qnaItemView(item(6, 2, { answerCount: 1 }), T_DOC),
+      qnaItemView(item(5, 1, { ended: true }), T_DOC),
     ]
-    expect(qnaCardSorted(views, qnaCardDocuments(target())).map(({ id }) => id)).toEqual([4, 3, 1, 2, 5])
+    expect(qnaCardSorted(views, qnaCardDocuments(target())).map(({ id }) => id)).toEqual([4, 3, 1, 2, 5, 6])
+    expect(views.map(({ answerable }) => answerable)).toEqual([true, true, true, true, false, false])
   })
 })

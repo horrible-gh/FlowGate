@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   qnaAnswered,
+  qnaDone,
   qnaItemState,
   qnaSorted,
   qnaTabCount,
@@ -33,6 +34,11 @@ describe('waiting for the user', () => {
     expect(qnaWaitingForUser(facts)).toBe(waiting)
     expect(qnaItemState(facts)).toBe(state)
   })
+
+  it.each(['ai', 'human'])('a question of kind %j that ended without an answer waits for nobody and stands with the answered ones', (askerKind) => {
+    const facts = { askerKind, answerCount: 0, answers: [], ended: true }
+    expect([qnaAnswered(facts), qnaDone(facts), qnaWaitingForUser(facts), qnaItemState(facts)]).toEqual([false, true, false, 'answered'])
+  })
 })
 
 describe('tab number', () => {
@@ -48,6 +54,8 @@ describe('tab number', () => {
     ['only answered questions', [answeredAi], 0, null],
     ['three waiting', [waiting, item({ id: 4 }), item({ id: 5 })], 3, 3],
     ['answer count lags behind answers', [item({ id: 6, answers: [ANSWER] })], 0, null],
+    ['one ended with its attempt, one answered', [item({ id: 7, ended: true }), answeredAi], 0, null],
+    ['one waiting beside an ended one', [waiting, item({ id: 7, ended: true })], 1, 1],
   ] as const)('%s', (_label, items, count, tab) => {
     expect(qnaUnansweredCount(items as readonly QnaItemFacts[] | null)).toBe(count)
     expect(qnaTabCount(items as readonly QnaItemFacts[] | null)).toBe(tab)
