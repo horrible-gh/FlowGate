@@ -18,8 +18,7 @@ from typing import Optional
 
 import sqlalchemy as sa
 
-from flowgate.account.identity.repository import tokens as db_tokens
-from flowgate.account.identity.tokens.chat_mode import announce
+from flowgate.account.identity.tokens.chat_mode import EDIT_ONCE, announce
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 
@@ -52,14 +51,26 @@ def resolve_source_access_mode(user_id: str, project_id: str, group_id: str) -> 
     return mode if mode in SOURCE_ACCESS_DOMAIN else SOURCE_ACCESS_DEFAULT
 
 
-def shown_source_access_mode(user_id: str, project_id: str, group_id: str) -> str:
-    """The mode the screen shows: the stored one, or ``edit_once`` while the call that took the edit-once may still
-    edit. That claim already turned the stored mode to read only for the next call; the button says read only once
-    nothing of this user edits in the Flow any more."""
-    mode = resolve_source_access_mode(user_id, project_id, group_id)
-    if mode == SOURCE_ACCESS_DEFAULT and db_tokens.edit_once_is_open(user_id, project_id, group_id):
-        return "edit_once"
+def chosen_source_access_mode(user_id: str, project_id: str, group_id: str, saved: Optional[str] = None,
+                              chat_doc_id: Optional[str] = None) -> str:
+    """The mode the user's chat works in when no card is in the way: the stored one (``saved``, when the caller read
+    it), or ``edit_once`` in the conversation (``chat_doc_id``) whose edit-once call started cards that are not done.
+    Its claim already turned the stored mode to read only; the edit-once lasts until that work ends
+    (``runtime.card_followup``). Every other conversation of the Flow has the stored mode."""
+    mode = saved or resolve_source_access_mode(user_id, project_id, group_id)
+    if mode == SOURCE_ACCESS_DEFAULT:
+        from flowgate.interaction.chat.runtime import card_followup
+        if card_followup.edit_once_goes_on(user_id, project_id, group_id, chat_doc_id):
+            return EDIT_ONCE
     return mode
+
+
+def announce_to_wider(group_id: str) -> None:
+    """A card took or left the Flow: every user whose stored mode there asks for more than reading sees another mode."""
+    for row in get_store()._fetch_all(
+            sa.select(_a.user_id, _a.project_id).where(_a.group_id == group_id,
+                                                       _a.source_access_mode.in_(["execute", "edit", "edit_once"]))):
+        announce(row["user_id"], row["project_id"], group_id)
 
 
 def spend_edit_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:

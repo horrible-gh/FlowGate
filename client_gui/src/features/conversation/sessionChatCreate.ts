@@ -149,8 +149,11 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     ctx.chatGen += 1
     state.notice = null
     clearChat()
+    const left = state.activeChatId
     state.activeChatId = null
     state.pending = visiblePending()
+    // The mode shown may be the one the AI call of the chat left has.
+    if (left) void ctx.refreshSourceMode()
     // a new chat starts on its Flow's AI (my default AI when the Flow has none still offered); while the Flow's AI is
     // not known yet the draft waits for it instead of sending on my default AI.
     void loadDraftProvider()

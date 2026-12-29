@@ -141,6 +141,11 @@ _MODE_WIDTH = {"read_only": 0, "execute": 1, "edit_once": 2, "edit": 2}
 CLIENT_SOURCE_ACCESS_VALUES = frozenset(_MODE_WIDTH)
 
 
+def chat_mode_width(mode: str) -> int:
+    """How much a chat mode allows; edit_once and edit are equally wide."""
+    return _MODE_WIDTH.get(mode, 0)
+
+
 def narrow_chat_mode(stored: str, shown: Optional[str]) -> str:
     """The stored mode, or the shown mode where it is narrower (None or an unknown value: the stored mode)."""
     if shown in _MODE_WIDTH and _MODE_WIDTH[shown] < _MODE_WIDTH.get(stored, 0):
@@ -153,47 +158,24 @@ def _shown_mode_may_claim(shown: Optional[str]) -> bool:
     return shown not in _MODE_WIDTH or _MODE_WIDTH[shown] >= _MODE_WIDTH["edit_once"]
 
 
-def _saved_mode(user_id: str, project: str, group_id: str) -> str:
-    """The chat mode this user saved for the Flow (read_only when none was)."""
+def _modes_of(user_id: str, project: str, group_id: str, chat_doc_id: Optional[str]) -> tuple[str, str]:
+    """``(saved, chosen)``: the chat mode this user saved for the Flow (read_only when none was) and the one their
+    conversation ``chat_doc_id`` works in: the saved one, or edit_once while the cards its edit-once call started are
+    not done (None: no conversation, the saved one)."""
     from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
-    return db_source_access.resolve_source_access_mode(user_id, project, group_id)
+    saved = db_source_access.resolve_source_access_mode(user_id, project, group_id)
+    return saved, db_source_access.chosen_source_access_mode(user_id, project, group_id, saved, chat_doc_id)
 
 
-def _resolve_chat_source_access(issued_to: str, project: str, group_id: Optional[str],
-                                client_mode: Optional[str] = None) -> tuple[Optional[str], bool]:
-    """Decide a chat (CH) token's capability.
+def next_chat_mode(user_id: str, project: str, group_id: str, chat_doc_id: Optional[str] = None) -> str:
+    """The mode a chat call this user makes now in the conversation ``chat_doc_id`` (None: a new one) gets: read_only
+    while a card holds the Flow, else the chosen one. The screen shows it, and :func:`resolve_chat_call_access` grants
+    it."""
+    return _call_mode(_modes_of(user_id, project, group_id, chat_doc_id)[1], group_id)
 
-    Returns ``(source_access, claim_deferred)``. ``source_access`` is ``"read"``,
-    ``"read_write"``, or ``"execute"`` (the execute mode -- the caller
-    stores it as ``source_access="read"`` + ``command_access="execute"``, never as write
-    access). ``claim_deferred`` is True only for
-    ``edit_once``: the actual CAS claim has to run inside the same transaction as the
-    token INSERT, so this function only runs the pre-claim stale-recovery
-    sweep and resolves the *stored* mode — the caller performs the claim
-    itself once inside that transaction.
 
-    "never do this": the caller never supplies capability — only this
-    function, reading the user's own stored setting, decides it. ``client_mode`` (the mode the screen showed) can
-    only narrow it (:func:`narrow_chat_mode`); a narrowed edit_once takes no claim.
-    """
-    from flowgate.interaction.chat.runtime import settings as chat_settings_service
-
-    if not group_id:
-        return "read", False
-
-    # run stale-claim recovery before judging eligibility so a
-    # crashed/abandoned edit_once claim never blocks a fresh one. A call whose shown mode is narrower than edit_once
-    # can take no claim, so it skips the sweep: it leaves the stored mode and the claim marker as they were.
-    if _shown_mode_may_claim(client_mode):
-        chat_settings_service.recover_stale_claim(issued_to, project, group_id)
-    mode = narrow_chat_mode(_saved_mode(issued_to, project, group_id), client_mode)
-    if mode == "edit":
-        return "read_write", False
-    if mode == "execute":
-        return CHAT_EXECUTE, False
-    if mode == "edit_once":
-        return None, True
-    return "read", False
+def _call_mode(chosen: str, group_id: str) -> str:
+    return chat_mode.READ_ONLY if chosen in _WIDER_THAN_READ and card_holds_flow(group_id) else chosen
 
 
 # How a chat call that asks for more than reading is taken while a card holds its Flow (card_holds_flow):
@@ -224,28 +206,49 @@ def card_holds_flow(group_id: Optional[str]) -> bool:
 
 def resolve_chat_call_access(
     issued_to: str, project: str, group_id: Optional[str], while_card_runs: str = CARD_RUN_DOWNGRADE,
-    locale: Optional[str] = None, client_mode: Optional[str] = None,
+    locale: Optional[str] = None, client_mode: Optional[str] = None, chat_doc_id: Optional[str] = None,
 ) -> tuple[Optional[str], bool, bool]:
-    """The capability of one chat call: ``(source_access, claim_deferred, card_read)``.
+    """The capability of one chat call in the conversation ``chat_doc_id``: ``(source_access, claim_deferred,
+    card_read)``.
 
-    ``source_access`` and ``claim_deferred`` are those of :func:`_resolve_chat_source_access`. ``card_read`` is True
-    when the call was taken as a read call because a card holds the Flow (``while_card_runs``): it then gets
+    ``source_access`` is ``"read"``, ``"read_write"`` or ``"execute"`` (the execute mode -- the caller stores it as
+    ``source_access="read"`` + ``command_access="execute"``, never as write access). ``claim_deferred`` is True only
+    for a saved edit_once (``source_access`` None): the claim has to run inside the transaction of the token INSERT,
+    so the caller performs it there. An edit-once that goes on after its cards was claimed by its first call and goes
+    on in the conversation of that call only.
+
+    ``card_read`` is True when the call was taken as a read call because a card holds the Flow (``while_card_runs``)
+    while the user's mode is wider, also when the screen showed read for that reason: it then gets
     ``("read", False, True)`` -- no write access, no command access, no edit-once claim. The user's saved mode is
     never changed here, so the next call after the card works in the chosen mode again. The token issue (every path)
-    and the AI run admission share this one judgement. A call narrowed to read by ``client_mode`` is a plain read
-    call (``card_read`` False).
+    and the AI run admission share this one judgement, and the screen shows the same one (:func:`next_chat_mode`).
+
+    The caller never supplies capability: ``client_mode`` (the mode the screen showed) can only narrow the user's own
+    mode (:func:`narrow_chat_mode`), and a narrowed edit_once takes no claim.
     """
-    source_access, deferred = _resolve_chat_source_access(issued_to, project, group_id, client_mode)
-    if source_access == "read" and not deferred:
-        return source_access, deferred, False
-    if while_card_runs == CARD_RUN_READ:
-        return "read", False, True
+    if not group_id:
+        return "read", False, False
+    # run stale-claim recovery before judging eligibility so a
+    # crashed/abandoned edit_once claim never blocks a fresh one. A call whose shown mode is narrower than edit_once
+    # can take no claim, so it skips the sweep: it leaves the stored mode and the claim marker as they were.
+    if _shown_mode_may_claim(client_mode):
+        from flowgate.interaction.chat.runtime import settings as chat_settings_service
+        chat_settings_service.recover_stale_claim(issued_to, project, group_id)
+    saved, chosen = _modes_of(issued_to, project, group_id, chat_doc_id)
     if while_card_runs == CARD_RUN_REFUSE:
-        _refuse_during_graph_run(group_id, locale)
-        return source_access, deferred, False
-    if card_holds_flow(group_id):
-        return "read", False, True
-    return source_access, deferred, False
+        mode = narrow_chat_mode(chosen, client_mode)
+        if mode in _WIDER_THAN_READ:
+            _refuse_during_graph_run(group_id, locale)
+    else:
+        now = chat_mode.READ_ONLY if while_card_runs == CARD_RUN_READ else _call_mode(chosen, group_id)
+        if now != chosen:
+            return "read", False, True
+        mode = narrow_chat_mode(now, client_mode)
+    if mode == "execute":
+        return CHAT_EXECUTE, False, False
+    if mode == saved == chat_mode.EDIT_ONCE:
+        return None, True, False
+    return ("read_write" if mode in ("edit", chat_mode.EDIT_ONCE) else "read"), False, False
 
 
 def _refuse_during_graph_run(group_id: Optional[str], locale: Optional[str]) -> None:
@@ -265,13 +268,47 @@ def refuse_while_card_runs(group_id: Optional[str], locale: Optional[str] = None
 
 def chat_card_read(user_id: Optional[str], project: str, group_id: Optional[str],
                    source_access: Optional[str], command_access: Optional[str] = None,
-                   client_mode: Optional[str] = None) -> bool:
+                   client_mode: Optional[str] = None, chat_doc_id: Optional[str] = None) -> bool:
     """A chat token taken as a read call while a card held its Flow: a read grant with no command access although
-    the user's own saved mode asks for more (edit, edit-once, execute) -- that call never changes the saved mode.
-    The mode the screen showed (``client_mode``) narrows the saved mode first: a call shown as read is no card read."""
+    the user's own mode asks for more (edit, edit-once, execute) -- that call never changes the saved mode.
+    A call the screen showed as read (``client_mode``) is one only while a card holds the Flow: the screen shows read
+    for that reason then. Without a card the user's screen simply showed read."""
     if source_access != "read" or command_access or not (user_id and group_id):
         return False
-    return narrow_chat_mode(_saved_mode(user_id, project, group_id), client_mode) in _WIDER_THAN_READ
+    chosen = _modes_of(user_id, project, group_id, chat_doc_id)[1]
+    return chosen in _WIDER_THAN_READ and (
+        narrow_chat_mode(chosen, client_mode) in _WIDER_THAN_READ or card_holds_flow(group_id))
+
+
+def _copied_call_mode(user_id: str, project: str, group_id: str, chat_doc_id: str,
+                      client_mode: Optional[str]) -> Optional[str]:
+    """The mode a mention copied now is capped to: the one its screen sent, and while a call of the user answers in
+    the conversation no more than that call may do, which is what the screen shows."""
+    from flowgate.interaction.chat.runtime import shown_mode
+    answering = shown_mode.answering_mode(user_id, project, group_id, chat_doc_id)
+    if answering is None:
+        return client_mode
+    return narrow_chat_mode(client_mode, answering) if client_mode in _MODE_WIDTH else answering
+
+
+def _settle_copied_mentions(token: dict, wide: bool, edit_once_goes_on: bool) -> None:
+    """``token`` was just stored: a copied mention does no more than the screen of its conversation shows. A call of an
+    AI run that starts there caps the mentions copied before, and one that goes on with an edit-once takes it over from
+    them; a mention copied (``wide``: for more than reading) just as a card took the Flow did not see it."""
+    if token["ai_run_id"]:
+        mode = chat_mode.READ_ONLY if edit_once_goes_on else chat_mode.mode_of(
+            db_tokens.get_by_id(token["token_id"]) or {})
+        db_tokens.narrow_copied_chats(token["issued_to"], token["project"], token["group_id"], token["doc_ref"], mode)
+    elif wide:
+        hold_copied_mentions(token["group_id"])
+
+
+def hold_copied_mentions(group_id: Optional[str]) -> None:
+    """While a card holds the Flow its copied chat mentions only read, as every screen there shows; their users'
+    screens are told."""
+    if card_holds_flow(group_id):
+        for owner in db_tokens.hold_copied_chats(group_id):
+            chat_mode.announce(owner["issued_to"], owner["project"], group_id)
 
 
 def issue(
@@ -335,6 +372,9 @@ def issue(
             raise HTTPException(status_code=403, detail="Chat token scope does not match its document.")
         # Only the server-read CH affiliation selects the capability/claim row.
         project, group_id = chat["project_id"], chat["group_id"]
+        if not ai_run_id:
+            client_source_access_mode = _copied_call_mode(
+                issued_to, project, group_id, doc_ref, client_source_access_mode)
 
     raw_token = secrets.token_urlsafe(32)
     pepper_id, pepper = _active_pepper()
@@ -405,15 +445,18 @@ def issue(
     # An allowed call goes on with the edit-once of the blocked one, whatever mode is saved or shown by now.
     edge_allowance_id = edge_allowance_id if action_scope == "chat" else None
     edit_once_carried = ai_run_ports.chat_edge_allowance_carries(edge_allowance_id)
+    # An edit-once whose cards are done goes on in this call (resolve_chat_call_access); nothing is claimed again.
+    edit_once_goes_on = False
 
     def _create_and_log() -> None:
         db_tokens.create(data)
         if edge_level != ai_run_ports.CHAT_EDGE_BASE or edge_allowance_id:
             ai_run_ports.chat_edge_issued(data, edge_level, edge_fallback, followup=chat_followup,
-                                          allowance_id=edge_allowance_id, carried=edit_once_carried)
+                                          allowance_id=edge_allowance_id,
+                                          carried=edit_once_carried or edit_once_goes_on)
         if edge_allowance_id:
             ai_run_ports.chat_edge_allowance_hold(edge_allowance_id, data, edit_once_carried)
-        if edit_once_carried:
+        if edit_once_carried or edit_once_goes_on:
             db_tokens.set_source_access(token_id, "read_write", chat_mode.EDIT_ONCE)
         db_events.create({
             "event_type": "token_issued",
@@ -441,8 +484,11 @@ def issue(
             else:
                 source_access, claim_deferred, card_read = resolve_chat_call_access(
                     issued_to, project, group_id, chat_while_card_runs, continuation_locale,
-                    client_mode=client_source_access_mode,
+                    client_mode=client_source_access_mode, chat_doc_id=doc_ref,
                 )
+                # Written access without a saved edit is the edit-once that goes on; a deferred claim has none yet.
+                edit_once_goes_on = (source_access == "read_write"
+                                     and _modes_of(issued_to, project, group_id, doc_ref)[0] != "edit")
             if ai_run_id:
                 from flowgate.ai.invoke.repository import chat_ai_leases
                 if chat_ai_leases.get_by_run_id(ai_run_id) and (source_access != "read" or claim_deferred):
@@ -485,9 +531,11 @@ def issue(
         ai_run_ports.chat_edge_issued(data, edge_level, True)
     # A carried edit-once has a read mode saved by now: the blocked call took it. A mode picked since closed the carry.
     if (source_access == "read_write" or command_access) and not edit_once_carried:
-        _narrow_to_the_saved_mode(issued_to, project, group_id, one_shot_claimed)
-    if edit_once_carried:
-        chat_mode.announce(issued_to, project, group_id)
+        _narrow_to_the_chosen_mode(issued_to, project, group_id, doc_ref, one_shot_claimed)
+    if action_scope == "chat" and group_id:
+        _settle_copied_mentions(data, source_access == "read_write" or bool(command_access), edit_once_goes_on)
+    if action_scope == "chat" and group_id and (edit_once_carried or ai_run_id):
+        chat_mode.announce(issued_to, project, group_id)       # the screen shows what the call that starts now may do
     token_scratch.sweep_on_issue(project)
     _record_self_check_anchor(data)
 
@@ -512,33 +560,43 @@ def issue(
         "source_access": source_access,
         "command_access": command_access,
         "one_shot_claimed": one_shot_claimed,
-        # True for a chat call that goes on with the edit-once of the blocked call its allowance names.
-        "edit_once_carried": edit_once_carried,
+        # True for a chat call that goes on with an edit-once claimed before: the one of the blocked call its
+        # allowance names, or the one whose cards are done.
+        "edit_once_carried": edit_once_carried or edit_once_goes_on,
         # True for a chat call taken as a read call because a card holds its Flow.
         "card_read": card_read,
+        # The shown mode this chat call was capped to (a copied mention: also by the call answering there).
+        "client_source_access_mode": client_source_access_mode,
     }
 
 
-def _narrow_to_the_saved_mode(user_id: str, project: str, group_id: str, one_shot_claimed: bool) -> None:
+def _narrow_to_the_chosen_mode(user_id: str, project: str, group_id: str, chat_doc_id: Optional[str],
+                               one_shot_claimed: bool) -> None:
     """A narrower mode the user saved while this token was being stored did not see the token; it applies all the
     same. An edit-once claim turned the saved mode to read only itself: its own commit answers for a later save."""
     if not one_shot_claimed:
-        db_tokens.narrow_chat_grants(user_id, project, group_id, _saved_mode(user_id, project, group_id))
+        db_tokens.narrow_chat_grants(user_id, project, group_id,
+                                     _modes_of(user_id, project, group_id, chat_doc_id)[1])
 
 
-def _tell_edit_once_ended(token_rec: dict) -> None:
-    """The call that took an edit-once may no longer edit: the user's screens show the saved mode again."""
-    if token_rec.get("chat_mode") == chat_mode.EDIT_ONCE:
+def _tell_call_over(token_rec: dict) -> None:
+    """A chat call of an AI run, or one that took an edit-once, may no longer work with this token: the user's screens
+    show again what their next call gets."""
+    if token_rec.get("action_scope") == "chat" and token_rec.get("group_id") and (
+            token_rec.get("ai_run_id") or token_rec.get("chat_mode") == chat_mode.EDIT_ONCE):
         chat_mode.announce(token_rec["issued_to"], token_rec["project"], token_rec["group_id"])
 
 
 def end_chat_run(run: dict) -> None:
     """The run was cancelled or ended (``run``: its record or its lease row): a chat call's tokens only read from now
     on, and an edit-once it held is over. A run of any other kind is left as it is."""
+    # What is left of the run (its commit, its lease) is no call whose grant a screen shows.
+    run["chat_call_over"] = True
     for token_id in dict.fromkeys(str(run.get(key) or "") for key in ("token_id", "current_token_id")):
-        ended = db_tokens.end_chat_grant(token_id) if token_id else None
-        if ended:
-            _tell_edit_once_ended(ended)
+        if token_id:
+            ended = db_tokens.end_chat_grant(token_id) or db_tokens.get_by_id(token_id)
+            if ended:
+                _tell_call_over(ended)
 
 
 def _record_self_check_anchor(data: dict) -> None:
@@ -706,7 +764,7 @@ def consume(
         ),
     })
     _link_self_check_drafts(token_rec, doc_id)
-    _tell_edit_once_ended(token_rec)
+    _tell_call_over(token_rec)
     return True
 
 
@@ -810,7 +868,7 @@ def revoke(token_id: str, reason: str = "user_cancel") -> None:
         try:
             from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access
             if not db_source_access.rollback(token_id, now_iso()):
-                _tell_edit_once_ended(token_rec)
+                _tell_call_over(token_rec)
         except Exception:
             # a rollback failure must not mask the token_revoked outcome
             # above (which has already happened, or whose own exception is already

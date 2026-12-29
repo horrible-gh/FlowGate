@@ -294,9 +294,10 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
    * follow-up call itself passes null (its marks are already called for).
    *
    * `edgeAllowanceId` is the [Allow this time] permission of the call (allowEdgeOnce); every resend carries it.
+   * `afterAnswer`: the call follows the answer just ended, so its mode is read again now (a Flow wait's too).
    */
   async function startAiRun(providerId: string, providerOrigin?: ProviderOrigin, forSeq: number | null = null,
-    flowRetry = false, edgeAllowanceId?: string): Promise<StartOutcome> {
+    flowRetry = false, edgeAllowanceId?: string, afterAnswer = false): Promise<StartOutcome> {
     const chatId = state.activeChatId
     if (!chatId || running.value) return 'skipped'
     if (!providerId || !hasProviders.value || !state.providers.some((p) => p.id === providerId)) {
@@ -311,7 +312,8 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     // it; the run detail later replaces both with what the server applied.
     // The access is the mode this press carries (callMode, below): shown at once when it is settled, else
     // once the save it waits for or the read it needs has answered.
-    const settled = ctx.settledMode(scope)
+    const reread = flowRetry || afterAnswer
+    const settled = reread ? null : ctx.settledMode(scope)
     state.runDisplay = { providerName: providerName(providerId), access: settled ? accessOfMode(settled) : null }
     // Decided once for the press; its resends and its send off screen carry the same mode.
     let mode: SourceAccessMode = 'read_only'
@@ -353,7 +355,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     let resends = 0
     try {
       // A mode save the user pressed is waited for first (a chat left meanwhile sends the press off screen).
-      const pressed = await ctx.callMode(scope)
+      const pressed = await ctx.callMode(scope, reread)
       afterRun = ctx.stopSettles.get(chatId) ?? null
       if (quit()) {
         mode = pressed

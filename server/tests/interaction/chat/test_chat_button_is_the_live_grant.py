@@ -12,18 +12,25 @@ EVENT = "chat_source_mode_changed"
 
 
 @pytest.fixture
-def screen(client, worktree_flow):
-    """The mode buttons of the Flow: ``screen()`` reads the mode shown, ``screen(mode)`` presses one of them."""
-    scope = {"project_id": worktree_flow["project_id"], "group_id": worktree_flow["group_id"]}
+def answer(client, worktree_flow, worktree_chat):
+    """The settings answer the mode buttons of the open chat are drawn from; ``answer(mode)`` presses one of them."""
+    scope = {"project_id": worktree_flow["project_id"], "group_id": worktree_flow["group_id"],
+             "chat_doc_id": worktree_chat["doc_id"]}
 
     def use(press=None):
         path = "/api/v1/me/chat-settings"
         answer = (client.get(path, params=scope) if press is None
                   else client.patch(path, params=scope, json={"source_access_mode": press}))
         assert answer.status_code == 200, answer.text
-        return answer.json()["settings"]["source_access_mode"]
+        return answer.json()
 
     return use
+
+
+@pytest.fixture
+def screen(answer):
+    """``screen()`` reads the mode shown, ``screen(mode)`` presses one of the buttons."""
+    return lambda press=None: answer(press)["settings"]["source_access_mode"]
 
 
 @pytest.fixture
@@ -127,15 +134,17 @@ def test_execute_pressed_while_the_ai_edits_leaves_it_its_commands_only(
 
 
 def test_a_wider_mode_pressed_during_an_answer_is_for_the_next_message(
-        live_chat, worktree_flow, worktree_chat, screen, write):
+        live_chat, worktree_flow, worktree_chat, answer, screen, write):
     run = live_chat(worktree_flow, worktree_chat, mode="edit_once")
-    assert screen("read_only") == "read_only"
+    assert screen("read_only") == "read_only" and answer()["source_access_next_mode"] is None
 
-    assert screen("edit_once") == "edit_once"
+    pressed = answer("edit_once")
 
+    # The answering AI still only reads: read stays shown, and the button pressed waits for the answer to end.
+    assert (pressed["settings"]["source_access_mode"], pressed["source_access_next_mode"]) == ("read_only", "edit_once")
     assert write(run, "after.txt") == 403
     run.finish()
-    assert screen() == "edit_once"
+    assert screen() == "edit_once" and answer()["source_access_next_mode"] is None
 
 
 def test_read_pressed_stops_the_command_the_ai_is_running(

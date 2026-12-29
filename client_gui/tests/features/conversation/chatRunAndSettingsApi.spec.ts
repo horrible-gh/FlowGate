@@ -213,6 +213,16 @@ describe('chat settings / mention', () => {
     expect(lastSent('GET', '/api/v1/me/chat-settings').query).toEqual({ project_id: 'p', group_id: 'p.m.0001' })
   })
 
+  it('asks for the mode of the open chat and reads the one that waits for its answer to end', async () => {
+    apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({
+      settings: { source_access_mode: 'read_only' }, source_access_next_mode: 'edit', domain: {},
+    }))
+    const settings = await fetchChatSettings({ projectId: 'p', groupId: 'p.m.0001' }, 'p.m.0001.0002-CH')
+    expect([settings.sourceAccessMode, settings.sourceAccessNextMode]).toEqual(['read_only', 'edit'])
+    expect(lastSent('GET', '/api/v1/me/chat-settings').query)
+      .toEqual({ project_id: 'p', group_id: 'p.m.0001', chat_doc_id: 'p.m.0001.0002-CH' })
+  })
+
   it('keeps the four source modes in button order whatever order the server lists them', async () => {
     apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({
       settings: { source_access_mode: 'execute' },

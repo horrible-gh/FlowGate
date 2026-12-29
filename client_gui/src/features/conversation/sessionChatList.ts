@@ -106,7 +106,7 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
     clearChat()
     state.chatProviderStatus = 'ready'
     state.chatProviderError = null
-    state.settings = { ...state.settings, sourceAccessMode: 'read_only', sourceAccessScope: null }
+    state.settings = { ...state.settings, sourceAccessMode: 'read_only', sourceAccessNextMode: undefined, sourceAccessScope: null }
     state.savingSettings = false
     state.pendingSourceMode = scope ? 'read_only' : null
     void loadSettings(scope)

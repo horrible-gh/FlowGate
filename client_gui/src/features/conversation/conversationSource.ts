@@ -88,8 +88,9 @@ export interface ConversationSource {
    */
   fetchFlowRunStatus?(flowId: string): Promise<string | null>
 
-  fetchChatSettings(scope?: ConversationScope): Promise<ChatSettings>
-  saveChatSettings(patch: ChatSettingsPatch, scope?: ConversationScope): Promise<ChatSettings>
+  /** `chatId` — the chat whose mode is shown (absent: the mode a new call of the Flow gets). */
+  fetchChatSettings(scope?: ConversationScope, chatId?: string): Promise<ChatSettings>
+  saveChatSettings(patch: ChatSettingsPatch, scope?: ConversationScope, chatId?: string): Promise<ChatSettings>
   issueChatMention(chatId: string): Promise<string>
   /**
    * the user's AI pick and context checkpoint of one chat. Optional: a source without them keeps

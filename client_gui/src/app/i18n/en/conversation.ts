@@ -307,7 +307,7 @@ export default {
         read_only: 'The AI only reads the source and runs no commands',
         execute: 'The AI may run commands such as tests and builds, but does not change the source or documents',
         edit: 'The AI may change the source',
-        edit_once: 'The AI may change the source for this one answer only',
+        edit_once: 'The AI may change the source for this answer and the work of the cards it runs only',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'Only switching to Read is allowed while this flow\'s Graph run is running, paused or stopping, or before its run status is confirmed',
