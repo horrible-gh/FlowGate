@@ -182,6 +182,7 @@ export default {
     subflow: {
       new_title: 'New subflow',
       open: 'Open',
+      back_to_main: 'Back to main',
       rename: 'Rename subflow',
       remove: 'Remove',
       remove_cards: 'Also deletes the cards inside: {count}',
