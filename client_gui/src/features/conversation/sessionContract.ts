@@ -2,7 +2,7 @@
 import type { ComputedRef, DeepReadonly } from 'vue'
 import type { CreateChatOptions } from './api'
 import type { ConversationSource } from './conversationSource'
-import type { DraftSendSnapshot } from './drafts'
+import type { DraftOwner, DraftSendSnapshot } from './drafts'
 import type { FollowUpView } from './followUps'
 import type { SubmissionPhase, SubmissionTrace } from './submissionTrace'
 import type { PendingTurn, TimelineItem } from './timeline'
@@ -232,6 +232,8 @@ export interface FirstSendHold {
   texts?: TurnText[]
   /** Id of the voice recording the first message carries. */
   audio?: string
+  /** What the input sent (absent when the bubble itself is tried again). */
+  snapshot?: DraftSendSnapshot
 }
 
 export interface ConversationSession {
@@ -378,10 +380,22 @@ export interface ConversationSession {
   dispose(): void
 }
 
+/** A message stored without the input's own submit: resent by itself, by its retry, or after a reload. */
+export interface ResentMessage {
+  /** The chat's draft. */
+  owner: DraftOwner
+  /** The stamp of the draft it was sent from (null: it had no typed text). */
+  stamp: string | null
+  /** What the input sent; absent after a reload. */
+  snapshot?: DraftSendSnapshot
+}
+
 export interface ConversationSessionOptions {
   source?: ConversationSource
   /** Wait between AI-run polls; tests replace it. */
   sleep?: (ms: number) => Promise<void>
   /** Called with `{ auto: true }` after a send whose send action is copy_mention. */
   onAutoCopyMention?: () => void
+  /** Takes a resent message out of the input on screen; true when the input still held it. */
+  onResent?: (sent: ResentMessage) => boolean
 }

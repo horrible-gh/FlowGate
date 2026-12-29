@@ -278,6 +278,7 @@ const source = props.source ?? createHttpConversationSource()
 const session = createConversationSession({
   source,
   onAutoCopyMention: () => void copyMention(true),
+  onResent: (sent) => composerEl.value?.resent(sent) ?? false,
 })
 const state = session.state
 // a message's kind choice row asks the container's host; a refused switch shows the

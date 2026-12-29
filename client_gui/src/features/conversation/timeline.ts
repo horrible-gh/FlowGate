@@ -78,6 +78,8 @@ export interface PendingTurn {
   images?: string[]
   /** the pasted text files this message carries, kept with it like the images. */
   texts?: TurnText[]
+  /** The stamp of the stored draft its text was sent from: that draft goes once a resend is stored. */
+  draftStamp?: string | null
   /** Id of the uploaded voice recording this message carries (sent again with the same key on retry and after F5). */
   audio?: string
 }

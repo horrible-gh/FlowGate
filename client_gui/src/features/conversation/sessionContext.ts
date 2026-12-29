@@ -247,7 +247,7 @@ export interface SessionResendMembers {
 
 export interface SessionSendMembers {
   send: (text: string, target?: SendTarget, trace?: SubmissionTrace, snapshot?: DraftSendSnapshot) => Promise<boolean>
-  finishSend: (chatId: string, gen: number, owner: string, item: PendingTurn, trace: SubmissionTrace, refresh?: boolean) => Promise<boolean>
+  finishSend: (chatId: string, gen: number, owner: string, item: PendingTurn, trace: SubmissionTrace, refresh?: boolean, bySubmit?: boolean) => Promise<boolean>
   retry: (localId: string, fromComposer?: boolean) => Promise<boolean>
   /** One automatic resend of a failed message of the open chat. */
   sendAgain: (localId: string) => Promise<boolean>
