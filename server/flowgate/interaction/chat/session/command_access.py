@@ -78,8 +78,24 @@ def _token_expired(rec: dict) -> bool:
     return expires <= datetime.now(timezone.utc)
 
 
+def stored_execute_scope(token_id: Optional[str]) -> bool:
+    """Whether the command of this request token is resolved under the execute-mode rules right before it starts.
+
+    Never refuses and never raises: why a token may not run the command any more (revoked, cancelled, narrowed) is
+    told by the live check that follows, so only an edit token answers False -- anything unreadable is refused there."""
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.ai.source.tools import registry as tool_registry
+
+    try:
+        access = tool_registry.command_access_for_token(db_tokens.get_by_id(token_id) if token_id else None)
+    except Exception:
+        logger.warning("chat command token access unreadable for %s", token_id, exc_info=True)
+        access = None
+    return access != tool_registry.COMMAND_ACCESS_EDIT
+
+
 def _require_execute_scope(command: object) -> None:
-    """Execute mode: refuse a command that changes files.
+    """Execute mode: refuse a command its rules refuse (``policy.execute_mode_refusal``).
 
     ``command`` is a validated :class:`policy.ChatCommand`, or a stored request row, which is
     validated and classified again here -- the stored category is never trusted.
@@ -91,7 +107,7 @@ def _require_execute_scope(command: object) -> None:
                 "args": list(command.get("args") or []),
                 "cwd": command.get("cwd_relative") or ".",
                 "timeout_seconds": int(command.get("timeout_seconds") or policy.TIMEOUT_DEFAULT_SEC),
-            })
+            }, execute=True)
         except Exception as exc:
             raise c.ConversationError(403, c.ERR_EXECUTE_MODE_DENIED,
                                       "the stored command could not be judged for execute mode") from exc

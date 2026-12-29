@@ -36,6 +36,8 @@ CHAT_EDGE_ALLOWANCE_CHECK = "chat_edge_allowance_check"
 CHAT_EDGE_ALLOWANCE_CARRIES = "chat_edge_allowance_carries"
 CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
 CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
+# what the System screen shows about the commands of an execute-mode chat (interaction/chat/session)
+CHAT_EXECUTE_MODE_VIEW = "chat_execute_mode_view"
 # how the AI writes the commit messages of a project (workspace/project/settings/commit_message)
 PROJECT_COMMIT_STYLE = "project_commit_style"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
@@ -44,7 +46,8 @@ PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GRO
               CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
-              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, PROJECT_COMMIT_STYLE)
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, CHAT_EXECUTE_MODE_VIEW,
+              PROJECT_COMMIT_STYLE)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -272,3 +275,9 @@ def chat_edge_allowance_start_failed(allowance_id: Optional[str]) -> None:
     """The start request with this allowance failed: its call gives back what it took."""
     if allowance_id and registered(CHAT_EDGE_ALLOWANCE_START_FAILED):
         _call(CHAT_EDGE_ALLOWANCE_START_FAILED, allowance_id)
+
+
+def chat_execute_mode_view() -> dict:
+    """How execute mode differs from the Self-check deny list: ``execute_groups`` (names refused there only) and
+    ``execute_marks`` (listed names it treats its own way). Empty with no handler registered."""
+    return _call(CHAT_EXECUTE_MODE_VIEW) if registered(CHAT_EXECUTE_MODE_VIEW) else {}

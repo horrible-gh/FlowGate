@@ -228,7 +228,8 @@ export function createChatStart({ session, source, defaultTitle, seenDraftStamp 
     const held = session.holdFirstSend({ intentId: owner.intentId, createIntentId, spentIntents, ...(retryOf ? { retryOf } : {}),
       // an undecided action stays absent on the held message (its PendingTurn.sendAction is optional).
       body: text, providerId, providerOrigin, sendAction: sendAction as SendAction, ...(origin.images?.length ? { images: origin.images } : {}),
-      ...(origin.texts?.length ? { texts: origin.texts } : {}), ...(origin.audio ? { audio: origin.audio } : {}) })
+      ...(origin.texts?.length ? { texts: origin.texts } : {}), ...(origin.audio ? { audio: origin.audio } : {}),
+      ...(snapshot && !retryOf ? { snapshot } : {}) })
     origin.createIntentId = held?.createIntentId ?? createIntentId
     const heldSendId = held?.localId
     const typed = draftTitle.value

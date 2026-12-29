@@ -8,9 +8,13 @@ from flowgate.ai.prompt.blocks.registry import Block, register
 
 EXECUTE_MODE_NOTE = (
     "This chat is in execute mode: you may run commands, but you must not change source or "
-    "documents. For commands in this repository, only read, git read and test/build commands run; a command that changes files "
-    "(rm/mv/cp/mkdir, git add/commit/checkout/reset, package install/update, --fix/--write "
-    "formatters, unknown programs) is refused with chat_command_execute_mode_denied. Source and "
+    "documents. In this repository a command runs unless it changes files or git state (rm/mv/cp/mkdir, sed -i, "
+    "git add/commit/checkout/reset), installs or updates packages, publishes or deploys, uses --fix/--write or another "
+    "writing option, runs inline code (python -c, php -r), starts a shell or another program in its place (timeout), or "
+    "is on this server's refused-program list. Not everything on that list is refused: git reads (status, diff, log), "
+    "make and npx run although they are on it, and so does a name the administrator unblocked there, except the "
+    "programs that change files (rm, mv). A program does not have to be registered. The execute-mode rules answer "
+    "chat_command_execute_mode_denied; other refusals have their own code. Source and "
     "document edit tools are not available."
 )
 

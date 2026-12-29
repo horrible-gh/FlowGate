@@ -157,6 +157,7 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
         ...(Array.isArray(entry.images) && entry.images.length ? { images: entry.images.filter((id) => typeof id === 'string') } : {}),
         ...(storedTexts(entry.texts).length ? { texts: storedTexts(entry.texts) } : {}),
         ...(typeof entry.audio === 'string' && entry.audio ? { audio: entry.audio } : {}),
+        ...(typeof entry.draftStamp === 'string' && entry.draftStamp ? { draftStamp: entry.draftStamp } : {}),
       }
       const key = entry.chatId !== null ? scopedOwnerKey(scope, entry.chatId) : draftOwnerKey(scope, userId, entry.intentId!)
       if ((outbox.get(key) ?? []).some((p) => p.localId === item.localId)) continue
