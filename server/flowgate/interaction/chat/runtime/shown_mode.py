@@ -28,6 +28,8 @@ class Shown(NamedTuple):
     mode: str
     # A mode at least as wide that waits for the running call to end (None: nothing waits).
     next_mode: Optional[str] = None
+    # Read is shown only because a card holds the Flow: the user's own mode is wider and comes back once it is done.
+    held_by_card: bool = False
 
 
 def shown(user_id: str, project_id: str, group_id: str, chat_doc_id: Optional[str] = None) -> Shown:
@@ -35,7 +37,7 @@ def shown(user_id: str, project_id: str, group_id: str, chat_doc_id: Optional[st
     from flowgate.account.identity.tokens import service as token_service
     following = token_service.next_chat_mode(user_id, project_id, group_id, chat_doc_id)
     if not chat_doc_id:
-        return Shown(following)
+        return _following(following, user_id, project_id, group_id, None)
     width = token_service.chat_mode_width
     grants = db_tokens.open_chat_grants(user_id, project_id, group_id, chat_doc_id)
     answering = _answering(grants, group_id, chat_doc_id)
@@ -44,7 +46,14 @@ def shown(user_id: str, project_id: str, group_id: str, chat_doc_id: Optional[st
     copied = max((chat_mode.mode_of(row) for row in grants if row["ai_run_id"] is None), key=width, default=following)
     if width(copied) > width(following) and not token_service.card_holds_flow(group_id):
         return Shown(copied)
-    return Shown(following)
+    return _following(following, user_id, project_id, group_id, chat_doc_id)
+
+
+def _following(mode: str, user_id: str, project_id: str, group_id: str, chat_doc_id: Optional[str]) -> Shown:
+    """``mode`` is what a call sent now gets, with whether it is read only for a card."""
+    from flowgate.account.identity.tokens import service as token_service
+    return Shown(mode, held_by_card=mode == chat_mode.READ_ONLY and token_service.chat_card_read(
+        user_id, project_id, group_id, "read", chat_doc_id=chat_doc_id))
 
 
 def answering_mode(user_id: str, project_id: str, group_id: str, chat_doc_id: str) -> Optional[str]:

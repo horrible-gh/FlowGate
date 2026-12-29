@@ -408,7 +408,8 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     return true
   }
 
-  async function loadSettings(requestScope: ConversationScope | null, current: () => boolean = () => true): Promise<void> {
+  /** `locks`: the mode buttons wait for the read (false: they stay as they are, and one pressed meanwhile decides). */
+  async function loadSettings(requestScope: ConversationScope | null, current: () => boolean = () => true, locks = true): Promise<void> {
     const gen = ctx.scopeGen
     const scope = requestScope ? { ...requestScope } : null
     if (!settingsCurrent(gen, scope) || !current()) return
@@ -417,7 +418,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     const mode = scope ? modeAsk(scope) : 'keep'
     // A read never takes the lock of a mode save the user pressed (that save releases it).
     const saving = () => !!scope && modeSaves.has(scopeKey(scope))
-    if (scope && !saving()) state.pendingSourceMode = 'read_only'
+    if (scope && locks && !saving()) state.pendingSourceMode = 'read_only'
     try {
       const settings = await source.fetchChatSettings(scope ?? undefined, ...shownChat(!!scope))
       if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && current()) applySettings(settings, scope, { mark, mode })
@@ -433,10 +434,12 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   // ── The mode a call carries ──────────────────────────────────────────────
   // Per Flow: the mode the server confirmed for what its screen shows (a read or a save answered) and the chat it was
   // answered for (an edit-once goes on in one chat of the Flow only; null: a draft), absent while not
-  // confirmed (a read or a save failed) and while it is the grant of a running AI call, which no other call carries; the
+  // confirmed (a read or a save failed) and while it is the grant of a running AI call, which no other call carries;
+  // `held`: it is read only because a card holds the Flow, so a call asks again whether the card is done; the
   // mode save the user pressed that is still out; and a counter that moves when such a save starts or ends, so a read
   // sent before or during it never undoes its answer (showMode).
-  const confirmedModes = new Map<string, { mode: SourceAccessMode; chatId: string | null }>()
+  interface ConfirmedMode { mode: SourceAccessMode; chatId: string | null; held: boolean }
+  const confirmedModes = new Map<string, ConfirmedMode>()
   const modeSaves = new Map<string, Promise<void>>()
   const modeEpochs = new Map<string, number>()
   const nextModeEpoch = (key: string) => modeEpochs.set(key, (modeEpochs.get(key) ?? 0) + 1)
@@ -459,13 +462,13 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   }
 
   /** Keeps the mode for the Flow's next call, unless it is the one a running call has. */
-  function confirmMode(key: string, mode: SourceAccessMode, duringCall: boolean, chatId: string | null): void {
+  function confirmMode(key: string, settings: ChatSettings, duringCall: boolean, chatId: string | null): void {
     if (duringCall) confirmedModes.delete(key)
-    else confirmedModes.set(key, { mode, chatId })
+    else confirmedModes.set(key, { mode: settings.sourceAccessMode, chatId, held: settings.sourceAccessHeldByCard === true })
   }
 
   function setMode(settings: ChatSettings, scope: ConversationScope, duringCall: boolean, chatId = state.activeChatId): void {
-    confirmMode(scopeKey(scope), settings.sourceAccessMode, duringCall, chatId)
+    confirmMode(scopeKey(scope), settings, duringCall, chatId)
     state.settings.sourceAccessMode = settings.sourceAccessMode
     state.settings.sourceAccessNextMode = settings.sourceAccessNextMode
   }
@@ -490,7 +493,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     modeSaves.set(key, done)
     nextModeEpoch(key)
     return (saved) => {
-      if (saved && sameScope(saved.sourceAccessScope, scope)) confirmMode(key, saved.sourceAccessMode, callGoingOn(), chatId)
+      if (saved && sameScope(saved.sourceAccessScope, scope)) confirmMode(key, saved, callGoingOn(), chatId)
       else confirmedModes.delete(key)
       if (modeSaves.get(key) === done) modeSaves.delete(key)
       nextModeEpoch(key)
@@ -504,21 +507,27 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   /**
    * The mode of the Flow's chat as it stands -- no mode save of the Flow out, and confirmed (on screen: what its settings
    * show for this Flow, not the stand-in shown while the Flow is read; off screen: for this very chat) -- else null.
-   * callMode answers it without waiting.
    */
-  function settledMode(scope: ConversationScope | null, chatId: string): SourceAccessMode | null {
-    if (!scope) return 'read_only'
+  function confirmedMode(scope: ConversationScope, chatId: string): ConfirmedMode | null {
     const key = scopeKey(scope)
     if (modeSaves.has(key)) return null
-    const confirmed = confirmedModes.get(key)
-    if (!chatOnScreen(scope, chatId)) return confirmed?.chatId === chatId ? confirmed.mode : null
-    return sameScope(state.settings.sourceAccessScope, scope) ? confirmed?.mode ?? null : null
+    const confirmed = confirmedModes.get(key) ?? null
+    if (!chatOnScreen(scope, chatId)) return confirmed?.chatId === chatId ? confirmed : null
+    return sameScope(state.settings.sourceAccessScope, scope) ? confirmed : null
+  }
+
+  /** The confirmed mode callMode answers without waiting; null for a read held by a card, which may be done by now. */
+  function settledMode(scope: ConversationScope | null, chatId: string): SourceAccessMode | null {
+    if (!scope) return 'read_only'
+    const confirmed = confirmedMode(scope, chatId)
+    return confirmed && !confirmed.held ? confirmed.mode : null
   }
 
   /**
    * The mode a call made in the Flow's chat carries (`client_source_access_mode`). A mode save pressed there is waited
    * for. A mode not confirmed (a failed read or save; on screen, the Flow's read not answered yet) is read again first --
-   * through loadSettings while the chat is on screen -- and is read_only when that read fails too. `reread`: the mode
+   * through loadSettings while the chat is on screen -- and is read_only when that read fails too. So is a read held by
+   * a card: the card may have stopped before the screen heard of it. `reread`: the mode
    * confirmed before is not taken, it is read now (after an answer or a stopped run ended: an edit-once is over). While
    * another AI call runs in the open chat the screen shows that call's mode, so what a new call gets is read apart.
    * On screen the mode buttons then show what the call carries: a read that failed again (said by loadSettings,
@@ -536,7 +545,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
       if (mode) return mode
       if (!chatOnScreen(scope, chatId) || callGoingOn()) return readModeOffScreen(scope, chatId)
       const gen = ctx.scopeGen
-      await loadSettings(scope)
+      await loadSettings(scope, undefined, !confirmedMode(scope, chatId)?.held)
       fresh = false
       // A mode save pressed during the read decides (its answer, above); a chat left during it is read off screen.
       if (modeSaves.has(key)) continue
@@ -544,8 +553,8 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
         fresh = true
         continue
       }
-      const read = settledMode(scope, chatId)
-      if (read) return read
+      const read = confirmedMode(scope, chatId)
+      if (read) return read.mode
       if (callGoingOn()) return readModeOffScreen(scope, chatId)
       state.settings.sourceAccessMode = 'read_only'
       return 'read_only'

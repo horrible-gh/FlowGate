@@ -193,7 +193,7 @@ export interface SessionProvidersMembers {
   /** The open chat as the last argument of a settings request whose answer sets the mode shown (`onScreen` false: none). */
   shownChat: (onScreen?: boolean) => [string?]
   applySettings: (settings: ChatSettings, scope: ConversationScope | null, answer?: SettingsAnswer) => boolean
-  loadSettings: (requestScope: ConversationScope | null, current?: () => boolean) => Promise<void>
+  loadSettings: (requestScope: ConversationScope | null, current?: () => boolean, locks?: boolean) => Promise<void>
   /** The mode a call made in the Flow's chat carries; the only place that decides it. */
   callMode: (scope: ConversationScope | null, chatId: string, reread?: boolean) => Promise<SourceAccessMode>
   /** What callMode answers at once when nothing is to wait for or read; null otherwise. */

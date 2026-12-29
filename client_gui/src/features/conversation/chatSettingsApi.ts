@@ -19,6 +19,7 @@ import type {
 interface RawChatSettings {
   source_access_scope?: { project_id?: unknown; group_id?: unknown } | null
   source_access_next_mode?: string | null
+  source_access_held_by_card?: boolean
   settings?: {
     send_action?: string
     context_mode?: string
@@ -76,6 +77,7 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
     contextTurns: Number.isInteger(s.context_turns) ? Number(s.context_turns) : DEFAULT_CHAT_SETTINGS.contextTurns,
     sourceAccessMode,
     sourceAccessNextMode: SOURCE_MODES.find((v) => v === raw?.source_access_next_mode),
+    sourceAccessHeldByCard: raw?.source_access_held_by_card === true,
     sourceAccessScope: typeof raw?.source_access_scope?.project_id === 'string' && typeof raw?.source_access_scope?.group_id === 'string'
       ? { projectId: raw.source_access_scope.project_id, groupId: raw.source_access_scope.group_id }
       : null,

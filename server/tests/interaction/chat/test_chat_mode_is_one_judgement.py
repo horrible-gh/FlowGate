@@ -59,6 +59,29 @@ def test_the_mode_shown_is_what_the_call_may_do(world, live_chat, screen, state,
     assert may(token_id) == MAY[shown]
 
 
+@pytest.mark.parametrize("open_chat", [True, False])
+@pytest.mark.parametrize("mode", MODES)
+def test_the_answer_says_whether_a_card_is_why_read_is_shown(world, client, screen, mode, open_chat):
+    where = {"project_id": world.flow["project_id"], "group_id": world.flow["group_id"]}
+    if open_chat:
+        where["chat_doc_id"] = world.chat["doc_id"]
+
+    def held():
+        return client.get("/api/v1/me/chat-settings", params=where).json()["source_access_held_by_card"]
+
+    world.save(mode)
+    assert held() is False
+    for status in ("running", "paused", "stopping"):
+        world.cards(status)
+        assert held() is (mode != "read_only")
+
+    world.cards("idle")
+    assert held() is False
+    world.cards("running")
+    screen("read_only")                                          # the eye pressed: read is the user's own mode now
+    assert held() is False
+
+
 def test_an_edit_once_lasts_until_the_work_of_its_cards_ends(world, screen):
     assert world.edit_once_ran_cards() is True
     assert screen() == "read_only" and may(world.issue()["token_id"]) == MAY["read_only"]

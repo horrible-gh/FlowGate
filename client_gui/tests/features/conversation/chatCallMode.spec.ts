@@ -157,6 +157,94 @@ describe('the call carries the mode shown', () => {
     expect(fake.session.state.settings.sourceAccessMode).toBe('read_only')
   })
 
+  describe('read is shown because a card holds the Flow', () => {
+    /** The screen read the mode while a card ran; what the server answers from now on is set by the test. */
+    async function setupHeld() {
+      const fake = makeSource('read_only')
+      fake.data.settings.sourceAccessHeldByCard = true
+      const session = createConversationSession({ source: fake.source, sleep: async () => undefined })
+      await session.setScope(SCOPE)
+      await flushPromises()
+      const cardStops = (mode: SourceAccessMode) => Object.assign(fake.data.settings, { sourceAccessMode: mode, sourceAccessHeldByCard: false })
+      return { ...fake, session, cardStops }
+    }
+
+    it.each(['edit', 'edit_once'] as const)('a message sent before the screen heard that the card stopped carries %s, and the button shows it', async (mode) => {
+      const fake = await setupHeld()
+      fake.cardStops(mode)
+      let button: SourceAccessMode | undefined
+      fake.once('startChatRun', async () => {
+        button = fake.session.state.settings.sourceAccessMode
+        return 'run-1'
+      })
+      expect(await fake.session.send('fix it')).toBe(true)
+      await flushPromises()
+      expect(starts(fake)).toHaveLength(1)
+      expect(modeOf(fake)).toBe(mode)
+      expect(button).toBe(mode)
+    })
+
+    it('a message whose chat was left meanwhile carries it too', async () => {
+      const fake = await setupHeld()
+      const release = holdPost(fake)
+      const sending = fake.session.send('fix it')
+      fake.chatModes[A] = 'edit_once'
+      await fake.session.selectChat(B)
+      release()
+      expect(await sending).toBe(true)
+      await flushPromises()
+      expect(starts(fake)[0]![0]).toBe(A)
+      expect(modeOf(fake)).toBe('edit_once')
+    })
+
+    it('a card still running: the call reads, and no button is locked while it asks', async () => {
+      const fake = await setupHeld()
+      const answer = deferred()
+      fake.once('fetchChatSettings', async (scope?: ConversationScope) => {
+        await answer.promise
+        return { ...fake.data.settings, sourceAccessScope: scope ?? null }
+      })
+      const pressing = fake.session.invokeAi()
+      await flushPromises()
+      expect(starts(fake)).toHaveLength(0)
+      expect(fake.session.state.pendingSourceMode).toBeNull()
+      answer.resolve()
+      await pressing
+      expect(modeOf(fake)).toBe('read_only')
+    })
+
+    it('the eye pressed while it asks decides', async () => {
+      const fake = await setupHeld()
+      const answer = deferred()
+      fake.once('fetchChatSettings', async (scope?: ConversationScope) => {
+        await answer.promise
+        return { ...fake.data.settings, sourceAccessMode: 'edit', sourceAccessHeldByCard: false, sourceAccessScope: scope ?? null }
+      })
+      const pressing = fake.session.invokeAi()
+      await flushPromises()
+      fake.cardStops('read_only')
+      await fake.session.setSourceMode('read_only')
+      answer.resolve()
+      await pressing
+      expect(modeOf(fake)).toBe('read_only')
+      expect(fake.session.state.settings.sourceAccessMode).toBe('read_only')
+    })
+  })
+
+  it('read the user chose is not asked again: the call carries the read shown', async () => {
+    const fake = await setup('read_only')
+    fake.data.settings.sourceAccessMode = 'edit'
+    let readsAtCall = 0
+    const before = reads(fake)
+    fake.once('startChatRun', async () => {
+      readsAtCall = reads(fake)
+      return 'run-1'
+    })
+    await fake.session.invokeAi()
+    expect(readsAtCall).toBe(before)
+    expect(modeOf(fake)).toBe('read_only')
+  })
+
   it('after a failed settings read a call off screen never carries the old mode', async () => {
     const fake = await setup('edit')
     fake.failReads(true)

@@ -613,6 +613,7 @@ def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] =
 
     ``chat_doc_id``: the conversation open on the screen; the mode shown is then the grant of the user's call that
     works in it, and ``source_access_next_mode`` a chosen mode that waits for that call to end (else null).
+    ``source_access_held_by_card``: read is shown only because a card holds the Flow.
 
     With ``recover`` (GET, and a PATCH that saves ``source_access_mode``) it runs the
     stale/corrupted one-shot claim recovery sweep for this user before reading, so a claim
@@ -637,6 +638,7 @@ def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] =
         "settings": settings,
         "source_access_scope": {"project_id": scope[0], "group_id": scope[1]} if scope else None,
         "source_access_next_mode": shown.next_mode if shown else None,
+        "source_access_held_by_card": shown.held_by_card if shown else False,
         "is_default": is_default,
         "defaults": stored_defaults,
         "domain": domain(),
