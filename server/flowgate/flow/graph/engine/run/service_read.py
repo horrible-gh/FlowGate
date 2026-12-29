@@ -170,11 +170,11 @@ def question_wait_details(flow_id: str, row: dict) -> list[dict]:
 
 
 def raised_questions(run_id: str, flow_id: str) -> dict[str, list[dict]]:
-    """The questions each card's own AI asked on any document of the Flow, answered ones too
-    (``run_store.questions_of_card_ais``): the card's Q&A tab lists those that hang on another card's document. A failed
-    read tells none; the run read goes on."""
+    """The questions of each card on any document of the Flow, answered ones and those of its earlier attempts too
+    (``run_store.questions_of_cards``): the card's Q&A tab lists those that hang on no document the card shows. They
+    never make a card wait (``node_asks``, ``question_nodes``). A failed read tells none; the run read goes on."""
     try:
-        return run_store.questions_of_card_ais(run_id, flow_id)
+        return run_store.questions_of_cards(flow_id)
     except Exception:  # noqa: BLE001 — the run read goes on
         _log.warning("graph raised questions read failed run=%s", run_id, exc_info=True)
         return {}
@@ -316,7 +316,7 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
     result integration (``integration_status``, ``integration_reason``; null when it has none). Whether its
     card is held (``hold``; ``held``: the Flow's held node keys when the caller read them already). 0063: whether its
     document holds a question still unanswered (``question``; ``asked``: ``question_nodes`` when the caller read them already).
-    whether its card is running now (``node_running``, ``running_lock``). The questions its own AI asked on any
+    whether its card is running now (``node_running``, ``running_lock``). The questions of all its attempts on any
     document of the Flow (``raised_questions``; ``raised``: the run's when the caller read them already)."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     if held is None:

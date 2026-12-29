@@ -11,6 +11,7 @@ from typing import Any, Optional
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.workspace.question.repository import question_items as db_question_items
 from flowgate.workspace.question.repository import answers as db_answers
+from flowgate.workspace.question.repository import ended_questions
 from flowgate.account.identity.repository import users as db_users
 from flowgate.workspace.question.q_common import _parse_options
 
@@ -100,6 +101,8 @@ def get_qa_detail(doc_id: str) -> dict:
     {ai_run_id, ai_provider_id, ai_provider_name} shape every other AI-provenance
     surface uses, rather than exposing the raw column names to the API.
     Every answer also carries ``author_name`` (``_attach_author_names``, the earlier change T-B5).
+    Every item carries ``ended``: true for an unanswered one of an attempt its card has left behind
+    (``repository.ended_questions``), which nobody has to answer any more.
     """
     container = db_questions.get_container_by_doc(doc_id)
     if container is None:
@@ -114,8 +117,10 @@ def get_qa_detail(doc_id: str) -> dict:
     result["search_prechecks"] = search_records
     result["items"] = []
     all_answers: list[dict] = []
+    ended = ended_questions.ended_items_of_document(doc_id, items)
     for item in items:
         item_dict = dict(item)
+        item_dict["ended"] = item["id"] in ended
         item_dict["options"] = _parse_options(item)
         item_dict["asker_provider"] = _provider_view(
             item_dict.pop("asker_ai_run_id", None),
@@ -190,8 +195,11 @@ def get_answers_for_document(doc_id: str) -> list[dict]:
 def open_item_snapshot(
     project_id: Optional[str] = None, access: tuple[str, list] = ("", [])
 ) -> list[dict]:
-    """Read the shared open-question row snapshot, including document title enrichment."""
-    return db_questions.list_open_items(project_id, access)
+    """Read the shared open-question row snapshot, including document title enrichment. Without the questions that
+    ended with an earlier attempt of their card (``repository.ended_questions``, as ``get_qa_detail`` marks them)."""
+    rows = db_questions.list_open_items(project_id, access)
+    ended = ended_questions.ended_item_ids(rows)
+    return [row for row in rows if row["item_id"] not in ended]
 
 
 def project_open_items(rows: list[dict]) -> list[dict]:

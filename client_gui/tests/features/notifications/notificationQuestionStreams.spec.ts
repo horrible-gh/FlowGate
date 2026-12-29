@@ -12,7 +12,9 @@ import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import { alphaPlace, betaPlace, serveNotifications } from '@testkit/seed/features/notifications/notificationReplies'
 import { openNotifications } from '@testkit/seed/features/notifications/notificationScreen'
-import { questionRow, serveQuestionDocument } from '@testkit/seed/features/notifications/questionReplies'
+import { questionItem, questionRow, serveQuestionDocument } from '@testkit/seed/features/notifications/questionReplies'
+import { projectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
+import { qnaReceive, qnaWindowHas, qnaWindowText } from '@testkit/seed/features/qna/qnaWindowScreen'
 
 const twoProjects = [{ ...questionRow, ...alphaPlace }, { ...questionRow, ...betaPlace, doc_id: 'q.m.1.0001-T' }]
 
@@ -25,6 +27,15 @@ function serveTwoProjects() {
   serveNotifications({ questions: apiFake.ok({ items: twoProjects }) })
   return serveQuestionDocument()
 }
+
+/** The question rows of both projects, with no project open, beside the window host; without `bell` the rows are gone. */
+const RowsWithWindows = defineComponent({
+  props: { bell: { type: Boolean, default: true } },
+  setup: (props) => () => [
+    props.bell ? h(NotificationQuestionsTab, { items: twoProjects as never, refreshKey: 0, openProjectId: null }) : null,
+    h(QnaWindowHost),
+  ],
+})
 
 beforeEach(closeAllQnaWindows)
 
@@ -79,14 +90,7 @@ describe('project event streams of the question rows', () => {
   it('leaves the events of a question window opened from a row of another project as they are', async () => {
     const events = eventSourceFake()
     serveTwoProjects()
-    const Screen = defineComponent({
-      props: { bell: { type: Boolean, default: true } },
-      setup: (props) => () => [
-        props.bell ? h(NotificationQuestionsTab, { items: twoProjects as never, refreshKey: 0, openProjectId: null }) : null,
-        h(QnaWindowHost),
-      ],
-    })
-    const { wrapper: w } = await mountApp(Screen)
+    const { wrapper: w } = await mountApp(RowsWithWindows)
     await settle(2)
     expect(openStreams(events)).toEqual([])
 
@@ -98,5 +102,21 @@ describe('project event streams of the question rows', () => {
     closeAllQnaWindows()
     await settle()
     expect(openStreams(events)).toEqual([])
+  })
+
+  it('ends a question in the window opened from its row after the row has left the list', async () => {
+    const clock = fakeClock()
+    const frames = projectEventFrames()
+    const server = serveTwoProjects()
+    const { wrapper: w } = await mountApp(RowsWithWindows)
+    await settle(2)
+    await w.findAll('[data-test="notification-question"]')[1]!.get('.question-actions button:not([data-test="notification-open-flow"])').trigger('click')
+    await settle(2)
+    await w.setProps({ bell: false })
+    expect([qnaWindowText(42, 'qna-window-state'), qnaWindowHas(42, 'qna-window-form')]).toEqual(['미답변', true])
+
+    server.items = [questionItem(42, 7, { ended: true })]
+    await qnaReceive(frames, clock, 'graph_node_state_changed', { groupId: 'q.m.1', project: 'q' })
+    expect([qnaWindowText(42, 'qna-window-state'), qnaWindowHas(42, 'qna-window-form')]).toEqual(['완료', false])
   })
 })

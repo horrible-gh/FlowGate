@@ -87,6 +87,8 @@ export interface QaItem {
   /** The server's answer counter (answers.length may be read as well). */
   readonly answerCount: number
   readonly answers: readonly QaAnswer[]
+  /** No answer, and none needed any more: it is of an earlier attempt of a card that was started again. */
+  readonly ended: boolean
   readonly provider: QaProvider | null
   readonly createdAt: string | null
 }
@@ -140,6 +142,7 @@ function toQaItem(raw: unknown): QaItem | null {
     options: list(row.options).flatMap((option) => toQaOption(option) ?? []),
     answerCount: integer(row.answer_count) ?? 0,
     answers: list(row.answers).map(toQaAnswer),
+    ended: row.ended === true,
     provider: toQaProvider(row.asker_provider),
     createdAt: text(row.created_at),
   }
