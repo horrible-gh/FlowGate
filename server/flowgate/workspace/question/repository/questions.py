@@ -132,7 +132,8 @@ def list_open_items(
     when that is restored). Keying the wf_done exclusion off the group root rather than
     the individual host document is what suppresses questions that live on a
     non-root child doc (e.g. a T/N whose review is merely 'approved') inside an
-    already-completed group.
+    already-completed group. A root a later root of the other kind (R/B) took over is history
+    and completes nothing.
     """
     clause, params = access
     store = get_store()

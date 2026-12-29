@@ -36,7 +36,8 @@
 // (B5) — a question is answered after its context is checked: the Inspector list shows and opens
 // the questions only; the ↗ window shows the document id, the full question, who asked and when, then the answer form.
 // Answering, picking and asking an AI need a body that can be checked (`qnaBodyContext`): the document's card line says
-// its body is there and reads, and the document is not history (an earlier document opened exactly, a superseded one).
+// its body reads (a blank one too: the question itself is then the whole context), and the document is not history (an
+// earlier document opened exactly, a superseded one).
 // Otherwise they are not offered — the window says why in one line (history: its Read-only badge) — and the questions
 // and their answers stay readable. Asking a question is not changed.
 import type { QnaReadOnly, QnaTarget } from './qnaTarget'
@@ -295,6 +296,17 @@ export function qnaCardDocuments(target: QnaTarget | null): QnaCardDocument[] {
   ]
 }
 
+/**
+ * The earlier documents of a start card whose kind was changed (`predecessors`, the nearest first), with every question:
+ * a kind change leaves the questions and their answers on them. A document the card already covers (`present`) is not
+ * listed again.
+ */
+export function qnaEarlierDocuments(predecessors: readonly string[], present: readonly QnaCardDocument[]): QnaCardDocument[] {
+  return predecessors
+    .filter((docId) => !present.some((document) => document.docId === docId))
+    .map((docId) => ({ docId, docType: null, nameKey: qnaDocumentNameKey('requirement', null), itemIds: null }))
+}
+
 /** The questions of `items` the card's Q&A shows for the document. */
 export function qnaCardItems<T extends Pick<QnaItemFacts, 'id'>>(document: QnaCardDocument, items: readonly T[]): readonly T[] {
   const { itemIds } = document
@@ -316,10 +328,10 @@ export function qnaCardSorted(items: readonly QnaItemView[], documents: readonly
 
 /**
  * (B5): whether the body of the questions' document can be checked before answering.
- *   readable     the document's card line says it has a body, and the body reads
+ *   readable     the document's card line says it has a body, or that its body was read and is blank
  *   unreadable   the body read failed (the line's `body_state`, the slot rows' rule — judged by the caller)
- *   unconfirmed  not known to have a body: no document, no card line of the document, no body (blank) or not sent;
- *                or not known whether a later document supersedes it (the document read not back, or failed)
+ *   unconfirmed  not known to read: no document, no card line of the document, no body without a word on its read, or
+ *                not sent; or not known whether a later document supersedes it (the document read not back, or failed)
  *   history an earlier document read as history (exact window), or one a later document superseded
  */
 export type QnaBodyContext = 'readable' | 'unreadable' | 'unconfirmed' | 'history'
@@ -329,6 +341,8 @@ export interface QnaBodyLine {
   readonly docId: string | null
   readonly docType: string | null
   readonly hasBody?: boolean
+  /** The server read the line's body, blank or not (`body_state` is `readable`); absent: it did not say. */
+  readonly readable?: boolean
   /** The line's body read failed (`body_state` the slot rows warn on: features/document cardLineWarns). */
   readonly unreadable: boolean
 }
@@ -357,8 +371,8 @@ export function qnaBodyContext(facts: QnaBodyFacts): QnaBodyContext {
   const line = facts.docId ? facts.lines.find((candidate) => candidate.docId === facts.docId) : undefined
   if (!line) return 'unconfirmed'
   if (line.unreadable) return 'unreadable'
-  // A blank line (has_body false) and a line whose body was not sent are not known to have a body; M always has one.
-  if (line.hasBody !== true && !QNA_ALWAYS_BODY_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')) return 'unconfirmed'
+  // A blank line is answered on once its body was read; without that word, or a body flag, nothing is known. M always has one.
+  if (line.hasBody !== true && line.readable !== true && !QNA_ALWAYS_BODY_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')) return 'unconfirmed'
   // A body that reads, of a document not yet known not to be superseded, is not confirmed current.
   return facts.superseded === null ? 'unconfirmed' : 'readable'
 }

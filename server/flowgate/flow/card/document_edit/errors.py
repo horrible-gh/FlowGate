@@ -14,6 +14,17 @@ def invalid(code, field, reason, current=None, **extra):
     return GraphApiError(422, code, params)
 
 
+def refuse_succeeded_root(doc):
+    """409 ``root_superseded`` naming the live root when an R<->B conversion succeeded ``doc``; any other document passes.
+
+    A ``GraphApiError``, so ``revise`` lets it through when the conversion committed before the save took its guard."""
+    from flowgate.workspace.document.core.roots.live import converted_root_refusal
+    refusal = converted_root_refusal(doc)
+    if refusal is not None:
+        raise GraphApiError(409, refusal["error"], {k: refusal[k] for k in ("doc_id", "live_root_doc_id")},
+                            message=refusal["detail"])
+
+
 def coordinates(req, current=None):
     return {"flow_id": req.flow_id, "node_key": req.node_key, "slot": req.slot,
             "doc_id": current["doc_id"] if current else None,

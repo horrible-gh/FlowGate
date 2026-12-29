@@ -34,6 +34,7 @@ def test_unwired_execution_port_fails_closed_for_graph_work(unwired_execution_ho
 
 def test_unwired_execution_port_keeps_ordinary_callers_working(unwired_execution_hooks):
     assert graph_execution_hooks.call("legacy_acquire", lambda **options: options["value"], value=7) == 7
+    assert graph_execution_hooks.call("guarded_lease", lambda **options: options["value"], value=7) == 7
     assert graph_execution_hooks.call("launch", {"graph_exec_id": None}) is None
     assert graph_execution_hooks.call("held_nodes", "flow") is None
     with pytest.raises(RuntimeError):

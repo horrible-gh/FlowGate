@@ -52,9 +52,10 @@ def context(flow_id, user, write=False):
     docs = get_store()._fetch_all(
         sa.select(tables.documents).where(_in_flow(flow_id), _d.project_id == group["project_id"])
         .order_by(_d.seq, _d.doc_id))
-    if not docs:
+    # Only history left: its attachments stay readable, a new one has no document to go to.
+    owner = requests.flow_document(docs) or (None if write else next(iter(docs), None))
+    if owner is None:
         raise AttachmentError(409, "FLOW_DOCUMENT_MISSING", "The Flow has no document yet.")
-    owner = next((d for d in docs if d.get("type_code") in ("B", "R")), docs[0])
     if write:
         requests._assert_flow_open(flow_id)
         requests._assert_doc_mutable(owner)

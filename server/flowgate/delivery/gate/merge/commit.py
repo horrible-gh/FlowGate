@@ -92,20 +92,18 @@ def is_conventional_subject(text: str) -> bool:
 def derive_commit_type(group_id: str) -> Optional[str]:
     """Conventional-commit type for a group, or None when undecidable.
 
-    B-rooted → fix; R-rooted → feat when a design doc exists else chore.
+    B-rooted → fix; R-rooted → feat when a design doc exists else chore. A root an R↔B
+    conversion handed over no longer decides.
     """
     try:
         docs = db_documents.get_documents_by_group_id(group_id)
+        roots = db_documents.list_current_roots(group_id)
     except Exception:
         return None
-    root_type: Optional[str] = None
-    has_design_doc = False
-    for doc in docs:
-        doc_type = (doc.get("type_code") or doc.get("type") or "").upper()
-        if doc_type in AUTO_COMMIT_DESIGN_TYPES:
-            has_design_doc = True
-        if root_type is None and doc_type in ("B", "R"):
-            root_type = doc_type
+    root_type = roots[0]["type_code"] if roots else None
+    has_design_doc = any(
+        (doc.get("type_code") or doc.get("type") or "").upper() in AUTO_COMMIT_DESIGN_TYPES for doc in docs
+    )
     if root_type == "B":
         return "fix"
     if root_type == "R":

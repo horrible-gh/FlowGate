@@ -1,24 +1,27 @@
 """R↔B root conversion: judgement, coordinator and file stage.
 
 ``judge_root_conversion`` is a pure read: no number reservation, no file, no DB write. Its order is its
-result — type, document, root, same type (no-op), disposed, AI run, Flow ownership, workflow decision,
-superseded root, children / succession chain (the mode), target id, target attachment rows, body state, front
+result — type, document, root, converted root (history), same type (no-op), disposed, AI run, a Flow both engines
+own, workflow decision, root superseded without a conversion (its card's document was replaced), a root of a Graph
+Flow that is not its start card's document, work going on in a Graph Flow or an unanswered question on the root of any
+other Flow, Graph Flow / children / succession chain (the mode), target id, target attachment rows, body state, front
 matter identity, and for a succession the expected number (``peek``, never ``reserve``) and its attachment rows.
 
 ``execute_root_conversion`` is the one entry point of the route and the v0.1 contact. Inside one Flow guard
 transaction (the document's own row lock for a document without a Flow) it reads the document and its
 context again, judges again and follows only that judgement: the new body file is staged next to the old
 one (``write_new_file``, removed again on rollback), the DB identity is rewritten with the attachment rows
-moved before the old row goes, the card lines and the draft cards follow, and the old body file, the old
+moved before the old row goes, the card lines and the draft cards (in a Graph Flow: the root binding and the current
+run) follow, and the old body file, the old
 attachment files and the empty old room are removed only after the outermost commit. Every cleanup removes only
 the file it owns (the identity taken when it was read / made) and runs under the durable lock of the guard the
 next conversion of the root takes (``flow_guard.run_cleanup``), so a conversion of another server process that
 starts right after the commit or the rollback never loses the body or the attachments it staged.
 
-A root with child documents, or a member of a succession chain, converts by
+A root of a Graph Flow, one with child documents, or a member of a succession chain, converts by
 succession — a new document of the other type (the same seq when that number is free, else one reservation
 inside the guard) takes over the body copy (identity values only), the review state, the attachment copies,
-the card lines and the draft cards; the original keeps everything and only gets ``superseded_by``,
+the card lines and the draft cards or root references; the original keeps everything and only gets ``superseded_by``,
 ``meta.converted_to`` and ``updated_at``. A succeeded root is refused (``root_superseded``) with its live root.
 ``preview_root_conversion`` puts the judgement on the console document read.
 """
@@ -84,7 +87,9 @@ class ConversionContext:
     disposed: Optional[Exception] = None          # the existing refusal, raised unchanged
     ai_running: Optional[Exception] = None        # the existing mutation-policy refusal
     ownership: str = "unassigned"                 # read_ownership(...).state
-    ownership_refusal: Optional[dict] = None      # the v0.1 flat body for graph / conflict
+    ownership_refusal: Optional[dict] = None      # the v0.1 flat body for conflict
+    beside_start_card: bool = False               # a Graph Flow: the root is not its start card's document
+    work_going_on: Optional[str] = None           # the code of what keeps the root as it is now (work, a question)
 
 
 @dataclass
@@ -147,8 +152,15 @@ def read_context(doc_id: str, doc: Optional[dict]) -> ConversionContext:
     if flow_id:
         own = read_ownership(flow_id)                 # a failed read stops here, never a guessed state
         context.ownership = own.state
-        refusal = v01_contact.ownership_refusal(own, doc.get("doc_id") or doc_id, flow_id)
-        context.ownership_refusal = refusal.body() if refusal is not None else None
+        if own.state == "conflict":
+            context.ownership_refusal = v01_contact.ownership_refusal(own, doc.get("doc_id") or doc_id, flow_id).body()
+        elif live_root.is_root_type(doc) and not live_root.is_succeeded_root(doc):
+            if own.state != "graph":
+                context.work_going_on = v01_contact.open_question_code(flow_id, doc["doc_id"])
+            else:
+                context.beside_start_card = not v01_contact.is_start_card_document(flow_id, doc["doc_id"])
+                if not context.beside_start_card:
+                    context.work_going_on = v01_contact.conversion_blocking_code(flow_id, doc["doc_id"])
     return context
 
 
@@ -182,6 +194,12 @@ def _body_identity(doc: dict) -> tuple[str, Optional[identity.IdentityCheck]]:
     return state, identity.check(data, doc.get("type_code") or "", _code(doc["doc_id"]))
 
 
+def _superseded(doc: dict, doc_id: str) -> Judgement:
+    live = live_root.live_end_doc_id(doc)
+    return _refused(ConversionRefused("root_superseded", doc_id=doc_id, live_root_doc_id=live), "root_superseded",
+                    children=child_count(doc), chained=live_root.in_succession_chain(doc), live_root_doc_id=live)
+
+
 def judge_root_conversion(doc: Optional[dict], new_type: Any, context: ConversionContext) -> Judgement:
     """Pure read, the order is the result."""
     doc_id = (doc or {}).get("doc_id") or context.doc_id
@@ -197,27 +215,31 @@ def judge_root_conversion(doc: Optional[dict], new_type: Any, context: Conversio
         return _refused(HTTPException(
             status_code=422,
             detail=f"Only workflow root documents (R/B) can be converted; {doc_id} is {current}."), "not_root")
+    if live_root.is_converted_root(doc):          # before the no-op: asking for its own type is refused too
+        return _superseded(doc, doc_id)
     if current == t:
         return Judgement(NOOP)
     if context.disposed is not None:
         return _refused(context.disposed, "group_disposed")
     if context.ai_running is not None:
         return _refused(context.ai_running, "group_ai_running")
-    if context.ownership in ("graph", "conflict"):
-        body = context.ownership_refusal or {"error": "flow_owned_by_graph" if context.ownership == "graph"
-                                              else "flow_ownership_conflict", "doc_id": doc_id}
+    if context.ownership == "conflict":
+        body = context.ownership_refusal or {"error": "flow_ownership_conflict", "doc_id": doc_id}
         return _refused(ConversionRefused(body["error"], body=body), body["error"])
     if db_sequences.get_sequence_by_doc_id(doc_id) is not None:
         return _refused(HTTPException(
             status_code=409, detail="Cannot convert root type after the workflow decision was taken."),
             "decision_taken")
-    if str(doc.get("superseded_by") or "").strip():
-        live = live_root.live_end_doc_id(doc)
-        return _refused(ConversionRefused("root_superseded", doc_id=doc_id, live_root_doc_id=live), "root_superseded",
-                        children=child_count(doc), chained=live_root.in_succession_chain(doc), live_root_doc_id=live)
+    if live_root.is_succeeded_root(doc):          # replaced on its card only
+        return _superseded(doc, doc_id)
+    if context.beside_start_card:
+        return _refused(ConversionRefused("root_not_start_card", doc_id=doc_id), "root_not_start_card")
+    if context.work_going_on is not None:
+        return _refused(ConversionRefused(context.work_going_on, doc_id=doc_id), context.work_going_on)
     children = child_count(doc)
     chained = live_root.in_succession_chain(doc)          # The meta marks, parsed here
-    mode = NUMBER_SWAP if children == 0 and not chained else SUCCESSION
+    # The binding, the run and the history of a Graph Flow name the old document: its row is never removed.
+    mode = NUMBER_SWAP if children == 0 and not chained and context.ownership != "graph" else SUCCESSION
     seen = {"children": children, "chained": chained}
     new_id = None
     if mode == NUMBER_SWAP:
@@ -457,7 +479,8 @@ def _convert_by_number_swap(doc: dict, judged: Judgement, actor: Optional[str]) 
 def _convert_by_succession(doc: dict, judged: Judgement, actor: Optional[str]) -> dict:
     """Number (the same seq, or one reservation) -> target rows empty -> body copy staged ->
     attachments checked and copied -> new row, the original's three columns, attachment rows, events -> card
-    lines -> draft cards. The original body, attachments and room stay; nothing of theirs is queued for cleanup."""
+    lines -> draft cards, or a Graph Flow's root binding and current run. The original body, attachments and room
+    stay; nothing of theirs is queued for cleanup."""
     from flowgate.flow.graph.engine import v01_contact
 
     old_id, mode, children = doc["doc_id"], SUCCESSION, judged.children
@@ -489,13 +512,15 @@ def _convert_by_succession(doc: dict, judged: Judgement, actor: Optional[str]) -
 # ── console read ────────────────────────────────────────────────
 
 def document_conversion_items(doc: dict) -> dict:
-    """``converted_from`` / ``converted_to`` unfolded from ``meta`` and the live root of an R/B document."""
+    """``converted_from`` / ``converted_to`` unfolded from ``meta``, the earlier documents of the succession chain
+    (their questions and answers stay on them) and the live root of an R/B document."""
     live = None
     if live_root.is_root_type(doc):
         live = live_root.live_end_doc_id(doc) if live_root.is_succeeded_root(doc) else doc.get("doc_id")
     return {
         "converted_from": live_root.conversion_mark(doc, "converted_from"),
         "converted_to": live_root.conversion_mark(doc, "converted_to"),
+        "converted_predecessors": live_root.succession_predecessors(doc),
         "live_root_doc_id": live,
     }
 

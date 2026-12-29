@@ -4,7 +4,7 @@
 start card document between R (requirement) and B (bug) through the same path as the Inspector's 「Requirement ▾」 badge
 (``PATCH /api/v1/documents/{doc_id}/root-type``): ``v01_contact.guarded_root_conversion`` around
 ``roots.conversion.execute_root_conversion``. Only the kind changes (the document id follows its type code, the body
-stays); a refusal (``flow_owned_by_graph`` after the Flow was confirmed, ``decision_taken``, ``group_ai_running``
+stays); a refusal (``flow_ai_running`` while a confirmed Flow works, ``decision_taken``, ``group_ai_running``
 ...) is answered with its own code and nothing changes.
 
 Execute, edit and edit-once chats may convert; a reading-mode chat is refused (403 ``chat_read_mode_forbidden``) and
@@ -46,14 +46,16 @@ JUDGE_GUIDE = (
     "giving your judgement and its reason, then as the very last line exactly "
     + MARKER.format(doc="<start card doc_id>", suggest="R|B|none")
     + " (one of R, B, none; the start card's current doc_id). The user's buttons 📄요구사항 · 🐞버그 · 그대로 are "
-    "drawn from it. No marker when the Flow is confirmed (it has a graph revision), while its cards run, or when you "
-    "only placed a card without writing its body. After you place a bug card (doc_type B) and write its body, add "
-    "the marker too. When the user asks \"버그로 바꿔\" / \"요구사항으로 바꿔\", call " + TOOL + " with new_type B / R "
-    "(execute, edit and edit-once chats; a reading-mode chat is refused with 403 chat_read_mode_forbidden: change "
-    "nothing and tell the user to use the Inspector's 「요구사항 ▾」 badge or to switch the chat out of reading mode). "
-    "It changes only the kind; the body stays and the document gets a new doc_id (use it in a later marker). A "
-    "refusal comes back with its code (flow_owned_by_graph: the Flow is confirmed; decision_taken, group_ai_running, "
-    "...): report it as it is."
+    "drawn from it. No marker while the Flow's cards run, or when you only placed a card without writing its body. "
+    "After you place a bug card (doc_type B) and write its body, add the marker too. When the user asks "
+    "\"버그로 바꿔\" / \"요구사항으로 바꿔\", call " + TOOL + " with new_type B / R at once, without asking them to "
+    "confirm (execute, edit and edit-once chats; a reading-mode chat is refused with 403 chat_read_mode_forbidden: "
+    "change nothing and tell the user to change it from the start card's right-click menu (⇄ 버그로 전환 / "
+    "⇄ 요구사항으로 전환) or its kind badge (요구사항 ▾ / 버그 ▾), or to switch the chat out of reading mode). "
+    "It changes only the kind; the body stays and the document gets a new doc_id. Never tell the user a document "
+    "number: the new doc_id goes only into a later marker. On a refusal tell the user the reason, not the code: "
+    "flow_ai_running / group_ai_running = AI 실행 중, flow_test_running = 테스트 실행 중, flow_merging = 병합 중, "
+    "flow_question_open = 답할 질문 있음; any other refusal (decision_taken, ...): say what stops the change."
 )
 
 DESCRIPTION = ("Convert the start card (requirement R ↔ bug B) of this chat's Flow, the Inspector badge's own "
@@ -186,7 +188,7 @@ def change(caller, body) -> dict:
             raise
         raise refused from exc
     if hasattr(result, "status_code") and hasattr(result, "body") and not isinstance(result, dict):
-        payload = json.loads(result.body)       # the v0.1 contact's flat 409 (flow_owned_by_graph ...)
+        payload = json.loads(result.body)       # the v0.1 contact's flat 409 (flow_ownership_conflict)
         code = payload.pop("error", None) or "root_conversion_refused"
         raise GraphApiError(result.status_code, code, payload, message=payload.get("detail") or code)
     data = (result or {}).get("data") or {}
@@ -199,7 +201,7 @@ def change(caller, body) -> dict:
             "mode", "old_doc_id", "new_doc_id", "old_type", "new_type", "draft_node_keys")}
     answer["next"] = ("Only the kind changed; the body is as it was. Tell the user the start card is now "
                       + ("a bug (B)" if answer["doc_type"] == "B" else "a requirement (R)")
-                      + f" and use doc_id {new_id} in a later kind-choice marker.")
+                      + f", naming no document number; doc_id {new_id} goes only into a later kind-choice marker.")
     return answer
 
 

@@ -23,7 +23,10 @@ def guarded_assignment(doc: Optional[dict], call: Callable[[], Any], actor: Opti
     On an unassigned Flow the call runs inside the Flow guard so that it and a Graph
     confirmation cannot both assign the Flow.
     """
-    outcome = _contact.guarded_v01_assignment(doc, call, actor)
+    return _answered(_contact.guarded_v01_assignment(doc, call, actor))
+
+
+def _answered(outcome: Any) -> Any:
     if isinstance(outcome, _contact.V01Rejection):
         return JSONResponse(status_code=REFUSAL_STATUS, content=outcome.body())
     return outcome
@@ -31,10 +34,11 @@ def guarded_assignment(doc: Optional[dict], call: Callable[[], Any], actor: Opti
 
 def guarded_root_conversion(doc: Optional[dict], call: Callable[[], Any], actor: Optional[str] = None,
                             origin_client_id: Optional[str] = None) -> Any:
-    """R↔B root-type conversion of ``doc``: guarded like a sequence save (``guarded_assignment``,
-    ). ``call`` is ``documents.root_conversion.execute_root_conversion``, which joins
-    this guard and moves the card lines and draft cards itself.
-    ``origin_client_id``: the requesting tab's ``x-canvas-client-id`` as sent (or None), named by the draft card
+    """R↔B root-type conversion of ``doc``: guarded like a sequence save (``guarded_assignment``), except that a Flow
+    a Graph owns is not refused here. ``call`` is ``documents.root_conversion.execute_root_conversion``: it joins the
+    guard of an unassigned Flow, takes the guard of a Graph Flow itself, judges inside it, and moves the card lines
+    and the draft cards or the Graph's root references.
+    ``origin_client_id``: the requesting tab's ``x-canvas-client-id`` as sent (or None), named by the Canvas
     event when it has the the plan format; any other value is ignored, never refused."""
     from flowgate.flow.graph.engine.root_conversion_cards import conversion_origin
 
@@ -46,7 +50,10 @@ def guarded_root_conversion(doc: Optional[dict], call: Callable[[], Any], actor:
         with conversion_origin(origin):
             return call()
 
-    return guarded_assignment(doc, originated, actor)
+    outcome = _contact.guarded_v01_assignment(doc, originated, actor)
+    if isinstance(outcome, _contact.V01Rejection) and outcome.error == "flow_owned_by_graph":
+        return originated()                 # refused before the call, also when the Flow was confirmed meanwhile
+    return _answered(outcome)
 
 
 def progress_refusal(doc: Optional[dict]) -> Optional[tuple[str, dict]]:

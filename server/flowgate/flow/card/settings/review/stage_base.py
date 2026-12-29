@@ -51,7 +51,10 @@ def on_run_ending(run: dict) -> None:
     node_key = _followed_node(flow_id, run)
     if node_key is not None:
         with _handoff_lock:
-            _handoffs[(flow_id, node_key)] = (run["run_id"], time.monotonic() + STAGE_HANDOFF_TTL_SEC)
+            instant = time.monotonic()          # marks past their time go here: a read drops none
+            for left in [key for key, (_owner, deadline) in _handoffs.items() if deadline <= instant]:
+                del _handoffs[left]
+            _handoffs[(flow_id, node_key)] = (run["run_id"], instant + STAGE_HANDOFF_TTL_SEC)
 
 
 def _followed_node(flow_id: str, run: dict) -> Optional[str]:
@@ -71,22 +74,17 @@ def _followed_node(flow_id: str, run: dict) -> Optional[str]:
 
 
 def _handoff_pending(flow_id: str, node_key: str) -> bool:
+    """A read only: a mark past its time counts for nothing and stays where it is."""
     with _handoff_lock:
         mark = _handoffs.get((flow_id, node_key))
-        if mark is not None and mark[1] <= time.monotonic():
-            _handoffs.pop((flow_id, node_key), None)
-            return False
-    return mark is not None
+        return mark is not None and mark[1] > time.monotonic()
 
 
 def handoff_owned_by(run_id: str) -> bool:
-    """Read ownership without consuming a stage hand-off; discard expired marks."""
+    """Read ownership without consuming a stage hand-off; an expired mark owns nothing and stays where it is."""
     with _handoff_lock:
         instant = time.monotonic()
-        for key, (_owner, deadline) in list(_handoffs.items()):
-            if deadline <= instant:
-                _handoffs.pop(key, None)
-        return any(owner == run_id for owner, _deadline in _handoffs.values())
+        return any(owner == run_id and deadline > instant for owner, deadline in _handoffs.values())
 
 
 def _clear_handoffs(run_id: Optional[str]) -> bool:

@@ -272,7 +272,7 @@ export function exhaustedUpstream(graph: Pick<FlowGraph, 'nodes' | 'edges'>, nod
     .map((node) => ({
       nodeId: node.id,
       kind: node.kind,
-      docType: node.definition?.docType ?? node.docType ?? null,
+      docType: node.docType ?? node.definition?.docType ?? null,
       title: node.title,
       reviewCount: wholeOrNull(node.nodeRun!.reviewExhaustionApproval!.review_count),
       revisionNo: wholeOrNull(node.nodeRun!.reviewExhaustionApproval!.revision_no),

@@ -98,6 +98,8 @@ export default {
       },
     },
     card_menu: {
+      switch_to_bug: '버그로 전환',
+      switch_to_requirement: '요구사항으로 전환',
       hold_set: 'Hold 설정',
       hold_release: 'Hold 해제',
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',

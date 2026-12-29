@@ -20,6 +20,14 @@ def reject(result):
     raise BoundaryRejected(result.status_code, json.loads(result.body))
 
 
+def refuse_converted_root(doc):
+    """A root succeeded by an R↔B conversion takes no edit (409 ``root_superseded``), card-bound or not."""
+    from flowgate.workspace.document.inbox import routes as inbox
+    refused = inbox._converted_root_fail(doc)
+    if refused is not None:
+        reject(refused)
+
+
 def read_submission(source, token, routing):
     """Legacy input values and failure wording, after ordered boundary checks."""
     from flowgate.workspace.document.inbox import routes as inbox
@@ -67,6 +75,7 @@ def edit(req):
             guards.check_writable(fresh["group_id"], guards.principal_of(req), "inbox_edit")
             if req.recheck:
                 req.recheck()
+            refuse_converted_root(fresh)
             from flowgate.flow.card.document_edit.agent.rules import reject_response
             final = fresh.get("type_code") not in {"TS", "TSR"} and inbox.document_service.is_final_approved(fresh)
             if not inbox.document_service.is_document_editable(fresh, final_approved=final):
