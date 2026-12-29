@@ -177,16 +177,16 @@ def test_an_image_sent_while_the_ai_answered_is_in_the_first_request_of_the_foll
     assert api_loop.requests[0].conversation[-1]["content"][:2] == [text("Message #2, image 1:"), picture("openai")]
 
 
-@pytest.mark.parametrize("apart", [False, True])
-def test_the_claude_wire_moves_the_leading_system_text_only_when_asked(apart):
-    sent, messages = [], [{"role": "system", "content": "rules"}, {"role": "user", "content": "hi"}]
+@pytest.mark.parametrize("system", [[{"role": "system", "content": "rules"}], []], ids=["with system", "without"])
+def test_the_claude_wire_always_moves_the_leading_system_text(system):
+    sent, messages = [], [*system, {"role": "user", "content": "hi"}]
 
     provider_api._call_anthropic(
-        "http://claude.test", "m", "k", messages, 5, "tool", "", {}, system_apart=apart,
+        "http://claude.test", "m", "k", messages, 5, "tool", "", {},
         post=lambda url, headers, body, timeout: sent.append(body) or {"content": []})
 
-    assert sent[0].get("system") == ("rules" if apart else None)
-    assert sent[0]["messages"] == (messages[1:] if apart else messages)
+    assert sent[0].get("system") == ("rules" if system else None)
+    assert sent[0]["messages"] == [{"role": "user", "content": "hi"}] == messages[-1:] and messages[:-1] == system
 
 
 # ── earlier turns read during the run ───────────────────────────────────────
@@ -206,8 +206,7 @@ def test_images_of_earlier_turns_come_with_the_read_and_only_once(
     tail = second.conversation[-3:]
     if kind == "claude":
         label, shown, page = tail[1]["content"][0]["content"]
-        assert first.extra == second.extra == {"system_apart": True}
-        assert json.loads(page["text"])["turns"][0]["body"] == "earlier"
+        assert first.extra == second.extra == {} and json.loads(page["text"])["turns"][0]["body"] == "earlier"
     else:
         assert [message["role"] for message in tail] == ["tool", "tool", "user"]
         assert json.loads(tail[0]["content"])["turns"][0]["body"] == "earlier"
@@ -235,7 +234,8 @@ def test_the_server_with_the_rules_of_claude_refuses_a_leading_system_message(cl
     messages = [{"role": "system", "content": "rules"}, {"role": "user", "content": "hi"}]
 
     with pytest.raises(urllib.error.HTTPError) as raised:
-        provider_api._call_anthropic(claude_messages.url, "m", "k", messages, 5, "tool", "", {"type": "object"})
+        provider_api._http_post_json(f"{claude_messages.url}/v1/messages", {"x-api-key": "k", "anthropic-version": "v"},
+                                     {"model": "m", "max_tokens": 1, "messages": messages}, 5)
 
     assert raised.value.code == 400 and "cannot be the first message" in claude_messages.refusals[0]
 
@@ -293,7 +293,7 @@ def test_a_refused_request_is_sent_once_more_without_its_images(
     content = second.conversation[-1]["content"]
     assert content.startswith(f"1 {REFUSED}") and "say that you could not view them" in content
     assert content.endswith(first.conversation[-1]["content"][-1]["text"]) and pictures(second) == []
-    assert second.extra == first.extra == ({"system_apart": True} if kind == "claude" else {})
+    assert second.extra == first.extra == {}
     assert (api_loop.run["images_delivered"], api_loop.run["images_undelivered"]) == (0, 1)
     [record] = image_delivery.diagnostic_history(api_loop.run)
     assert (record["images_refused"], record["images_refused_status"]) == (1, code)

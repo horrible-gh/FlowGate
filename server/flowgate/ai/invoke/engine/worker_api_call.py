@@ -91,8 +91,6 @@ def call_model(
                     setup.base_url, setup.model, setup.key, state.conversation, call_timeout,
                     this_turn.tool_name, this_turn.tool_desc, this_turn.tool_schema, True,
                     **({"max_tokens": API_CONFLICT_MAX_TOKENS} if setup.conflict_pending else {}),
-                    # From the first call on: one that fails never gets to read the earlier turns with the images.
-                    **({"system_apart": True} if images is not None and images.expected else {}),
                     **setup.remote_wire,
                 )
             else:
