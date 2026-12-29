@@ -249,8 +249,9 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     except ClientDisconnect:
                         # The body's target ids are unknown, so neither the access check nor the route may run.
                         # Nobody receives this response; the middleware has to return one.
-                        _log.info("client disconnected before the request body was read: route=%s request_id=%s",
-                                  key or request.method, current_request_id())
+                        # A closed tab or a dropped network is ordinary, so the line is for debugging only.
+                        _log.debug("client disconnected before the request body was read: route=%s request_id=%s",
+                                   key or request.method, current_request_id())
                         return Response(status_code=400)
                     except (ValueError, UnicodeDecodeError):
                         body = None

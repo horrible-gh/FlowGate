@@ -61,16 +61,19 @@ describe('Canvas change subscription', () => {
     const first = streams.connections[0]
     first.open()
     first.fail()
-    first.open()
-    expect(resync).toHaveBeenCalledTimes(1)
-    expect(streams.connections).toHaveLength(1)
-    sessionStorage.setItem('fg_access_token', 'jwt-2')
-    // A browser that gives up on a stream marks it CLOSED before it reports the error.
-    first.readyState = first.CLOSED
-    first.emit('', { event: 'error' })
     await clock.advance(CANVAS_STREAM_RETRY_MS)
     await settle()
-    const second = streams.connections[1]
+    const again = streams.connections[1]
+    again.open()
+    expect(resync).toHaveBeenCalledTimes(1)
+    expect(streams.connections).toHaveLength(2)
+    sessionStorage.setItem('fg_access_token', 'jwt-2')
+    // A browser that gives up on a stream marks it CLOSED before it reports the error.
+    again.readyState = again.CLOSED
+    again.emit('', { event: 'error' })
+    await clock.advance(CANVAS_STREAM_RETRY_MS)
+    await settle()
+    const second = streams.connections[2]
     expect(new URL(second.url).searchParams.get('token')).toBe('jwt-2')
     second.open()
     expect(resync).toHaveBeenCalledTimes(2)
