@@ -202,6 +202,22 @@ def test_a_deny_list_name_that_is_not_blocked_is_refused_and_nothing_is_stored(c
     assert stored_state(client) == before
 
 
+def test_the_names_only_execute_mode_refuses_come_apart_from_the_deny_list_and_cannot_be_saved(client, saved_values_apply):
+    row = items(client.get("/api/v1/system/runtime-settings"))["selfcheck_unblocked"]
+    before = stored_state(client)
+
+    blocked = {name for group in row["groups"] for name in group["names"]}
+    only_execute = {name for group in row["execute_groups"] for name in group["names"]}
+    assert [group["id"] for group in row["execute_groups"]] == ["execute_files", "execute_run"]
+    assert {"tee", "timeout"} <= only_execute and not only_execute & blocked
+    assert set(row["execute_marks"]) <= blocked and row["execute_marks"]["git"] == "read_only"
+
+    for name in ("tee", "timeout"):
+        response = client.patch("/api/v1/system/runtime-settings", json={"updates": {"selfcheck_unblocked": [name]}})
+        assert (response.status_code, response.json()["detail"]["reason"]) == (422, "name_not_blocked")
+    assert stored_state(client) == before
+
+
 @pytest.mark.parametrize("value", [5, True])
 def test_a_deny_list_value_that_is_not_a_list_of_names_is_refused(client, value):
     response = client.patch("/api/v1/system/runtime-settings", json={"updates": {"selfcheck_unblocked": value}})

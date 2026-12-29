@@ -15,6 +15,7 @@ from flowgate.workspace.conversation.turns import query as conversation_query_se
 from flowgate.workspace.conversation.turns import turn as conversation_turn_service
 from flowgate.account.identity.tokens import service as token_service
 from flowgate.interaction.help.url import help_url
+from flowgate.shared import commit_style
 
 _i = tables.message_images.c
 _l = tables.message_image_links.c
@@ -59,14 +60,30 @@ def _fail(status: int, message: str, *, code=None, unknown_keys=None) -> JSONRes
 _REQUIRED_PATHS_SHOWN = 20
 
 
-def _commit_message_refusal(token: dict, body: WorkerConversationTurnAppend) -> Optional[JSONResponse]:
-    """An edit-mode chat reply without a commit message is refused
-    while the worktree holds changes the run end would commit. Nothing is registered and
-    the token is not consumed, so the AI resends the same turn with commit_message."""
+def _commit_message_refusal(token: dict, received) -> Optional[JSONResponse]:
+    """An edit-mode chat reply without a commit message (``received``: ``receive_message``) is refused
+    while the worktree holds changes the run end would commit, one with a control character in it always.
+    Nothing is registered and the token is not consumed, so the AI resends the same turn with commit_message."""
     from flowgate.interaction.chat.runtime import commit as chat_commit_service
-    paths = chat_commit_service.message_required_paths(token, body.commit_message)
+    if chat_commit_service.message_problem(token, received):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "ok": False,
+                "http_status": 422,
+                "error_code": chat_commit_service.MESSAGE_INVALID_CODE,
+                "error_message": (
+                    "commit_message contains a control character. Resend this turn with commit_message, "
+                    "written in the style below. Nothing was registered.\n\n"
+                    + commit_style.section(received.style, token.get("continuation_locale") or "ko")
+                ),
+                "help_url": help_url(),
+            },
+        )
+    paths = chat_commit_service.message_required_paths(token, received)
     if not paths:
         return None
+    style = received.style
     return JSONResponse(
         status_code=422,
         content={
@@ -76,7 +93,10 @@ def _commit_message_refusal(token: dict, body: WorkerConversationTurnAppend) -> 
             "error_message": (
                 f"commit_message is required: the flow worktree holds {len(paths)} uncommitted "
                 "change(s) that FlowGate commits when this chat ends. Resend this turn with "
-                "commit_message (English, one line, type(scope): summary). Nothing was registered."
+                + ("commit_message (English, one line, type(scope): summary). Nothing was registered."
+                   if not style else
+                   "commit_message, written in the style below. Nothing was registered.\n\n"
+                   + commit_style.section(style, token.get("continuation_locale") or "ko"))
             ),
             "pending_count": len(paths),
             "pending_paths": paths[:_REQUIRED_PATHS_SHOWN],
@@ -188,13 +208,14 @@ def _append_authenticated(
     # task 4: the encoding/fingerprint violation messages route through the
     # worker's own continuation_locale (same field mention_service already reads),
     # unchanged default "ko" when absent — mirrors the pattern remote_tool_service uses.
+    from flowgate.interaction.chat.runtime import commit as chat_commit_service
     from flowgate.workspace.project.templates import provision as template_provision
     locale = template_provision.normalize_locale(token.get("continuation_locale"))
     if body.dry_run:
         # validate-only path, checked before the single-use/replay branch so a
         # dry-run never depends on (or inspects) whether the token was already consumed.
         # a dry run gives the same commit_message verdict.
-        refusal = _commit_message_refusal(token, body)
+        refusal = _commit_message_refusal(token, chat_commit_service.receive_message(token, body.commit_message))
         if refusal is not None:
             return refusal
         try:
@@ -227,7 +248,9 @@ def _append_authenticated(
             replay["message"] = f"Turn {replay['turn']['seq']} already recorded. You may end the session."
             return JSONResponse(status_code=200, content=replay)
 
-        refusal = _commit_message_refusal(token, body)
+        # Read once: the setting may change while the turn is stored.
+        received = chat_commit_service.receive_message(token, body.commit_message)
+        refusal = _commit_message_refusal(token, received)
         if refusal is not None:
             return refusal
         result = conversation_turn_service.append_turn(
@@ -244,9 +267,7 @@ def _append_authenticated(
             force_encoding_reason=body.force_encoding_reason,
             locale=locale,
         )
-        if body.commit_message:
-            from flowgate.interaction.chat.runtime import commit as chat_commit_service
-            chat_commit_service.record_message(token, body.commit_message)
+        chat_commit_service.record_message(token, received)
         result["message"] = (
             f"Turn {result['turn']['seq']} already recorded. You may end the session."
             if result["replayed"]

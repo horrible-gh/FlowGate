@@ -9,6 +9,7 @@ from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.worktree import manual
 from testkit import seed
 from testkit.seed import infra_git as seed_git
+from testkit.seed.commit_styles import MESSAGE, SUBJECT
 
 START = {"README.md": (None, "M", False), "notes.txt": (None, None, True)}
 STAGED = {"README.md": ("M", None, False), "notes.txt": ("A", None, False)}
@@ -93,6 +94,32 @@ def test_commit_message_with_a_line_break_becomes_one_subject_line(dirty):
     manual.stage(dirty.group_id, all=True)
     manual.commit(dirty.group_id, message="first\n  second")
     assert dirty.work("log", "-1", "--format=%s") == "first second"
+
+
+def test_styled_message_is_committed_with_its_lines(dirty):
+    manual.stage(dirty.group_id, all=True)
+    result = manual.commit(dirty.group_id, message=f"{MESSAGE}\n", styled=True)
+    assert dirty.work("log", "-1", "--format=%B").strip() == MESSAGE
+    assert result["subject"] == SUBJECT
+
+
+def test_styled_message_keeps_the_blank_lines_and_the_line_ends_git_would_clean(dirty):
+    message = "subject\n\n\n\nfirst  \n \nlast  "
+    manual.stage(dirty.group_id, all=True)
+    manual.commit(dirty.group_id, message=message, styled=True)
+    # The marks around it keep the ends of the message from being stripped with the output.
+    assert dirty.work("log", "-1", "--format=[%B]") == f"[{message}\n]"
+
+
+@pytest.mark.parametrize("message, code", [
+    (" \n ", "commit_message_required"), ("가" * 201, "invalid_request"), ("가\n\n" + "나" * 5001, "invalid_request"),
+    ("bell \x07", "invalid_request"), ("가\n\n나\v\n다", "invalid_request")])
+def test_styled_message_is_refused_only_for_its_size_and_characters(dirty, message, code):
+    before = dirty.work("rev-parse", "HEAD")
+    manual.stage(dirty.group_id, all=True)
+    error = refusal(lambda: manual.commit(dirty.group_id, message=message, styled=True))
+    assert (error.status, error.code) == (422, code)
+    assert dirty.work("rev-parse", "HEAD") == before
 
 
 def test_commit_takes_only_what_is_staged(dirty):

@@ -11,16 +11,18 @@ from flowgate.ai.invoke.engine import runtime as rt
 
 
 def complete_prompt(provider: dict, prompt: str, *, owner_user_id: Optional[str], timeout: float,
-                    handle: Optional[rt.ProbeHandle] = None) -> rt.ProbeOutcome:
+                    handle: Optional[rt.ProbeHandle] = None, title_output: bool = False) -> rt.ProbeOutcome:
     """One prompt on a remote CLI connection's Agent. Returns a ProbeOutcome whose text is the
-    whole last message (never the front-truncated run copy)."""
+    whole last message (never the front-truncated run copy), or with ``title_output`` what
+    ``_cli_title_output`` reads."""
     from flowgate.ai.invoke.engine.providers import remote as provider_remote
     handle = handle or rt.ProbeHandle()
     run_id = "probe_" + uuid.uuid4().hex
     cancel_event = threading.Event()
     run = dict(run_id=run_id, project_id=None, group_id=None, doc_ref=None,
                mode="single", status="running", provider=provider, issued_to=owner_user_id,
-               title_only=True, cancel_event=cancel_event, started_mono=time.monotonic(),
+               title_only=True, title_output=title_output, cancel_event=cancel_event,
+               started_mono=time.monotonic(),
                started_at=datetime.now(timezone.utc).isoformat(),
                timeout_sec=timeout, chat_timeout_policy=True, chat_timeout_sec=timeout)
     handle.bind(cancel_event.set)

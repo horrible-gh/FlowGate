@@ -647,37 +647,45 @@ def ai_runs_of_node(run_id: str, node_key: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def questions_of_card_ais(run_id: str, group_id: str) -> dict[str, list[dict]]:
-    """``{node_key: [{"item_id", "doc_id", "doc_type"}]}`` - every question, answered or not, that an AI run of the
-    node's live attempt (the runs ``ai_runs_of_node`` tells) asked on any document of the Flow, oldest first. A node
-    whose AI asked nothing is absent. Three statements at most, whatever the number of cards."""
+def questions_of_cards(group_id: str) -> dict[str, list[dict]]:
+    """``{node_key: [{"item_id", "doc_id", "doc_type"}]}`` - every question of the Flow's documents, answered or not,
+    that is one of the card's, oldest first: asked by an AI run of any of its attempts, earlier and invalidated ones
+    and those of the Flow's earlier runs too, or hanging on a document a replaced attempt of the card left behind
+    (``ended_questions.documents_left_behind``: a person's question on an earlier report). A card without one is absent.
+    For showing only: what a card waits for asks ``ai_runs_of_node``, the live attempt's runs. A fixed number of
+    statements, whatever the number of cards."""
     if not available():
         return {}
     asked = _all(
-        sa.select(_qi.id, _qi.asker_ai_run_id, _q.doc_id, _d.type_code).select_from(tables.documents)
+        sa.select(_qi.id, _qi.asker_kind, _qi.asker_ai_run_id, _q.doc_id, _d.type_code).select_from(tables.documents)
         .join(tables.questions, _q.doc_id == _d.doc_id).join(tables.question_items, _qi.question_id == _q.id)
-        .where(_equals(_d.group_id, group_id), _qi.asker_kind == "ai", _qi.asker_ai_run_id.is_not(None))
-        .order_by(_qi.id))
+        .where(_equals(_d.group_id, group_id)).order_by(_qi.id))
     if not asked:
         return {}
-    askers = sorted({r["asker_ai_run_id"] for r in asked})
-    rows = _all(
-        sa.select(_m.node_key, _t.ai_run_id).distinct().select_from(tables.graph_run_token_map)
-        .join(tables.tokens, _t.token_id == _m.token_id)
-        .where(_m.run_id == run_id, _t.ai_run_id.in_(askers),
-               sa.or_(_m.attempt_id.is_(None),
-                      _m.attempt_id.not_in(sa.select(_a.attempt_id).where(_a.status == "invalidated")))))
-    if get_store().table_exists("graph_attempt_runs"):
+    askers = sorted({r["asker_ai_run_id"] for r in asked if r["asker_kind"] == "ai" and r["asker_ai_run_id"]})
+    rows = []
+    if askers:
         rows += _all(
-            sa.select(_a.node_key, _exec.ai_run_id).distinct().select_from(tables.graph_node_attempts)
-            .join(tables.graph_attempt_runs, _exec.attempt_id == _a.attempt_id)
-            .where(_a.run_id == run_id, _a.status == "active", _exec.ai_run_id.in_(askers)))
+            sa.select(_m.node_key, _t.ai_run_id).distinct().select_from(tables.graph_run_token_map)
+            .join(tables.graph_runs, _r.run_id == _m.run_id).join(tables.tokens, _t.token_id == _m.token_id)
+            .where(_r.group_id == group_id, _t.ai_run_id.in_(askers)))
+        if get_store().table_exists("graph_attempt_runs"):
+            rows += _all(
+                sa.select(_a.node_key, _exec.ai_run_id).distinct().select_from(tables.graph_node_attempts)
+                .join(tables.graph_runs, _r.run_id == _a.run_id)
+                .join(tables.graph_attempt_runs, _exec.attempt_id == _a.attempt_id)
+                .where(_r.group_id == group_id, _exec.ai_run_id.in_(askers)))
     nodes_of: dict[str, set[str]] = {}
     for r in rows:
         nodes_of.setdefault(r["ai_run_id"], set()).add(r["node_key"])
+    from flowgate.workspace.question.repository import ended_questions  # noqa: PLC0415 -- the store on use
+    left_by = ended_questions.documents_left_behind(group_id, {r["doc_id"] for r in asked})
     out: dict[str, list[dict]] = {}
     for item in asked:
-        for node_key in nodes_of.get(item["asker_ai_run_id"], ()):
+        nodes = set(nodes_of.get(item["asker_ai_run_id"], ())) if item["asker_kind"] == "ai" else set()
+        if item["doc_id"] in left_by:
+            nodes.add(left_by[item["doc_id"]])
+        for node_key in sorted(nodes):
             out.setdefault(node_key, []).append(
                 {"item_id": item["id"], "doc_id": item["doc_id"], "doc_type": item["type_code"]})
     return out

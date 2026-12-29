@@ -148,7 +148,7 @@ export default {
     },
     hints: {
       selfcheck_serial_reserve: 'Not given to parallel runs',
-      selfcheck_unblocked: 'Names unblocked on this server',
+      selfcheck_unblocked: 'Self-check · Case execution commands · Chat execute mode',
       policy_reject_limit: 'Times one result is rejected per policy section; after that it passes marked as policy not met',
     },
     unblock: {
@@ -157,8 +157,12 @@ export default {
       fetch: 'fetch-and-run {n}',
       pick: 'Choose',
       title: 'Do-not-run list',
-      not_listed: 'A program that is not listed here was never blocked. It runs without being registered.',
-      applies: 'Press a name to unblock it, press again to block it. Applies at once to Self-check and to Case execution commands.',
+      marks: {
+        only: 'Execute mode only',
+        always_blocked: 'Always blocked in execute mode',
+        read_only: 'Reads only in execute mode',
+        always_runs: 'Always runs in execute mode',
+      },
       all: 'All {n}',
       open: 'Unblocked {n}',
       search: 'Find a name',
@@ -182,6 +186,8 @@ export default {
         launch: 'Runs another program',
         instant: 'Fetch and run',
         build: 'Task runners',
+        execute_files: 'Change files',
+        execute_run: 'Shells · run another program',
       },
     },
   },

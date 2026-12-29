@@ -1,5 +1,5 @@
 """POST /api/v2/chat/flows/{flow_id}/nodes/move and the tool ``move_flow_cards``: a chat puts cards into a subflow and
-takes them out. How the arrows are led is tested with the Canvas's own move (``test_subflow_move_routes``)."""
+takes them out. How the arrows are led is tested with the Canvas's own move (``subflow_move_routes/``)."""
 import pytest
 
 from flowgate.account.settings.repository import user_card_layout

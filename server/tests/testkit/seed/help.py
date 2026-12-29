@@ -68,3 +68,17 @@ def local_source(project: dict) -> None:
 def group_documents(flow: dict, user: dict, types: list[str]) -> list[dict]:
     """One document per type in ``types``, numbered in that order (returned as stored)."""
     return [documents.create_document(flow, user, type_code=code, seq=next(_numbers)) for code in types]
+
+
+def names_of(client, query: str = "") -> list:
+    response = client.get("/api/v1/help" + query)
+    if response.status_code != 200:
+        raise AssertionError(response.text)
+    return [item["name"] for item in response.json()["items"]]
+
+
+def children_of(client, name: str) -> set:
+    response = client.get(f"/api/v1/help/items/{name}")
+    if response.status_code != 200:
+        raise AssertionError(response.text)
+    return {child["name"] for child in response.json()["children"]}

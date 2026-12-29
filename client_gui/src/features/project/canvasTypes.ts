@@ -269,7 +269,7 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
    */
   questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
-  /** the questions the card's own AI asked on any document of the Flow, answered ones too; absent when not sent. */
+  /** the questions of all the card's attempts on any document of the Flow, answered ones too; absent when not sent. */
   raisedQuestions?: readonly FlowRaisedQuestion[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by

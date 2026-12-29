@@ -1,4 +1,4 @@
-// The edge level row at the end of the Conversation tab of the settings window.
+// The edge level row of the Conversation tab of the settings window, right above the commit message row.
 import { describe, expect, it } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { mountPanel, callsOf } from '@testkit/seed/features/conversation/panelMount'

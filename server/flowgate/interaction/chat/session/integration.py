@@ -237,9 +237,11 @@ HANDLERS = {
 
 
 def _edge_handlers() -> dict:
-    """The edge level of a chat call, for token issue, the prompts and the conversation turns."""
+    """The edge level of a chat call, for token issue, the prompts and the conversation turns, and the commit message
+    style of a project."""
     from flowgate.interaction.chat.edge import allowance, calls, guard, marker, section, turn_view
     from flowgate.interaction.chat.runtime import settings
+    from flowgate.workspace.project.settings import commit_message
     return {
         ai_run_ports.CHAT_EDGE_LEVEL: settings.edge_level_for_call,
         ai_run_ports.CHAT_EDGE_ISSUED: calls.issued,
@@ -255,6 +257,7 @@ def _edge_handlers() -> dict:
         ai_run_ports.CHAT_EDGE_ALLOWANCE_CARRIES: allowance.carries,
         ai_run_ports.CHAT_EDGE_ALLOWANCE_HOLD: allowance.hold,
         ai_run_ports.CHAT_EDGE_ALLOWANCE_START_FAILED: allowance.start_failed,
+        ai_run_ports.PROJECT_COMMIT_STYLE: commit_message.style_for_commit,
     }
 
 
@@ -265,6 +268,12 @@ def _shown_mode_handlers() -> dict:
         ai_run_ports.CHAT_CARDS_CHANGED: shown_mode.cards_changed,
         ai_run_ports.CHAT_ANSWERING_MODE: shown_mode.answering_mode,
     }
+
+
+def _settings_handlers() -> dict:
+    """What the System settings screens show about the chat."""
+    from flowgate.interaction.chat.session import command_policy
+    return {ai_run_ports.CHAT_EXECUTE_MODE_VIEW: command_policy.execute_mode_view}
 
 
 def register() -> None:
@@ -279,7 +288,7 @@ def register() -> None:
     card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
-    for name, handler in (_edge_handlers() | _shown_mode_handlers()).items():
+    for name, handler in (_edge_handlers() | _shown_mode_handlers() | _settings_handlers()).items():
         ai_run_ports.register(name, handler)
 
 
@@ -292,7 +301,7 @@ def unregister() -> None:
     card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
-    for name in _edge_handlers() | _shown_mode_handlers():
+    for name in _edge_handlers() | _shown_mode_handlers() | _settings_handlers():
         ai_run_ports.unregister(name)
 
 

@@ -680,7 +680,8 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
     evaluation Scratch) the caller owns that manifest-bound scratch: the CLI runs inside it
     and it is left in place for the caller to settle.
 
-    ``title_output`` (a title request) answers with ``_cli_title_output`` instead of the last message.
+    ``title_output`` (a request that marks its answer: a chat title, a commit message) answers with
+    ``_cli_title_output`` instead of the last message.
     """
     command = (command or "").strip()
     if not command or not project_id:

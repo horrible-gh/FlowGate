@@ -4,6 +4,8 @@ Each fixture swaps one server attribute for the length of one test and puts it b
 
 * ``audio_lookup_race``: ``audio.file_path`` first runs an action the test names (something that happens
   between two steps of one request), then answers as usual. Only the first lookup is interrupted;
+* ``while_a_turn_is_stored``: ``turn.append_turn`` first runs an action the test names. Only the next call is
+  interrupted;
 * ``turn_byte_budget``: ``query.RESPONSE_TURNS_BYTE_MAX``, the byte budget of one page of turns;
 * ``edit_worktree``: ``commit.group_worktree``, so an edit-mode chat of the Flow sees a real Git worktree
   (one committed file) that the test can leave clean or dirty.
@@ -34,6 +36,27 @@ def audio_lookup_race():
         yield arm
     finally:
         audio.file_path = real
+
+
+@pytest.fixture
+def while_a_turn_is_stored():
+    """``arm(action)``: the next ``turn.append_turn`` call runs ``action()`` first, then stores the turn as usual."""
+    from flowgate.workspace.conversation.turns import turn
+
+    real = turn.append_turn
+
+    def arm(action) -> None:
+        def interrupted(**values):
+            turn.append_turn = real             # only the next turn is interrupted
+            action()
+            return real(**values)
+
+        turn.append_turn = interrupted
+
+    try:
+        yield arm
+    finally:
+        turn.append_turn = real
 
 
 @pytest.fixture

@@ -6,6 +6,7 @@ from flowgate.workspace.document.workflow import process
 from flowgate.workspace.project.repository import groups, projects
 from testkit import seed
 
+
 @pytest.fixture
 def flow(admin_user):
     return seed.flows.create_flow(seed.projects.create_project(admin_user))

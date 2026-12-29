@@ -547,6 +547,8 @@ export interface WorktreeFilesResult extends WorktreeStatusAfter {
 /** POST worktree/commit-message/suggest (E7): a draft only, nothing is committed. */
 export interface WorktreeCommitSuggestion {
   suggested: string
+  // Written in my commit message style; it may have several lines.
+  styled?: true
   providerId: string | null
   stagedCount: number | null
   // The draft saw only part of the staged changes.
