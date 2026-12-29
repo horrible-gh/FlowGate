@@ -182,6 +182,7 @@ export default {
     subflow: {
       new_title: '新しいサブフロー',
       open: '開く',
+      back_to_main: 'メインに戻る',
       rename: 'サブフロー名を変更',
       remove: '取り除く',
       remove_cards: 'カード{count}枚も一緒に削除',

@@ -182,6 +182,7 @@ export default {
     subflow: {
       new_title: '새 서브플로우',
       open: '열기',
+      back_to_main: '메인으로',
       rename: '서브플로우 이름 변경',
       remove: '제거',
       remove_cards: '카드 {count}장도 함께 삭제',
