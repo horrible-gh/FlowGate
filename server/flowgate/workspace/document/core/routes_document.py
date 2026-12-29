@@ -13,6 +13,8 @@ from flowgate.workspace.document import attachments
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.document.core import document_types
 from flowgate.workspace.document.core.routes_common import _graph_contact
+from flowgate.workspace.document.core.roots import live as live_root
+from flowgate.workspace.document.core.roots.conversion_errors import ConversionRefused
 from flowgate.workspace.document.core.constants import (
     WORK_PLAN_TYPE,
 )
@@ -209,11 +211,15 @@ def update_document_content(
 
     This route and its RPC alias edit an existing document; they are not submission
     boundaries. Submission-completeness checks remain in inbox new/edit.
+    A root succeeded by an R↔B conversion is read-only history: the flat 409 ``root_superseded`` names its live root.
     """
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
-    _save_write_checks(doc)
+    try:
+        _save_write_checks(doc)
+    except ConversionRefused as refused:
+        return refused.response()
 
     def save():
         fresh = document_service.get_document(doc_id)
@@ -239,7 +245,7 @@ def update_document_content(
     contacts: list = []
     try:
         saved = _run_body_save_guard(doc, save)
-    except _BodyUnavailable as exc:
+    except (_BodyUnavailable, ConversionRefused) as exc:
         return exc.response()
     for contact in contacts:                       # the save's committed contacts, its Flow guard left
         contact()
@@ -363,7 +369,11 @@ def update_document(
     body: DocumentUpdate,
     current_user: dict = Depends(get_current_user),
 ) -> dict:
-    """Update document fields (excluding status changes)."""
+    """Update document fields (excluding status changes).
+
+    A root succeeded by an R↔B conversion keeps its fields too: ``meta`` holds the mark every other write is
+    refused by. A root is judged and written in one document guard, so a conversion never commits in between.
+    """
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
@@ -376,7 +386,19 @@ def update_document(
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     if not updates:
         raise HTTPException(status_code=422, detail="No fields to update.")
-    return document_service.update_document(doc_id, updates, actor_user_id=current_user["user_id"])
+
+    def save():
+        refusal = live_root.converted_root_refusal(document_service.get_document(doc_id))
+        if refusal is not None:
+            raise ConversionRefused(refusal["error"], body=refusal)
+        return document_service.update_document(doc_id, updates, actor_user_id=current_user["user_id"])
+
+    if not live_root.is_root_type(doc):
+        return save()
+    try:
+        return _run_body_save_guard(doc, save)
+    except ConversionRefused as refused:
+        return refused.response()
 
 
 @router.delete("/{doc_id}", status_code=204, response_model=None)

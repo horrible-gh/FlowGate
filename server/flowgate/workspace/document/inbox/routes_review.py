@@ -26,7 +26,7 @@ from flowgate.workspace.document.inbox.routes_encoding import (
     _ENCODING_FIELD_LABELS, _encoding_guard, _ENCODING_GUARD_COPY, _encoding_validation_result,
 )
 from flowgate.workspace.document.inbox.routes_checks import (
-    _check_context_binding, _disposed_group_fail, _permission_denied,
+    _check_context_binding, _converted_root_fail, _disposed_group_fail, _permission_denied,
 )
 
 
@@ -40,6 +40,14 @@ class _ReviewReceiptClaimFailed(Exception):
 
 class _ReviewRoundMoved(Exception):
     """Raised inside the review transaction when the document left the review round its receipt was issued for."""
+
+
+class _ReviewRootConverted(Exception):
+    """Raised inside the review transaction when the document was converted meanwhile; carries the refusal."""
+
+    def __init__(self, response: JSONResponse):
+        super().__init__("root_superseded")
+        self.response = response
 
 
 _REVIEW_ROUND_DUPLICATE_MESSAGES = {
@@ -458,6 +466,11 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
     if disposed is not None:
         return disposed
 
+    # A root succeeded by an R<->B conversion is history: its review belongs to the live root.
+    converted = _converted_root_fail(doc)
+    if converted is not None:
+        return converted
+
     # ── Step 5.9: block real registration of corrupted text + body-fingerprint match ──
     # Normalize the locale using the same rule as new/edit after token verification.
     _locale = template_provision.normalize_locale(
@@ -687,8 +700,14 @@ def _handle_review_submission(request: Request, raw_token: str, body: dict) -> J
             # document's when the registration writes. Read last, inside this transaction, so a
             # scenario change that committed after the receipt check rolls the whole registration
             # back (receipt, token, claim and row): that verdict judged a round that is gone.
-            if db_rounds.round_revision(db_docs.get_by_id(doc_id)) != round_revision:
+            fresh = db_docs.get_by_id(doc_id)
+            converted = _converted_root_fail(fresh)      # a conversion committed since the check above
+            if converted is not None:
+                raise _ReviewRootConverted(converted)
+            if db_rounds.round_revision(fresh) != round_revision:
                 raise _ReviewRoundMoved()
+    except _ReviewRootConverted as exc:
+        return exc.response
     except _ReviewRoundMoved:
         return _review_receipt_failure("receipt_stale_revision", _locale)
     except _ReviewReceiptClaimFailed:

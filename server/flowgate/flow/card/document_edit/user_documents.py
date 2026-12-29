@@ -28,7 +28,7 @@ from flowgate.flow.card.document_edit.chat.adapter import IDENTITY_FREE_TYPES
 from flowgate.flow.card.document_edit.chat.documents import (_edit_path, _expected_revision, _read_payload, _revise_non_card, _split_frontmatter,
                              with_current_frontmatter)
 from flowgate.flow.card.document_edit.contracts import Actor, Origin
-from flowgate.flow.card.document_edit.errors import GraphApiError, internal_error, invalid
+from flowgate.flow.card.document_edit.errors import GraphApiError, internal_error, invalid, refuse_succeeded_root
 from flowgate.flow.card.document_edit.rules.validation import KEY_RE, required_text
 
 REVISE_FIELDS = frozenset({"expected_revision", "content", "idempotency_key"})
@@ -130,6 +130,7 @@ def user_revise_document(actor: Actor, doc_id: str, raw_body, locale: str = "ko"
     key = _idempotency_key(body.get("idempotency_key"))
     doc = _document(doc_id)
     guards.authorize(actor, doc["project_id"], "project.document.update", flow_id=doc.get("group_id"))
+    refuse_succeeded_root(doc)  # before the classification: a card's old root would be ``card_binding_missing``
     classification = target.classify_card_slot(doc)
     if classification == target.CARD:
         raise invalid("card_binding_missing", "card_binding", "invalid_format", doc,
