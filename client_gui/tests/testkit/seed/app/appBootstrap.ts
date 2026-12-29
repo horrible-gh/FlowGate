@@ -65,6 +65,7 @@ export function serveStartup(): { me: Hold } {
     project_id: 'p1', configured_value: null, project_override: null, effective_value: '/srv/flowgate', effective_source: 'default', env_override: false,
   }))
   apiFake.on('GET /api/v1/projects/p1/git/config', apiFake.ok({ ok: true, configured: false, config: null }))
+  apiFake.on('GET /api/v1/projects/p1/settings', apiFake.ok({ project_id: 'p1', commit_message_mode: 'default', commit_message_style: '' }))
   return { me }
 }
 

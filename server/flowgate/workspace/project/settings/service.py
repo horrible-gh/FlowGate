@@ -18,6 +18,7 @@ from flowgate.workspace.project.repository import projects as _proj
 from flowgate.workspace.document.repository import templates as _tpl
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.workspace.project.settings import commit_message as _commit_message
 from flowgate.workspace.project.templates import provision as _tp
 
 _d = tables.documents.c
@@ -252,15 +253,18 @@ def delete_template_content(
 
 
 
-def get_project_settings(project_id: str) -> dict | None:
+def get_project_settings(project_id: str) -> dict:
+    """The saved settings; a project without a row has the commit message fields only, at their default."""
     row = _proj.get_settings(project_id)
     if row is not None:
         row["tr_self_check_enabled"] = bool(row.get("tr_self_check_enabled", True))
-    return row
+    return {**(row or {}), **_commit_message.fields_of(row)}
 
 
 
 def update_project_settings(project_id: str, data: dict) -> dict:
+    """Save the sent fields. The commit message fields are written on their own: neither they nor the others change
+    when only the other ones are sent."""
     allowed = {
         "group_structure",
         "digits_group",
@@ -278,9 +282,15 @@ def update_project_settings(project_id: str, data: dict) -> dict:
         val = updates["tr_self_check_enabled"]
         if not isinstance(val, bool):
             raise ValueError("tr_self_check_enabled must be a boolean")
-    current = _proj.get_settings(project_id) or {}
-    merged = {**current, **updates, "project_id": project_id}
-    return _proj.upsert_settings(project_id, merged)
+    commit_fields = {k: v for k, v in data.items() if k in _commit_message.FIELDS}
+    _commit_message.check(commit_fields)
+    with get_store().transaction():
+        if updates or not commit_fields:
+            current = _proj.get_settings(project_id) or {}
+            merged = {**current, **updates, "project_id": project_id}
+            _proj.upsert_settings(project_id, merged)
+        _proj.save_commit_message(project_id, commit_fields)
+    return get_project_settings(project_id)
 
 
 

@@ -1,7 +1,27 @@
 // Screen state of the Group worktree session (gitWorktreeSession.ts): list, search, selection, message and folding.
-import { WORKTREE_MESSAGE_MAX, type WorktreeState } from './gitWorktreeModel'
+import { WORKTREE_MESSAGE_MAX, WORKTREE_STYLED_MESSAGE_MAX, type WorktreeState } from './gitWorktreeModel'
 import type { WorktreeFile, WorktreeStatus } from './types'
 import { isSelectable, selectAllTargets, WORKTREE_FOLDER_PAGE, type WorktreeFilter, type WorktreeFolderMode } from './worktreeList'
+
+type MessageState = { readonly message: string; readonly suggestion: { readonly styled?: true } | null }
+
+/** What is kept of a typed message, counted as the server counts it: an emoji is one character, not its two UTF-16 units. */
+function keptMessage(state: MessageState, message: string): string {
+  const max = state.suggestion?.styled ? WORKTREE_STYLED_MESSAGE_MAX : WORKTREE_MESSAGE_MAX
+  return message.length <= max ? message : [...message].slice(0, max).join('')
+}
+
+/** An input event of a commit message field: the message is taken, and the field shows what is kept of a too long one. */
+export function typeWorktreeMessage(wt: { setMessage(message: string): void; state: MessageState }, event: Event): void {
+  const field = event.target as HTMLInputElement | HTMLTextAreaElement
+  // Text an input method is still composing is not cut; the end of the composition comes here again.
+  if ((event as InputEvent).isComposing && keptMessage(wt.state, field.value) !== field.value) return
+  wt.setMessage(field.value)
+  if (field.value === wt.state.message) return
+  const caret = field.selectionStart
+  field.value = wt.state.message
+  field.setSelectionRange(caret, caret)
+}
 
 export function createWorktreeScreen(state: WorktreeState) {
   function toggleFiles(): void {
@@ -92,8 +112,10 @@ export function createWorktreeScreen(state: WorktreeState) {
     state.selected = []
   }
 
+  // An AI draft in my style keeps its lines while it is edited; once emptied, what comes next is typed by a person.
   function setMessage(message: string): void {
-    state.message = message.slice(0, WORKTREE_MESSAGE_MAX)
+    if (state.suggestion?.styled && !message.trim()) state.suggestion = null
+    state.message = keptMessage(state, message)
   }
 
   // Folding closes the `Status` / `Diff` pane (§3-7 section open).

@@ -416,6 +416,13 @@ _REGISTER_TOOL_SCHEMA = {
         "flow_title": {"type": "string", "description": "Optional short name for the whole task of the flow (names only the flow); separate from document title"},
         "content": {"type": "string", "description": "Full markdown content of the document"},
         "doc_type": {"type": "string", "description": "Document type code, e.g. NR, D, P, L, T, TR"},
+        "commit_message": {
+            "type": "string",
+            "description": (
+                "TR: English (ASCII) single line, at most 200 characters; recommended type(scope): summary. "
+                "Required for a TR; ignored for other document types."
+            ),
+        },
     },
     "required": ["title", "content", "doc_type"],
 }

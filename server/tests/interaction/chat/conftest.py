@@ -8,6 +8,7 @@ from testkit.fakes.chat_edge import (  # noqa: F401 -- fixtures
 from testkit.fakes.interaction_chat import (  # noqa: F401 -- fixtures
     db_lease_recovery, live_chat, no_ai_role_tables, no_chat_role_record, scripted_lease_stamps, short_approval_wait,
     unblock)
+from testkit.fakes.workspace_conversation import while_a_turn_is_stored  # noqa: F401 -- fixture
 from testkit.seed import delivery_gate, interaction_chat, source_cards
 
 UNDO_WORDS = "Put the cards back where they were."
