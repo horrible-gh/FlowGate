@@ -47,6 +47,10 @@ CASE_GROUP_BODY_ROUTES = frozenset({"POST /api/v1/flows/{flow_id}/test-cases",
 # The default limit counts per address and URL: they used it up within two minutes, and the cancel with it.
 FOLLOW_ROUTES = frozenset({"GET /api/v1/system/tools/installs/{install_id}",
                            "GET /api/v1/system/tools/logins/{login_id}"})
+# Lists the notification bell and its window repeat every five seconds for as long as the app is open. Under the
+# default limit new questions, runs and results stopped showing within minutes.
+NOTIFICATION_ROUTES = frozenset({"GET /api/v1/q", "GET /api/v1/notifications", "GET /api/v1/merge-items",
+                                 "GET /api/v1/ai-invoke/active-all", "GET /api/v1/ai-invoke/flow-activity"})
 
 
 def route_key(route, method, context):
@@ -271,7 +275,7 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                                            read_request=read_request)
                 )
             request.state.access_identity = identity
-            if key in FOLLOW_ROUTES:
+            if key in FOLLOW_ROUTES or key in NOTIFICATION_ROUTES:
                 # slowapi's own "already checked" mark. Its exempt() goes by handler, and for a GET it finds
                 # the client fallback, the last route that matches, instead of the route that answers.
                 request.state._rate_limiting_complete = True
