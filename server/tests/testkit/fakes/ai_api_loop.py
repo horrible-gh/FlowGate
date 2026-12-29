@@ -12,7 +12,8 @@ HTTP address (a server on a free local port). No provider, no database and no re
 
 ``then`` runs inside the model call, before it answers: ``api_loop.expire`` ends the run's time and
 ``api_loop.signal.set`` cancels the run. Unscripted tools answer ``{"ok": true}``; an unscripted model
-call fails the test.
+call fails the test. With ``claude_url`` set (``claude_messages``) the Claude adapter is the real one and
+calls that server instead.
 """
 from __future__ import annotations
 
@@ -143,6 +144,7 @@ class ApiLoop:
         self.tokens: dict[str, dict] = {}
         self.target_to_end: Optional[int] = None
         self.run: dict = {}
+        self.claude_url: Optional[str] = None                   # a model server the real Claude adapter calls
         self.conversation: list = []                            # the loop's own list, also after the last call
         self._turns: list[ModelTurn] = []
         self._answers: dict[str, list] = {}
@@ -182,7 +184,10 @@ class ApiLoop:
             "continuation_instruction_mode": None, "cancel_event": self.signal,
             "started_mono": time.monotonic(), "timeout_sec": 1000,
             "api_base_url": self.http.url, "_transport_api_base_resolved": self.http.url, **fields}
-        return worker_api._api_execute(dict(PROVIDERS[provider]), prompt, self.run)
+        connection = dict(PROVIDERS[provider])
+        if self.claude_url and connection["kind"] == "claude":
+            connection["api_base_url"] = self.claude_url
+        return worker_api._api_execute(connection, prompt, self.run)
 
     # results -----------------------------------------------------------------
     def inputs(self, name: str) -> list:
@@ -239,6 +244,13 @@ class ApiLoop:
         message = {"role": "assistant", "content": turn.text, "calls": [c["id"] for c in calls]}
         return ModelResponse(turn.text, calls, message, {"model": model})
 
+    def _call_claude(self, *args, **kwargs):
+        from flowgate.ai.invoke.engine.providers import api as provider_api
+
+        if self.claude_url:
+            return provider_api._call_anthropic(*args, **kwargs)
+        return self._call_model("claude", *args, **kwargs)
+
     def _definitions(self, run: dict) -> list[dict]:
         from flowgate.ai.source.tools import api_server
         from flowgate.workspace.question import tools as question_tools
@@ -280,7 +292,7 @@ def api_loop(monkeypatch):
     seam = runtime._svc()
     ok = (200, {"ok": True})
     monkeypatch.setattr(seam, "_call_openai", lambda *a, **k: loop._call_model("openai", *a, **k))
-    monkeypatch.setattr(seam, "_call_anthropic", lambda *a, **k: loop._call_model("claude", *a, **k))
+    monkeypatch.setattr(seam, "_call_anthropic", loop._call_claude)
     monkeypatch.setattr(seam, "_remaining_sec", lambda run: loop.time_left)
     monkeypatch.setattr(seam, "_conversation_context", lambda run, token: loop.context)
     for name in SEAM_CALLS:

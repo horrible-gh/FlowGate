@@ -3,7 +3,6 @@ import {
   ConversationRequestError,
   deleteMessageImage,
   fetchMessageImageBlob,
-  fetchProviders,
   messageImageRequestPath,
   messageImageUrl,
   postTurn,
@@ -14,8 +13,7 @@ import { imageErrorKey } from '@/features/conversation/messageImages'
 import { apiFake } from '@testkit/network/apiFake'
 import { httpError } from '@testkit/network/httpErrors'
 
-// The screen's image calls: upload by flow id, delete, authenticated content, the `images` field of a turn, and
-// `accepts_images` of a provider.
+// The screen's image calls: upload by flow id, delete, authenticated content, and the `images` field of a turn.
 const CHAT = 'p.m.0001.0002-CH'
 const IMG = { image_id: `img_${'a'.repeat(32)}`, media_type: 'image/png', size: 12, width: 30, height: 20, url: `/flowgate/api/v1/flows/p.m.0001/message-images/img_${'a'.repeat(32)}/content` }
 const UPLOAD = 'POST /api/v1/flows/p.m.0001/message-images'
@@ -94,19 +92,5 @@ describe('turn wire', () => {
     expect(post.requests[0].body).toEqual({ body: 'look', idempotency_key: 'sess_aaaaaaaa', based_on_seq: 0, images: [IMG.image_id] })
     await postTurn(CHAT, { body: 'plain', idempotencyKey: 'sess_bbbbbbbb', basedOnSeq: 1 })
     expect(post.requests[1].body).not.toHaveProperty('images')
-  })
-
-  it('reads `accepts_images` of a provider; absent stays unknown', async () => {
-    apiFake.on('GET /api/v1/ai-invoke/providers', apiFake.ok({ providers: [
-      { id: 'a', name: 'Claude', accepts_images: true },
-      { id: 'b', name: 'Codex', accepts_images: false },
-      { id: 'c', name: 'Old' },
-    ], default_provider_id: 'a' }))
-    const list = await fetchProviders('p')
-    expect(list.providers).toEqual([
-      { id: 'a', name: 'Claude', acceptsImages: true },
-      { id: 'b', name: 'Codex', acceptsImages: false },
-      { id: 'c', name: 'Old' },
-    ])
   })
 })

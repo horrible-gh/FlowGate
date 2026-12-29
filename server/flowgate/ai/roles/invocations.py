@@ -375,7 +375,8 @@ class ModelResponse(tuple):
 
 
 @guarded
-def api_response(run, response=None, exc=None):
+def api_response(run, response=None, exc=None, called_again=False):
+    """``called_again``: the same turn calls the model once more, so this failure is not how the launch ends."""
     o = run.get("_launch_outcome")
     if o is None:
         return
@@ -383,6 +384,8 @@ def api_response(run, response=None, exc=None):
         o["model_calls"].append(getattr(response, "model_evidence", ("unreadable", None)))
         return
     o["model_calls"].append(("failed", None))
+    if called_again:
+        return
     from flowgate.ai.invoke.engine.providers.api import _is_timeout_error
     import urllib.error
     kind = ("model_http_error" if isinstance(exc, urllib.error.HTTPError) else
