@@ -72,7 +72,7 @@ describe('settings and mention', () => {
     await session.setSourceMode('edit')
     expect(session.state.settings.sourceAccessMode).toBe('read_only')
     await session.setSourceMode('edit')
-    expect(callsOf('saveChatSettings').at(-1)).toEqual([{ source_access_mode: 'edit' }, BASICS_SCOPE])
+    expect(callsOf('saveChatSettings').at(-1)).toEqual([{ source_access_mode: 'edit' }, BASICS_SCOPE, BASICS_CHAT_A])
     expect(session.state.settings.sourceAccessMode).toBe('edit')
   })
 

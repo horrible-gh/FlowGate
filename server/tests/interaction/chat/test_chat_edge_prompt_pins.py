@@ -22,9 +22,9 @@ execute ja 0945b0c2 5a078305 0b418315 bfcee9fb a0707a8f d143e636 971f4c62
 edit ko 217d0476 458e2383 6c4df98a 4a35fec8 82db80de 991ebd07 c9cbd14b
 edit en b2a7d4a3 c4c1d0d7 0b701729 81052e57 3fe11075 161660ff cfefbfd8
 edit ja c3d336e2 de4689d3 1de14b7c efcd126f b0a76dfb 1854a921 fec6c25c
-edit_once ko 34e2e9ae 5d844f09 1dedae84 9a3dd1b5 4cda07ac 5d6ceb94 9e28c476
-edit_once en 4ee13cde cf79a500 77a6e512 f0d288b2 3344b13a afbbe1e6 38e8b90b
-edit_once ja 47aa67d2 6892324a 479cdd1f 619eee8c 22be48ec d826df93 7ce5448b
+edit_once ko 471ee171 be958fcc 9be42382 947f7282 bf3ce3f8 947f7282 4fb776f9
+edit_once en 86972939 2b84e112 1453a62e d1efc5a5 a5d1b3f6 d1efc5a5 a0467af1
+edit_once ja 0a962f11 01b77e5f acad7f2b 645c1bed 3a6e533b 645c1bed 6f514d79
 """
 
 

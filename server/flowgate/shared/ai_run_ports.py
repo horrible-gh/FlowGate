@@ -36,13 +36,15 @@ CHAT_EDGE_ALLOWANCE_CHECK = "chat_edge_allowance_check"
 CHAT_EDGE_ALLOWANCE_CARRIES = "chat_edge_allowance_carries"
 CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
 CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
+# a card run took or left the Flow: the mode the chat screens show may be another one
+CHAT_CARDS_CHANGED = "chat_cards_changed"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
               CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
-              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED)
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, CHAT_CARDS_CHANGED)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -264,3 +266,10 @@ def chat_edge_allowance_start_failed(allowance_id: Optional[str]) -> None:
     """The start request with this allowance failed: its call gives back what it took."""
     if allowance_id and registered(CHAT_EDGE_ALLOWANCE_START_FAILED):
         _call(CHAT_EDGE_ALLOWANCE_START_FAILED, allowance_id)
+
+
+def chat_cards_changed(**change) -> None:
+    """A Graph run or a card's AI took or left the Flow (``flow_id``, or the Graph run ``run_id``; ``stopped``: a
+    person stopped it). Told after the open transaction commits; never the caller's failure."""
+    if registered(CHAT_CARDS_CHANGED):
+        _call(CHAT_CARDS_CHANGED, **change)

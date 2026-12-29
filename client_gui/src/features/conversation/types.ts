@@ -637,6 +637,8 @@ export interface ChatSettings {
   checkpointMaxTurns?: number
   contextTurns: number
   sourceAccessMode: SourceAccessMode
+  /** The mode pressed that waits for the running AI call to end (absent: none waits). It locks nothing. */
+  sourceAccessNextMode?: SourceAccessMode
   sourceAccessScope: ConversationScope | null
   contextTurnsPresets: number[]
   contextTurnsMin: number

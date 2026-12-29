@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_commit, get_store, now_iso
 from flowgate.ai.invoke.repository import group_ai_lease_events as _lease_events
+from flowgate.shared import ai_run_ports
 
 _l = tables.group_ai_leases.c
 # now_iso()'s zone; stamp_us() differs only in precision.
@@ -100,7 +101,20 @@ def _append_now(**kwargs) -> None:
         )
 
 
+# The lifecycle events after which another run, or none, holds the Flow.
+_HOLDER_CHANGED = frozenset({"lease_acquired", "lease_transferred", "lease_released", "lease_expired_reclaimed",
+                             "lease_startup_reclaimed"})
+
+
 def _append_event(**kwargs) -> None:
+    """The history row of a lease's step, and the word to the chat screens when a card's AI took or left the Flow.
+    A chat's own lease changes nothing there: its token and its end tell."""
+    if kwargs.get("event_type") in _HOLDER_CHANGED and kwargs.get("action_scope") != "chat":
+        ai_run_ports.chat_cards_changed(flow_id=kwargs["group_id"])
+    _append_history(**kwargs)
+
+
+def _append_history(**kwargs) -> None:
     """Best-effort forensic append: a write failure
     here must never change an admission or release decision, so the append only ever
     logs a warning on failure instead of letting it propagate.

@@ -227,7 +227,7 @@ describe('the last N turns the server confirmed', () => {
     await saveTyped(panel, '1')
     await panel.wrapper.setProps({ groupId: 'p.m.0002' })
     await settle()
-    expect(callsOf(panel.calls, 'fetchChatSettings').at(-1)).toEqual([{ projectId: 'p', groupId: 'p.m.0002' }])
+    expect(callsOf(panel.calls, 'fetchChatSettings').at(-1)![0]).toEqual({ projectId: 'p', groupId: 'p.m.0002' })
     await reopenSettings(panel)
     expect(select(panel).value).toBe('custom')
     expect(turnsBox(panel).value).toBe('1')

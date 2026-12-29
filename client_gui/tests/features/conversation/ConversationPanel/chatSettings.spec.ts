@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { panelChats } from '@testkit/seed/features/conversation/panelChatData'
+import { PANEL_CHAT_A, panelChats } from '@testkit/seed/features/conversation/panelChatData'
 import { callsOf, mountPanel, PANEL_SCOPE } from '@testkit/seed/features/conversation/panelMount'
 import { settle } from '@testkit/time/settle'
 
@@ -11,7 +11,7 @@ describe('the AI source mode', () => {
     expect(buttons[0].attributes('aria-pressed')).toBe('true')
     await buttons[2].trigger('click')
     await settle()
-    expect(callsOf(calls, 'saveChatSettings')).toContainEqual([{ source_access_mode: 'edit_once' }, PANEL_SCOPE])
+    expect(callsOf(calls, 'saveChatSettings')).toContainEqual([{ source_access_mode: 'edit_once' }, PANEL_SCOPE, PANEL_CHAT_A])
     expect(find('conv-source-mode').findAll('button')[2].attributes('aria-pressed')).toBe('true')
   })
 
@@ -19,7 +19,7 @@ describe('the AI source mode', () => {
     const { find, calls } = await mountPanel(panelChats())
     await find('conv-source-mode').findAll('button')[1].trigger('click')
     await settle()
-    expect(callsOf(calls, 'saveChatSettings')).toContainEqual([{ source_access_mode: 'execute' }, PANEL_SCOPE])
+    expect(callsOf(calls, 'saveChatSettings')).toContainEqual([{ source_access_mode: 'execute' }, PANEL_SCOPE, PANEL_CHAT_A])
     expect(find('conv-source-mode').findAll('button').map((button) => button.attributes('aria-pressed'))).toEqual(['false', 'true', 'false', 'false'])
   })
 })

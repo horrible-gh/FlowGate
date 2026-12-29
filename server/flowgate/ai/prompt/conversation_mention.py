@@ -335,7 +335,8 @@ def build_conversation_mention(
     # an edit-mode chat names its commit; FlowGate commits at the run end.
     can_write = source_access == "read_write"
     if one_shot_claimed is None:
-        # In-app mentions are built before admission commits/clears the claim.
+        # In-app mentions are built before admission commits/clears the claim. A caller whose token goes on with an
+        # edit-once claimed before says so itself.
         # Compare token identity, never the saved mode (already reset to read_only).
         one_shot_claimed = False
         if can_write and user_id:
@@ -346,7 +347,7 @@ def build_conversation_mention(
     # reads only (the compact read template would have the AI name the mode it needs instead).
     from flowgate.account.identity.tokens import service as token_service
     card_read = token_service.chat_card_read(user_id, project, group_name, source_access, command_access,
-                                             client_mode=client_source_access_mode)
+                                             client_mode=client_source_access_mode, chat_doc_id=doc_id)
     compact = None if card_read else _compact_chat_mention(
         doc_id=doc_id, group_id=group_name, token_id=token_id, raw_token=raw_token,
         api_base=api_base, locale=locale, source_access=source_access, command_access=command_access,

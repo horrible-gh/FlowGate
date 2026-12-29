@@ -103,7 +103,7 @@ describe('the call carries the mode shown', () => {
   it('saves read again when read is already shown', async () => {
     const fake = await setup('read_only')
     await fake.session.setSourceMode('read_only')
-    expect(argsOf(fake.calls, 'saveChatSettings').at(-1)).toEqual([{ source_access_mode: 'read_only' }, SCOPE])
+    expect(argsOf(fake.calls, 'saveChatSettings').at(-1)).toEqual([{ source_access_mode: 'read_only' }, SCOPE, A])
     expect(fake.session.state.pendingSourceMode).toBeNull()
   })
 
