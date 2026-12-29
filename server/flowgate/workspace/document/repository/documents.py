@@ -289,7 +289,7 @@ _MOVED_NAMES = {
         "get_docs_for_tree_by_group", "TREE_DOC_COLUMNS", "get_docs_for_tree_by_project",
         "get_terminal_group_ids", "get_docs_for_hidden_tree", "get_tree_summary_rows",
         "get_linked_result_documents_map", "get_linked_result_documents", "get_followup_type_map",
-        "get_documents_by_ids", "group_root_wf_done", "groups_root_wf_done", "has_open_result_for_target",
+        "get_documents_by_ids", "current_roots", "list_current_roots", "group_root_wf_done", "groups_root_wf_done", "has_open_result_for_target",
         "get_next_number", "get_next_doc_id",
     ),
 }

@@ -86,6 +86,13 @@ describe('fetchFlowCanvas', () => {
     expect(canvas.nodes[1].nodeRun).not.toHaveProperty('judgedApproval')
   })
 
+  it('keeps the shown type of the start card beside its stored one, only when sent', async () => {
+    apiFake.on(CANVAS_ROUTE, apiFake.ok({ ...RAW, nodes: [{ ...RAW.nodes[0], display_doc_type: 'B' }, RAW.nodes[1]] }))
+    const canvas = await fetchFlowCanvas('f')
+    expect(canvas.nodes[0]).toMatchObject({ docType: 'R', displayDocType: 'B' })
+    expect(canvas.nodes[1]).not.toHaveProperty('displayDocType')
+  })
+
   it('treats a broken viewport as none and keeps open keys untouched', async () => {
     apiFake.on(CANVAS_ROUTE, apiFake.ok({ ...RAW, viewport: { x: 0, y: 0, zoom: 0 }, nodes: [{ ...RAW.nodes[0], kind: 'future_kind', state: 'future_state' }] }))
     const canvas = await fetchFlowCanvas('f')

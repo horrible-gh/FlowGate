@@ -9,6 +9,7 @@ import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowGraphSource, FlowRunInfo } from '@/features/designer/center/graph/flowGraphSource'
 import DesignerContextMenu from '@/features/designer/contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu } from '@/features/designer/contextMenu/attach/designerMenuConnector'
+import { useCardKindSwitch } from '@/features/designer/inspector/features/kindSwitch/useChatKindChoice'
 import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
 import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_ARRANGE_GROUPS, isMenuCommandEnabled, type DesignerArrangeCommand } from '@/features/designer/top/designerTop'
@@ -120,9 +121,17 @@ const Harness = defineComponent({
     calls: { type: Object as PropType<Calls>, required: true },
     canSelectAll: { type: Function as PropType<() => boolean>, required: true },
     layout: { type: Object as PropType<Ref<string>>, required: true },
+    kindSwitch: { type: Boolean, default: false },
   },
   setup(props) {
     onBeforeUnmount(() => props.center.dispose())
+    // As the Designer Shell lends it.
+    if (props.kindSwitch) props.center.setKindSwitch(useCardKindSwitch({
+      request: (intent) => {
+        if (intent.kind === 'refresh-flow' && intent.flowId) props.center.refreshFlow(intent.flowId, intent.originClientId ? { originClientId: intent.originClientId } : undefined)
+      },
+      flowWritable: (flowId) => (props.center.isFlowReadOnly(flowId) ? props.center.whenFlowWritable(flowId) : true),
+    }))
     const menu = useDesignerContextMenu({
       center: props.center,
       projectId: () => props.center.state.projectId,
@@ -169,6 +178,8 @@ export interface HarnessOptions {
   hold?: boolean
   server?: boolean
   saveDelay?: number
+  /** Lend the card menus the start card's kind switch, as the Shell does. */
+  kindSwitch?: boolean
   /** Further operations the source has when the session is made. */
   source?: Partial<FlowGraphSource>
 }
@@ -203,7 +214,7 @@ export async function mountHarness(options: HarnessOptions = {}) {
   const calls = noCalls()
   const layout = ref('left:open')
   const { wrapper } = await mountApp(Harness, {
-    props: { center, calls, canSelectAll: () => options.canSelectAll ?? true, layout },
+    props: { center, calls, canSelectAll: () => options.canSelectAll ?? true, layout, kindSwitch: options.kindSwitch ?? false },
   })
   await settle(3)
   return { w: wrapper, center, calls, state, source, layout }

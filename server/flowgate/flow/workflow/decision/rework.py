@@ -27,6 +27,7 @@ from flowgate.workspace.document.core.constants import (
     AUTO_COMPLETE_TYPES,
     NON_SLOT_WORKFLOW_TYPES,
 )
+from flowgate.workspace.document.core.roots.live import conversion_mark
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.commit import commit as tr_commit_service
 from flowgate.workspace.document.core.mutation_policy import (
@@ -109,23 +110,12 @@ def content_fingerprint(doc: dict) -> Optional[str]:
 
 def group_workflow_root_doc(doc: dict) -> Optional[dict]:
     """The R/B document that owns this document's group workflow (the doc itself when it is
-    already a root), or None when the group has neither."""
-    if doc.get("type_code") in WORKFLOW_ROOT_TYPES:
+    already a root that no R↔B conversion handed over), or None when the group has neither."""
+    if doc.get("type_code") in WORKFLOW_ROOT_TYPES and conversion_mark(doc, "converted_to") is None:
         return doc
-    roots = db_docs.list_documents(
-        project_id=doc.get("project_id"),
-        group_id=doc.get("group_id"),
-        type_code="R",
-        limit=1,
-    )
-    if not roots:
-        roots = db_docs.list_documents(
-            project_id=doc.get("project_id"),
-            group_id=doc.get("group_id"),
-            type_code="B",
-            limit=1,
-        )
-    return roots[0] if roots else None
+    # An R before a B, then the one updated last.
+    return max(db_docs.list_current_roots(doc.get("group_id")), default=None,
+               key=lambda root: (root["type_code"] == "R", str(root.get("updated_at") or "")))
 
 
 def workflow_step_doc_ids(root_doc: Optional[dict]) -> Optional[set[str]]:

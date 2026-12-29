@@ -35,6 +35,10 @@ import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { popupPx, popupZoom, zoomStyle } from '../../core/display/fontScale'
 import { closeWithPane } from '../../core/overlay/panes'
 
+// `align` picks the trigger edge the menu shares: 'end' (default) lines up the right edges, so the menu grows to
+// the left; 'start' lines up the left edges, so it grows to the right.
+const props = withDefaults(defineProps<{ align?: 'start' | 'end' }>(), { align: 'end' })
+
 const isOpen = ref(false)
 const triggerWrapRef = ref<HTMLElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
@@ -48,7 +52,7 @@ const menuPosition = computed<Record<string, string>>(() => {
     position: 'fixed',
     top: popupPx(at.top, zoom),
     left: popupPx(at.left, zoom),
-    transform: 'translateX(-100%)',
+    ...(props.align === 'end' ? { transform: 'translateX(-100%)' } : {}),
     ...zoomStyle(zoom),
   }
 })
@@ -66,7 +70,7 @@ function positionMenu() {
   const trigger = triggerWrapRef.value?.firstElementChild as HTMLElement | null
   if (!trigger) return
   const rect = trigger.getBoundingClientRect()
-  menuAnchor.value = { top: rect.bottom + 6 * popupZoom(), left: rect.right }
+  menuAnchor.value = { top: rect.bottom + 6 * popupZoom(), left: props.align === 'end' ? rect.right : rect.left }
 }
 
 function open() {

@@ -296,7 +296,7 @@ import {
 import { dockedTools, focusFloatingTool, isToolFloating, openFile, rightDockTools, shownDockTab, shownDockTool } from './rightDockTools'
 import { useDockSizes } from './useDockSizes'
 import { useShellCenter } from './useShellCenter'
-import { useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
+import { useCardKindSwitch, useChatKindChoice } from '../inspector/features/kindSwitch/useChatKindChoice'
 import { useDesignerTopBand } from './useDesignerTopBand'
 import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
@@ -419,15 +419,31 @@ const hasWorkTarget = computed(() => activeFlowRef.value !== null)
 // the chat's card kind choice row (📄requirement · 🐞bug · Keep unchanged) is decided by the Inspector
 // badge's rule on the open Canvas's view of the card's Flow, and a switch reads that Canvas again — the Shell is the one
 // part that knows both the Center session and the Conversation.
+const refreshSwitchedFlow = (flowId: string, originClientId?: string) =>
+  (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId))
+const switchWritable = (flowId: string) => (center.isFlowReadOnly(flowId) ? center.whenFlowWritable(flowId) : true)
 const chatKindChoice = useChatKindChoice({
   flow: (flowId) => {
     const load = center.state.graphs[flowId]
     if (load?.status !== 'ready') return null
-    return { ownership: load.graph.ownership ?? null, viewMode: load.graph.viewMode ?? null, archived: center.isFlowReadOnly(flowId) }
+    const { ownership, viewMode, viewRevisionNo, latestRevisionNo } = load.graph
+    return {
+      ownership: ownership ?? null,
+      viewMode: viewMode ?? null,
+      // as the Inspector's target reads it (toInspectorTarget): not a revision view, or the latest revision's.
+      viewsLatest: viewMode !== 'revision' || (viewRevisionNo != null && viewRevisionNo === latestRevisionNo),
+      archived: center.isFlowReadOnly(flowId),
+    }
   },
-  refresh: (flowId, originClientId) => (originClientId ? center.refreshFlow(flowId, { originClientId }) : center.refreshFlow(flowId)),
-  writable: (flowId) => (center.isFlowReadOnly(flowId) ? center.whenFlowWritable(flowId) : true),
+  refresh: refreshSwitchedFlow,
+  writable: switchWritable,
 })
+// the start card's context menu switches its kind by the badge's own rule and call; the Center session's card menu gets it.
+center.setKindSwitch(useCardKindSwitch({
+  request: (intent) => { if (intent.kind === 'refresh-flow' && intent.flowId) refreshSwitchedFlow(intent.flowId, intent.originClientId) },
+  flowWritable: switchWritable,
+}))
+onBeforeUnmount(() => center.setKindSwitch(null))
 
 const selectedPalette = ref<PaletteItemDefinition | null>(null)
 

@@ -71,6 +71,11 @@ export interface FlowCanvasNode {
   origin: string
   kind: string
   docType: string | null
+  /**
+   * the type (R / B) of the root document the bound start card shows (`display_doc_type`), for display only: after a kind
+   * change it differs from `docType`, the stored definition a draft save sends back. Absent on every other node.
+   */
+  displayDocType?: string
   title: string
   state: string | null
   position: FlowCanvasPosition

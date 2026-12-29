@@ -25,6 +25,8 @@
 // AI request) is the list's too — who is awaited, what was sent. The last consumer to leave a document ends its state.
 // A card's Q&A (`useCardQna`, `useQnaCount`) covers every document of qnaCardDocuments: asking, the availability and the
 // waiting marks stay those of the target's document, and the questions of the other documents are read beside it.
+// A start card whose kind was changed also lists the questions left on its earlier documents (`predecessors` of the
+// document read), as done ones: they are read there and never answered, so the tab number does not count them.
 import { useAiProvidersChanged } from '@shared/aiProvidersChanged'
 import {
   computed,
@@ -77,6 +79,7 @@ import {
   qnaCardItems,
   qnaCardSorted,
   qnaDone,
+  qnaEarlierDocuments,
   qnaErrorKey,
   qnaFailureKey,
   qnaItemView,
@@ -127,6 +130,8 @@ interface QnaDocumentGuard {
   readonly groupDisposed: boolean
   /** a later document supersedes the target document. */
   readonly superseded: boolean
+  /** The documents a kind change handed over to the target document, the nearest first. */
+  readonly predecessors: readonly string[]
 }
 
 export interface QnaOptions {
@@ -205,6 +210,8 @@ export interface QnaState {
   reload(): Promise<void>
   /** The reads `reload` repeats together, each on its own. */
   readonly reads: QnaReads
+  /** The documents a kind change handed over to this one, the nearest first; empty before the document is read. */
+  readonly predecessors: ComputedRef<readonly string[]>
   /** An AI run owned the Flow when its activity was last read. */
   readonly aiRunning: ComputedRef<boolean>
   /**
@@ -249,7 +256,11 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
     listen,
     read: async (docId) => {
       const document = await reviewDocumentRead(docId)
-      return { groupDisposed: document.groupDisposed, superseded: document.record.supersededBy !== null }
+      return {
+        groupDisposed: document.groupDisposed,
+        superseded: document.record.supersededBy !== null,
+        predecessors: document.predecessorDocIds,
+      }
     },
     events: QNA_GUARD_EVENTS,
     matches: qnaGuardMatches,
@@ -318,6 +329,7 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
         docId: line.docId,
         docType: line.docType,
         hasBody: line.hasBody,
+        readable: line.bodyState === 'readable',
         unreadable: cardLineWarns(line),
       })),
       history: options.history?.() === true,
@@ -472,6 +484,7 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
       await Promise.all([thread.reload(), reloadGuard()])
     },
     reads: { questions: thread, document: documentGuard, activity: activityGuard },
+    predecessors: computed(() => documentGuard.data.value?.predecessors ?? []),
     aiRunning: computed(() => activityGuard.data.value?.aiRunning === true),
     followActivity,
   }
@@ -579,6 +592,7 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
     providersStatus: follow((from) => from.providersStatus),
     reload: () => state().reload(),
     reads: { questions: followRead('questions'), document: followRead('document'), activity: followRead('activity') },
+    predecessors: follow((from) => from.predecessors),
     aiRunning: follow((from) => from.aiRunning),
     followActivity: (read) => state().followActivity(read),
   }
@@ -639,29 +653,37 @@ export interface CardQnaState extends QnaState {
 /**
  * The Q&A of a card: the state of the target's document (useQna) with the questions of the card's other documents and
  * of the documents its AI asked on in the same list. The list waits for the first read of all of them; a document that
- * could not be read leaves its error beside the others' questions. History is the one document only.
+ * could not be read leaves its error beside the others' questions. The questions of the earlier documents of a start
+ * card join the list once they are read, as done ones. History is the one document only.
  */
 export function useCardQna(target: () => QnaTarget | null, options: QnaOptions = {}): CardQnaState {
   const own = useQna(target, options)
-  const documents = computed(() => (options.history?.() === true ? [] : qnaCardDocuments(target())))
-  const others = computed(() => documents.value.filter((document) => document.docId !== target()?.docId))
+  const present = computed(() => (options.history?.() === true ? [] : qnaCardDocuments(target())))
+  const earlier = computed(() => (options.history?.() === true ? [] : qnaEarlierDocuments(own.predecessors.value, present.value)))
+  const documents = computed(() => [...present.value, ...earlier.value])
+  const others = computed(() => present.value.filter((document) => document.docId !== target()?.docId))
   const threads = useQnaThreads(target, () => others.value.map((document) => document.docId), options.listen)
+  const earlierThreads = useQnaThreads(target, () => earlier.value.map((document) => document.docId), options.listen)
   const waiting = computed(() => others.value.length > 0 && threads.data.value === null)
 
   const errorKey = computed(() => {
     if (own.errorKey.value !== null) return own.errorKey.value
-    const error = threads.data.value?.error ?? null
+    const error = threads.data.value?.error ?? earlierThreads.data.value?.error ?? null
     return error === null ? null : qnaErrorKey(qaErrorOf(error).kind)
   })
 
   const items = computed<readonly QnaItemView[] | null>(() => {
-    if (!others.value.length) return own.items.value
+    if (!others.value.length && !earlier.value.length) return own.items.value
     if (waiting.value || (own.items.value === null && own.errorKey.value === null)) return null
-    const read = threads.data.value!.threads
+    const read = threads.data.value?.threads
     const rest = others.value.flatMap((document) =>
-      qnaCardItems(document, read.get(document.docId) ?? []).map((item) => qnaItemView(item, document.docId)),
+      qnaCardItems(document, read?.get(document.docId) ?? []).map((item) => qnaItemView(item, document.docId)),
     )
-    return qnaCardSorted([...(own.items.value ?? []), ...rest], documents.value)
+    const before = earlierThreads.data.value?.threads
+    const left = earlier.value.flatMap((document) =>
+      (before?.get(document.docId) ?? []).map((item) => qnaItemView({ ...item, ended: true }, document.docId)),
+    )
+    return qnaCardSorted([...(own.items.value ?? []), ...rest, ...left], documents.value)
   })
 
   async function windowTarget(docId: string): Promise<QnaTarget | null> {
@@ -671,8 +693,9 @@ export function useCardQna(target: () => QnaTarget | null, options: QnaOptions =
     // A document of another card has no line here: its body is read, as answering needs one that can be checked.
     const docType = documents.value.find((document) => document.docId === docId)?.docType ?? null
     const body = await documentContentRead(docId).catch(() => null)
-    const hasBody = body !== null && !body.missing && body.content.trim() !== ''
-    return { ...current, docId, docType, cardDocuments: [{ docId, docType, hasBody, bodyState: body?.reason ?? null }] }
+    const stored = body !== null && !body.missing
+    const hasBody = stored && body.content.trim() !== ''
+    return { ...current, docId, docType, cardDocuments: [{ docId, docType, hasBody, bodyState: stored ? 'readable' : body?.reason ?? null }] }
   }
 
   return {
@@ -683,7 +706,7 @@ export function useCardQna(target: () => QnaTarget | null, options: QnaOptions =
     status: computed(() => (waiting.value ? 'loading' : own.status.value)),
     windowTarget,
     reload: async () => {
-      await Promise.all([own.reload(), threads.reload()])
+      await Promise.all([own.reload(), threads.reload(), earlierThreads.reload()])
     },
   }
 }

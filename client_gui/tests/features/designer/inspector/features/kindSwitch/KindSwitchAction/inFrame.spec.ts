@@ -19,8 +19,6 @@ const UNASSIGNED = { ownership: 'unassigned', viewMode: 'draft' } as const
 
 const WITHOUT_SWITCH: [string, FlowGraphSelection][] = [
   ['sequence root', rootOn({ ownership: 'v01', viewMode: null })],
-  ['graph root (draft view)', rootOn({ ownership: 'graph', viewMode: 'draft' })],
-  ['graph root (revision view)', rootOn({ ownership: 'graph', viewMode: 'revision' })],
   ['conflict root', rootOn({ ownership: 'conflict', viewMode: 'revision' })],
   ['sequence report document', SELECTIONS.sequence],
   ['sequence slot without a document', SELECTIONS.sequenceNoDocument],
@@ -71,6 +69,16 @@ describe('the kind switch in the Inspector frame (real registry)', () => {
     expect(screen.find('inspector-kind-switch').exists()).toBe(false)
     expect(screen.openButton().exists()).toBe(false)
     expect(server.converts()).toEqual([])
+  })
+
+  it.each([
+    ['draft view', { viewMode: 'draft' }, '요구사항 ▾'],
+    ['latest revision view', { viewMode: 'revision', viewRevisionNo: 2, latestRevisionNo: 2 }, '요구사항 ▾'],
+    ['past revision view', { viewMode: 'revision', viewRevisionNo: 1, latestRevisionNo: 2 }, '요구사항 🔒'],
+  ] as const)('shows the switch of a Graph root in its %s', async (_label, view, badge) => {
+    kindSwitchServer({ quietReads: true })
+    const screen = await mountKindSwitchFrame(rootOn({ ownership: 'graph', ...view }))
+    expect(screen.openButton().text()).toBe(badge)
   })
 
   it('offers the way back on a B root of an unassigned Flow', async () => {

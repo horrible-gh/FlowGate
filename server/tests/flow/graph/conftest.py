@@ -5,6 +5,7 @@ from flowgate.ai.invoke.engine import runtime
 from flowgate.flow.graph.run.execution import store as ledger
 from testkit import seed, wait
 from testkit.seed import flow_graph
+from testkit.fakes.card_test_report import code_runs_expected, overdue_marks, unreadable_code_runs  # noqa: F401
 from testkit.fakes.flow_graph import (  # noqa: F401  (fixtures)
     ai_starts, run_stop_handler, undecided_policy, unwired_execution_hooks,
     keep_saved_draft, queued_draft_adoptions, draft_adoption_releases,

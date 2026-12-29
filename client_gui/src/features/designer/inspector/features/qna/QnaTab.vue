@@ -1,6 +1,7 @@
 <template>
   <!-- Q&A tab (row): the questions of the selected card —
-       those on each of its documents and its other ones (its AI asked on another document, an earlier attempt), each
+       those on each of its documents and its other ones (its AI asked on another document, an earlier attempt, the
+       documents a start card had before its kind was changed: done ones, read only), each
        line with its document's name except the report's — waiting for the user first — with who asked and who answered, and an answer form
        on each question without an answer: prose, one of the question's options, or both. A thin
        container: useQna reads and answers, qnaModel decides the order, the sides and availability.

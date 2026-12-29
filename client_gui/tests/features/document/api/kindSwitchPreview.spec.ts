@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { kindSwitchOriginRead, kindSwitchPreviewRead, toKindSwitchPreview } from '@/features/document'
+import { kindSwitchPreviewRead, toKindSwitchPreview } from '@/features/document'
 import { apiFake } from '@testkit/network/apiFake'
 
 // The switch judgement read: GET /api/v1/documents/{doc_id} with include=root_conversion gives the server's judgement
 // (number swap, succession or refused, the new or expected number, the child count), the converted_from link, and the
-// live root. The origin read takes the converted_from link alone.
+// live root.
 
 const FLOW = 'test2.default.0052'
 const ROOT_R = `${FLOW}.0001-R`
@@ -68,18 +68,5 @@ describe('toKindSwitchPreview', () => {
     expect(toKindSwitchPreview(row()).conversion).toBeNull()
     expect(toKindSwitchPreview(row({ root_conversion: null })).conversion).toBeNull()
     expect(toKindSwitchPreview(row({ root_conversion: { decision: 'unknown' } })).conversion).toBeNull()
-  })
-})
-
-describe('kindSwitchOriginRead', () => {
-  it('reads the converted_from link alone, without the judgement', async () => {
-    const route = apiFake.on(`GET ${DOCUMENT}`,
-      apiFake.ok(row({ doc_id: ROOT_B, type_code: 'B', converted_from: { doc_id: ROOT_R, mode: 'succession', at: null, by: 'u_hong', children: 3 } })),
-      apiFake.ok(row()),
-    )
-    expect(await kindSwitchOriginRead(ROOT_B)).toEqual({ docId: ROOT_R, at: null, by: 'u_hong' })
-    expect(route.requests[0]!.path).toBe(`/api/v1/documents/${encodeURIComponent(ROOT_B)}`)
-    expect(route.requests[0]!.query).toEqual({})
-    expect(await kindSwitchOriginRead(ROOT_R)).toBeNull()
   })
 })
