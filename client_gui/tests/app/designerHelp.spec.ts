@@ -1,6 +1,6 @@
 // The Designer's Help menu, as the real App handles it: two pages of the help site in a new tab, and the version window.
 import type { VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { windowOpenCapture } from '@testkit/browser/windowOpenCapture'
 import { apiFake } from '@testkit/network/apiFake'
 import { openShellAt, startShellSession, waitForDesignerShell } from '@testkit/seed/app/shellEntryMount'
@@ -14,10 +14,15 @@ async function choose(wrapper: VueWrapper, command: string): Promise<void> {
 }
 
 async function openDesigner(): Promise<VueWrapper> {
-  const { wrapper } = await openShellAt('/designer')
+  const { wrapper } = await openShellAt('/designer', { designer: true })
   await waitForDesignerShell(wrapper)
   return wrapper
 }
+
+// The first load of the Designer builds its modules; that time is not the tests' time.
+beforeAll(async () => {
+  await Promise.all([import('@/app/App.vue'), import('@/app/router/index'), import('@/features/designer')])
+}, 60_000)
 
 beforeEach(() => {
   startShellSession()
