@@ -276,6 +276,14 @@ def images_for_window(conversation_id, after_seq, limit=MAX_WINDOW_IMAGES, throu
              "abs_path": str(file_path(row).resolve())} for row in reversed(rows)]
 
 
+def linked_rows(conversation_id, image_ids):
+    """``{image_id: row}`` of those images that a message of the conversation carries; no file is touched."""
+    return {row["image_id"]: row for row in get_store()._fetch_all(
+        sa.select(tables.message_images).select_from(tables.message_image_links)
+        .join(tables.message_images, _i.image_id == _l.image_id)
+        .where(_l.conversation_id == conversation_id, _i.image_id.in_(list(image_ids))))}
+
+
 def sweep_expired(now=None):
     cutoff = ((now or datetime.fromisoformat(now_iso())) - timedelta(hours=TEMP_RETENTION_HOURS)).isoformat(timespec="seconds")
     store = get_store()

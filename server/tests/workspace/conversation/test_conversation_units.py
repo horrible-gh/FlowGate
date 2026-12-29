@@ -220,14 +220,15 @@ def test_codex_gets_the_images_as_command_line_arguments(conversation, admin_use
                                              "args": ["--image", shlex.quote(str(tmp_path.resolve() / "images" / "1-0.png"))]}
 
 
-def test_a_provider_that_takes_no_images_is_told_how_many_were_left_out(conversation, admin_user, tmp_path):
+@pytest.mark.parametrize("location", ["local", "remote"])
+def test_the_prompt_of_an_api_connection_says_nothing_of_images_that_come_in_its_request(
+        location, conversation, admin_user, tmp_path):
     chats.add_image_turn(conversation, admin_user)
     run = delivery_run(conversation, tmp_path)
 
-    prompt = image_delivery.provider_prompt("question", provider(exec_type="api"), run)
+    prompt = image_delivery.provider_prompt("question", provider(location=location, exec_type="api"), run)
 
-    assert "1 image(s) are present but not delivered through this connection." in prompt
-    assert (run["images_delivered"], run["images_undelivered"]) == (0, 1)
+    assert prompt == "question" and "message_image_diagnostics" not in run
     assert not (tmp_path / "images").exists()
 
 
