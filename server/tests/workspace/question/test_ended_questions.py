@@ -1,7 +1,9 @@
 """Open questions that ended without an answer: those of a card that was started again leave the open-question list and
-are marked in the document's Q&A tree; those of an archived Flow leave the list until it is restored."""
+are marked in the document's Q&A tree and in what an AI reads of it (the document read, the mention); those of an
+archived Flow leave the list until it is restored."""
 import pytest
 
+from flowgate.ai.prompt.mention import service as mention
 from flowgate.flow.graph.store import run_store
 from flowgate.workspace.project.repository import groups, module_archive
 from flowgate.workspace.question.repository import ended_questions
@@ -64,6 +66,53 @@ def test_a_question_of_an_earlier_attempt_ends_when_the_card_is_started_again(cl
     attempts.invalidated(cards, "att_2", "user_stop")
     assert open_items(client, cards.flow) == {(doc_id, 3)}            # the first one does not come back
     assert client.post(f"/api/v1/q/{doc_id}/items/{first}/answers", json={"body": "9100"}).status_code == 200
+
+
+@pytest.fixture
+def restarted(client, cards, admin_user, document):
+    """The document with an answered and an ended question of the card's first attempt; its second one is at work."""
+    attempts.opened(cards, "next", "att_1", ai_run_id="aiv_1")
+    answered, _ended = [flow_graph.ai_question(document["doc_id"], admin_user, "aiv_1", body)[0]
+                        for body in ("Which host runs the database?", "Which port serves metrics?")]
+    client.post(f"/api/v1/q/{document['doc_id']}/items/{answered}/answers", json={"body": "db-1"})
+    attempts.invalidated(cards, "att_1", "user_stop")
+    attempts.opened(cards, "next", "att_2", ai_run_id="aiv_2")
+    return document
+
+
+def test_the_new_attempt_asks_an_ended_question_again_in_the_same_words(client, api_client, cards, admin_user,
+                                                                       restarted):
+    doc_id = restarted["doc_id"]
+    token = seed.tokens.issue_worker_token(restarted, admin_user, ai_run_id="aiv_2")
+    response = api_client(token=token["raw_token"]).post(
+        f"/api/v1/q/{doc_id}/questions", json={"questions": [{"body": "Which port serves metrics?"}]})
+
+    assert response.status_code == 200 and response.json()["status"] == "registered", response.json()
+    assert open_items(client, cards.flow) == {(doc_id, 3)}
+    answers = client.get(f"/api/v1/document/{doc_id}").json()["answers"]
+    assert [(answer["Q"], answer["A"], answer.get("ended")) for answer in answers] == [
+        ("Which host runs the database?", "db-1", None), ("Which port serves metrics?", None, True),
+        ("Which port serves metrics?", None, None)]
+    assert "register it again as a new question" in answers[1]["note"]
+    assert set(answers[0]) == set(answers[2]) == {"id", "doc_id", "Q", "A"}
+
+
+def test_the_mention_of_the_new_attempt_tells_ended_questions_from_waiting_ones(cards, admin_user, restarted):
+    def questions_told():
+        text = mention.build_mention(
+            project=cards.project_id, module="none", group=cards.flow_id.rsplit(".", 1)[1], parent_type="T",
+            parent_doc_number="T0004", parent_title="Deploy", parent_doc_id="T0004", group_id=cards.flow_id,
+            parent_canonical_doc_id=restarted["doc_id"], head_type="TR", head_status="pending", scratch_dir="",
+            raw_token="tok-mention", api_base_url="http://testserver/flowgate/api/v1", action_scope="edit",
+            parent_revision_no=1, parent_content_state="readable")
+        return text.split("## 기존 질의·답변\n", 1)[1].split("\n\n## ", 1)[0]
+
+    flow_graph.ai_question(restarted["doc_id"], admin_user, "aiv_2", "Which user deploys?")
+    told = questions_told()
+
+    assert "답이 여전히 필요하면 새 질문으로 등록하십시오." in told
+    marks = [line.split("]")[0] + "]" for line in told.splitlines() if line.startswith("- [")]
+    assert marks == ["- [답변완료]", "- [끝난 질문]", "- [미답변]"]
 
 
 def test_a_question_of_an_earlier_run_of_the_flow_ends_too(client, cards, admin_user, document):

@@ -7,6 +7,6 @@
     "route": "{{route:document.read}}",
     "details": "대상 문서를 GET합니다. triggered_by와 target_id가 가리키는 문서도 같은 방식으로 읽습니다."
   },
-  "response": "answers의 id, doc_id, Q, A를 확인합니다. A=null이면 미답변입니다.",
+  "response": "answers의 id, doc_id, Q, A를 확인합니다. A=null이면 미답변입니다. ended=true이면 카드의 이전 시도에서 끝나 답변이 오지 않는 질의이므로, 답이 여전히 필요하면 새 질의로 등록합니다.",
   "errors": "문서를 읽을 수 없으면 documents/unreadable을 봅니다."
 }

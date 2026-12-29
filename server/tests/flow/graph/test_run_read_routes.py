@@ -8,7 +8,7 @@ from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.graph.engine.run import service_read
 from flowgate.flow.graph.store import definition_store, run_store
 from testkit import questions, seed
-from testkit.seed import flow_graph, question_attempts as attempts
+from testkit.seed import flow_card_review, flow_graph, interaction_chat, question_attempts as attempts
 from testkit.seed.graph_test_cards import graph_cards  # noqa: F401 (fixture)
 
 
@@ -128,6 +128,30 @@ def test_run_read_keeps_the_questions_of_the_earlier_attempts_of_a_card(client, 
     # The card does not wait for them: only the runs of its present attempt are asked for that.
     assert run_store.ai_runs_of_node(run_id, key) == ["aiv_2"]
     assert key not in service_read.question_nodes(run_id, cards.flow_id)
+
+
+def test_a_card_waits_for_no_question_that_ended_with_its_earlier_attempt(client, graph_cards, admin_user):  # noqa: F811
+    cards, key = graph_cards, graph_cards.keys["next"]
+    doc_id = interaction_chat.write_instruction(cards.flow, key)["doc_id"]
+    flow_card_review.judged_by_node({"run_id": cards.run_id, "node_key": key}, "instruction_review", doc_id)
+
+    def ask(ai_run_id):
+        questions.fail(flow_graph.ai_question(doc_id, admin_user, ai_run_id)[0], "no_independent_responder")
+
+    def waits():
+        nodes = client.get(f"/api/v1/runs/{cards.run_id}").json()["run"]["node_runs"]
+        node = next(node for node in nodes if node["node_key"] == key)
+        return node["question"], [wait["seq"] for wait in node["question_wait"]], node["question_state"]
+
+    attempts.opened(cards, "next", "att_1", ai_run_id="aiv_1")
+    ask("aiv_1")
+    attempts.invalidated(cards, "att_1", "user_stop")
+    assert waits() == (True, [1], "awaiting_human")                   # stopped only: still to be answered
+
+    attempts.opened(cards, "next", "att_2", ai_run_id="aiv_2")
+    assert waits() == (False, [], None)
+    ask("aiv_2")
+    assert waits() == (True, [2], "awaiting_human")
 
 
 def test_run_read_is_refused_without_credentials_permission_or_run(api_client, client, flow, outsider, admin_user,
