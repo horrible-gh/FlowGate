@@ -157,14 +157,6 @@ export default {
       fetch: '即時実行 {n}',
       pick: '選ぶ',
       title: '実行禁止リスト',
-      not_listed: 'ここにない実行ファイルは、登録しなくても実行されます。',
-      applies: '名前を押すと解除、もう一度押すとブロックします。',
-      scope: {
-        selfcheck: 'セルフチェック',
-        case: 'ケース実行コマンド',
-        execute: 'チャットの実行モード',
-        edit: 'チャットの編集モード · 適用外',
-      },
       marks: {
         only: '実行モードのみ',
         always_blocked: '実行モードでは常にブロック',

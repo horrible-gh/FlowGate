@@ -7,7 +7,7 @@ import { settle } from '@testkit/time/settle'
 
 // The self-check line of the system AI run settings is one button whatever the number unblocked; the dialog lists the
 // blocked names by group and a press unblocks or blocks a name (saved at once). Locked groups cannot be pressed. The
-// dialog says first that a program not listed was never blocked. A refused save puts the list back as the server has it.
+// dialog has no explanation above its tabs. A refused save puts the list back as the server has it.
 
 const GROUPS = [
   { id: 'shell', locked: true, names: ['bash', 'sh'] },
@@ -67,10 +67,10 @@ describe('SelfcheckUnblockRow', () => {
     expect(wrapper.findAll('.fgs-row')).toHaveLength(1)
   })
 
-  it('the dialog says a program not listed was never blocked and lists every group', async () => {
+  it('the dialog starts with the tabs and the search, then lists every group', async () => {
     const { wrapper } = await line('git')
     await openDialog(wrapper)
-    expect(q('[data-testid="unblock-not-listed"]')!.textContent).toBe('여기 없는 실행 파일은 등록하지 않아도 실행됩니다.')
+    expect([...q('[data-testid="unblock-dialog"]')!.children].map(el => el.className)).toEqual(['sur-bar', 'sur-list'])
     expect(q('[data-testid="unblock-view-all"]')!.textContent).toBe('전체 9')
     expect(q('[data-testid="unblock-view-open"]')!.textContent).toBe('풀어 둔 것 1')
     expect(all('[data-testid="unblock-dialog"] [data-group]').map(el => el.dataset.group)).toEqual(['shell', 'vcs', 'instant', 'build'])
@@ -169,14 +169,6 @@ describe('SelfcheckUnblockRow', () => {
     search.dispatchEvent(new Event('input'))
     await settle()
     expect(q('[data-testid="unblock-empty"]')!.textContent!.trim()).toBe('찾는 이름이 없습니다')
-  })
-
-  it('the dialog names the places the list applies to, and edit mode as the one it does not', async () => {
-    const { wrapper } = await line()
-    await openDialog(wrapper)
-    const chips = all('[data-testid="unblock-scope"] .sur-chip')
-    expect(chips.filter(el => el.classList.contains('on')).map(el => el.textContent)).toEqual(['✓ 셀프체크', '✓ 케이스 실행 명령', '✓ 채팅 실행 모드'])
-    expect(chips.filter(el => !el.classList.contains('on')).map(el => el.textContent)).toEqual(['채팅 편집 모드 · 적용 안 됨'])
   })
 
   it('what execute mode treats differently is marked, once for a group that shares the mark', async () => {

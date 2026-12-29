@@ -157,14 +157,6 @@ export default {
       fetch: '즉석 실행 {n}',
       pick: '고르기',
       title: '실행 금지 목록',
-      not_listed: '여기 없는 실행 파일은 등록하지 않아도 실행됩니다.',
-      applies: '이름을 누르면 풀리고, 다시 누르면 막힙니다.',
-      scope: {
-        selfcheck: '셀프체크',
-        case: '케이스 실행 명령',
-        execute: '채팅 실행 모드',
-        edit: '채팅 편집 모드 · 적용 안 됨',
-      },
       marks: {
         only: '실행 모드만',
         always_blocked: '실행 모드는 항상 막음',

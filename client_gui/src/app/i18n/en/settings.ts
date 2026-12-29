@@ -157,14 +157,6 @@ export default {
       fetch: 'fetch-and-run {n}',
       pick: 'Choose',
       title: 'Do-not-run list',
-      not_listed: 'A program that is not listed here runs without being registered.',
-      applies: 'Press a name to unblock it, press again to block it.',
-      scope: {
-        selfcheck: 'Self-check',
-        case: 'Case execution commands',
-        execute: 'Chat execute mode',
-        edit: 'Chat edit mode · not applied',
-      },
       marks: {
         only: 'Execute mode only',
         always_blocked: 'Always blocked in execute mode',
