@@ -157,7 +157,7 @@ import { flowTerminalUi } from '../flowTerminal/state'
 import { RUN_LOCKED_STATUSES } from './run/flowRunLock'
 import { useFlowTabConflicts } from './flowTabConflicts'
 import { useFlowTabMarks, type FlowTabChatEnd, type FlowTabRunEnd, type FlowTabRunFacts } from './flowTabMarks'
-import { gitTabActivity, observeGitTabActivity, pruneGitTabActivity, setActiveGitTab } from './gitTabActivity'
+import { gitTabActivity, observeGitTabActivity, onGitTabSettled, pruneGitTabActivity, setActiveGitTab } from './gitTabActivity'
 import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNode, FlowGraphNodeRun } from './graph/flowGraph'
 import { canvasId, subflowRole } from './graph/subflow'
@@ -278,7 +278,13 @@ const tabConflictMarks = useFlowTabConflicts({
   projectId: () => props.center.state.projectId,
   flows: () => props.center.state.tabs.map((tab) => tab.flowId),
   graphConflicts: () => tabConflicts.value,
+  published: readRunAgain,
 })
+/** A merge or push changes what a card's menu may offer (its result is published): the open Flow's run is read again. */
+function readRunAgain(flowId: string): void {
+  if (props.center.state.tabs.some((tab) => tab.flowId === flowId)) props.center.refreshRun?.(flowId)
+}
+onUnmounted(onGitTabSettled(readRunAgain))
 const tabRunStates = computed(() => {
   const states: Record<string, FlowTabRunState> = {}
   for (const tab of props.center.state.tabs) {

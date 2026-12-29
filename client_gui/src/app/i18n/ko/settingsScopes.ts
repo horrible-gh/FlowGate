@@ -266,7 +266,6 @@ export default {
       secret: 'Secret',
       secret_set: '등록됨',
       secret_unset: '등록 안 됨',
-      readonly_hint: 'Git 설정은 조회만 합니다. Secret 입력 · Author 저장 · 반영 방식 변경 · 해제 · 연결 테스트는 이 화면에서 하지 않습니다.',
     },
     errors: {
       bad_response: '서버 응답에 필요한 값이 없습니다.',

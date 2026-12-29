@@ -34,6 +34,8 @@ const APP_IMPORTS = [
   // The tab screens beside the Designer and their taskbar.
   './workspace/WorkspaceFrame.vue',
   './workspace/workspace',
+  // How the Designer is shown to open a Flow from a question.
+  '@/core/overlay/flowOpenPort',
   '@/core/overlay/panes',
   '@/features/documentWindow',
   '@/features/licenses',

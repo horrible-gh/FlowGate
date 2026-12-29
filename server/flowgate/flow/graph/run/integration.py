@@ -24,6 +24,8 @@ def register() -> None:
     from flowgate.flow.graph.run.execution import service as execution
     from flowgate.flow.graph.run import stop
     execution.register()
+    from flowgate.flow.graph.run.source_card import job as source_card_job
+    source_card_job.install()
     ports.register(ports.STOP, stop.stop_run)
     ports.register(ports.REQUIRE_EDITABLE, editing.require_editable)
     ports.register(ports.PROTECT_DEFINITION, editing.protect_definition)
@@ -52,6 +54,7 @@ def register_ai_run_ports() -> None:
     ai_run_ports.register(ai_run_ports.API_ONLY_REFUSAL, _api_only_refusal)
     ai_run_ports.register(ai_run_ports.NEW_SCENARIO_REFUSAL, _new_scenario_refusal)
     ai_run_ports.register(ai_run_ports.SOURCE_CHANGES, _source_changes)
+    ai_run_ports.register(ai_run_ports.BASE_PULLED, _base_pulled)
 
 
 def _run_record(run_id):
@@ -127,6 +130,11 @@ def _new_scenario_refusal(token_rec):
 def _source_changes(scenario):
     from flowgate.flow.card.scenario import changed_source
     return changed_source.source_changes(scenario)
+
+
+def _base_pulled(group_id):
+    from flowgate.flow.graph.run.source_card import entry
+    entry.base_pulled(group_id)
 
 
 def unregister() -> None:

@@ -23,7 +23,8 @@ from flowgate.workspace.document.core.v1_routes_shared import (  # noqa: F401
     _compose_group_doc_ids, _content_state, _document_filename, _download_available, _fail, _fail_with,
     _file_content, _load_reviews, _load_test_runs, _parse_rejection_history, _resolve_live_content,
     _shape_review, _uses_live_conversation_content, _validate_document_read_scope, _validate_document_scope,
-    _validate_outbound_doc_id, _validate_outbound_project_id, can_read_project, is_chat_token, verify_bearer,
+    _validate_outbound_doc_id, _validate_outbound_project_id, can_read_project, chat_edge_refusal, is_chat_token,
+    verify_bearer,
 )
 from flowgate.workspace.document.core.v1_routes_reads import (  # noqa: F401
     _RELATIONS_REFERENCED_BY_MAX, _WORKFLOW_UNDECIDED, _candidate_slots, _doc_brief, _doc_seq,
@@ -33,6 +34,7 @@ from flowgate.workspace.document.core.v1_routes_reads import (  # noqa: F401
 )
 from flowgate.workspace.document.core.v1_routes_reads import router as _reads_router
 from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
+from flowgate.shared import ai_run_ports
 import LogAssist.log as logger
 
 router = APIRouter(prefix="/api/v1", tags=["OutboundDocument"], route_class=FlowUploadRoute)
@@ -210,6 +212,9 @@ def post_document_attachment_copy(
         # documents.py:2983 -- never for a worker). Refuse rather than let an
         # exact-doc-match token with no group binding land a write in the base checkout.
         return _fail(403, "Copying an attachment into source requires a group-bound token.")
+    refused = chat_edge_refusal(auth)
+    if refused is not None:
+        return refused
 
     from flowgate.workspace.document import attachments
 
@@ -224,6 +229,7 @@ def post_document_attachment_copy(
             exc, operation="worker:attachments:copy", doc_id=doc_id
         ).response()
 
+    ai_run_ports.chat_edge_source_changed(auth)
     return JSONResponse(status_code=201, content={"ok": True, "doc_id": doc_id, **data})
 
 

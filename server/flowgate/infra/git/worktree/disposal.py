@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from flowgate.infra.storage.paths import get_storage_root
+from flowgate.infra.storage.readonly_dirs import allow_owner_in_tree
 
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.worktree.branch_names import line_branch_no, line_branch_pattern
@@ -33,28 +34,37 @@ GIT_WORKTREE_RM_TIMEOUT_SEC = 300
 def _force_rmtree(path: Path) -> bool:
     """Delete a directory tree that git could not, best-effort. True when gone.
 
-    Used for orphan slots only (a path git refuses to own). Read-only files are a
-    normal Windows leftover — clear the attribute and retry rather than aborting
-    the whole sweep on one file, which is exactly how the corpse trees were born."""
+    Used for paths git does not own (orphan slots, the Flow's work folder). Read-only
+    files are a normal Windows leftover — clear the attribute and retry rather than
+    aborting the whole sweep on one file, which is exactly how the corpse trees were
+    born. Elsewhere the directories decide (those of a Go module cache are read-only):
+    when something is left, the owner gets access to every directory of the tree and the
+    delete runs once more. A tree that stays keeps the access it had."""
 
     def _retry(func, target, _exc):
+        if os.name != "nt":
+            _log.debug("rmtree could not remove %s: %s", target, _exc)
+            return
         try:
             os.chmod(target, stat.S_IWRITE)
             func(target)
         except Exception:
             _log.debug("rmtree could not remove %s", target, exc_info=True)
 
-    try:
-        # `onerror` is deprecated since 3.12 in favour of `onexc`; the runtime is
-        # already on 3.14, so prefer the supported hook and keep the old one as a
-        # fallback rather than letting a removed kwarg fail the whole teardown.
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(path, onexc=_retry)
-        else:
-            shutil.rmtree(path, onerror=_retry)
-    except Exception:
-        _log.warning("rmtree failed for %s", path, exc_info=True)
-    return not path.exists()
+    def _delete() -> bool:
+        try:
+            # `onerror` is deprecated since 3.12 in favour of `onexc`; the runtime is
+            # already on 3.14, so prefer the supported hook and keep the old one as a
+            # fallback rather than letting a removed kwarg fail the whole teardown.
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(path, onexc=_retry)
+            else:
+                shutil.rmtree(path, onerror=_retry)
+        except Exception:
+            _log.warning("rmtree failed for %s", path, exc_info=True)
+        return not path.exists()
+
+    return _delete() or (allow_owner_in_tree(path) and _delete())
 
 
 def _is_group_disposed(group_id: str) -> bool:

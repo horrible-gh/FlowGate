@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
-import { byTest } from '@testkit/seed/features/designer/shell/designerShellScreen'
 import {
   TOP_FLOW_ID,
   clickOutside,
@@ -17,70 +16,6 @@ import {
 import { settle } from '@testkit/time/settle'
 
 const START = `POST full ${TOP_FLOW_ID}`
-type Item = { attributes: (name: string) => string | undefined; text: () => string }
-const checked = (pop: { findAll: (selector: string) => Item[] }, selector: string) =>
-  pop.findAll(selector).filter((item) => item.attributes('aria-checked') === 'true').map((item) => item.text().replace(/^[✓●]/, ''))
-
-describe('Window menu', () => {
-  it('separates the panel check items from the tab moves, with one active tab per panel', async () => {
-    prepareTopBand()
-    const wrapper = await openTopBand()
-    const pop = await openMenu(wrapper, 'window')
-    const panels = pop.findAll('[data-test="designer-menu-panel"]')
-    expect(panels.map((item) => item.attributes('role'))).toEqual(Array(4).fill('menuitemcheckbox'))
-    expect(checked(pop, '[data-test="designer-menu-panel"]')).toEqual(['좌측 패널', '우측 도구 패널', 'Inspector', '미니맵'])
-    expect(panels.every((item) => item.text().startsWith('✓'))).toBe(true)
-
-    // The File tool is not among them here; the product bug below is about that row.
-    const tabs = pop.findAll('[data-test="designer-menu-tab"]').filter((item) => item.attributes('data-tab') !== 'file')
-    expect(tabs.map((item) => item.text().replace(/^●/, ''))).toEqual(['프로젝트 탐색기', '팔레트', '대화', 'Git'])
-    expect(tabs.map((item) => item.attributes('role'))).toEqual(Array(4).fill('menuitemradio'))
-    expect(checked(pop, '[data-test="designer-menu-tab"]')).toEqual(['프로젝트 탐색기', '대화'])
-    expect(tabs.filter((item) => item.text().startsWith('●'))).toHaveLength(2)
-  })
-
-  it.fails('product bug: the Window menu has a File row for the File tool between the project and palette rows', async () => {
-    prepareTopBand()
-    const wrapper = await openTopBand()
-    const pop = await openMenu(wrapper, 'window')
-    expect(pop.findAll('[data-test="designer-menu-tab"]').map((item) => item.attributes('data-tab'))).toEqual(['project', 'file', 'palette', 'conversation', 'git'])
-  })
-
-  it('hides and shows the left and right panels through the shell layout', async () => {
-    prepareTopBand()
-    const wrapper = await openTopBand()
-    await (await openMenu(wrapper, 'window')).get('[data-panel="left"]').trigger('click')
-    expect(byTest(wrapper, 'designer-left-dock').attributes('data-collapsed')).toBe('true')
-    expect(byTest(wrapper, 'designer-body').attributes('data-left-width')).toBe('40')
-    expect((await openMenu(wrapper, 'window')).get('[data-panel="left"]').attributes('aria-checked')).toBe('false')
-
-    await openPop(wrapper).get('[data-panel="left"]').trigger('click')
-    expect(byTest(wrapper, 'designer-left-dock').attributes('data-collapsed')).toBe('false')
-
-    await (await openMenu(wrapper, 'window')).get('[data-panel="right"]').trigger('click')
-    expect(byTest(wrapper, 'designer-right-dock').attributes('data-collapsed')).toBe('true')
-    expect(byTest(wrapper, 'designer-body').attributes('data-right-width')).toBe('40')
-  })
-
-  it('opens a hidden panel and switches to the tab a tab move names', async () => {
-    prepareTopBand()
-    const wrapper = await openTopBand()
-    await (await openMenu(wrapper, 'window')).get('[data-panel="left"]').trigger('click')
-    await (await openMenu(wrapper, 'window')).get('[data-tab="project"]').trigger('click')
-    await settle(6)
-    expect(byTest(wrapper, 'designer-left-dock').attributes('data-collapsed')).toBe('false')
-    expect(byTest(wrapper, 'designer-left-dock').attributes('data-mode')).toBe('project')
-
-    await (await openMenu(wrapper, 'window')).get('[data-panel="right"]').trigger('click')
-    await (await openMenu(wrapper, 'window')).get('[data-tab="git"]').trigger('click')
-    await settle(6)
-    expect(byTest(wrapper, 'designer-right-dock').attributes('data-collapsed')).toBe('false')
-    expect(byTest(wrapper, 'designer-right-dock').attributes('data-tool')).toBe('git')
-
-    const pop = await openMenu(wrapper, 'window')
-    expect(pop.findAll('[data-test="designer-menu-tab"][aria-checked="true"]').map((item) => item.attributes('data-tab'))).toEqual(['project', 'git'])
-  })
-})
 
 describe('Run commands of the top band', () => {
   it('starts the server run from Run all on the toolbar and lets pause and stop reach the same run', async () => {

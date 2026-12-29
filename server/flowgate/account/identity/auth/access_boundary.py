@@ -18,9 +18,9 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Match, Mount, Route
 
-from flowgate.account.identity.auth.middleware import get_current_user, verify_token
+from flowgate.account.identity.auth.middleware import SignInExpired, get_current_user, verify_token
 from flowgate.account.identity.rbac import access
-from flowgate.infra.observability import current_request_id
+from flowgate.infra.observability import current_request_id, mark_sign_in_expired
 from flowgate.infra.process import route_logging
 
 _log = route_logging.get_logger(__name__)
@@ -36,6 +36,8 @@ TARGETS = {
 
 
 ROUTE_ANSWERS_MISSING_PROJECT = {"GET /api/v1/projects/{project_id}/ai-overview"}
+# Routes that tell a missing document with an error code of their own, to a signed-in person.
+ROUTE_ANSWERS_MISSING_DOCUMENT = {"POST /api/v1/documents/{doc_id}/conversation/turns/{seq}/edge-allowance"}
 # The only routes a signed-in user still on an issued password may use, matched by exact method and path.
 PASSWORD_CHANGE_ROUTES = frozenset({"POST /auth/password/change", "GET /auth/me", "POST /auth/logout"})
 # Routes of a Flow whose body ``group_id`` is a test case group of that Flow, not a Flow: the handler looks it up in it.
@@ -147,7 +149,7 @@ def fastapi_reads_json(content_type):
 
 
 def check_projects(identity, values, permission, *, route_answers_missing_project=False,
-                   read_request=False):
+                   route_answers_missing_document=False, read_request=False):
     from flowgate.workspace.document.repository import documents
     from flowgate.workspace.project.repository import groups, projects
     resolved = set()
@@ -164,7 +166,8 @@ def check_projects(identity, values, permission, *, route_answers_missing_projec
             continue
         row = {"project": projects, "group": groups, "document": documents}[kind].get_by_id(value)
         if not row:
-            if kind == "project" and route_answers_missing_project:
+            if (kind == "project" and route_answers_missing_project
+                    or kind == "document" and route_answers_missing_document):
                 continue
             raise HTTPException(404, "Resource not found")
         project = row.get("project_id")
@@ -246,8 +249,9 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     except ClientDisconnect:
                         # The body's target ids are unknown, so neither the access check nor the route may run.
                         # Nobody receives this response; the middleware has to return one.
-                        _log.info("client disconnected before the request body was read: route=%s request_id=%s",
-                                  key or request.method, current_request_id())
+                        # A closed tab or a dropped network is ordinary, so the line is for debugging only.
+                        _log.debug("client disconnected before the request body was read: route=%s request_id=%s",
+                                   key or request.method, current_request_id())
                         return Response(status_code=400)
                     except (ValueError, UnicodeDecodeError):
                         body = None
@@ -264,6 +268,7 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 read_request = request.method in {"GET", "HEAD"}
                 await anyio.to_thread.run_sync(
                     lambda: check_projects(identity, values, permission, route_answers_missing_project=answers_missing,
+                                           route_answers_missing_document=key in ROUTE_ANSWERS_MISSING_DOCUMENT,
                                            read_request=read_request)
                 )
             request.state.access_identity = identity
@@ -272,6 +277,8 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                 # the client fallback, the last route that matches, instead of the route that answers.
                 request.state._rate_limiting_complete = True
         except HTTPException as exc:
+            if isinstance(exc, SignInExpired):
+                mark_sign_in_expired(request.scope)
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return await call_next(request)
 

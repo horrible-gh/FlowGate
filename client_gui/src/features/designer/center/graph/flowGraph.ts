@@ -271,6 +271,18 @@ export interface FlowGraphNodeDefinition {
   readonly rootBound?: boolean
 }
 
+/** A work card made by the project's chat or by pulling the base branch in: it is told by its palette item alone. */
+export type SourceCardMark = 'chat' | 'pull'
+
+/** The palette item of an ordinary work card. */
+export const WORK_PALETTE_ITEM = 'task'
+
+/** Which of the two the node is, or null (every other card). */
+export function sourceCardMark(node: Pick<FlowGraphNode, 'definition'>): SourceCardMark | null {
+  const item = node.definition?.paletteItemId
+  return item === 'chat_work' ? 'chat' : item === 'base_pull' ? 'pull' : null
+}
+
 export interface FlowGraphEdge {
   /** Unique within the Graph. */
   readonly id: string

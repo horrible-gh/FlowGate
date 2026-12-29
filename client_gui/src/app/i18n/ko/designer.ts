@@ -111,6 +111,7 @@ export default {
         run_not_idle: '실행이 멈춰 있을 때만 가능',
         busy: '다른 요청 처리 중',
         links_first: '앞뒤 선을 먼저 정리하세요',
+        already_published: '이미 병합·푸시됨',
       },
       hold_failed: 'Hold를 바꾸지 못했습니다',
       // a multi-card command that left cards out.
@@ -346,9 +347,11 @@ export default {
       flow_disposed: '폐기된 플로우는 변경할 수 없습니다.',
     },
   },
-  // the join card's name (the Canvas writes no line name, number or branch).
+  // the join card's name (the Canvas writes no line name, number or branch), and where a work card came from.
   lines: {
     join_card: '합류',
+    chat_card: '채팅',
+    pull_card: '받아오기',
   },
   // Designer Palette part (categories, default items, add dialog).
   palette: {

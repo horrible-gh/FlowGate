@@ -1,0 +1,88 @@
+{
+  "command_result": {
+    "attachment_requests": {
+      "flow_pending": 0,
+      "pending": 0
+    },
+    "blocking": [],
+    "cause": "user_start",
+    "command_seq": 1,
+    "continues": false,
+    "counts": {
+      "done": 0,
+      "failed": 0,
+      "waiting": 0
+    },
+    "end_seq": 7,
+    "ended": true,
+    "ended_at": "<t4>",
+    "failure": null,
+    "failures": [],
+    "flow_id": "<flow>",
+    "idle_reason": "stopped",
+    "latest": true,
+    "message_count": 2,
+    "messages": [
+      {
+        "at": "<t2>",
+        "code": "opened",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "pending",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "open"
+      },
+      {
+        "at": "<t3>",
+        "code": "user_stop",
+        "detail": null,
+        "doc_type": null,
+        "error": false,
+        "event": "node_state",
+        "from": "open",
+        "kind": "event",
+        "node_key": "gn_00000000000000000000000000000002",
+        "role": null,
+        "title": "Card a",
+        "to": "pending"
+      }
+    ],
+    "next_state": "stopped",
+    "nodes": [
+      {
+        "detail": null,
+        "doc_type": null,
+        "done_in_command": false,
+        "node_key": "gn_00000000000000000000000000000002",
+        "outcome": "pending",
+        "reason": null,
+        "stage": null,
+        "status": "pending",
+        "title": "Card a"
+      }
+    ],
+    "roles": {
+      "execution": [],
+      "instruction": [
+        {
+          "ai_id": "<ai>",
+          "ai_name": "Expected AI",
+          "kind": "ai"
+        }
+      ],
+      "review": []
+    },
+    "run_id": "<run>",
+    "run_status": "idle",
+    "scope": "full",
+    "started_at": "<t1>",
+    "state": "stopped"
+  },
+  "ok": true,
+  "server_ts": "<now>"
+}

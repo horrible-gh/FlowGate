@@ -19,6 +19,7 @@ from flowgate.delivery.gate.merge.cleanup_orphan import (
     _auto_abort_session, _emit_auto_aborted, _judge_orphan, _review_pending_ttl_expired, _session_ttl_expired,
     _ttl_expired,
 )
+from flowgate.delivery.gate.merge.conflict_state import update_moved
 
 _log = logging.getLogger("flowgate.delivery.gate.merge.cleanup")
 
@@ -105,6 +106,8 @@ def _sweep_group_update_session(session: dict, project_id: str) -> None:
         return
     if not _ttl_expired(session.get("touched_at") or session.get("created_at")):
         return
+    if update_moved(context, root):
+        return          # as a person's abort is refused: it waits for its resolution or for a Stop
     # task 3(b): audited on the session like every
     # other session abort (``ref_operations[].stderr_tail`` on failure).
     proc = _gs._abort_merge(root, merge_id=merge_id, reason="group_update_sweep_abort")

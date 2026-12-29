@@ -105,6 +105,7 @@ describe('mobile notifications of the account', () => {
     await settle(2)
 
     expect(qnaWindowDocuments.value.map(({ target }) => target)).toMatchObject([{ projectId: 'q', flowId: 'q.m.1', docId: 'q.m.1.0001-T' }])
+    expect(qnaWindowDocuments.value[0]!.flow).toEqual({ flowName: 'Beta Flow 1', projectName: 'Beta' })
   })
 
   it('lists and opens the rows with no project open, without an event stream', async () => {

@@ -10,7 +10,7 @@
 //             integration_status, reason, blocked_by: { node_key, title } | null,
 //             files: [{ path, resolved, kind: both | deleted_latest | deleted_card }],
 //             session: { merge_id, kind, review_state } | null, resolving: { run_id } | null,
-//             default_provider: { id, name } | null, actions: [ai_resolve | pick | merge | discard_rerun | retry…],
+//             default_provider: { id, name } | null, actions: [ai_resolve | pick | merge | discard_rerun | give_up | retry…],
 //             waiting_cards: [{ node_key, title }], auto_resolve: autoResolve | null }
 //
 //   autoResolve = the server's automatic conflict resolution (up to 3 tries) of this card's merge; null / absent = none ran:
@@ -32,7 +32,7 @@
 //     idle(merge_conflict) to running; paused / stopped runs are not woken by settlement alone.
 //
 // Refusals are the Graph envelope `{ ok: false, error: { code, message, params } }` (cardMergeErrorOf): 409
-// merge_state_changed (read the state again) / group_busy / conflict_markers_remain / git_busy, 422 invalid_request /
+// merge_state_changed (read the state again) / group_busy / conflict_markers_remain / git_busy / give_up_refused, 422 invalid_request /
 // pick_unavailable, 403 flow_access_denied.
 import { normalizeApiError } from '@shared/apiErrors'
 import { getRequest, postRequest } from '@shared/api'
@@ -46,7 +46,7 @@ const record = (value: unknown): Raw => (value && typeof value === 'object' && !
 
 export const cardMergeStates = ['hidden', 'waiting', 'catching_up', 'needs_choice', 'failed'] as const
 export type CardMergeStateKey = (typeof cardMergeStates)[number]
-export const cardMergeActions = ['ai_resolve', 'pick', 'merge', 'discard_rerun', 'retry'] as const
+export const cardMergeActions = ['ai_resolve', 'pick', 'merge', 'discard_rerun', 'give_up', 'retry'] as const
 export type CardMergeAction = (typeof cardMergeActions)[number]
 /** One file's choice in a per-file pick: the AI, this card's result, or the latest Flow code. */
 export type CardMergeSide = 'ai' | 'card' | 'latest'
@@ -255,7 +255,7 @@ export async function cardMergeRead(flowId: string, nodeKey: string): Promise<Ca
 export type CardMergeRequest =
   | { readonly action: 'ai_resolve'; readonly expectedAttemptId: string; readonly providerId?: string | null }
   | { readonly action: 'pick'; readonly expectedAttemptId: string; readonly files: readonly { readonly path: string; readonly side: CardMergeSide }[]; readonly providerId?: string | null }
-  | { readonly action: 'merge' | 'discard_rerun' | 'retry'; readonly expectedAttemptId: string }
+  | { readonly action: 'merge' | 'discard_rerun' | 'give_up' | 'retry'; readonly expectedAttemptId: string }
 
 /** The request body in the server's names. */
 export function cardMergePayload(request: CardMergeRequest): Raw {

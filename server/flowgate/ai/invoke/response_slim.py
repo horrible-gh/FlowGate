@@ -88,7 +88,8 @@ TURN_PAGE_DROP = ("participants", "me", "limit")
 TURN_HEAD_DROP = ("doc_id", "head_seq")
 # One turn: who-is-who bookkeeping an AI does not read (speaker + display_name say who spoke,
 # edited_at / stale_since_seq say it changed, created_at says when).
-TURN_DROP = ("participant_key", "locale", "message_version", "based_on_seq")
+# edge_context is for a signed-in screen only and is not put into an AI's turns in the first place.
+TURN_DROP = ("participant_key", "locale", "message_version", "based_on_seq", "edge_context")
 # A page with no turns, and a turn with no text, are answers, not noise.
 TURN_PAGE_KEEP = ("turns", "body")
 

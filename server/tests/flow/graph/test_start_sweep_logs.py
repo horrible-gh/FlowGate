@@ -41,12 +41,12 @@ def test_the_line_sweep_counts_flows_with_a_released_worktree(released_flows, wa
         f"effective_src_root: base tree for 2 completed Flow(s) at the server start ({UNREGISTERED}, status={status})"]
 
 
-def test_a_single_check_after_the_sweep_names_its_flow(released_flows, project, warnings):
+def test_checks_after_the_sweep_name_their_flow_once(released_flows, project, warnings):
     lines.recover()
 
-    found = git_service.effective_src_root_ex(project["project_id"], released_flows[0])
+    found = [git_service.effective_src_root_ex(project["project_id"], released_flows[0]) for _read in range(3)]
 
-    assert found == (None, UNREGISTERED)
+    assert found == [(None, UNREGISTERED)] * 3
     assert len(warnings(f"effective_src_root: base tree for {released_flows[0]} ({UNREGISTERED}")) == 1
 
 

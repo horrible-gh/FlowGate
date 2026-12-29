@@ -197,6 +197,9 @@
 .flow-node-state + .flow-node-mark,
 .flow-node-question + .flow-node-mark,
 .flow-node-mark + .flow-node-mark,
+.flow-node-mark + .flow-node-state,
+.flow-node-mark + .flow-node-question,
+.flow-node-mark + .flow-node-discarded,
 .flow-node-question + .flow-node-hold,
 .flow-node-mark + .flow-node-hold {
   margin-left: 4px;
@@ -216,6 +219,8 @@
 .flow-node-mark--info { color: var(--fg2-status-info-fg); }
 .flow-node-mark--warning { color: var(--fg2-status-warning-fg); }
 .flow-node-mark--danger { color: var(--fg2-status-danger-fg); }
+.flow-node-mark--chat { color: #61c6ff; }
+.flow-node-mark--pull { color: #c5a3ff; }
 .flow-node-mark.is-spinning svg { animation: flow-node-state-spin 1s linear infinite; }
 
 /* The name an icon carries for assistive technology (its hover text is the title). */
@@ -507,6 +512,11 @@
   padding-left: 16px;
 }
 
+/* Clear of the round corner. */
+.flow-node-card.is-join .flow-node-footer {
+  padding-left: 18px;
+}
+
 /* The three subflow kinds are light: their glyph is drawn dark. */
 .flow-node-card.is-subflow-kind .flow-node-icon {
   color: #14200a;
@@ -592,5 +602,7 @@
 :where(:root[data-flowgate-theme]) .flow-node-document:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty { border-style: solid; border-color: transparent; color: var(--fg2-muted); }
 :where(:root[data-flowgate-theme]) .flow-node-document.is-empty:hover { border-color: transparent; background: var(--fg2-field-line); color: var(--fg2-text); }
+/* The one button of a join that has not run keeps its dashed frame. */
+:where(:root[data-flowgate-theme]) .flow-node-card.is-join .flow-node-document.is-empty { border-style: dashed; border-color: color-mix(in srgb, var(--flow-node-accent) 38%, transparent); }
 :where(:root[data-flowgate-theme]) .flow-node-action { border-radius: 8px; }
 :where(:root[data-flowgate-theme]) .flow-node-card.is-subflow-kind .flow-node-icon { color: var(--flow-node-accent); }

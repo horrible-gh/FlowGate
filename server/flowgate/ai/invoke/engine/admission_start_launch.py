@@ -20,8 +20,9 @@ from flowgate.workspace.document.repository import document_review_rounds as db_
 from flowgate.workspace.document.repository import document_reviews as db_document_reviews
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.ai.invoke.repository import chat_ai_leases as db_chat_ai_leases
-from flowgate.infra.db.connection import now_iso
+from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.tokens import service as token_service
+from flowgate.shared import ai_run_ports
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.infra.storage import paths as storage_paths
 
@@ -64,7 +65,7 @@ def _start_issue_token(
     continuation_auto_approve_item_seqs, continuation_locale, document_review_loop, review_intent,
     issue_builder, mention_builder, graph_exec_id, project_scoped, read_chat, run_id, lease,
     admission_identity, graph_execution_hooks, initial_stage=None, graph_loop_state=None, card_read=False,
-    client_source_access_mode=None,
+    client_source_access_mode=None, chat_followup=False, edge_allowance_id=None,
     **_rest,
 ) -> dict:
     # The group lease is the serialization point: this check runs only after this request
@@ -186,8 +187,11 @@ def _start_issue_token(
                 # below; any other chat call is refused as before if a card took the Flow since admission.
                 chat_while_card_runs=(
                     token_service.CARD_RUN_READ if card_read else
-                    token_service.CARD_RUN_DOWNGRADE if read_chat else token_service.CARD_RUN_REFUSE
+                    token_service.CARD_RUN_DOWNGRADE if read_chat and not edge_allowance_id
+                    else token_service.CARD_RUN_REFUSE
                 ),
+                **({"chat_followup": True} if chat_followup else {}),
+                **({"edge_allowance_id": edge_allowance_id} if edge_allowance_id else {}),
             )
             mention = mention_builder(issue["raw_token"], issue["scratch_dir"])
         if not mention:
@@ -533,8 +537,11 @@ def _start_launch_run(
             # (only the CAS winner cleans up instead of admitting).
             raise _http_error(500, "ai_invoke_worker_gate_lost", _GATE_LOST_MESSAGE)
         try:
-            commit_outcome = db_source_access.commit(
-                issued_to, run["project_id"], run["group_id"], issue["token_id"], now_iso())
+            with get_store().transaction():
+                commit_outcome = db_source_access.commit(
+                    issued_to, run["project_id"], run["group_id"], issue["token_id"], now_iso())
+                if commit_outcome == "COMMITTED":
+                    ai_run_ports.chat_edge_edit_once_committed(issue["token_id"])
         except Exception:
             # Admission itself hits the failure here, so admission itself claims ABORT
             # and runs cleanup (unlike the two races above, where the worker got there

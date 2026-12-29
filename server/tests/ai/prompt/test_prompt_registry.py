@@ -66,8 +66,8 @@ def test_brief_and_detail_call_the_block_renderers():
 
 
 def test_every_leaf_the_selection_tables_name_exists_in_the_help_manifest():
-    names = {leaf for kind in ("new", "edit", "first_write", "rework", "review", "workflow", "sequence",
-                               "answer", "failure_origin", "prompt_copy")
+    names = {leaf for kind in ("new", "edit", "first_write", "first_work", "redo", "rework", "review", "workflow",
+                               "sequence", "answer", "failure_origin", "prompt_copy")
              for leaf in select(Facts(kind))}
     names |= set(select(Facts("chat", True, True, True)))
     names |= {leaf for mode in ("chat.read", "chat.execute", "chat.edit", "chat.edit_once", "card.read", "card.edit")

@@ -4,14 +4,15 @@
        the target; the document icon (or the line's name) opens a document in its window, ✎ straight in its
        editor. No server call of its own.
        (CH) — the lines are the card's documents (made when it was placed); the
-       Instruction line is hidden when the card's settings omit the instruction (useTaskCard). -->
+       Instruction line is hidden when the card's settings omit the instruction (useTaskCard).
+       a card the project's chat or a pull made has no document line: its reflection stands alone. -->
   <section class="inspector-task-card" data-test="inspector-task-card" :data-doc-type="target.docType ?? ''">
-    <InspectorSlotList :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
+    <InspectorSlotList v-if="!target.sourceCard" :edit-refusal="refusals.update.value" :write-refusal="refusals.update.value ?? refusals.create.value" :decisions="documentDecisions" :slots="lines" :editable="!target.readOnly" @open="open" @edit="edit" @history="history" @action="action">
       <!-- a document line's [업로드][다운로드]. -->
       <template #io="{ docId }"><DocumentIoGroup :doc-id="docId"  :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, docId)" /></template>
     </InspectorSlotList>
     <!-- the card's third line, Commit reflection — View and Download only (its own part: ReflectionLine). -->
-    <ReflectionLine v-if="reflectionShown" :target="target" :editable="!target.readOnly" :decision-layout="reflectionDecisionLayout" />
+    <ReflectionLine v-if="reflectionShown" :target="target" :editable="!target.readOnly" :decision-layout="reflectionDecisionLayout" :alone="!!target.sourceCard" />
   </section>
 </template>
 

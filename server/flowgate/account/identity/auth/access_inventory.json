@@ -482,6 +482,7 @@
   "POST /api/v1/documents/{doc_id}/attachments/{name}/copy": "project:project.document.read",
   "POST /api/v1/documents/{doc_id}/conversation/read": "project:project.document.read",
   "POST /api/v1/documents/{doc_id}/conversation/turn": "project:project.document.read",
+  "POST /api/v1/documents/{doc_id}/conversation/turns/{seq}/edge-allowance": "project:project.document.read",
   "POST /api/v1/documents/{doc_id}/regenerate": "project:project.document.read",
   "POST /api/v1/documents/{doc_id}/register_result": "project:project.document.read",
   "POST /api/v1/documents/{doc_id}/review_transitions/{action}": "project:project.document.read",

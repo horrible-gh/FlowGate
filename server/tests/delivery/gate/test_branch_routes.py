@@ -342,6 +342,17 @@ def test_work_base_options_offer_the_base_branch(client, connected):
     assert "main" in str(response.json())
 
 
+def test_work_base_options_before_the_repository_is_fetched_name_the_base_branch(client, project, remote, storage_root):
+    delivery_gate.connect_git(project, remote, provision=False)
+
+    response = client.get(f"/api/v1/projects/{project['project_id']}/git/work-base-options")
+
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "group_work_base_checkout_unavailable"
+    assert error["details"]["base_branch"] == "main"
+
+
 def test_fetch_fast_forwards_the_base_checkout(client, connected, remote):
     pushed = push_remote_commit(remote)
 

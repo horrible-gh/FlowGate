@@ -1,12 +1,16 @@
 """Filters of the access log: empty Agent claims become one summary line, query tokens are hidden, and requests that
-succeeded go to the log file only."""
+succeeded or came with an expired sign-in go to the log file only."""
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient
 
+from config import settings
+from flowgate.account.identity.auth import jwt_service
 from flowgate.infra.observability import AccessLogFileFilter, AgentClaimSummaryFilter, install_access_log_redaction
 from testkit.fakes.access_log import claim_clock  # noqa: F401  (fixture)
 
@@ -140,6 +144,66 @@ def test_installing_twice_attaches_each_filter_once_and_hides_the_token(caplog, 
     line = '10.0.0.1:50000 - "GET /api/v1/events/stream?token=[redacted]&last=1 HTTP/1.1"'
     assert [entry.getMessage() for entry in caplog.records if entry.name == logger.name] == [f"{line} 401"]
     assert file_lines() == [f"[DEBUG]{line} 200", f"[DEBUG]{line} 401"]
+
+
+@pytest.fixture
+def logged_server(app, store, caplog):
+    """``(client, console)``: the assembled app behind a server that logs each answer as uvicorn does, while it sends
+    the start of the response; ``console()`` reads the lines the filters left."""
+    logger = logging.getLogger("access-log-server-test")
+    caplog.set_level(logging.INFO, logger=logger.name)
+    install_access_log_redaction(logger.name)
+
+    async def server(scope, receive, send):
+        async def logged(message):
+            if message["type"] == "http.response.start":
+                logger.info(FORMAT, "10.0.0.1:50000", scope["method"], scope["path"], "1.1", message["status"])
+            await send(message)
+        await app(scope, receive, logged)
+
+    return TestClient(server), lambda: [entry.getMessage() for entry in caplog.records if entry.name == logger.name]
+
+
+def line_of(method, path, status=401):
+    return f'10.0.0.1:50000 - "{method} {settings.CONTEXT.rstrip("/")}{path} HTTP/1.1" {status}'
+
+
+def access_token(seconds):
+    return jwt_service.create_access_token("usr_001", "alice", [], expires_delta=timedelta(seconds=seconds))[0]
+
+
+@pytest.mark.parametrize("path,in_query", [("/api/v1/projects", False), ("/api/v1/events/stream", True)],
+                         ids=["header", "event-stream"])
+def test_an_expired_sign_in_is_refused_and_logged_to_the_file_only(logged_server, file_lines, path, in_query):
+    http, console = logged_server
+    stale = access_token(-1)
+    sent = {"params": {"token": stale}} if in_query else {"headers": {"Authorization": f"Bearer {stale}"}}
+
+    response = http.get(settings.CONTEXT.rstrip("/") + path, **sent)
+
+    assert response.status_code == 401 and response.json() == {"detail": "Token has expired"}
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert console() == []
+    assert f"[DEBUG]{line_of('GET', path)}" in file_lines()
+
+
+def test_every_other_refused_sign_in_stays_on_the_console(logged_server, file_lines):
+    http, console = logged_server
+    root, projects = settings.CONTEXT.rstrip("/"), "/api/v1/projects"
+    head, body, signature = access_token(-1).split(".")
+    forged = ".".join((head, body, signature[::-1]))
+    unknown_user = access_token(60)
+    stale_refresh = jwt_service.create_refresh_token("usr_001", datetime.now(timezone.utc) - timedelta(seconds=5))[0]
+
+    answers = [http.get(root + projects),
+               http.get(root + projects, headers={"Authorization": f"Bearer {forged}"}),
+               http.get(root + projects, headers={"Authorization": f"Bearer {unknown_user}"}),
+               http.post(root + "/auth/refresh", json={"refresh_token": stale_refresh})]
+
+    assert [answer.status_code for answer in answers] == [401] * 4
+    expected = [line_of("GET", projects)] * 3 + [line_of("POST", "/auth/refresh")]
+    assert console() == expected
+    assert [line for line in file_lines() if "HTTP/1.1" in line] == [f"[DEBUG]{line}" for line in expected]
 
 
 def test_claims_of_many_threads_are_all_counted(claim_clock, summaries):  # noqa: F811

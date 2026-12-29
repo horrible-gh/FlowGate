@@ -1,5 +1,7 @@
 // Display-only archive. Kept separate from Git archive/restore APIs.
+import type { AxiosRequestConfig } from 'axios'
 import { getRequest, postRequest } from '@shared/api'
+import { SUPPRESS_FORBIDDEN_FLAG } from '@shared/permissions/forbidden'
 import { toGraphError } from './flowGraphApi'
 
 export interface FlowArchiveState {
@@ -20,9 +22,11 @@ function state(raw: any): FlowArchiveState {
     eligible: raw.eligible, completed: raw.completed === true, reason: raw.reason ?? null }
 }
 
-export async function readFlowArchive(flowId: string): Promise<FlowArchiveState> {
+/** `ownRefusal`: the caller shows a refusal (403) itself, so the common "no permission" box is not raised. */
+export async function readFlowArchive(flowId: string, options: { ownRefusal?: boolean } = {}): Promise<FlowArchiveState> {
+  const config = (options.ownRefusal ? { [SUPPRESS_FORBIDDEN_FLAG]: true } : {}) as AxiosRequestConfig
   try {
-    return state((await getRequest(`/api/v1/flows/${encodeURIComponent(flowId)}/archive`)).data)
+    return state((await getRequest(`/api/v1/flows/${encodeURIComponent(flowId)}/archive`, {}, config)).data)
   } catch (error) { throw toGraphError(error, '') }
 }
 

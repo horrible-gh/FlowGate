@@ -15,7 +15,8 @@ from typing import Optional
 
 KINDS = ("final_approval_publish", "branch_merge_publish", "worktree_provision",
          "worktree_cleanup", "base_publish", "archive_preserve", "archive_restore",
-         "archive_purge", "project_provision", "gate_publish", "gate_cleanup", "git_execution")
+         "archive_purge", "project_provision", "gate_publish", "gate_cleanup", "git_execution",
+         "source_card_create")
 FREEZE_KINDS = frozenset(("final_approval_publish",))
 
 # (operation job): ``gate_publish`` is one confirm gate decision's Git apply, archive
@@ -32,6 +33,18 @@ GATE_CANCEL_REASONS = (GATE_CANCEL_NO_EFFECT, GATE_CANCEL_ABANDONED)
 # group slot after its run completed - its own job, so a lock wait, a crash or a restart resumes it at its recorded
 # step. Its key is a fresh cleanup id per completion (one job per completion, made in the completion's transaction).
 GATE_CLEANUP = "gate_cleanup"
+# ``source_card_create`` makes the card of source changes no card made (a chat's work, a pull of the upstream branch):
+# one job for one card. ``origin_id`` is what changed the source (``chat``: the AI run, ``base_pull``: the work base log
+# entry of a pull by button). One chat run can leave several cards (work, a pull, work again), so ``start_head``, where
+# the branch stood before the card's first commit, is part of the key too: it differs for each card of a run and is the
+# same however often that card is asked for. ``end_head`` is the card's last commit and ``card`` what it is
+# (``chat_work`` / ``base_pull``), both as judged when the run ended; the same key with another of them is refused.
+# A pull's job is stored in the transaction that records the pull. A chat run stores one job first, before anything of
+# its commits is read: ``origin`` and ``card`` are ``chat_range``, ``start_head`` and ``end_head`` are where the branch
+# stood when the run started and ended (null: it could not be told), and its work is to ask for the jobs of the cards.
+# The executor is ``flow.graph.run.source_card.job``: it never ends a job ``failed``.
+SOURCE_CARD_CREATE = "source_card_create"
+SOURCE_CARD_PULL = "base_pull"          # ``origin`` and ``card`` of a pull by button
 
 # Meaning fields per kind — requester and time excluded (L 2.13.1).
 _CANONICAL_FIELDS = {
@@ -48,6 +61,7 @@ _CANONICAL_FIELDS = {
     "project_provision": ("project_id", "config_generation"),
     "gate_publish": ("decision_id", "group_id", "run_id", "node_key"),
     "gate_cleanup": ("group_id", "run_id", "cleanup_nonce"),
+    "source_card_create": ("group_id", "origin", "origin_id", "start_head", "end_head", "card"),
 }
 
 

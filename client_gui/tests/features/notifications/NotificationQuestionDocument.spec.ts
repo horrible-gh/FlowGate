@@ -1,12 +1,13 @@
 import type { VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { receiveFlowOpens, type FlowOpenRequest } from '@/core/overlay/flowOpenPort'
 import NotificationQuestionDocument from '@/features/notifications/NotificationQuestionDocument.vue'
 import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { closeAllQnaWindows, qnaWindowDocuments } from '@/features/qna/useQnaWindows'
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
-import { serverError } from '@testkit/network/httpErrors'
+import { forbidden, httpError, serverError } from '@testkit/network/httpErrors'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import {
@@ -29,7 +30,18 @@ async function openRow(locale: 'ko' | 'en' | 'ja' = 'ko'): Promise<{ wrapper: Vu
   return { wrapper, events }
 }
 
-const actions = (w: VueWrapper) => w.findAll('.question-actions button')
+const OPEN_FLOW = '[data-test="notification-open-flow"]'
+const OPEN_FLOW_FAILURE = '[data-test="notification-open-flow-failure"]'
+const ARCHIVE = 'GET /api/v1/flows/:id/archive'
+/** The actions after [Open Flow]: open, answer, AI answer. */
+const actions = (w: VueWrapper) => w.findAll(`.question-actions button:not(${OPEN_FLOW})`)
+
+/** What the Designer is asked to open. */
+function flowOpens(): FlowOpenRequest[] {
+  const opened: FlowOpenRequest[] = []
+  onTestFinished(receiveFlowOpens((request) => { opened.push(request) }))
+  return opened
+}
 
 beforeEach(closeAllQnaWindows)
 
@@ -111,6 +123,56 @@ describe('question notification row', () => {
     await clock.advance(INSPECTOR_REFRESH_COALESCE_MS)
     await settle(2)
     expect(w.text()).toContain('답변 완료')
+  })
+
+  it.each([['ko', '플로우 열기'], ['en', 'Open Flow'], ['ja', 'フローを開く']] as const)('puts the open Flow button first in %s', async (locale, name) => {
+    serveQuestionDocument()
+    const { wrapper: w } = await openRow(locale)
+    const first = w.get('.question-actions button')
+    expect(first.attributes('data-test')).toBe('notification-open-flow')
+    expect([first.attributes('title'), first.attributes('aria-label')]).toEqual([name, name])
+  })
+
+  it('opens the Flow of the question once for repeated presses, and opens no question window', async () => {
+    serveQuestionDocument()
+    const opened = flowOpens()
+    const hold = apiFake.hold()
+    const check = apiFake.on(ARCHIVE, hold.reply)
+    const { wrapper: w } = await openRow()
+    const button = w.get(OPEN_FLOW).element as HTMLButtonElement
+    button.click()
+    button.click()
+    await settle(2)
+    expect(button.disabled).toBe(true)
+    button.click()
+    expect(opened).toEqual([])
+    hold.release(apiFake.ok({ ok: true, archived: false, eligible: false }))
+    await settle(2)
+    expect(check.requests).toHaveLength(1)
+    expect(opened).toEqual([{ projectId: 'p', flowId: 'p.m.1', flowName: 'Flow Alpha' }])
+    expect(w.emitted('flow-opened')).toHaveLength(1)
+    expect(qnaWindowDocuments.value).toEqual([])
+  })
+
+  it.each([
+    ['deleted', httpError(404, { ok: false, error: { code: 'flow_not_found', message: 'm' } }), '삭제된 플로우라 열 수 없습니다.'],
+    ['not permitted', forbidden('Forbidden'), '이 플로우를 볼 권한이 없어 열 수 없습니다.'],
+    ['not answered for', serverError(), '플로우를 열지 못했습니다. 다시 시도해 주세요.'],
+  ])('says on the row why a Flow that is %s does not open, and opens it on a later press', async (_name, reply, text) => {
+    serveQuestionDocument()
+    const opened = flowOpens()
+    apiFake.on(ARCHIVE, reply, apiFake.ok({ ok: true, archived: false, eligible: false }))
+    const { wrapper: w } = await openRow()
+    await w.get(OPEN_FLOW).trigger('click')
+    await settle(2)
+    expect(w.get(OPEN_FLOW_FAILURE).text()).toBe(text)
+    expect(opened).toEqual([])
+    expect(w.emitted('flow-opened')).toBeUndefined()
+
+    await w.get(OPEN_FLOW).trigger('click')
+    await settle(2)
+    expect(w.find(OPEN_FLOW_FAILURE).exists()).toBe(false)
+    expect(opened).toHaveLength(1)
   })
 
   it('shows a failed read with a retry that reads the questions again', async () => {
