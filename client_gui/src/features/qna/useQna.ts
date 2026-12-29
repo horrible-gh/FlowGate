@@ -52,6 +52,7 @@ import {
   reviewDocumentRead,
   settingsChoicesRead,
   type QaThread,
+  type ReviewActivity,
   type SettingsChoices,
   type SettingsProvider,
 } from '@/features/document'
@@ -152,6 +153,22 @@ export interface QnaAskFailure {
   readonly key: string
 }
 
+/** One read of the state, for a consumer that repeats it apart from the others. */
+export interface QnaRead {
+  readonly status: Readonly<Ref<InspectorResourceStatus>>
+  /** What the last answered read threw, or null; it stays while the read is repeated. */
+  readonly error: Readonly<Ref<unknown>>
+  reload(): Promise<void>
+}
+
+export interface QnaReads {
+  readonly questions: QnaRead
+  /** The document: whether its group is disposed and whether a later document supersedes it. */
+  readonly document: QnaRead
+  /** The AI activity of the Flow. */
+  readonly activity: QnaRead
+}
+
 export interface QnaState {
   readonly items: ComputedRef<readonly QnaItemView[] | null>
   readonly availability: ComputedRef<QnaAvailability>
@@ -186,6 +203,15 @@ export interface QnaState {
   readonly defaultProviderId: ComputedRef<string | null>
   readonly providersStatus: Readonly<Ref<InspectorResourceStatus>>
   reload(): Promise<void>
+  /** The reads `reload` repeats together, each on its own. */
+  readonly reads: QnaReads
+  /** An AI run owned the Flow when its activity was last read. */
+  readonly aiRunning: ComputedRef<boolean>
+  /**
+   * Takes a read of the Flow's AI activity made for several documents, in the order of this document's own reads. When it
+   * says that no run is active, the questions asked of an AI before it wait no longer.
+   */
+  followActivity(read: Promise<ReviewActivity>): Promise<void>
 }
 
 function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, writable: () => QnaFlowWritable | null = () => options.writable ?? null): QnaState {
@@ -205,13 +231,15 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
       if (docId === docBefore && attempt !== attemptBefore) void thread.reload()
     },
   )
+  // A read made elsewhere that the next activity read takes instead of asking the server itself (followActivity).
+  let followed: Promise<ReviewActivity> | null = null
   const activityGuard = useInspectorResource<QnaActivityGuard>({
     target,
     listen,
     read: async () => {
       const flowId = target()?.flowId
       if (!flowId) throw new Error('no target Flow')
-      return { aiRunning: (await reviewActivityRead(flowId)).active }
+      return { aiRunning: (await (followed ?? reviewActivityRead(flowId))).active }
     },
     events: QNA_GUARD_EVENTS,
     matches: qnaGuardMatches,
@@ -326,6 +354,16 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
     },
   )
 
+  async function followActivity(read: Promise<ReviewActivity>): Promise<void> {
+    const waiting = [...requested]
+    followed = read
+    const taken = activityGuard.reload()
+    followed = null
+    await taken
+    // A run that was over before any read saw it running leaves no change to act on (the watch above).
+    if (activityGuard.status.value === 'ready' && activityGuard.data.value?.aiRunning === false) waiting.forEach((id) => requested.delete(id))
+  }
+
   function ready(itemId: number, body: string, picked: readonly string[]): boolean {
     const item = readThread.value?.items.find((candidate) => candidate.id === itemId)
     return !!item && !sent.has(itemId) && qnaAnswerReady(item, body, picked)
@@ -433,6 +471,9 @@ function createQna(target: () => QnaTarget | null, options: QnaOptions = {}, wri
     reload: async () => {
       await Promise.all([thread.reload(), reloadGuard()])
     },
+    reads: { questions: thread, document: documentGuard, activity: activityGuard },
+    aiRunning: computed(() => activityGuard.data.value?.aiRunning === true),
+    followActivity,
   }
 }
 
@@ -511,6 +552,11 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
 
   const state = () => current.value!.state
   const follow = <T>(read: (from: QnaState) => Readonly<Ref<T>>): ComputedRef<T> => computed(() => read(state()).value)
+  const followRead = (name: keyof QnaReads): QnaRead => ({
+    status: follow((from) => from.reads[name].status),
+    error: follow((from) => from.reads[name].error),
+    reload: () => state().reads[name].reload(),
+  })
   return {
     items: follow((from) => from.items),
     availability: follow((from) => from.availability),
@@ -532,6 +578,9 @@ export function useQna(target: () => QnaTarget | null, options: QnaOptions = {})
     defaultProviderId: follow((from) => from.defaultProviderId),
     providersStatus: follow((from) => from.providersStatus),
     reload: () => state().reload(),
+    reads: { questions: followRead('questions'), document: followRead('document'), activity: followRead('activity') },
+    aiRunning: follow((from) => from.aiRunning),
+    followActivity: (read) => state().followActivity(read),
   }
 }
 
