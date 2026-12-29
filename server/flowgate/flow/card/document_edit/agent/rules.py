@@ -8,6 +8,7 @@ from flowgate.infra.storage import paths
 from flowgate.flow.card.document_edit.rules import common_checks, type_rules
 from flowgate.flow.card.document_edit.contracts import Built
 from flowgate.flow.card.document_edit.errors import invalid
+from flowgate.shared import ai_run_ports, commit_style
 
 _log = logging.getLogger(__name__)
 
@@ -35,16 +36,20 @@ class AgentRule:
         from flowgate.workspace.document.inbox import routes as inbox
         from flowgate.delivery.report.commit import scope as tr_scope_service
         req, submitted = self.req, self.req.transport_extras["submission"]
-        commit_message = None
+        commit_message, styled = None, False
         if doc["type_code"] == "TR":
             from flowgate.delivery.report.commit import commit_message as tr_commit_message
             from flowgate.flow.card.document_edit.errors import GraphApiError
+            style = ai_run_ports.chat_commit_style(req.actor.user_id)
+            # A message sent now is taken by the style of now; a saved one stays what it was received as.
+            sent = "commit_message" in submitted
+            styled = bool(style) if sent else commit_style.is_marked(doc)
+            check = tr_commit_message.validate_styled if styled else tr_commit_message.validate
             try:
-                commit_message = tr_commit_message.validate(
-                    submitted["commit_message"] if "commit_message" in submitted else doc.get("commit_message"))
-            except ValueError:
-                raise GraphApiError(422, tr_commit_message.ERROR_CODE,
-                    tr_commit_message.ERROR_DETAILS, tr_commit_message.ERROR_MESSAGE) from None
+                commit_message = check(submitted["commit_message"] if sent else doc.get("commit_message"))
+            except ValueError as exc:
+                raise GraphApiError(422, tr_commit_message.ERROR_CODE, tr_commit_message.ERROR_DETAILS,
+                    tr_commit_message.refusal_message(style, exc, req.locale)) from None
         def reject(result):
             reject_response(result, doc, legacy=bool(req.transport_extras.get("legacy")))
         if req.linked_doc_id:
@@ -139,6 +144,9 @@ class AgentRule:
             meta.update(fingerprints)
             if scope and scope.get("verdict") != tr_scope_service.VERDICT_SKIPPED:
                 meta["tr_scope"] = inbox._tr_scope_meta(scope)
+            meta.pop(commit_style.MARK, None)
+            if styled:
+                meta[commit_style.MARK] = True
             if submitted.get("force_encoding_reason"):
                 meta["force_encoding_reason"] = submitted["force_encoding_reason"]
             built = Built(text.encode("utf-8"), row_updates={"meta": json.dumps(meta) if meta else None})

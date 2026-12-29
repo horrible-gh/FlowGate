@@ -10,10 +10,11 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from flowgate.account.identity.tokens import service as token_service
-from flowgate.ai.prompt import terminal_prompt
+from flowgate.ai.prompt import blocks as prompt_blocks, terminal_prompt
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.flow.card.identity import node_title_hooks
 from flowgate.ai.prompt.blocks.blocks import submit as _submit_block
+from flowgate.ai.source.tools import api_server as api_server_tools
 from flowgate.ai.invoke.engine import admission, oracle as oracle_module, review
 from flowgate.delivery.report.self_check import progress as selfcheck_progress
 from flowgate.shared import ai_run_ports
@@ -227,6 +228,10 @@ def _provider_prompt(run: dict, provider: dict, prompt: str) -> str:
     return ai_run_ports.chat_edge_prompt(settled, run, (task or {}).get("locale") or run.get("locale"))
 
 
+def _commit_style(run: dict) -> str:
+    return ai_run_ports.chat_commit_style(run.get("issued_to"))
+
+
 def _settled_prompt(run: dict, provider: dict, prompt: str) -> str:
     """Add transport rules that apply only at a concrete provider boundary."""
     # A claiming Graph AI start receives a card title request worded for this provider;
@@ -252,11 +257,13 @@ def _settled_prompt(run: dict, provider: dict, prompt: str) -> str:
         if terminal_prompt.task_kind(prompt) == "q_answer":
             transport = terminal_prompt.q_transport(locale)
         else:
-            transport = (_REMOTE_CLI_CHAT_TRANSPORT if run.get("action_scope") == "chat"
-                         else _REMOTE_CLI_TRANSPORT)[locale]
+            transport = (_REMOTE_CLI_CHAT_TRANSPORT[locale] if run.get("action_scope") == "chat"
+                         else prompt_blocks.brief("submit.remote_cli", locale, style=_commit_style(run)))
         prompt = prompt.rstrip() + "\n\n" + transport
     elif provider.get("exec_type") != "api" and effective_action_scope(run) == "review":
         prompt = prompt.rstrip() + "\n\n" + _CLI_REVIEW_FILE_FIRST[locale]
+    elif provider.get("exec_type") != "api" and _commit_style(run) and api_server_tools.writes_tr(run):
+        prompt = prompt.rstrip() + "\n\n" + _submit_block.tr_commit_style(_commit_style(run), locale)
     # API finalization waits for context and tool hints in the last user message.
     if provider.get("exec_type") != "api":
         prompt = terminal_prompt.finalize(prompt, locale=locale,

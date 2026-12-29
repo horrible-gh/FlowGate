@@ -41,6 +41,8 @@ class ChatSettingsPatch(BaseModel):
     card_followup_limit: Any = None
     provider_id: Any = None
     edge_context_level: Any = None
+    commit_message_mode: Any = None
+    commit_message_style: Any = None
 
 
 def _invalid_request(exc: chat_settings_service.ChatSettingsError) -> JSONResponse:

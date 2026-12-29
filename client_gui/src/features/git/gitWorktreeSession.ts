@@ -58,7 +58,7 @@ import { createWorktreeScreen } from './worktreeScreen'
 import { createWorktreeViews } from './worktreeViews'
 import { createWorktreeWorkBase } from './worktreeWorkBase'
 
-export { WORKTREE_MESSAGE_MAX, WORKTREE_REFRESH_EVENTS } from './gitWorktreeModel'
+export { WORKTREE_REFRESH_EVENTS } from './gitWorktreeModel'
 export type {
   GitWorktreeSession,
   GitWorktreeSessionOptions,

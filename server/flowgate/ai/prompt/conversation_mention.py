@@ -12,6 +12,7 @@ from flowgate.workspace.conversation.repository import conversation_turns
 from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
 from flowgate.interaction.chat.runtime import settings as chat_settings_service
 from flowgate.ai.prompt import display_names
+from flowgate.shared import ai_run_ports, commit_style
 
 
 def _locale(locale: Optional[str]) -> str:
@@ -244,6 +245,8 @@ def _compact_chat_mention(
     # Asked for by a live chat run that may write; reading mode is refused.
     self_check = brief("cards.case_self_check", api_base, raw_token) \
         if in_app and cards and mode != "chat.read" else ""
+    # The template names no commit message format of its own.
+    style = ai_run_ports.chat_commit_style(token.get("issued_to")) if can_write else ""
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
@@ -260,6 +263,8 @@ def _compact_chat_mention(
             materials.append(evidence)
         if self_check:
             materials.append(self_check)
+        if style:
+            materials.append(commit_style.section(style, lang))
         localized[lang] = {"materials": "\n\n".join(materials)}
     text = compose([], kind="chat", locale=loc, unanswered=situation.unanswered,
                    can_write=can_write, mention=dict(facts=facts, values=values,
@@ -405,6 +410,7 @@ def build_conversation_mention(
     lines += conversation_turn_brief(
         api_base=api_base, doc_id=doc_id, raw_token=raw_token, token_id=token_id,
         payload_lines=payload_lines, can_write=can_write, provider=provider,
+        commit_style=ai_run_ports.chat_commit_style(user_id), locale=_locale(locale),
     )
     for section in _chat_lookup_sections(
         base=api_base, raw_token=raw_token, project=project, group_name=group_name,

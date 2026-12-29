@@ -224,7 +224,8 @@ HANDLERS = {
 
 
 def _edge_handlers() -> dict:
-    """The edge level of a chat call, for token issue, the prompts and the conversation turns."""
+    """The edge level of a chat call, for token issue, the prompts and the conversation turns, and the person's commit
+    message style."""
     from flowgate.interaction.chat.edge import allowance, calls, guard, marker, section, turn_view
     from flowgate.interaction.chat.runtime import settings
     return {
@@ -242,6 +243,7 @@ def _edge_handlers() -> dict:
         ai_run_ports.CHAT_EDGE_ALLOWANCE_CARRIES: allowance.carries,
         ai_run_ports.CHAT_EDGE_ALLOWANCE_HOLD: allowance.hold,
         ai_run_ports.CHAT_EDGE_ALLOWANCE_START_FAILED: allowance.start_failed,
+        ai_run_ports.CHAT_COMMIT_STYLE: settings.commit_style_for_call,
     }
 
 

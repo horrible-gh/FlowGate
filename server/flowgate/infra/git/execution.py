@@ -24,6 +24,7 @@ from flowgate.delivery.gate.publish import base as base_publish
 from flowgate.infra.git.locks import manager as lock_manager
 from flowgate.infra.git.base import scope as scope_base
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.shared import commit_style
 
 KIND = "git_execution"
 STEPS = {"commit": ["commit"], "merge": ["commit", "update", "merge"],
@@ -100,8 +101,10 @@ def latest(group_id):
     return view(max(active or rows, key=lambda j: _json(j.get("payload")).get("sequence", 0))) if rows else None
 
 
-def start(group_id, *, scope, target=None, message="", provider_id=None,
+def start(group_id, *, scope, target=None, message="", styled=False, provider_id=None, user_id=None,
           paths=None, all=False, request_id, resume_from=None, commit_remaining=False):
+    """``user_id``: who started it; an AI-written message follows this person's commit message style. ``styled``:
+    ``message`` is such a message already."""
     if scope not in STEPS or bool(paths is not None) == bool(all) or (paths is not None and not paths):
         raise GitServiceError(422, "invalid_request", "Choose a scope and files")
     project_id = gs._project_of_group(group_id)
@@ -153,7 +156,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
         if scope != "commit" and not target:
             target = manual_merge.merge_view(group_id)["default_target"]
         payload = dict(scope=scope, target=target, steps=STEPS[scope], message=message,
-            provider_id=provider_id, selection={"paths": paths} if paths is not None else {"all": True},
+            styled=styled, provider_id=provider_id, user_id=user_id, selection={"paths": paths} if paths is not None else {"all": True},
             worktree_token=state["worktree_token"], completed=completed, skipped=skipped,
             skipped_detail=skipped_detail, retry_sync=retry_sync, merged_id=merged_id,
             sequence=max((_json(j.get("payload")).get("sequence", 0) for j in rows), default=0)+1)
@@ -224,21 +227,22 @@ def _commit(ctx, p, ev):
         state = manual.worktree_status(gid)
         if not state["counts"]["staged"]:
             _fail("nothing_staged")
-        message = p["message"].strip()
-        if not message:
+        message, styled = p["message"], bool(p.get("styled"))
+        if not message.strip():
             if not p.get("provider_id"):
                 _fail("commit_message_required")
-            suggestion = commit_suggest.suggest(gid, provider_id=p["provider_id"])
+            suggestion = commit_suggest.suggest(gid, provider_id=p["provider_id"], user_id=p.get("user_id"))
             if suggestion["index_token"] != state["index_token"]:
                 _fail("worktree_changed")
-            message = suggestion["suggested"].strip()
-        ev["commit_message"] = message
+            message, styled = suggestion["suggested"], bool(suggestion.get("styled"))
+        # The lines of a styled message are kept, and its characters judged, as they were written.
+        ev["commit_message"], ev[commit_style.MARK] = message if styled else message.strip(), styled
         ev["commit_index"] = state["index_token"]
     def before_commit(root, snapshot):
         ev["commit"] = {"head": snapshot.head, "tree": manual._git(root, ["write-tree"]).strip()}
         _save(ctx, "commit_apply", ev)
-    manual.commit(gid, message=ev["commit_message"], index_token=ev["commit_index"],
-                  before_commit=before_commit)
+    manual.commit(gid, message=ev["commit_message"], styled=bool(ev.get(commit_style.MARK)),
+                  index_token=ev["commit_index"], before_commit=before_commit)
 
 
 def _update(ctx, ev):

@@ -144,6 +144,32 @@
                 >{{ level.label }}</button>
               </div>
             </div>
+            <!-- How the AI writes my commit messages — mine for every chat. The typed style stays while Default is picked. -->
+            <div data-test="conv-setting-commit-style-row">
+              <label class="csx-row">
+                <span class="csx-label">{{ t('gui.conversation.settings.commit_message') }}</span>
+                <select v-model="draftCommitMode" class="csx-select" data-test="conv-setting-commit-mode" @change="onCommitMode">
+                  <option value="default">{{ t('gui.conversation.settings.commit_message_default') }}</option>
+                  <option value="custom">{{ t('gui.conversation.settings.commit_message_custom') }}</option>
+                </select>
+              </label>
+              <template v-if="draftCommitMode === 'custom'">
+                <textarea
+                  ref="commitStyleEl"
+                  v-model="draftCommitStyle"
+                  class="csx-area"
+                  :class="{ 'is-bad': !commitStyleValid }"
+                  :placeholder="t('gui.conversation.settings.commit_message_hint')"
+                  :aria-label="t('gui.conversation.settings.commit_message_style')"
+                  :aria-invalid="!commitStyleValid"
+                  data-test="conv-setting-commit-style"
+                  @change="commit"
+                ></textarea>
+                <div v-if="!commitStyleValid" class="csx-err" role="alert" data-test="conv-setting-commit-style-error">
+                  {{ t('gui.conversation.settings.commit_message_too_long', { max: commitStyleMaxText }) }}
+                </div>
+              </template>
+            </div>
           </div>
           <ComposerVoiceSettings v-else-if="tab === 'voice'" />
           <ComposerAiSettings v-else :providers="providers">
@@ -191,7 +217,7 @@ import ComposerCountInput from './ComposerCountInput.vue'
 import ComposerVoiceSettings from './ComposerVoiceSettings.vue'
 import { useFloatingWindow } from './floatingWindow'
 import { trackFontScale, zoomOf } from '@/core/display/fontScale'
-import type { ChatProvider, ChatSettings, ChatSettingsPatch, CommandPolicy, EdgeLevel, SendAction } from './types'
+import type { ChatProvider, ChatSettings, ChatSettingsPatch, CommandPolicy, CommitMessageMode, EdgeLevel, SendAction } from './types'
 
 type SettingsTab = 'chat' | 'voice' | 'ai'
 const TAB_KEYS: readonly SettingsTab[] = ['chat', 'voice', 'ai']
@@ -223,6 +249,8 @@ const CHAT_LIMIT_MAX = 604800
 const CARD_FOLLOWUP_DEFAULT = 3
 const CARD_FOLLOWUP_MIN = 1
 const CARD_FOLLOWUP_MAX = 10
+// Commit message style (mine): the longest text when the server names no limit.
+const COMMIT_STYLE_MAX = 1000
 
 const { t } = useI18n()
 
@@ -282,6 +310,8 @@ function selectTab(value: string): void {
 
 function close(): void {
   if (!open.value) return
+  // Closed by a key, the box goes away without a blur: what was typed in it is saved here.
+  if (commitStyleValid.value && draftCommitStyle.value !== (props.settings.commitMessageStyle ?? '')) commit()
   open.value = false
   win.onClose()
 }
@@ -327,6 +357,18 @@ function onEdgeLevel(level: EdgeLevel): void {
   draftEdgeLevel.value = level
   commit()
 }
+// My commit message style. The length is counted in characters, as the server counts it.
+const draftCommitMode = ref<CommitMessageMode>('default')
+const draftCommitStyle = ref('')
+const commitStyleMax = computed(() => props.settings.commitMessageStyleMax ?? COMMIT_STYLE_MAX)
+const commitStyleMaxText = computed(() => commitStyleMax.value.toLocaleString('en-US'))
+const commitStyleValid = computed(() => [...draftCommitStyle.value].length <= commitStyleMax.value)
+const commitStyleEl = ref<HTMLTextAreaElement | null>(null)
+
+function onCommitMode(): void {
+  commit()
+  void nextTick(() => commitStyleEl.value?.focus({ preventScroll: true }))
+}
 // A preset's number as text, 'custom' ("사용자 입력"), 'all' or 'checkpoint' ("체크포인트 사용").
 const draftRange = ref('20')
 // The typed "last N turns", used only while 'custom' is selected. It is raw text on
@@ -368,6 +410,8 @@ function resetDrafts(): void {
   draftCommandPolicy.value = props.settings.commandPolicy ?? 'user_approval'
   draftEdgeLevel.value = props.settings.edgeContextLevel ?? 'base'
   draftSelfCheckAuto.value = props.settings.caseSelfCheckAutoApprove
+  draftCommitMode.value = props.settings.commitMessageMode ?? 'default'
+  draftCommitStyle.value = props.settings.commitMessageStyle ?? ''
   // A saved number that is not a preset reopens as "사용자 입력" with that number filled in.
   draftRange.value =
     props.settings.contextMode === 'all' || props.settings.contextMode === 'checkpoint' || props.settings.contextMode === 'checkpoint_recent'
@@ -392,11 +436,16 @@ function onRangeChange(event: Event): void {
 // the ⋯ menu's Conversation settings item opens this same popover when the ⚙ button is folded away.
 defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
 
-/** The changed values, or null. The self-check approval goes alone: it changes nothing of the other settings. */
+/** The changed values, or null. The self-check approval and the commit message style go alone: they change nothing of
+ *  the other settings. A style over the limit is not sent. */
 function buildPatch(): ChatSettingsPatch | null {
+  const s = props.settings
+  const own: ChatSettingsPatch = {}
+  if (draftSelfCheckAuto.value !== s.caseSelfCheckAutoApprove) own.case_self_check_auto_approve = draftSelfCheckAuto.value
+  if (draftCommitMode.value !== (s.commitMessageMode ?? 'default')) own.commit_message_mode = draftCommitMode.value
+  if (commitStyleValid.value && draftCommitStyle.value !== (s.commitMessageStyle ?? '')) own.commit_message_style = draftCommitStyle.value
   const patch = buildChatPatch()
-  if (draftSelfCheckAuto.value === props.settings.caseSelfCheckAutoApprove) return patch
-  return { ...patch, case_self_check_auto_approve: draftSelfCheckAuto.value }
+  return Object.keys(own).length ? { ...patch, ...own } : patch
 }
 
 /**
@@ -719,6 +768,30 @@ function commit(): void {
 .csx-err {
   margin-top: 3px;
   color: var(--fg2-status-danger-fg, #d33);
+}
+
+.csx-area {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  margin-top: 6px;
+  padding: 6px 7px;
+  box-sizing: border-box;
+  border: 1px solid var(--fg2-field-line, var(--fg2-line-strong));
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-field, var(--fg2-bg));
+  color: var(--fg2-text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.csx-area::placeholder {
+  color: var(--fg2-muted);
+}
+
+.csx-area.is-bad {
+  border-color: var(--fg2-status-danger-fg, #d33);
 }
 
 .csx-btn:focus-visible {

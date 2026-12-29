@@ -141,7 +141,7 @@ chat_ai_leases = table("chat_ai_leases", *map(column, (
     "generation", "acquired_at", "heartbeat_at", "expires_at", "updated_at")))
 
 chat_run_observations = table("chat_run_observations", *map(column, (
-    "run_id", "doc_id", "group_id", "observed_during_card_run")))
+    "run_id", "doc_id", "group_id", "observed_during_card_run", "start_head")))
 
 ai_invoke_document_review_loops = table("ai_invoke_document_review_loops", *map(column, (
     "run_id", "group_id", "doc_ref", "review_count", "reviewer_provider_id", "review_criteria", "rework_provider_id",
@@ -768,6 +768,9 @@ user_chat_case_self_check = table("user_chat_case_self_check", *map(column, (
 user_chat_edge_level = table("user_chat_edge_level", *map(column, (
     "user_id", "level", "created_at", "updated_at")))
 
+user_chat_commit_style = table("user_chat_commit_style", *map(column, (
+    "user_id", "mode", "style_text", "created_at", "updated_at")))
+
 chat_edge_lines = table("chat_edge_lines", *map(column, (
     "line_key", "sort_order", "text_ko", "text_en", "text_ja", "for_low", "for_mid", "for_high",
     "only_when_step_missing", "enabled", "created_at", "updated_at")))
@@ -855,7 +858,8 @@ review_dry_run_receipts = table("review_dry_run_receipts", *map(column, (
 
 commit_reflections = table("commit_reflections", *map(column, (
     "id", "project_id", "group_id", "node_key", "commit_sha", "parent_sha", "commit_kind", "status", "error_code",
-    "subject", "doc_id", "attempt_id", "file_count", "created_at")))
+    "subject", "doc_id", "attempt_id", "file_count", "created_at", "removed_operation_id", "removed_at",
+    "replaced_by_sha", "line_no", "source_node_key")))
 
 commit_reflection_files = table("commit_reflection_files", *map(column, (
     "id", "reflection_id", "path", "path_b64", "change_type", "before_sha256", "before_size", "after_sha256",

@@ -2,6 +2,8 @@
 import pytest
 
 from flowgate.ai.prompt import chat_help_content as facade
+from flowgate.shared import commit_style
+from testkit.seed import commit_styles
 
 BASE = "http://testserver/flowgate/api/v1"
 HOST = "http://testserver/flowgate"
@@ -66,6 +68,17 @@ def test_turn_leaf_shows_a_write_payload_with_placeholders_and_no_live_values():
     assert '"commit_message": "<required if worktree has uncommitted changes>"' in text
     assert '"idempotency_key": "<this invocation token_id>"' in text
     assert '"based_on_seq": "<head_seq from last read>"' in text
+
+
+def test_turn_leaf_of_a_person_with_a_commit_message_style_carries_it(store, admin_user):
+    call = {**ctx("ko"), "token_rec": {"issued_to": admin_user["user_id"]}}
+    before = "\n".join(facade.content("chat_turn", call)["sections"])
+    commit_styles.write(admin_user)
+    after = "\n".join(facade.content("chat_turn", call)["sections"])
+
+    assert before == "\n".join(facade.content("chat_turn", ctx("ko"))["sections"])
+    assert commit_styles.default_words(before) and commit_styles.default_words(after) == []
+    assert commit_style.section(commit_styles.STYLE, "ko") in after
 
 
 def test_leaf_content_does_not_depend_on_the_locale_beyond_the_intro():

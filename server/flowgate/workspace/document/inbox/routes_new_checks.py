@@ -65,6 +65,7 @@ class NewSubmission:
     title_override: Optional[str] = None
     commit_message_raw: str = ""
     commit_message_draft: Optional[str] = None
+    commit_message_styled: bool = False         # check_content: received with the person's commit message style
     token_rec: dict = field(default_factory=dict)
     actor_user_id: str = ""
     # check_document
@@ -385,10 +386,15 @@ def check_content(new: NewSubmission, request: Request, body: dict) -> Optional[
     # Conventional-commit syntax is guidance, not a submission restriction.
     if doc_type.upper() == "TR":
         from flowgate.delivery.report.commit import commit_message as tr_commit_message
+        from flowgate.shared import ai_run_ports
+        style = ai_run_ports.chat_commit_style(token_rec.get("issued_to"))
+        check = tr_commit_message.validate_styled if style else tr_commit_message.validate
+        new.commit_message_styled = bool(style)
         try:
-            commit_message_draft = tr_commit_message.validate(commit_message_raw)
-        except ValueError:
-            return _fail(422, tr_commit_message.ERROR_MESSAGE,
+            commit_message_draft = check(commit_message_raw)
+        except ValueError as exc:
+            return _fail(422, tr_commit_message.refusal_message(
+                    style, exc, token_rec.get("continuation_locale") or request.headers.get("x-locale") or "ko"),
                 error={"code": tr_commit_message.ERROR_CODE, "details": tr_commit_message.ERROR_DETAILS})
 
     # ── Step 5.7: TR scope validation ─────────────────────────────

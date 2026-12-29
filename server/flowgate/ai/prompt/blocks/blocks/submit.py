@@ -7,13 +7,45 @@ aliases of these dictionaries; nothing here is served by help.
 from __future__ import annotations
 
 from flowgate.ai.prompt.blocks.registry import Block, register
+from flowgate.shared import commit_style
+
+
+_TR_COMMIT_MESSAGE: dict[str, str] = {
+    "ko": (
+        "TR을 edit로 제출할 때도 commit_message를 영어(ASCII) 한 줄, 200자 이내로 넣으십시오. "
+        "권장 형식은 type(scope): summary이며 유효한 저장 메시지가 있을 때만 생략할 수 있습니다.\n"
+    ),
+    "ja": (
+        "TRのedit提出にもcommit_messageを英語(ASCII)1行、200文字以内で指定してください。 "
+        "推奨形式はtype(scope): summaryです。有効な保存済み値がある場合のみ省略できます。\n"
+    ),
+    "en": (
+        "TR edit submissions also need commit_message: one English (ASCII) line, max 200 characters; "
+        "recommended type(scope): summary. Omit only to retain a valid saved message.\n"
+    ),
+}
+
+# The same for a person who wrote a commit message style; the style follows in its own section.
+_TR_COMMIT_MESSAGE_STYLED: dict[str, str] = {
+    "ko": (
+        "TR을 edit로 제출할 때도 commit_message를 아래 {heading}에 맞춰 넣으십시오. "
+        "유효한 저장 메시지가 있을 때만 생략할 수 있습니다.\n"
+    ),
+    "ja": (
+        "TRのedit提出にもcommit_messageを下の{heading}に合わせて指定してください。"
+        "有効な保存済み値がある場合のみ省略できます。\n"
+    ),
+    "en": (
+        "TR edit submissions also need commit_message, written in the style under {heading} below. "
+        "Omit only to retain a valid saved message.\n"
+    ),
+}
 
 
 REMOTE_CLI_TRANSPORT: dict[str, str] = {
     "ko": (
         "## 원격 CLI 실행 규약\n---\n"
-        "TR을 edit로 제출할 때도 commit_message를 영어(ASCII) 한 줄, 200자 이내로 넣으십시오. "
-        "권장 형식은 type(scope): summary이며 유효한 저장 메시지가 있을 때만 생략할 수 있습니다.\n"
+        + _TR_COMMIT_MESSAGE["ko"] +
         "이 작업은 원격 Agent에서 실행됩니다. FLOWGATE_TOKEN·FLOWGATE_SCRATCH·FLOWGATE_API_BASE "
         "환경 변수는 없으므로 이 프롬프트에 적힌 주소를 쓰십시오. 토큰은 프롬프트에 없고, 인증 헤더 "
         "한 줄이 현재 작업 디렉터리의 `.flowgate-auth-header` 파일에 있습니다. Authorization "
@@ -26,8 +58,7 @@ REMOTE_CLI_TRANSPORT: dict[str, str] = {
     ),
     "ja": (
         "## リモートCLI実行規約\n---\n"
-        "TRのedit提出にもcommit_messageを英語(ASCII)1行、200文字以内で指定してください。 "
-        "推奨形式はtype(scope): summaryです。有効な保存済み値がある場合のみ省略できます。\n"
+        + _TR_COMMIT_MESSAGE["ja"] +
         "この作業はリモートAgentで実行されます。FLOWGATE_TOKEN・FLOWGATE_SCRATCH・FLOWGATE_API_BASE "
         "環境変数はないため、このプロンプトに記載されたアドレスを使ってください。トークンはプロンプトに"
         "なく、認証ヘッダー1行が現在の作業ディレクトリの`.flowgate-auth-header`ファイルにあります。"
@@ -41,8 +72,7 @@ REMOTE_CLI_TRANSPORT: dict[str, str] = {
     ),
     "en": (
         "## Remote CLI execution contract\n---\n"
-        "TR edit submissions also need commit_message: one English (ASCII) line, max 200 characters; "
-        "recommended type(scope): summary. Omit only to retain a valid saved message.\n"
+        + _TR_COMMIT_MESSAGE["en"] +
         "This work runs on a remote Agent. There are no FLOWGATE_TOKEN, FLOWGATE_SCRATCH or "
         "FLOWGATE_API_BASE variables; use the address written in this prompt. There is no token "
         "in this prompt: one Authorization header line is in the file `.flowgate-auth-header` in "
@@ -102,8 +132,15 @@ REMOTE_CLI_Q_ANSWER_TRANSPORT: dict[str, str] = {
 }
 
 
-def _transport(locale: str = "ko") -> str:
-    return REMOTE_CLI_TRANSPORT[locale]
+def tr_commit_style(style: str, locale: str = "ko") -> str:
+    """The TR commit message rule of a person who wrote a style, with the style."""
+    rule = _TR_COMMIT_MESSAGE_STYLED[locale].format(heading=commit_style.heading(locale))
+    return f"{rule}\n{commit_style.section(style, locale)}"
+
+
+def _transport(locale: str = "ko", style: str = "") -> str:
+    text = REMOTE_CLI_TRANSPORT[locale]
+    return f"{text.replace(_TR_COMMIT_MESSAGE[locale], '')}\n\n{tr_commit_style(style, locale)}" if style else text
 
 
 def _chat_transport(locale: str = "ko") -> str:

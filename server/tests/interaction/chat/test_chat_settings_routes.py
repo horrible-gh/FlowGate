@@ -1,6 +1,8 @@
 """GET and PATCH /api/v1/me/chat-settings: the signed-in user's chat settings."""
 import pytest
 
+from flowgate.shared import ai_run_ports
+
 UNSCOPED_BAD = [
     pytest.param({"send_action": "shout"}, "send_action", id="send-action-unknown"),
     pytest.param({"send_action": None}, "send_action", id="send-action-null"),
@@ -15,6 +17,11 @@ UNSCOPED_BAD = [
     pytest.param({"timeout_seconds": 59}, "timeout_seconds", id="timeout-short"),
     pytest.param({"command_timeout_seconds": 2000}, "command_timeout_seconds", id="command-timeout-long"),
     pytest.param({"card_followup_limit": 11}, "card_followup_limit", id="followup-limit-high"),
+    pytest.param({"commit_message_mode": "free"}, "commit_message_mode", id="commit-mode-unknown"),
+    pytest.param({"commit_message_mode": None}, "commit_message_mode", id="commit-mode-null"),
+    pytest.param({"commit_message_style": "x" * 1001}, "commit_message_style", id="commit-style-too-long"),
+    pytest.param({"commit_message_style": 5}, "commit_message_style", id="commit-style-number"),
+    pytest.param({"commit_message_style": "a\x07b"}, "commit_message_style", id="commit-style-control-character"),
     pytest.param({"favourite_colour": "red"}, "favourite_colour", id="unknown-field"),
     pytest.param({"source_access_mode": "edit"}, "source_access_mode", id="access-needs-a-flow"),
     pytest.param({"provider_id": "anything"}, "provider_id", id="provider-needs-a-flow"),
@@ -88,6 +95,36 @@ def test_automatic_self_check_approval_is_mine_and_leaves_the_other_settings_uns
     assert read["is_default"] is True and read["settings"]["updated_at"] is None
     assert member["settings"]["case_self_check_auto_approve"] is False
     assert off.json()["settings"]["case_self_check_auto_approve"] is False
+
+
+def test_the_commit_message_style_is_mine_and_its_text_stays_while_the_default_is_chosen(client, member_client):
+    def commit_fields(answer):
+        return answer.json()["settings"]["commit_message_mode"], answer.json()["settings"]["commit_message_style"]
+
+    path, style = "/api/v1/me/chat-settings", "가" * 998 + "\n끝"
+    before = client.get(path)
+    saved = client.patch(path, json={"commit_message_mode": "custom", "commit_message_style": style})
+    default = client.patch(path, json={"commit_message_mode": "default"})
+    again = client.patch(path, json={"commit_message_mode": "custom"})
+
+    assert commit_fields(before) == ("default", "")
+    assert before.json()["domain"]["commit_message_mode"] == ["default", "custom"]
+    assert before.json()["domain"]["commit_message_style_max"] == 1000
+    assert saved.status_code == 200, saved.text
+    assert [commit_fields(answer) for answer in (saved, default, again)] == [
+        ("custom", style), ("default", style), ("custom", style)]
+    # its own storage: no user_chat_settings row was made
+    assert again.json()["is_default"] is True and commit_fields(member_client.get(path)) == ("default", "")
+
+
+@pytest.mark.parametrize("mode, text, counts", [
+    ("custom", " Korean, please \n", "Korean, please"), ("custom", " \n ", ""), ("default", "Korean, please", "")])
+def test_a_style_counts_only_when_it_is_chosen_and_written(client, admin_user, mode, text, counts):
+    saved = client.patch("/api/v1/me/chat-settings", json={"commit_message_mode": mode, "commit_message_style": text})
+
+    assert saved.status_code == 200, saved.text
+    assert ai_run_ports.chat_commit_style(admin_user["user_id"]) == counts
+    assert ai_run_ports.chat_commit_style("nobody") == ai_run_ports.chat_commit_style(None) == ""
 
 
 @pytest.mark.parametrize("patch, field", UNSCOPED_BAD)
