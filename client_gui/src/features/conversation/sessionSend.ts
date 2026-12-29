@@ -243,7 +243,7 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     }
     if (failed) {
       // Sent from the input again, it goes with the draft of this press.
-      const again: PendingTurn = snapshot ? { ...failed, draftStamp: snapshot.draftStamp ?? null } : failed
+      const again: PendingTurn = snapshot ? { ...failed, draftStamp: snapshot.draftStamp ?? null, quickPresses: snapshot.quickPresses } : failed
       if (snapshot) {
         pendingDrafts.set(failed.localId, { ...snapshot, owner: { ...snapshot.owner } })
         publishOutbox(owner, (outbox.get(owner) ?? []).map((p) => p.localId === failed.localId ? again : p))
@@ -269,7 +269,8 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const item: PendingTurn = { localId: key, idempotencyKey: key, body, basedOnSeq, createdAt: new Date().toISOString(), failed: false, providerId,
       ...(providerOrigin ? { providerOrigin } : {}), ...(sendAction ? { sendAction } : {}),
       ...(snapshot?.images?.length ? { images: [...snapshot.images] } : {}), ...(snapshot?.texts?.length ? { texts: [...snapshot.texts] } : {}),
-      ...(snapshot?.audio ? { audio: snapshot.audio } : {}), ...(snapshot?.draftStamp ? { draftStamp: snapshot.draftStamp } : {}) }
+      ...(snapshot?.audio ? { audio: snapshot.audio } : {}), ...(snapshot?.draftStamp ? { draftStamp: snapshot.draftStamp } : {}),
+      ...(snapshot?.quickPresses ? { quickPresses: snapshot.quickPresses } : {}) }
     traces.set(key, trace)
     if (target?.stopAi) stoppedSends.add(key)
     if (target && !sendAction) unsettledPins.set(key, target)
@@ -291,12 +292,13 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
    */
   function leaveDraft(chatId: string, item: PendingTurn, flow: SendOwner, snapshot: DraftSendSnapshot | undefined): boolean {
     const stamp = item.draftStamp ?? null
-    if (!stamp && !snapshot?.quickIds?.length) return false
+    const quick = !!snapshot?.quickIds?.length || !!item.quickPresses
+    if (!stamp && !quick) return false
     const owner: DraftOwner = { userId: flow.userId, projectId: flow.projectId, groupId: flow.groupId, intentId: '', chatId }
     const stored = stamp !== null && draftStamp(owner) === stamp
     if (stored) saveDraft(owner, '')
-    const shown = options.onResent?.({ owner, stamp, ...(snapshot ? { snapshot } : {}) }) ?? false
-    const quickAlone = !!snapshot?.quickIds?.length && !snapshot.images?.length && !snapshot.texts?.length && !typedTextOf(snapshot.body)
+    const shown = options.onResent?.({ owner, stamp, ...(snapshot ? { snapshot } : {}), ...(item.quickPresses ? { quickPresses: item.quickPresses } : {}) }) ?? false
+    const quickAlone = quick && !item.images?.length && !item.texts?.length && !typedTextOf(item.body)
     return stored || shown || quickAlone
   }
 
@@ -320,11 +322,13 @@ export function createSessionSend(ctx: SessionContext): SessionSendMembers {
     const flow = sendOwners.get(item.localId)
     const scope = flow ? { projectId: flow.projectId, groupId: flow.groupId } : null
     const action = item.sendAction ?? knownSendAction(state.settings, scope)
-    if (!bySubmit) {
-      const snapshot = pendingDrafts.get(item.localId)
+    const snapshot = pendingDrafts.get(item.localId)
+    // A first message tried again from its bubble before it had a chat: no input waits for it either.
+    const fromBubble = !!item.quickPresses && !snapshot?.quickPresses
+    if (!bySubmit || fromBubble) {
       // A receipt is for an input that still holds the message; left behind, it would swallow the next one like it.
       const left = !!flow && leaveDraft(chatId, item, flow, snapshot)
-      if (snapshot && !left) retryReceipts.set(owner, snapshot)
+      if (snapshot && !left && !bySubmit) retryReceipts.set(owner, snapshot)
     }
     if (action) settleStoredSend(item.localId)
     pendingDrafts.delete(item.localId)

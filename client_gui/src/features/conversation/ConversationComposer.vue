@@ -223,6 +223,7 @@ import { typedTextOf } from './quickMessages/quickMarkup'
 import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
 import type { ResentMessage } from './sessionContract'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
+import type { PendingTurn } from './timeline'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, ConversationTurn, SourceAccessMode } from './types'
 import { deleteMessageAudio, type TurnAudio } from './voice/api'
 import { installVoiceMessages } from './voice/messages'
@@ -267,6 +268,8 @@ const props = withDefaults(defineProps<{
   unsentImageIds?: readonly string[]
   /** The same for the text files they carry. */
   unsentTextIds?: readonly string[]
+  /** The messages of a chat (or of a new chat not made yet) not stored yet, also of one that is not open. */
+  unsentOf?: (owner: DraftOwner) => readonly PendingTurn[]
   /** The chat's stored messages: what they carry cannot be sent again. */
   turns?: readonly DeepReadonly<ConversationTurn>[]
   cancelling: boolean
@@ -358,6 +361,12 @@ watch(
     } else {
       draft.value = readDraft(owner)
     }
+    // The once quick messages of a message still on its way or failed stay with its chat: off in the next one, on again
+    // back here. A new chat just made for this send is the same place.
+    if (!transfer) {
+      quick.park(unsentQuick(visibleOwner))
+      quick.unpark(unsentQuick(owner))
+    }
     visibleOwner = owner
     ownerRef.value = owner
     attach.restore(owner)
@@ -370,6 +379,8 @@ watch(
 // The list belongs to the account, so a project switch neither reloads it nor turns its buttons off.
 const quick = useQuickMessages({ userId: draftUserId })
 watch(() => draftUserId(), () => { void quick.load() }, { immediate: true })
+const unsentQuick = (owner: DraftOwner | null) =>
+  (owner ? props.unsentOf?.(owner) ?? [] : []).flatMap((item) => item.quickPresses ? [item.quickPresses] : [])
 /** An on quick message lets an empty input be sent (the quick messages alone go out). */
 const hasQuick = computed(() => quick.active.value.length > 0)
 /** So does a ready image (the image alone goes out). */
@@ -608,7 +619,7 @@ async function submit(): Promise<void> {
   // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.
   const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: quickSent.length ? outgoing : draftBody,
     revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}),
-    ...(textFiles.length ? { texts: textFiles } : {}), ...(quickSent.length ? { quickIds: quickSent.map((item) => item.id), quickPress: quick.pressCount() } : {}) }
+    ...(textFiles.length ? { texts: textFiles } : {}), ...(quickSent.length ? { quickIds: quickSent.map((item) => item.id), quickPresses: quick.take(quickSent) } : {}) }
   // Persist before the first await, even if this owner is hidden by the time it fails. A draft another window
   // stored since stays: it is that window's unsent text.
   if (!loadDraft(owner) || draftStamp(owner) === stampOf(owner)) writeDraft(owner, draftBody)
@@ -622,8 +633,8 @@ async function submit(): Promise<void> {
     pending.delete(send)
   }
   if (!ok) return
-  // accepted: the once (Once) buttons that went with it turn off; a failed send keeps them on.
-  quick.consume(quickSent)
+  // accepted: the once (Once) buttons that went with it turn off; a failed send keeps them on, and so does a new press.
+  quick.consume(quickSent, snapshot.quickPresses)
   // The server linked the images to the message: they leave the composer (they are not deleted).
   attach.sent(imageIds)
   files.sent(textIds(textFiles))
@@ -653,7 +664,7 @@ watch(() => [props.turns, attach.images.value, files.texts.value] as const, () =
     const active = quick.active.value
     if (!taken.includes(true) || storedBody(active.length ? buildOutgoingText(draft.value.trim(), active) : draft.value) !== turn.body) continue
     draft.value = ''
-    quick.consume(active)
+    quick.consume(active.filter((item) => !quick.isBorrowed(item.id)))
     // A draft another window stored since stays: it is that window's unsent text.
     if (shown && draftStamp(shown) === stampOf(shown)) onInput()
     void nextTick(autoGrow)
@@ -680,23 +691,18 @@ function draftSent({ owner, body, images, texts }: DraftSendSnapshot): void {
  * A message of this chat was stored without this input's submit. The input is emptied while it still holds the draft
  * that message was sent from, and the once quick messages sent with it turn off; the focus stays where it is.
  * The buttons are the same ones in every chat: with another chat on screen they turn off too, or they would go with
- * its next message. One turned on again since the send stays on.
+ * its next message. One turned on again since the send stays on, and so does one that is part of a text edited since.
  */
-function resent({ owner, stamp, snapshot }: ResentMessage): boolean {
+function resent({ owner, stamp, snapshot, quickPresses }: ResentMessage): boolean {
   const key = draftKey(owner)
-  const quickIds = snapshot?.quickIds ?? []
-  const quickSent = quick.items.value.filter((item) => quickIds.includes(item.id))
-  if (!visibleOwner || draftKey(visibleOwner) !== key) {
-    quick.consume(quickSent, snapshot?.quickPress)
-    return false
-  }
+  const shown = !!visibleOwner && draftKey(visibleOwner) === key
   // Quick messages alone leave no draft to know the input by: it is unchanged while still empty at that revision.
-  const same = stamp !== null ? stampOf(owner) === stamp
-    : quickIds.length > 0 && !draft.value && (revisions.get(key) ?? 0) === snapshot?.revision
+  const same = shown && (stamp !== null ? stampOf(owner) === stamp
+    : !!snapshot?.quickIds?.length && !draft.value && (revisions.get(key) ?? 0) === snapshot.revision)
+  if (quickPresses && (same || !shown || !draft.value)) quick.consume(quick.items.value, quickPresses)
   if (!same) return false
   draft.value = ''
   stamps.set(key, null)
-  quick.consume(quickSent)
   void nextTick(autoGrow)
   return true
 }
