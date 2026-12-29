@@ -123,6 +123,41 @@ def short_flow_guard_wait(monkeypatch):
 
 
 @pytest.fixture
+def before_conversion_guard(monkeypatch):
+    """``before_conversion_guard(step)``: ``step()`` runs once when the next R <-> B conversion has passed the checks of
+    its route and is about to take its guard, as another request that commits right there does."""
+    from flowgate.flow.card.document_edit.bridges import generated
+
+    steps, convert = [], generated.flow_guard.run_in_document_guard
+
+    def guarded(*args, **kwargs):
+        if steps:
+            steps.pop()()
+        return convert(*args, **kwargs)
+
+    monkeypatch.setattr(generated.flow_guard, "run_in_document_guard", guarded)
+    return steps.append
+
+
+@pytest.fixture
+def fail_root_binding_move(monkeypatch):
+    """``fail_root_binding_move()``: the next move of a Flow's root binding to a converted root is written and then
+    fails."""
+    from flowgate.flow.graph.store import assignment_store
+
+    move, failures = assignment_store.move_root_binding, []
+
+    def moved(*args):
+        count = move(*args)
+        if failures:
+            raise failures.pop()
+        return count
+
+    monkeypatch.setattr(assignment_store, "move_root_binding", moved)
+    return lambda: failures.append(RuntimeError("binding store down"))
+
+
+@pytest.fixture
 def unreadable_start_document(monkeypatch):
     from flowgate.flow.graph.engine.nodes import ai_node_starter
 

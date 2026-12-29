@@ -2,7 +2,7 @@
 import pytest
 
 from testkit import seed
-from testkit.seed import delivery_gate
+from testkit.seed import flow_card, flow_graph
 
 
 @pytest.fixture
@@ -79,12 +79,16 @@ def test_a_pristine_root_converts_from_r_to_b(client, root):
     assert response.json()["data"]["type_code"] == "B"
 
 
-def test_converting_the_root_of_a_graph_owned_flow_is_refused(client, flow, admin_user):
-    keys = delivery_gate.gate_flow(flow, admin_user)
+def test_the_root_of_a_graph_owned_flow_converts_by_succession(client, flow, admin_user, storage_root):
+    old = flow_card.standalone_document(flow, admin_user, title="Requirement", type_code="R")["doc_id"]
+    flow_graph.linear(flow, admin_user)
 
-    response = client.patch(f"/api/v1/documents/{keys['root_doc']}/root-type", json={"new_type": "B"})
+    response = client.patch(f"/api/v1/documents/{old}/root-type", json={"new_type": "B"})
 
-    assert response.status_code == 409 and response.json()["error"] == "flow_owned_by_graph"
+    assert response.status_code == 200, response.json()
+    new = response.json()["data"]
+    assert new["type_code"] == "B" and response.json()["conversion"]["mode"] == "succession"
+    assert flow_card.document(old)["superseded_by"] == new["doc_id"]
 
 
 def test_converting_a_document_that_is_not_a_root_is_refused(client, document):

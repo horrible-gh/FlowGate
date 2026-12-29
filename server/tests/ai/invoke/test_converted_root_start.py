@@ -106,7 +106,7 @@ def test_the_live_root_starts_right_after_the_refusal(client, body, flow, root, 
 @pytest.fixture
 def waiting_execution(client, flow, admin_user, root, child, provider, ai_starts):  # noqa: F811
     """The AI execution the first card of a running Graph asked for; no start has taken it (``ai_starts`` launches
-    nothing). ``root`` was converted before the Graph was confirmed: a confirmed Flow refuses a conversion."""
+    nothing). ``root`` was converted before the Graph was confirmed: a running Flow refuses a conversion."""
     from flowgate.flow.graph.run.execution import scheduling
 
     convert(client, root)

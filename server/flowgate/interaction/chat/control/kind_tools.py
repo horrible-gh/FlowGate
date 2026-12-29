@@ -4,7 +4,7 @@
 start card document between R (requirement) and B (bug) through the same path as the Inspector's 「Requirement ▾」 badge
 (``PATCH /api/v1/documents/{doc_id}/root-type``): ``v01_contact.guarded_root_conversion`` around
 ``roots.conversion.execute_root_conversion``. Only the kind changes (the document id follows its type code, the body
-stays); a refusal (``flow_owned_by_graph`` after the Flow was confirmed, ``decision_taken``, ``group_ai_running``
+stays); a refusal (``flow_ai_running`` while a confirmed Flow works, ``decision_taken``, ``group_ai_running``
 ...) is answered with its own code and nothing changes.
 
 Execute, edit and edit-once chats may convert; a reading-mode chat is refused (403 ``chat_read_mode_forbidden``) and
@@ -186,7 +186,7 @@ def change(caller, body) -> dict:
             raise
         raise refused from exc
     if hasattr(result, "status_code") and hasattr(result, "body") and not isinstance(result, dict):
-        payload = json.loads(result.body)       # the v0.1 contact's flat 409 (flow_owned_by_graph ...)
+        payload = json.loads(result.body)       # the v0.1 contact's flat 409 (flow_ownership_conflict)
         code = payload.pop("error", None) or "root_conversion_refused"
         raise GraphApiError(result.status_code, code, payload, message=payload.get("detail") or code)
     data = (result or {}).get("data") or {}

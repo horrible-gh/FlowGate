@@ -27,6 +27,11 @@ DETAILS = {
     "attachment_copy_mismatch": "An attachment could not be copied intact; nothing was changed. Try again.",
     "draft_version_conflict": "The Flow draft changed during the conversion; nothing was changed. Try again.",
     "transaction_required": "The conversion must run inside one transaction; nothing was changed.",
+    "root_not_start_card": "Only the start card can change its kind.",
+    "flow_ai_running": "AI is running.",
+    "flow_test_running": "A test is running.",
+    "flow_merging": "A merge is in progress.",
+    "flow_question_open": "A question is waiting for an answer.",
 }
 READ_ERROR_DETAIL = (
     "The root body cannot be read, so it cannot be converted; fix file permissions or encoding first.")

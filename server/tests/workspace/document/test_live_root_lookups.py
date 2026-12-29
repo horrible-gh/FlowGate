@@ -1,13 +1,15 @@
 """After a kind change (R <-> B) hands a Flow's root over to a new document, every lookup of the root takes the new one:
-the attachment owner, the root of a rework and the document a final approval completes. Without a kind change the root
-stays the one it was, cancelled or replaced on its card line."""
+the attachment owner, the root of a rework, the document a final approval completes and whether the Flow is over.
+Without a kind change the root stays the one it was, cancelled or replaced on its card line."""
 import pytest
 
 from flowgate.flow.workflow.decision import rework
 from flowgate.workspace.document.attachments.requests import service as attachment_requests
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.document.repository import documents
-from testkit.seed import flow_workflow
+from flowgate.workspace.document.workflow.process_group_tree import get_hidden_group_tree
+from flowgate.workspace.question import q
+from testkit.seed import flow_card, flow_workflow
 
 
 @pytest.fixture(params=[("R", "B"), ("B", "R")], ids=["requirement-to-bug", "bug-to-requirement"])
@@ -152,3 +154,20 @@ def test_a_completed_old_root_does_not_complete_the_flow(flow, roots):
     flow_workflow.set_review_status(roots["live"], "wf_done")
 
     assert documents.group_root_wf_done(flow_id) is True and documents.groups_root_wf_done([flow_id]) == {flow_id}
+
+
+def test_a_flow_reopened_after_the_change_is_back_in_the_tree_and_the_open_questions(flow, admin_user, roots, step):
+    flow_id, project_id = flow["group_id"], flow["project_id"]
+    flow_card.question(step["doc_id"], admin_user)
+
+    def shown():
+        return (flow_id not in documents.get_terminal_group_ids(project_id),
+                flow_id in {node["id"] for node in get_hidden_group_tree(project_id)["nodes"]},
+                [item["doc_id"] for item in q.list_open_items(project_id=project_id)] == [step["doc_id"]])
+
+    flow_workflow.set_review_status(roots["old"], "wf_done")
+    flow_workflow.set_review_status(roots["live"], "wf_done")
+    completed = shown()
+    flow_workflow.set_review_status(roots["live"], "wf_in_progress")
+
+    assert (completed, shown()) == ((False, False, False), (True, True, True))
