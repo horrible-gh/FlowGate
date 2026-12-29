@@ -6,6 +6,7 @@ import {
   kindSwitchFailureKey,
   kindSwitchRefreshesFlow,
   kindSwitchTarget,
+  kindSwitchWaits,
   type KindSwitchFailureKind,
   type KindSwitchInput,
 } from '@/features/designer/inspector/features/kindSwitch/kindSwitchModel'
@@ -36,14 +37,14 @@ describe('the switch is a change operation', () => {
   })
 })
 
-describe('shown on an unassigned requirement or bug root only', () => {
+describe('shown on the requirement or bug root of an unassigned or a Graph Flow', () => {
   const ownershipRows: readonly [string, string | null, string, object][] = [
     ['unassigned R', 'unassigned', 'R', ON],
     ['unassigned B', 'unassigned', 'B', ON],
     ['sequence R (the converter always refuses a sequence)', 'v01', 'R', HIDDEN],
     ['sequence B', 'v01', 'B', HIDDEN],
-    ['graph R (the server contact refuses it)', 'graph', 'R', HIDDEN],
-    ['graph B', 'graph', 'B', HIDDEN],
+    ['graph R (a confirmed or running Flow)', 'graph', 'R', ON],
+    ['graph B', 'graph', 'B', ON],
     ['conflict R', 'conflict', 'R', HIDDEN],
     ['no ownership', null, 'R', HIDDEN],
     ['an unknown ownership key', 'future_engine', 'R', HIDDEN],
@@ -56,8 +57,13 @@ describe('shown on an unassigned requirement or bug root only', () => {
     const types = cardKind === 'other' ? ['M', null] : INSPECTOR_CARD_DOC_TYPES[cardKind as Exclude<InspectorCardKind, 'other'>]
     return types.map((docType) => [cardKind, docType] as const)
   })
-  it.each(cardRows)('a %s card (%s) on an unassigned Flow has no switch', (cardKind, docType) => {
+  it.each(cardRows)('a %s card (%s) has no switch', (cardKind, docType) => {
     expect(at({ cardKind, docType })).toEqual(HIDDEN)
+    expect(at({ cardKind, docType, ownership: 'graph' })).toEqual(HIDDEN)
+  })
+
+  it('hides the switch of a document the server judges not to be the start card', () => {
+    expect(at({ ownership: 'graph', refusal: 'invalid' })).toEqual(HIDDEN)
   })
 
   it.each([
@@ -75,9 +81,12 @@ describe('shown on an unassigned requirement or bug root only', () => {
 
 describe('read-only required rows', () => {
   it.each([
-    // The switch left the "shown disabled" list on a Graph Flow: hidden in both views.
-    ['graph × revision (readOnly revision)', { ownership: 'graph', readOnly: 'revision' }, HIDDEN],
-    ['graph × draft (readOnly null)', { ownership: 'graph', readOnly: null }, HIDDEN],
+    // A revision view is open while it shows the Flow's latest revision, and locked on a past one.
+    ['graph × latest revision view', { ownership: 'graph', readOnly: 'revision', viewsLatest: true }, ON],
+    ['graph × past revision view', { ownership: 'graph', readOnly: 'revision', viewsLatest: false }, OFF('reason.read_only_revision')],
+    ['graph × revision not known to be the latest', { ownership: 'graph', readOnly: 'revision' }, OFF('reason.read_only_revision')],
+    ['graph × draft (readOnly null)', { ownership: 'graph', readOnly: null, viewsLatest: true }, ON],
+    ['graph × archived, latest revision', { ownership: 'graph', readOnly: 'archived', viewsLatest: true }, OFF('reason.read_only_archived')],
     ['conflict (readOnly conflict)', { ownership: 'conflict', readOnly: 'conflict' }, HIDDEN],
     ['conflict × revision', { ownership: 'conflict', readOnly: 'conflict' }, HIDDEN],
     // Where the switch is shown, a read-only view disables it with the shared reason keys.
@@ -112,6 +121,10 @@ describe('one disabled reason, in a fixed order', () => {
     expect(kindSwitchAvailability(input('superseded')).switch).toEqual({ visible: true, enabled: false, reason: 'failure.superseded' })
     expect(kindSwitchAvailability({ ...input('superseded'), groupDisposed: true }).switch.reason).toBe('reason.disposed')
     expect(kindSwitchAvailability(input(null)).switch).toEqual({ visible: true, enabled: true, reason: null })
+  })
+
+  it.each(['running', 'test_running', 'merging', 'question_open'] as const)('locks a confirmed Flow while the server judges %s', (refusal) => {
+    expect(at({ ownership: 'graph', readOnly: 'revision', viewsLatest: true, refusal })).toEqual(OFF(`failure.${refusal}`))
   })
 })
 
@@ -156,7 +169,8 @@ describe('the kind a root switches to', () => {
 })
 
 const FAILURES: readonly KindSwitchFailureKind[] = [
-  'graph', 'ownership_conflict', 'decided', 'children', 'collision', 'disposed', 'running', 'conflict', 'invalid', 'forbidden', 'not_found', 'network', 'other',
+  'graph', 'ownership_conflict', 'decided', 'children', 'collision', 'disposed', 'running', 'test_running', 'merging', 'question_open',
+  'conflict', 'invalid', 'forbidden', 'not_found', 'network', 'other',
 ]
 
 describe('refusals', () => {
@@ -174,12 +188,19 @@ describe('refusals', () => {
     ['not_found', true],
     ['disposed', false],
     ['running', false],
+    ['test_running', false],
+    ['merging', false],
+    ['question_open', false],
     ['invalid', false],
     ['forbidden', false],
     ['network', false],
     ['other', false],
   ] as const)('%s reads the Canvas again: %s', (kind, refresh) => {
     expect(kindSwitchRefreshesFlow(kind)).toBe(refresh)
+  })
+
+  it('tells the refusals that hold only while work goes on from the others', () => {
+    expect(FAILURES.filter(kindSwitchWaits)).toEqual(['running', 'test_running', 'merging', 'question_open'])
   })
 
   it('reads the Canvas again for a superseded root only among the body, identity and attachment refusals', () => {

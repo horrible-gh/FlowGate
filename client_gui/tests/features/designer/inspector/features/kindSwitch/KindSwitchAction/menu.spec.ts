@@ -51,7 +51,7 @@ describe('the kind badge and its menu', () => {
     await settle(2)
     expect(menuItem('B')).not.toBeNull()
 
-    await screen.wrapper.setProps({ target: { ...TARGET_R, viewMode: 'revision', readOnly: 'revision' } })
+    await screen.wrapper.setProps({ target: { ...TARGET_R, viewMode: 'revision', readOnly: 'revision', viewsLatest: false } })
     await settle(2)
 
     expect(menuItem('B')).toBeNull()
@@ -65,10 +65,11 @@ describe('the kind badge and its menu', () => {
     expect(screen.openButton().text()).toBe('요구사항 ▾')
     expect(screen.openButton().attributes('data-to')).toBe('B')
     expect(screen.openButton().attributes('disabled')).toBeUndefined()
-    expect(screen.openButton().attributes('title')).toBe('종류 전환: 그룹의 첫 실행 전까지')
+    expect(screen.openButton().attributes('title')).toBe('종류 전환')
 
     await screen.openButton().trigger('click')
     await settle(2)
+    expect(document.body.querySelector('[data-test="kind-switch-menu"] p')?.textContent).toBe('종류')
     expect(menuItem('R')?.getAttribute('aria-checked')).toBe('true')
     expect(menuItem('B')?.textContent?.trim()).toBe('🐞버그')
     // Picking the kind it already has asks nothing.

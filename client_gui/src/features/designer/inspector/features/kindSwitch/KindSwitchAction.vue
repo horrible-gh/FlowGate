@@ -1,15 +1,14 @@
 <template>
-  <!-- the R↔B kind switch (kind switch row): on an unassigned
-       Flow's requirement / bug root, the root turns into the other kind (the doc_id
-       changes; no confirmation since 0070, below). A thin container: useKindSwitch reads and calls, kindSwitchModel decides what is shown
+  <!-- the R↔B kind switch (kind switch row): on the requirement / bug root of an unassigned, a confirmed or a
+       running Flow, the root turns into the other kind (the doc_id
+       changes; no confirmation, below). A thin container: useKindSwitch reads and calls, kindSwitchModel decides what is shown
        and usable. A refused switch shows why and the state is read again.
        drawn as the v7 header type badge ▾ (0035 insp.js kindBadge): the badge
        itself is the trigger, its menu lists 📄 Requirement / 🐞 Bug with ✓ on the current kind, and picking
        the other switches. A switch that is not usable now shows the locked badge with the
        reason as its hover text (v7 `.kind-badge.locked`).
        the server judges the switch (a number swap or a succession); a refused
-       judgement locks the badge with its reason. The link of a succeeded document to the document it came from
-       ("Previous document") is not the switch's: features/kindSwitchOrigin, on every ownership.
+       judgement locks the badge with its reason.
        picking requirement ↔ bug in the menu asks the server at once — no confirmation,
        for a number swap and a succession alike (the same PATCH root-type; the server decides how it runs). The
        pick waits for nothing before the call, so a pick never runs after the Node or this part is gone. -->
@@ -108,7 +107,7 @@ const names = computed(() => ({
   from: from.value ? t(k(`kinds.${from.value}`)) : '',
 }))
 
-/** Hover text of the badge: the disabled reason, else the v7 hint ("종류 전환: 그룹의 첫 실행 전까지"). */
+/** Hover text of the badge: the disabled reason, else what the badge does. */
 const badgeTitle = computed(() => {
   const item = availability.value.switch
   if (!item.enabled && item.reason) return t(k(item.reason))
@@ -164,6 +163,7 @@ function pick(kind: KindSwitchKind, close: () => void) {
 }
 
 .inspector-kind-badge.is-locked {
+  opacity: 0.6;
   cursor: help;
 }
 

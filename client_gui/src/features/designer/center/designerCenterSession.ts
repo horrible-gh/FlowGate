@@ -519,7 +519,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     return false
   }
 
-  const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, runMarks, runStatus, refreshFlow, removeNode })
+  const cards = createCenterCards({ state, source, runControl, readyGraph, isFlowReadOnly, isFlowShownReadOnly, runMarks, runStatus, refreshFlow, removeNode })
   const { canApproveFlow } = cards
   const cardEdit = createCenterCardEdit({ state, source, drafts, readyGraph, runMarks, isFlowReadOnly, refreshFlow, tellTally: cards.tellTally, cardDiscarded: cards.cardDiscarded })
 
@@ -1053,6 +1053,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     approveNode: cards.approveNode,
     cancelGateNode: cards.cancelGateNode,
     cardMenu: cards.cardMenu,
+    setKindSwitch: cards.setKindSwitch,
+    watchCardKind: cards.watchCardKind,
     isSubflowCard: (flowId, nodeId) => subflowRole(readyGraph(flowId)?.nodes.find((node) => node.id === nodeId)) !== null,
     orphanDeletable: cards.orphanDeletable,
     deleteOrphanDocument: cards.deleteOrphanDocument,

@@ -35,7 +35,7 @@ export const B_NODE: FlowGraphNode = {
 export const TARGET_B = targetOf(selectionOf({ ...UNASSIGNED_GRAPH, nodes: [B_NODE] }, B_NODE.id))
 
 /** The same root Node on a Flow of the given ownership and view. */
-export const rootOn = (graph: Pick<FlowGraph, 'ownership' | 'viewMode'>, node: FlowGraphNode = UNASSIGNED_REQ_NODE) =>
+export const rootOn = (graph: Pick<FlowGraph, 'ownership' | 'viewMode' | 'viewRevisionNo' | 'latestRevisionNo'>, node: FlowGraphNode = UNASSIGNED_REQ_NODE) =>
   selectionOf({ ...UNASSIGNED_GRAPH, ...graph, nodes: [node] }, node.id)
 
 /** The B root on a Flow of the given ownership and view. */

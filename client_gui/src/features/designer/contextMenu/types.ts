@@ -40,8 +40,8 @@ export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** the card's existing run menu (Set / release Hold, Revert) shown inside the card
  * menu, so one menu stays open on a card. Not part of the mockup's 40; they keep their own rules and path. */
-// Discard… / Undo discard (node.run.discard / node.run.discardCancel) go the same way.
-export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine', 'node.run.discard', 'node.run.discardCancel'] as const
+// Discard… / Undo discard (node.run.discard / node.run.discardCancel) and the start card's kind switch go the same way.
+export const CARD_RUN_COMMANDS = ['node.run.switchToBug', 'node.run.switchToRequirement', 'node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine', 'node.run.discard', 'node.run.discardCancel'] as const
 export type CardRunCommand = typeof CARD_RUN_COMMANDS[number]
 export type MenuItemCommand = MenuCommand | CardRunCommand
 export type ConnectedCommands = ReadonlySet<MenuItemCommand> | readonly MenuItemCommand[]

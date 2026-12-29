@@ -19,10 +19,14 @@
 //   Canvas card delete, with its rule (`deletable`: no edit lock, an editable draft, the card's definition). a
 //   running / paused run does not lock Delete (`deleteLock`). Delete joins the cards around it, so it waits
 //   (`links_first`) while several cards are on both sides (`linksAmbiguous`).
+// - Switch to Bug / Requirement: the first item, on the start card. Whether it is offered, waits and why is not decided
+//   here: `kindSwitch` is what the Inspector's kind badge has for the card now (FlowCardKindSwitch, lent by the Shell),
+//   whatever else the menu offers for it.
+import type { FlowGraphSelection } from '../graph/flowGraph'
 import type { FlowRunInfo } from '../graph/flowGraphSource'
 import type { FlowEditLock } from './flowRunLock'
 
-export type FlowCardMenuKey = 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel' | 'delete'
+export type FlowCardMenuKey = 'switch_to_bug' | 'switch_to_requirement' | 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel' | 'delete'
 
 /** Why an item waits: the run locks it, its status is not confirmed, the card is done, the run is not idle, busy. */
 export type FlowCardMenuReason = 'run_locked' | 'run_unknown' | 'done_node' | 'run_not_idle' | 'busy' | 'links_first'
@@ -32,8 +36,26 @@ export interface FlowCardMenuItem {
   readonly disabled: boolean
   /** Why it is disabled, or null. */
   readonly reason: FlowCardMenuReason | null
+  /** The message key of a reason that is not the menu's own (the kind switch's), or null / absent. */
+  readonly reasonKey?: string | null
   /** A change the user should read twice (Rewind, Discard…). */
   readonly danger: boolean
+}
+
+/** The kind the card switches to, and the message key of why it cannot now (null: it can). */
+export interface FlowCardKindSwitchOffer {
+  readonly to: 'R' | 'B'
+  readonly reasonKey: string | null
+}
+
+/** The start card's kind switch as the Inspector's kind badge has it: its rule, its reads and its call. */
+export interface FlowCardKindSwitch {
+  /** The card whose menu is open, read live (null: none); its state is read while it is watched. */
+  watch(card: (() => FlowGraphSelection | null) | null): void
+  /** What the watched card is offered now, or null (not a card that switches). */
+  offer(): FlowCardKindSwitchOffer | null
+  /** Switches the watched card to the other kind, at once. */
+  run(): void
 }
 
 export interface FlowCardMenuInput {
@@ -67,6 +89,8 @@ export interface FlowCardMenuInput {
   readonly deleteLock?: FlowEditLock
   /** several cards before and after the discarded card (edit/cardRemoval.ts `joinAmbiguous`): its arrows come first. */
   readonly linksAmbiguous?: boolean
+  /** the card's kind switch as the kind badge has it; null / absent: none. */
+  readonly kindSwitch?: FlowCardKindSwitchOffer | null
 }
 
 export const DONE_NODE_STATUS = 'done'
@@ -78,6 +102,18 @@ const item = (key: FlowCardMenuKey, reason: FlowCardMenuReason | null, danger = 
   danger,
 })
 
+/** The kind switch item of an offer (none: no item). */
+export function kindSwitchItems(offer: FlowCardKindSwitchOffer | null | undefined): FlowCardMenuItem[] {
+  if (!offer) return []
+  return [{
+    key: offer.to === 'B' ? 'switch_to_bug' : 'switch_to_requirement',
+    disabled: offer.reasonKey !== null,
+    reason: null,
+    reasonKey: offer.reasonKey,
+    danger: false,
+  }]
+}
+
 function holdLockReason(input: FlowCardMenuInput): FlowCardMenuReason | null {
   if (input.run?.status === 'stopping') return 'run_locked'
   return input.lock === 'unknown' ? 'run_unknown' : null
@@ -85,16 +121,16 @@ function holdLockReason(input: FlowCardMenuInput): FlowCardMenuReason | null {
 
 /** The card's menu items in their order (empty: the card has no menu). */
 export function flowCardMenu(input: FlowCardMenuInput): FlowCardMenuItem[] {
-  const items: FlowCardMenuItem[] = []
+  const items: FlowCardMenuItem[] = kindSwitchItems(input.kindSwitch)
   const done = input.nodeStatus === DONE_NODE_STATUS
   const busy = input.busy ? 'busy' : null
   const graphCard = input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict'
   if (input.discarded === true) {
-    if (!input.canDiscard || !graphCard) return []
+    if (!input.canDiscard || !graphCard) return items
     const lock = input.deleteLock !== undefined ? input.deleteLock : input.lock
     const locked = lock !== null || input.deletable !== true
     const reason = !locked && input.linksAmbiguous === true ? 'links_first' : null
-    return [item('discard_cancel', busy), { key: 'delete', disabled: locked || reason !== null, reason, danger: true }]
+    return [...items, item('discard_cancel', busy), { key: 'delete', disabled: locked || reason !== null, reason, danger: true }]
   }
   if (input.canHold && input.stored && input.ownership !== 'v01' && input.ownership !== 'conflict') {
     const locked = holdLockReason(input) ?? busy
