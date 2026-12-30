@@ -187,7 +187,8 @@ def test_human_question_is_announced_to_the_person_who_asked(client, document, a
 
     ask(client, document["doc_id"], "Which release carries the fix?")
 
-    assert EventType.QNA_Q_REGISTERED in event_sink.types()
+    announced = [event for event in event_sink.drain() if event.event_type == EventType.QNA_Q_REGISTERED]
+    assert [(event.group_id, event.doc_id) for event in announced] == [(document["group_id"], document["doc_id"])]
 
 
 def test_worker_token_for_another_document_is_refused(api_client, flow, document, admin_user):
