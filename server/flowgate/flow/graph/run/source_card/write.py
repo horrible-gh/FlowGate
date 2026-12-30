@@ -2,8 +2,9 @@
 run, its finished attempt and its ledger row, together or not at all.
 
 A person may be editing the draft. That draft is never confirmed here: the revision is made from the latest confirmed
-one with only this card put in, and the same card is put into the draft, whose own changes stay unconfirmed. The run
-adopts the revision and the card is done in the same guard, so no next card opens and no AI starts.
+one with only this card put in, and the same card is put into the draft, whose own changes stay unconfirmed. Where the
+card is drawn is stored with it (``layout``). The run adopts the revision and the card is done in the same guard, so no
+next card opens and no AI starts.
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ from flowgate.flow.graph.ports import card_document_ports, card_settings_ports
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
 from flowgate.flow.graph.run import discard, editing, revision
 from flowgate.flow.graph.run.execution import settle
-from flowgate.flow.graph.run.source_card import pending, placement
+from flowgate.flow.graph.run.source_card import layout, pending, placement
 from flowgate.flow.graph.store import assignment_store, definition_store, layout_store, line_store, run_store
 from flowgate.flow.graph.time_machine.operation import require_no_operation
 
@@ -150,9 +151,12 @@ def _put_in(group: dict, card: Card, jobs: list) -> Optional[Written]:
     node = {"node_key": key, "node_type": "document", "doc_type": "T", "palette_item_id": card.kind, "label": card.label,
             "assignee_kind": None, "assignee_user_id": None, "assignee_provider_id": None}
     ids = (EDGE_ID_PREFIX + _digest(card.job_id, "in"), EDGE_ID_PREFIX + _digest(card.job_id, "out"))
+    drawn = layout.read(flow_id)
     number = store_definition(group, record, latest, lambda nodes, edges, known: placement.splice(
         nodes, edges, place, node, *ids, known=known), card.actor)
     _follow_mainline(flow_id, place, key, card.actor)
+    ended = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] == "done"} if run else set()
+    layout.save_card(flow_id, card.actor, drawn, place, key, bound, placement.with_subflows(record, ended))
     if own.state == "unassigned":
         _take_ownership(group, number, root, card.actor)
     card_numbers.assign(flow_id, ([root.node["node_key"]] if root else []) + [key])
