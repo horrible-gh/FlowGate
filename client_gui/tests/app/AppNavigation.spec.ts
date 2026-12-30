@@ -123,7 +123,7 @@ describe('the Sidebar navigation of the app shell', () => {
     expect(wrapper.get('.gui-not-found').text()).toContain('/app/projectsx')
   })
 
-  it('opens the first help page in a new tab from the help entry, and shows the version block', async () => {
+  it('opens the first help page of the shown language in a new tab from the help entry, and shows the version block', async () => {
     apiFake.on('GET /api/v1/system/help', apiFake.ok({ base_url: '/help/' }))
     const { wrapper } = await openShellAt('/')
     const opened = windowOpenCapture()
@@ -133,6 +133,13 @@ describe('the Sidebar navigation of the app shell', () => {
     expect(help.find('[data-icon="external"]').exists()).toBe(true)
     await help.trigger('click')
     await waitUntil(() => opened.windows[0]?.location.href === `${window.location.origin}/help/ko/`)
+    // The app was loaded again for this test, so its language is the one of the module loaded now.
+    const { default: i18n } = await import('@shared/i18n')
+    i18n.global.locale.value = 'ja'
+    await help.trigger('click')
+    await waitUntil(() => opened.windows[1]?.location.href === `${window.location.origin}/help/ja/`)
+    i18n.global.locale.value = 'ko'
+    await settle()
     expect(wrapper.get('.gui-version').text()).toBe('FlowGate v0.2Build test-build')
   })
 })

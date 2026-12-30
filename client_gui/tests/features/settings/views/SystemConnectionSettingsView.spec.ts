@@ -1,5 +1,6 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
+import i18n from '@shared/i18n'
 import SystemConnectionSettingsView from '@/features/settings/views/SystemConnectionSettingsView.vue'
 import { clipboardFake } from '@testkit/browser/clipboardFake'
 import { downloadCapture } from '@testkit/browser/downloadCapture'
@@ -99,6 +100,16 @@ describe('the help address', () => {
     expect(openButton(w).attributes('disabled')).toBeUndefined()
     await openButton(w).trigger('click')
     expect(opened.calls).toEqual([{ url: 'https://example.com/docs/help/ko/', target: '_blank', features: 'noopener,noreferrer' }])
+  })
+
+  it('opens the first page in the language shown at the click', async () => {
+    const opened = windowOpenCapture()
+    const w = await open({ help_location: 'external', help_url: 'https://example.com/help/' })
+    for (const language of ['en', 'ja'] as const) {
+      i18n.global.locale.value = language
+      await openButton(w).trigger('click')
+    }
+    expect(opened.calls.map((call) => call.url)).toEqual(['https://example.com/help/en/', 'https://example.com/help/ja/'])
   })
 
   it.each(['javascript:alert(1)', 'ftp://example.com/help/', 'example.com/help', 'https://'])('does not save %s', async (value) => {

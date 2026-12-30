@@ -1,0 +1,330 @@
+{
+  "fixed_urls" : {
+    "home" : "en/",
+    "shortcuts" : "en/shortcuts/",
+    "tutorial" : "en/tutorial/"
+  },
+  "home" : {
+    "file" : "index.md",
+    "title" : "FlowGate Help",
+    "url" : "en/"
+  },
+  "language" : "en",
+  "sections" : [
+    {
+      "id" : "tutorial",
+      "pages" : [
+        {
+          "file" : "tutorial.md",
+          "title" : "Tutorial: from start to merge",
+          "url" : "en/tutorial/"
+        }
+      ],
+      "title" : "Tutorial"
+    },
+    {
+      "id" : "start",
+      "pages" : [
+        {
+          "file" : "start/overview.md",
+          "title" : "What FlowGate does",
+          "url" : "en/start/overview/"
+        },
+        {
+          "file" : "start/screen.md",
+          "title" : "Screen layout",
+          "url" : "en/start/screen/"
+        },
+        {
+          "file" : "start/designer-menu.md",
+          "title" : "Designer menu and toolbar",
+          "url" : "en/start/designer-menu/"
+        },
+        {
+          "file" : "start/project-flow.md",
+          "title" : "Create projects, groups and Flows",
+          "url" : "en/start/project-flow/"
+        },
+        {
+          "file" : "start/login.md",
+          "title" : "Sign-in and account",
+          "url" : "en/start/login/"
+        },
+        {
+          "file" : "start/mobile.md",
+          "title" : "Use FlowGate on a phone",
+          "url" : "en/start/mobile/"
+        },
+        {
+          "file" : "start/terms.md",
+          "title" : "Terms",
+          "url" : "en/start/terms/"
+        }
+      ],
+      "title" : "Getting started"
+    },
+    {
+      "id" : "chat",
+      "pages" : [
+        {
+          "file" : "chat/basics.md",
+          "title" : "Start a chat",
+          "url" : "en/chat/basics/"
+        },
+        {
+          "file" : "chat/send.md",
+          "title" : "Choose an AI and send",
+          "url" : "en/chat/send/"
+        },
+        {
+          "file" : "chat/modes.md",
+          "title" : "Read, Execute and Edit modes",
+          "url" : "en/chat/modes/"
+        },
+        {
+          "file" : "chat/messages.md",
+          "title" : "Work with messages",
+          "url" : "en/chat/messages/"
+        },
+        {
+          "file" : "chat/attach.md",
+          "title" : "Attach files and images",
+          "url" : "en/chat/attach/"
+        },
+        {
+          "file" : "chat/quick-messages.md",
+          "title" : "Quick messages",
+          "url" : "en/chat/quick-messages/"
+        },
+        {
+          "file" : "chat/voice.md",
+          "title" : "Voice input",
+          "url" : "en/chat/voice/"
+        },
+        {
+          "file" : "chat/settings.md",
+          "title" : "Chat settings",
+          "url" : "en/chat/settings/"
+        }
+      ],
+      "title" : "Chat"
+    },
+    {
+      "id" : "cards",
+      "pages" : [
+        {
+          "file" : "cards/kinds.md",
+          "title" : "Card kinds",
+          "url" : "en/cards/kinds/"
+        },
+        {
+          "file" : "cards/place-connect.md",
+          "title" : "Place and connect cards",
+          "url" : "en/cards/place-connect/"
+        },
+        {
+          "file" : "cards/canvas.md",
+          "title" : "Move cards and view the canvas",
+          "url" : "en/cards/canvas/"
+        },
+        {
+          "file" : "cards/delete-discard.md",
+          "title" : "Delete, discard and Hold",
+          "url" : "en/cards/delete-discard/"
+        },
+        {
+          "file" : "cards/parallel-join.md",
+          "title" : "Parallel lines and joins",
+          "url" : "en/cards/parallel-join/"
+        },
+        {
+          "file" : "cards/subflow.md",
+          "title" : "Subflows",
+          "url" : "en/cards/subflow/"
+        }
+      ],
+      "title" : "Cards and canvas"
+    },
+    {
+      "id" : "run",
+      "pages" : [
+        {
+          "file" : "run/run.md",
+          "title" : "Run a Flow",
+          "url" : "en/run/run/"
+        },
+        {
+          "file" : "run/status.md",
+          "title" : "Read the state of cards and Flows",
+          "url" : "en/run/status/"
+        },
+        {
+          "file" : "run/documents.md",
+          "title" : "View and edit card documents",
+          "url" : "en/run/documents/"
+        },
+        {
+          "file" : "run/qna.md",
+          "title" : "Answer the AI's questions",
+          "url" : "en/run/qna/"
+        },
+        {
+          "file" : "run/review.md",
+          "title" : "AI review",
+          "url" : "en/run/review/"
+        },
+        {
+          "file" : "run/approve.md",
+          "title" : "Confirm cards and approval",
+          "url" : "en/run/approve/"
+        },
+        {
+          "file" : "run/test-card.md",
+          "title" : "Test cards",
+          "url" : "en/run/test-card/"
+        },
+        {
+          "file" : "run/rewind.md",
+          "title" : "Rewind",
+          "url" : "en/run/rewind/"
+        }
+      ],
+      "title" : "Run and check"
+    },
+    {
+      "id" : "git",
+      "pages" : [
+        {
+          "file" : "git/overview.md",
+          "title" : "A tour of the Git screens",
+          "url" : "en/git/overview/"
+        },
+        {
+          "file" : "git/connect.md",
+          "title" : "Connect a repository",
+          "url" : "en/git/connect/"
+        },
+        {
+          "file" : "git/commit-sync.md",
+          "title" : "Commit, update and push",
+          "url" : "en/git/commit-sync/"
+        },
+        {
+          "file" : "git/merge.md",
+          "title" : "Merge after approval",
+          "url" : "en/git/merge/"
+        },
+        {
+          "file" : "git/conflict.md",
+          "title" : "Resolve conflicts",
+          "url" : "en/git/conflict/"
+        },
+        {
+          "file" : "git/push-failed.md",
+          "title" : "When a push is rejected",
+          "url" : "en/git/push-failed/"
+        },
+        {
+          "file" : "git/station.md",
+          "title" : "Git station",
+          "url" : "en/git/station/"
+        }
+      ],
+      "title" : "Git"
+    },
+    {
+      "id" : "ai",
+      "pages" : [
+        {
+          "file" : "ai/overview.md",
+          "title" : "A tour of the AI settings screens",
+          "url" : "en/ai/overview/"
+        },
+        {
+          "file" : "ai/connections.md",
+          "title" : "Add an AI connection and check that it runs",
+          "url" : "en/ai/connections/"
+        },
+        {
+          "file" : "ai/agents.md",
+          "title" : "Agents",
+          "url" : "en/ai/agents/"
+        },
+        {
+          "file" : "ai/tools.md",
+          "title" : "Install and sign in to tools",
+          "url" : "en/ai/tools/"
+        },
+        {
+          "file" : "ai/roles.md",
+          "title" : "Choose the instruction, execution and review AIs",
+          "url" : "en/ai/roles/"
+        },
+        {
+          "file" : "ai/groups.md",
+          "title" : "AI groups and new card defaults",
+          "url" : "en/ai/groups/"
+        }
+      ],
+      "title" : "AI settings"
+    },
+    {
+      "id" : "shortcuts",
+      "pages" : [
+        {
+          "file" : "shortcuts.md",
+          "title" : "Keyboard shortcuts",
+          "url" : "en/shortcuts/"
+        }
+      ],
+      "title" : "Keyboard shortcuts"
+    },
+    {
+      "id" : "trouble",
+      "pages" : [
+        {
+          "file" : "trouble/install-login.md",
+          "title" : "Right after installation, and when you cannot sign in",
+          "url" : "en/trouble/install-login/"
+        },
+        {
+          "file" : "trouble/chat.md",
+          "title" : "When chat does not answer or the mode does not change",
+          "url" : "en/trouble/chat/"
+        },
+        {
+          "file" : "trouble/canvas.md",
+          "title" : "When you cannot create or edit projects, Flows or cards",
+          "url" : "en/trouble/canvas/"
+        },
+        {
+          "file" : "trouble/run.md",
+          "title" : "When a run does not start or stops",
+          "url" : "en/trouble/run/"
+        },
+        {
+          "file" : "trouble/review-approve.md",
+          "title" : "When documents, reviews or approvals are blocked",
+          "url" : "en/trouble/review-approve/"
+        },
+        {
+          "file" : "trouble/ai.md",
+          "title" : "When an AI is not connected or cannot be used",
+          "url" : "en/trouble/ai/"
+        },
+        {
+          "file" : "trouble/git.md",
+          "title" : "When Git connections or Git work are blocked",
+          "url" : "en/trouble/git/"
+        },
+        {
+          "file" : "trouble/merge.md",
+          "title" : "When a merge, conflict or publish is blocked",
+          "url" : "en/trouble/merge/"
+        }
+      ],
+      "title" : "Troubleshooting"
+    }
+  ],
+  "title" : "FlowGate Help"
+}
