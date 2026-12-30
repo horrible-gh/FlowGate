@@ -5,6 +5,7 @@ import { escapeHtml, plainText } from './markdown.mjs'
 const ICONS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
+  language: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   start: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
@@ -25,14 +26,29 @@ export function relativeUrl(from, to) {
 
 /**
  * The pages of one language.
- * @param site `{ toc, ui, version, searchUrl }`; every page of `toc` carries its `section`
+ * @param site `{ toc, ui, version, searchUrl, languages }`; every page of `toc` carries its `section`, and `languages`
+ *   are all languages of the site: `{ language, name, homeUrl, urls }`
  */
-export function createPages({ toc, ui, version, searchUrl }) {
+export function createPages({ toc, ui, version, searchUrl, languages }) {
   const pages = toc.sections.flatMap((section) => section.pages)
 
   const searchBox = (from, className) =>
     `<form class="${className}" action="${relativeUrl(from, searchUrl)}" role="search">${icon('search')}<input name="q" type="search" placeholder="${
       escapeHtml(ui.search)}" aria-label="${escapeHtml(ui.searchLabel)}"></form>`
+
+  /** Leads to the same page in the other languages, or to their start page when they lack it. */
+  const languageMenu = (from) => {
+    if (languages.length < 2) return ''
+    const links = languages.map(({ language, name, homeUrl, urls }) => {
+      const same = language + from.slice(toc.language.length)
+      const current = language === toc.language ? ' aria-current="true"' : ''
+      return `<a href="${relativeUrl(from, urls.includes(same) ? same : homeUrl)}" lang="${language}" hreflang="${language}"${current}>${
+        escapeHtml(name)}</a>`
+    })
+    const { name } = languages.find(({ language }) => language === toc.language)
+    return `<details class="lg"><summary aria-label="${escapeHtml(`${ui.language}: ${name}`)}">${icon('language')}<span>${
+      escapeHtml(name)}</span></summary><div>${links.join('')}</div></details>`
+  }
 
   const frame = ({ url, title, inside, isHome = false, scripts = [] }) => `<!doctype html>
 <html lang="${toc.language}">
@@ -44,8 +60,8 @@ export function createPages({ toc, ui, version, searchUrl }) {
 </head>
 <body>
 <header class="hd">${isHome ? '' : `<button class="mb" type="button" aria-label="${escapeHtml(ui.contents)}" aria-expanded="false">${icon('menu')}</button>`
-}<a class="brand" href="${relativeUrl(url, toc.home.url)}"><i>FG</i>${escapeHtml(toc.title)}</a><span class="ver">v${escapeHtml(version)}</span>${
-  isHome ? '' : searchBox(url, 'hs')}</header>
+}<a class="brand" href="${relativeUrl(url, toc.home.url)}"><i>FG</i><span>${escapeHtml(toc.title)}</span></a><span class="ver">v${escapeHtml(version)}</span>${
+  isHome ? '' : searchBox(url, 'hs')}${languageMenu(url)}</header>
 ${inside}
 ${[...scripts, 'assets/site.js'].map((path) => `<script src="${relativeUrl(url, path)}"></script>`).join('\n')}
 </body>
