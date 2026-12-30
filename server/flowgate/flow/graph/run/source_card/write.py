@@ -23,12 +23,13 @@ from flowgate.flow.graph.engine.root_start import ensure_start_card
 from flowgate.flow.graph.engine.run import policy_snapshot
 from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.engine.run.apply import emit_node_state, emit_run_status, load_context, read_run_state
+from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import CHAT_WORK_PALETTE_ID, EDGE_ID_PREFIX, NODE_KEY_PREFIX
 from flowgate.flow.graph.model.root_binding import bindable_starts, doc_key, resolve_root
 from flowgate.flow.graph.model.run_policies import policies_of
 from flowgate.flow.graph.ports import card_document_ports, card_settings_ports
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
-from flowgate.flow.graph.run import editing, revision
+from flowgate.flow.graph.run import discard, editing, revision
 from flowgate.flow.graph.run.execution import settle
 from flowgate.flow.graph.run.source_card import pending, placement
 from flowgate.flow.graph.store import assignment_store, definition_store, layout_store, line_store, run_store
@@ -62,7 +63,8 @@ class Written:
 
 
 class LineCardWorking(RuntimeError):
-    """The card goes behind ``node_key``, which is being worked on now: it is put in once that has ended."""
+    """``node_key`` of the first line is being worked on now: the card is put in once that has ended, behind it when it
+    is done then, else in front of it."""
 
     def __init__(self, node_key: str) -> None:
         super().__init__(node_key)
@@ -86,13 +88,37 @@ def node_key_of(job_id: str) -> str:
 
 def put_in(group: dict, card: Card) -> Optional[Written]:
     """The card put into the Flow of ``group``, or its commits gathered into the chat card before it. None: the Flow
-    keeps no cards (an earlier sequence owns it). Anything in the way raises and leaves nothing behind, as a card right
-    before it that is being worked on does (``LineCardWorking``)."""
+    keeps no cards (an earlier sequence owns it). Anything in the way raises and leaves nothing behind, as a card of the
+    first line that is being worked on does (``LineCardWorking``)."""
     jobs: list = []
     written = with_flow_guard(group["group_id"], lambda: _put_in(group, card, jobs))
     for job in jobs:
         job()
     return written
+
+
+def place_of(flow_id: str, record: dict, bound: Optional[str], run: Optional[dict]) -> placement.Place:
+    """Where a card of source changes goes in ``record`` now."""
+    lines = line_service.lines_of(flow_id, record)
+    started = editing.cards_in(flow_id, editing.STARTED, run)
+
+    def only_approval_left(key: str) -> bool:
+        return (key in started and not pending.card_working(flow_id, key)
+                and card_settings_ports.test_results_in(flow_id, key))
+
+    return placement.find(record, lines.edges, lines.mainlines, bound, editing.cards_in(flow_id, ("done",), run),
+                          discard.discarded(flow_id), only_approval_left)
+
+
+def _working_card(flow_id: str, record: dict, bound: Optional[str], run: Optional[dict]) -> Optional[str]:
+    """The first card of the first line that has started, is not done and is being worked on now. A subflow the run did
+    not go into yet has not started."""
+    lines = line_service.lines_of(flow_id, record)
+    started = editing.cards_in(flow_id, editing.STARTED, run)
+    begun = started | subflow.entered(record["nodes"], started)
+    ended = placement.with_subflows(record, editing.cards_in(flow_id, ("done",), run))
+    return next((key for key in placement.first_line(record, lines.edges, lines.mainlines, bound)
+                 if key in begun and key not in ended and pending.card_working(flow_id, key)), None)
 
 
 def _put_in(group: dict, card: Card, jobs: list) -> Optional[Written]:
@@ -113,10 +139,10 @@ def _put_in(group: dict, card: Card, jobs: list) -> Optional[Written]:
     if run is not None and run["status"] not in (run_store.RUNNING, run_store.PAUSED, run_store.IDLE):
         raise GraphApiError(409, "graph_run_locked", {"flow_id": flow_id, "run_id": run["run_id"],
                                                       "status": run["status"]})
-    lines = line_service.lines_of(flow_id, record)
-    place = placement.find(record, lines.edges, lines.mainlines, bound, editing.cards_in(flow_id, editing.STARTED, run))
-    if place.anchor is not None and pending.card_working(flow_id, place.anchor):
-        raise LineCardWorking(place.anchor)
+    working = _working_card(flow_id, record, bound, run)
+    if working is not None:
+        raise LineCardWorking(working)
+    place = place_of(flow_id, record, bound, run)
     gathered = _gather(group, card, run, record, place.anchor)
     if gathered is not None:
         return gathered
