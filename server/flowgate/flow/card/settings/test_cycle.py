@@ -492,6 +492,19 @@ def review_first(doc: Optional[dict]) -> bool:
     return _nothing_to_run(cases, states) and not any(service.left_broken(states[case["case_id"]]) for case in cases)
 
 
+def results_in(flow_id: str, node_key: str) -> bool:
+    """``card_settings_ports.test_results_in``: the card's scenario is as ``review_first`` asks. The source is measured
+    only when every case ended its last run, for the caller holds the Flow guard. Raises as ``every_case_judged``."""
+    from flowgate.delivery.verify.repository import scenario_store  # noqa: PLC0415
+    from flowgate.flow.card.scenario import service  # noqa: PLC0415
+    from flowgate.workspace.document.repository import documents  # noqa: PLC0415
+    scenario = scenario_store.get_scenario_for_card(flow_id, node_key)
+    if scenario is None or any((service.latest_run(case) or {}).get("state") not in ("done", "skipped")
+                               for case in scenario_store.list_cases(scenario["scenario_id"])):
+        return False
+    return review_first(documents.get_by_id(scenario["anchor_doc_id"]))
+
+
 def _nothing_to_run(cases: list[dict], states: dict) -> bool:
     from flowgate.flow.card.scenario import service  # noqa: PLC0415
     return bool(cases) and all(states[case["case_id"]]["run_state"] in ("done", "skipped")

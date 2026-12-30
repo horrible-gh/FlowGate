@@ -52,9 +52,9 @@ def test_each_pull_has_its_own_card_and_one_that_brought_nothing_has_none(client
 
     first, second = source_cards.cards(worktree_flow)
     assert [c["key"] for c in source_cards.line(worktree_flow)] == [
-        work.keys["r"], work.keys["a"], first["key"], second["key"], work.keys["b"]]
+        work.keys["r"], first["key"], second["key"], work.keys["a"], work.keys["b"]]
     assert [source_cards.files(client, worktree_flow, card) for card in (first, second)] == [{"one.txt"}, {"two.txt"}]
-    assert [card["status"] for card in source_cards.line(worktree_flow)] == ["done", "open", "done", "done", "pending"]
+    assert [card["status"] for card in source_cards.line(worktree_flow)] == ["done", "done", "done", "open", "pending"]
 
 
 def test_a_recorded_pull_gets_its_card_also_when_the_server_went_away_right_after_it(client, worktree_flow, admin_user,

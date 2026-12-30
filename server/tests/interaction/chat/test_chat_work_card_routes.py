@@ -104,18 +104,17 @@ def test_later_chats_gather_into_one_card_until_a_pull_or_a_rewind_comes_between
     assert source_cards.told(client, worktree_flow, last) == [("work", made[2])]
 
 
-def test_the_card_stands_between_the_card_a_person_works_on_and_the_next_one(talk, worktree_flow, repo, admin_user,
-                                                                            ai_executor):
+def test_the_card_stands_in_front_of_the_card_a_person_works_on(talk, worktree_flow, repo, admin_user, ai_executor):
     work = flow_graph_work.begin(worktree_flow, admin_user, ["r a b"])
-    into_a = [e for e in source_cards.revision(worktree_flow)["edges"] if e["target"] == work.keys["a"]]
 
     talk(lambda: source_cards.commit(repo, "a.txt", "one\n"))
 
     line = source_cards.line(worktree_flow)
     assert [card["key"] for card in line if card["kind"] != "chat_work"] == [work.keys[name] for name in "rab"]
     assert [(card["kind"] == "chat_work", card["status"]) for card in line] == [
-        (False, "done"), (False, "open"), (True, "done"), (False, "pending")]
-    assert [e for e in source_cards.revision(worktree_flow)["edges"] if e["target"] == work.keys["a"]] == into_a
+        (False, "done"), (True, "done"), (False, "open"), (False, "pending")]
+    assert [e["source"] for e in source_cards.revision(worktree_flow)["edges"] if e["target"] == work.keys["a"]] == [
+        line[1]["key"]]
     assert len(ai_executor.calls) == 1
 
     work.finish("a", {"person.txt": "person\n"})
@@ -123,6 +122,19 @@ def test_the_card_stands_between_the_card_a_person_works_on_and_the_next_one(tal
     assert [card["status"] for card in source_cards.line(worktree_flow)] == ["done", "done", "done", "open"]
     assert ((repo / "a.txt").read_text(encoding="utf-8"), (repo / "person.txt").read_text(encoding="utf-8")) == (
         "one\n", "person\n")
+
+
+def test_the_card_comes_in_front_of_a_line_that_begins_with_chat_work_that_was_taken_back(talk, worktree_flow, repo,
+                                                                                         client):
+    talk(lambda: source_cards.commit(repo, "a.txt", "one\n"))
+    [first] = source_cards.cards(worktree_flow)
+    run_id = client.get(f"/api/v1/flows/{worktree_flow['group_id']}/runs/current").json()["run"]["run_id"]
+    flow_graph_release.set_status(run_id, first["key"], "pending")      # the card as a rewind leaves it
+
+    talk(lambda: source_cards.commit(repo, "b.txt", "two\n"))
+
+    assert [(card["key"] == first["key"], card["status"]) for card in source_cards.line(worktree_flow)] == [
+        (False, "done"), (True, "pending")]
 
 
 def test_the_draft_a_person_is_editing_stays_unconfirmed_and_gets_the_same_card(talk, worktree_flow, repo, admin_user,
