@@ -1,0 +1,17 @@
+{
+  "language": "言語",
+  "contents": "目次",
+  "search": "検索",
+  "searchLabel": "ヘルプを検索",
+  "onThisPage": "このページの内容",
+  "resultCount": "{count}件",
+  "noResults": "\"{query}\" の検索結果はありません。",
+  "manuscript": {
+    "figure": "図",
+    "figureCaption": "撮影する画面:",
+    "step": "手順{number}. ",
+    "expected": "表示される画面",
+    "trouble": "うまくいかないとき",
+    "keyColumn": "キー"
+  }
+}

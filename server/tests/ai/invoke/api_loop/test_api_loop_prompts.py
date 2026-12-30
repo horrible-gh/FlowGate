@@ -182,5 +182,6 @@ def test_decided_workflow_continues_with_the_first_document(api_loop):
 
     assert [request.tools for request in api_loop.requests] == ["decide_workflow", "register_document"]
     assert api_loop.requests[1].conversation[-1]["content"] == "Write it."
+    assert "Required for a TR" in api_loop.requests[1].schema["properties"]["commit_message"]["description"]
     assert api_loop.tokens_of("_inbox_register") == [token]
     assert (api_loop.run["docs_target"], api_loop.run["chain_docs_target"]) == (3, 3)

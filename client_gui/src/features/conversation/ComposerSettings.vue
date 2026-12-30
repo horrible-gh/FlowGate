@@ -144,6 +144,8 @@
                 >{{ level.label }}</button>
               </div>
             </div>
+            <!-- How the AI writes the commit messages: one value for the chat's project, read and saved on its own. -->
+            <ComposerCommitMessage v-if="projectId" :key="projectId" :project-id="projectId" />
           </div>
           <ComposerVoiceSettings v-else-if="tab === 'voice'" />
           <ComposerAiSettings v-else :providers="providers">
@@ -186,6 +188,7 @@ import { useI18n } from 'vue-i18n'
 import Tabs, { type TabItem, type TabOrientation } from '../../components/ui/Tabs.vue'
 import Toggle from '../../components/ui/Toggle.vue'
 import ComposerAiSettings from './ComposerAiSettings.vue'
+import ComposerCommitMessage from './ComposerCommitMessage.vue'
 import ComposerDurationInput from './ComposerDurationInput.vue'
 import ComposerCountInput from './ComposerCountInput.vue'
 import ComposerVoiceSettings from './ComposerVoiceSettings.vue'
@@ -205,9 +208,11 @@ const props = withDefaults(defineProps<{
   timeoutEnabled?: boolean
   /** The chat's AI list (the AI tab's 📌 pins and title AI choices). */
   providers?: readonly ChatProvider[]
+  /** The chat's project (the commit message row; none without it). */
+  projectId?: string | null
   /** Tab placement: a row on top (default) or a column on the left — one prop to switch. */
   tabOrientation?: TabOrientation
-}>(), { disabled: false, timeoutEnabled: undefined, providers: () => [], tabOrientation: 'horizontal' })
+}>(), { disabled: false, timeoutEnabled: undefined, providers: () => [], projectId: null, tabOrientation: 'horizontal' })
 
 const emit = defineEmits<{
   save: [patch: ChatSettingsPatch, done: (ok: boolean) => void]
@@ -394,9 +399,11 @@ defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleS
 
 /** The changed values, or null. The self-check approval goes alone: it changes nothing of the other settings. */
 function buildPatch(): ChatSettingsPatch | null {
+  const s = props.settings
+  const own: ChatSettingsPatch = {}
+  if (draftSelfCheckAuto.value !== s.caseSelfCheckAutoApprove) own.case_self_check_auto_approve = draftSelfCheckAuto.value
   const patch = buildChatPatch()
-  if (draftSelfCheckAuto.value === props.settings.caseSelfCheckAutoApprove) return patch
-  return { ...patch, case_self_check_auto_approve: draftSelfCheckAuto.value }
+  return Object.keys(own).length ? { ...patch, ...own } : patch
 }
 
 /**

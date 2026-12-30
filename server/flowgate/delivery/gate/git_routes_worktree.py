@@ -96,6 +96,8 @@ class WorktreeCommitBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     message: str
+    # The message is the AI's, written in the project's commit message style: its lines are kept.
+    styled: bool = False
     worktree_token: str | None = None
     index_token: str | None = None
 
@@ -169,6 +171,7 @@ class GitExecutionBody(BaseModel):
     scope: Literal["commit", "merge", "push"]
     target: str | None = None
     message: str = ""
+    styled: bool = False                # as in WorktreeCommitBody
     provider_id: str | None = None
     paths: list[str] | None = None
     all: bool = False
@@ -198,8 +201,7 @@ def post_git_execution(group_id: str, body: GitExecutionBody, user=Depends(get_c
         return _error_response(422, "invalid_request_id", "request_id must be a UUID")
     from flowgate.infra.git import execution
     try:
-        return {"ok": True, "result": {"execution": execution.start(
-            group_id, **body.model_dump())}}
+        return {"ok": True, "result": {"execution": execution.start(group_id, **body.model_dump())}}
     except GitServiceError as exc:
         return _manual_guard(exc)
 

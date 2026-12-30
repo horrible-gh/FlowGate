@@ -7,6 +7,8 @@ from flowgate.ai.prompt.blocks.blocks import (attachments, cards, chat_mode, con
 from flowgate.ai.prompt.blocks.matrix import Facts, MentionFacts, select, select_mention, transition_leaves
 from flowgate.ai.source import encoding_probe
 from flowgate.interaction.help import loader
+from flowgate.shared import commit_style
+from testkit.seed.commit_styles import STYLE, default_words
 
 BASE = "http://testserver/flowgate/api/v1"
 EXPECTED = {
@@ -202,6 +204,18 @@ def test_turn_brief_keeps_probe_payload_preview_and_help_pointers(can_write, pro
         can_write=can_write, provider=provider))
 
 
+@pytest.mark.parametrize("build", [conversation.conversation_turn_submission_lines,
+                                   lambda **call: registry.brief("conversation.turn", **call)], ids=["detail", "brief"])
+def test_turn_rules_put_a_commit_message_style_in_the_place_of_the_default_format(build):
+    call = {"api_base": BASE, "doc_id": "p.m.0001.0003-CH", "raw_token": "tok", "token_id": "tid",
+            "payload_lines": ['{"body": "x"}'], "can_write": True, "provider": None}
+    default, styled = "\n".join(build(**call)), "\n".join(build(**call, commit_style=STYLE, locale="ja"))
+
+    assert default_words(default) and default_words(styled) == []
+    assert styled.endswith(commit_style.section(STYLE, "ja")) and "Do not commit yourself" in styled
+    assert build(**{**call, "can_write": False}, commit_style=STYLE) == build(**{**call, "can_write": False})
+
+
 # -- current mode ---------------------------------------------------------------
 
 TITLES = {"ko": "현재 모드", "en": "Current mode", "ja": "現在のモード"}
@@ -235,7 +249,7 @@ def test_current_mode_edit_once_adds_its_one_invocation_note_only_there():
     once = chat_mode.current_mode_section(source_access="read_write", one_shot_claimed=True, locale="en")
     plain = chat_mode.current_mode_section(source_access="read_write", locale="en")
 
-    assert once.endswith("after it the mode is read, also for the call made when cards you ran stop.")
+    assert once.endswith("the calls made when they stop may edit too, and the mode is read once that work is done.")
     assert "Editing is allowed for this one answer only" in once and "Editing is allowed for this one" not in plain
     assert chat_mode.current_mode_section(source_access="read", command_access="execute").endswith(
         chat_mode.EXECUTE_MODE_NOTE)

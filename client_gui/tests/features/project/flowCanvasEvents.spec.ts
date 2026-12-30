@@ -53,6 +53,29 @@ describe('Canvas change subscription', () => {
     stop()
   })
 
+  it('reads the Flow again once when a question on its document is asked or answered', async () => {
+    const clock = fakeClock()
+    const streams = eventSourceFake()
+    const changed = vi.fn()
+    const stop = subscribeFlowCanvasChanges('flowgate', { changed, resync: () => {} })
+    const es = streams.connections[0]
+    const question = (type: string, flowId: string | null) => ({
+      event_type: type, payload: { doc_id: 'f.0051.0002-T' }, project: 'flowgate', group_id: flowId, doc_id: 'f.0051.0002-T',
+    })
+    es.emit(question('qna_q_registered', 'f.0051'), { event: 'qna_q_registered' })
+    es.emit(question('qna_answer_registered', 'f.0051'), { event: 'qna_answer_registered' })
+    es.emit(question('qna_q_registered', null), { event: 'qna_q_registered' })
+    expect(changed).not.toHaveBeenCalled()
+    await clock.advance(1000)
+    await settle()
+    expect(changed.mock.calls).toEqual([['f.0051']])
+    es.emit(question('qna_answer_registered', 'f.0051'), { event: 'qna_answer_registered' })
+    await clock.advance(1000)
+    await settle()
+    expect(changed.mock.calls).toEqual([['f.0051'], ['f.0051']])
+    stop()
+  })
+
   it('resyncs after a reconnect and opens a fresh stream (new token) after a closed one', async () => {
     const clock = fakeClock()
     const streams = eventSourceFake()

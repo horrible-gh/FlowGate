@@ -12,6 +12,7 @@ from flowgate.workspace.conversation.repository import conversation_turns
 from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
 from flowgate.interaction.chat.runtime import settings as chat_settings_service
 from flowgate.ai.prompt import display_names
+from flowgate.shared import ai_run_ports, commit_style
 
 
 def _locale(locale: Optional[str]) -> str:
@@ -214,7 +215,7 @@ def _compact_chat_mention(
     help_context = resolve_context(token, loc, api_base)
     through_seq = window.get("through_seq")
     image_context = dict(conversation_id=doc_id, after_seq=window["after_seq"],
-                         through_seq=through_seq, locale=loc)
+                         through_seq=through_seq, waiting_from=window.get("waiting_from"), locale=loc)
     image_count = message_image_delivery.image_count(doc_id, window["after_seq"], through_seq)
     if in_app and image_count:
         # The legacy provider hook delivers actual image inputs for each provider attempt.
@@ -244,6 +245,8 @@ def _compact_chat_mention(
     # Asked for by a live chat run that may write; reading mode is refused.
     self_check = brief("cards.case_self_check", api_base, raw_token) \
         if in_app and cards and mode != "chat.read" else ""
+    # The template names no commit message format of its own.
+    style = ai_run_ports.project_commit_style(token.get("project")) if can_write else ""
     localized = {}
     for lang, (title, image_title, image_note) in material_labels.items():
         request = first_names_hooks.title_request(group_id, lang, "chat", doc_id)
@@ -260,6 +263,8 @@ def _compact_chat_mention(
             materials.append(evidence)
         if self_check:
             materials.append(self_check)
+        if style:
+            materials.append(commit_style.section(style, lang))
         localized[lang] = {"materials": "\n\n".join(materials)}
     text = compose([], kind="chat", locale=loc, unanswered=situation.unanswered,
                    can_write=can_write, mention=dict(facts=facts, values=values,
@@ -306,6 +311,8 @@ def build_conversation_mention(
     client_device: Optional[str] = None,
     # The mode the screen showed on this call; a call shown as read is not a card read.
     client_source_access_mode: Optional[str] = None,
+    # The messages the screen says wait for this answer; the window reaches back to the oldest one still unread.
+    pending_message_seqs: Optional[list[int]] = None,
 ) -> str:
     """Build the single-turn chat mention used by copy and in-app invoke paths.
 
@@ -327,12 +334,14 @@ def build_conversation_mention(
     # chat's checkpoint, or the last 5 turns without one) is sent identically on both paths.
     window = chat_doc_settings_service.context_window(
         user_id, doc_id, settings, head_seq_of=conversation_turns.current_head_seq,
+        waiting_from=conversation_turns.oldest_unread_user_seq(doc_id, pending_message_seqs or []),
     )
     api_base = api_base_url.rstrip("/")
     # an edit-mode chat names its commit; FlowGate commits at the run end.
     can_write = source_access == "read_write"
     if one_shot_claimed is None:
-        # In-app mentions are built before admission commits/clears the claim.
+        # In-app mentions are built before admission commits/clears the claim. A caller whose token goes on with an
+        # edit-once claimed before says so itself.
         # Compare token identity, never the saved mode (already reset to read_only).
         one_shot_claimed = False
         if can_write and user_id:
@@ -343,7 +352,7 @@ def build_conversation_mention(
     # reads only (the compact read template would have the AI name the mode it needs instead).
     from flowgate.account.identity.tokens import service as token_service
     card_read = token_service.chat_card_read(user_id, project, group_name, source_access, command_access,
-                                             client_mode=client_source_access_mode)
+                                             client_mode=client_source_access_mode, chat_doc_id=doc_id)
     compact = None if card_read else _compact_chat_mention(
         doc_id=doc_id, group_id=group_name, token_id=token_id, raw_token=raw_token,
         api_base=api_base, locale=locale, source_access=source_access, command_access=command_access,
@@ -405,6 +414,7 @@ def build_conversation_mention(
     lines += conversation_turn_brief(
         api_base=api_base, doc_id=doc_id, raw_token=raw_token, token_id=token_id,
         payload_lines=payload_lines, can_write=can_write, provider=provider,
+        commit_style=ai_run_ports.project_commit_style(project), locale=_locale(locale),
     )
     for section in _chat_lookup_sections(
         base=api_base, raw_token=raw_token, project=project, group_name=group_name,
@@ -441,7 +451,8 @@ def build_conversation_mention(
     if policy:
         lines += ["", f"## {question_policy.heading(_locale(locale))}", "---", policy]
     from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
-    context = {"conversation_id": doc_id, "after_seq": after_seq, "through_seq": window.get("through_seq"), "locale": _locale(locale)}
+    context = {"conversation_id": doc_id, "after_seq": after_seq, "through_seq": window.get("through_seq"),
+               "waiting_from": window.get("waiting_from"), "locale": _locale(locale)}
     from flowgate.ai.prompt.blocks.compose import compose
     # Deduplicate only generated credential lines; never rewrite policy or conversation data.
     auth = f"Authorization: Bearer {raw_token}"

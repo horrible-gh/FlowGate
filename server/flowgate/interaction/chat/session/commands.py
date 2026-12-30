@@ -48,7 +48,7 @@ from flowgate.interaction.chat.session import repository as repo
 # used to define there is re-exported here, so ``flowgate.interaction.chat.session.commands`` keeps its API.
 from flowgate.interaction.chat.session.command_access import (  # noqa: F401
     _live_run, _now_iso, _provider_name, _require_command_access, _require_execute_scope, _run_token_id,
-    _token_expired, chat_run_budget_sec, note_progress, resolve_policy, worktree_root,
+    _token_expired, chat_run_budget_sec, note_progress, resolve_policy, stored_execute_scope, worktree_root,
 )
 from flowgate.interaction.chat.session.command_results import (  # noqa: F401
     TOOL_DESCRIPTION, TOOL_NAME, TOOL_PROMPT_HINT, TOOL_SCHEMA, _CANCEL_MESSAGES, _RESULT_BUILD_ATTEMPTS,
@@ -260,20 +260,26 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
     # stored on the row and re-judged at approval and right before spawn.
     token_id = token_id or _run_token_id(run) or None
     _authorize_run(run, token_id)
+    # The same check again for the access it answers. It is asked without the command: a malformed or denied command
+    # is told as such (422) before the execute-mode rules (403) judge it.
+    execute = _require_command_access(run, token_id) == "execute"
     try:
-        command = policy.validate_request(payload)
+        command = policy.validate_request(payload, execute=execute)
     except policy.CommandPolicyError as exc:
         raise c.ConversationError(422, exc.code, exc.message) from exc
-    # an execute-mode token runs only commands that do not change
-    # files -- refused here, before any row exists or any policy applies.
+    # an execute-mode token runs only commands its rules do not refuse
+    # -- refused here, before any row exists or any policy applies.
     _require_command_access(run, token_id, command)
     _require_edge_steps(token_id, command)
     root = worktree_root(run["project_id"], run["group_id"], run.get("source_root"),
                          token_id=token_id or run.get("current_token_id") or run.get("token_id"))
     try:
-        policy.resolve(command, root)
+        resolved, _cwd, _path = policy.resolve(command, root, execute=execute)
     except policy.CommandPolicyError as exc:
         raise c.ConversationError(422, exc.code, exc.message) from exc
+    reason = policy.resolved_refusal(command, resolved) if execute else None
+    if reason:
+        raise c.ConversationError(403, c.ERR_EXECUTE_MODE_DENIED, reason)
     timeout_seconds = command.timeout_seconds
     limit = chat_settings_service.execution_limits_safe(run.get("issued_to"))["command_timeout_seconds"]
     if limit == 0:
@@ -590,7 +596,8 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         root = worktree_root(row["project_id"], row["group_id"], expected_root, token_id=row.get("token_id"))
         command = policy.ChatCommand(row["program"], tuple(row["args"]), row["cwd_relative"],
                                      int(row["timeout_seconds"]), row["category"], False)
-        resolved, cwd, path_value = policy.resolve(command, root)
+        # Only the token's mode is read here: a refusal before the live check below would hide why the run ended.
+        resolved, cwd, path_value = policy.resolve(command, root, execute=stored_execute_scope(row.get("token_id")))
         runtime = run_folders.make(row["project_id"], row["group_id"], "chat", request_id)
         # policy.environment: the scrubbed env plus prompt-free git, built where the command starts
         env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False)
@@ -608,6 +615,10 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
             with _lock:
                 if refusal_code is None and request_id in _cancel_requested:
                     refusal_code = _cancel_requested[request_id]
+            # The token is read again: the mode may have been narrowed to execute since the file was found.
+            if refusal_code is None and stored_execute_scope(row.get("token_id")) \
+                    and policy.resolved_refusal(command, resolved):
+                refusal_code = c.ERR_EXECUTE_MODE_DENIED
             if refusal_code is None:
                 if policy.may_change_files(command):
                     from flowgate.interaction.chat.edge import guard

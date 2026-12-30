@@ -60,6 +60,7 @@ from flowgate.interaction.chat.repository import user_chat_source_access as sour
 from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.account.settings.repository import system_settings as system_settings_store
 from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.interaction.chat.runtime import card_followup, shown_mode
 
 _log = logging.getLogger(__name__)
 
@@ -336,7 +337,8 @@ def _normalize_turns(value: Any) -> int:
     return value
 
 
-def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str]] = None) -> tuple[dict, bool]:
+def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str]] = None,
+                          source_mode: Optional[str] = None) -> tuple[dict, bool]:
     """Return (settings, is_default) for a user.
 
     Only the odd field is reverted -- a broken ``context_mode`` does not drag
@@ -344,16 +346,15 @@ def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str
     stays in memory: if reading wrote its correction back, the value that caused the
     trouble would already be gone by the time anybody looked at the table.
 
-    ``source_access_mode`` is read from its own storage and merged in
-    (while a call that took the edit-once may still edit, it is ``edit_once``)
+    ``source_access_mode`` is what the user's AI may do in the Flow now (``source_mode`` when the caller judged it for
+    an open conversation, else ``shown_mode``), merged in
     on every path below, including both "never saved" branches -- its presence must
     never depend on whether a ``user_chat_settings`` row exists, and ``is_default``
     below is computed from that legacy row alone, exactly as before this T.
     """
     merged = {
-        "source_access_mode": (
-            source_access_store.shown_source_access_mode(user_id, *scope) if user_id and scope else SOURCE_ACCESS_DEFAULT
-        ),
+        "source_access_mode": source_mode or (
+            shown_mode.shown(user_id, *scope).mode if user_id and scope else SOURCE_ACCESS_DEFAULT),
         "command_policy": resolve_command_policy(user_id),
         "case_self_check_auto_approve": case_self_check_auto_approve(user_id),
         "edge_context_level": edge_level_for_call(user_id)[0],
@@ -523,7 +524,8 @@ def validate_patch(patch: dict, *, user_id: Optional[str] = None, scope: Optiona
     return values
 
 
-def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tuple[str, str]] = None) -> dict:
+def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tuple[str, str]] = None,
+                       chat_doc_id: Optional[str] = None) -> dict:
     """Validate, write the sent columns only, and answer with a fresh read.
 
     An empty patch writes nothing and creates nothing -- an all-defaults row would flip
@@ -539,7 +541,8 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
     upsert call.
 
     A saved mode also narrows the user's chat calls still answering in that Flow: once read is saved, none of them
-    changes the source any more. A wider mode is for the next call; a running one never gains anything.
+    changes the source any more. A wider mode is for the next call; a running one never gains anything. An edit-once
+    that goes on after its cards is over with any saved mode, the shown one included: the saved mode decides then.
     """
     values = validate_patch(patch, user_id=user_id, scope=scope)
     if "source_access_mode" in patch and scope is None:
@@ -568,6 +571,7 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                     # before the running calls are narrowed: a call that carries an edit-once on is stored either before
                     # this (and is narrowed below) or finds the carry closed.
                     edge_call_store.close_carries(user_id, scope[1], now)
+                    card_followup.end_edit_once(scope[1], user_id=user_id)
                     db_tokens.narrow_chat_grants(user_id, *scope, source_mode)
                 if command_policy is not None:
                     # own storage; a command-only PATCH leaves the legacy
@@ -586,7 +590,7 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                 _apply_mode_to_running_calls(user_id, scope)
     # Only a PATCH that saves the source mode answers after the one-shot claim sweep; saving
     # the AI, the limits or the other settings leaves the edit_once claim state as it was.
-    return settings_response(user_id, scope, recover="source_access_mode" in patch)
+    return settings_response(user_id, scope, recover="source_access_mode" in patch, chat_doc_id=chat_doc_id)
 
 
 def _apply_mode_to_running_calls(user_id: str, scope: tuple[str, str]) -> None:
@@ -604,8 +608,12 @@ def _apply_mode_to_running_calls(user_id: str, scope: tuple[str, str]) -> None:
 
 
 def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] = None, *,
-                      recover: bool = True) -> dict:
+                      recover: bool = True, chat_doc_id: Optional[str] = None) -> dict:
     """The envelope both /me/chat-settings verbs answer with (scenario 1).
+
+    ``chat_doc_id``: the conversation open on the screen; the mode shown is then the grant of the user's call that
+    works in it, and ``source_access_next_mode`` a chosen mode that waits for that call to end (else null).
+    ``source_access_held_by_card``: read is shown only because a card holds the Flow.
 
     With ``recover`` (GET, and a PATCH that saves ``source_access_mode``) it runs the
     stale/corrupted one-shot claim recovery sweep for this user before reading, so a claim
@@ -614,7 +622,8 @@ def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] =
     """
     if recover and user_id and scope:
         recover_stale_claim(user_id, *scope)
-    settings, is_default = resolve_chat_settings(user_id, scope)
+    shown = shown_mode.shown(user_id, *scope, chat_doc_id) if user_id and scope else None
+    settings, is_default = resolve_chat_settings(user_id, scope, shown.mode if shown else None)
     stored_defaults = defaults()
     stored_defaults.pop("updated_at", None)
     stored_defaults["source_access_mode"] = SOURCE_ACCESS_DEFAULT
@@ -628,6 +637,8 @@ def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] =
         "ok": True,
         "settings": settings,
         "source_access_scope": {"project_id": scope[0], "group_id": scope[1]} if scope else None,
+        "source_access_next_mode": shown.next_mode if shown else None,
+        "source_access_held_by_card": shown.held_by_card if shown else False,
         "is_default": is_default,
         "defaults": stored_defaults,
         "domain": domain(),

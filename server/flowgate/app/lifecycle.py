@@ -709,3 +709,5 @@ def run_all():
     start_numbering_worker()
     from flowgate.workspace.voice.service import manager as voice_manager
     threading.Thread(target=voice_manager.startup, name="voice-startup", daemon=True).start()
+    from flowgate.account.settings.system import help_build
+    help_build.start()               # an update that only restarts the server gets its help site here

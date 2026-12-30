@@ -17,7 +17,7 @@ from flowgate.shared.id_validators import (
     validate_project_id,
 )
 from flowgate.ai.invoke.routes_support import (
-    AiInvokeStartRequest, CLIENT_PROVIDER_ORIGINS, _ALLOWED_SCOPES, _validation_failed,
+    AiInvokeStartRequest, CLIENT_PROVIDER_ORIGINS, PENDING_MESSAGE_SEQS_MAX, _ALLOWED_SCOPES, _validation_failed,
 )
 
 
@@ -206,6 +206,12 @@ def check_fields(body: AiInvokeStartRequest, auth: dict) -> JSONResponse | Start
         elif body.client_source_access_mode not in shown_mode_values:
             errors.append({"loc": token_service.CLIENT_SOURCE_ACCESS_FIELD,
                            "msg": "must be one of " + ", ".join(sorted(shown_mode_values))})
+    if body.pending_message_seqs is not None:
+        if body.action_scope != "chat":
+            errors.append({"loc": "pending_message_seqs", "msg": "only available for action_scope=chat"})
+        elif len(body.pending_message_seqs) > PENDING_MESSAGE_SEQS_MAX or min(body.pending_message_seqs, default=1) < 1:
+            errors.append({"loc": "pending_message_seqs",
+                           "msg": f"must be at most {PENDING_MESSAGE_SEQS_MAX} message numbers of 1 or more"})
     if errors:
         return _validation_failed(errors)
     return StartFields(

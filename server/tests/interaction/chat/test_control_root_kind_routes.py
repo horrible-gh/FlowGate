@@ -3,7 +3,8 @@ Inspector badge's own conversion on the real documents store.
 
 - an execute / edit / edit-once chat converts an unassigned Flow's root R -> B and back; the body follows, the old id
   goes; a reading-mode chat is refused and nothing moves;
-- a confirmed (Graph) Flow is refused with ``flow_owned_by_graph`` and nothing moves;
+- a confirmed (Graph) Flow converts too, its old root kept as history; while it works it is refused with
+  ``flow_ai_running`` and nothing moves;
 - an edit chat that holds the group's AI lease converts while it runs (its run is the lease owner); a caller whose
   run does not hold the lease is refused by the lease (423 ``GROUP_AI_RUN_LOCKED``), as the badge is.
 """
@@ -15,7 +16,8 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.interaction.chat.control import kind_tools
 from flowgate.workspace.document.repository import documents
 from testkit import seed
-from testkit.seed import delivery_gate
+from testkit.seed import flow_graph
+from testkit.seed import flow_graph_release as states
 
 BODY = "# Login fails\n\nbody preserved\n"
 
@@ -61,16 +63,33 @@ def test_chat_converts_the_start_document_like_the_badge_and_back(client, flow, 
     assert "body preserved" in body_of(client, root)
 
 
-def test_confirmed_flow_is_refused_with_its_own_code(flow, admin_user, storage_root):
-    graph = delivery_gate.gate_flow(flow, admin_user)
-    before = documents.get_by_id(graph["root_doc"])
+def test_an_edit_chat_converts_the_start_card_of_a_confirmed_flow(client, api_client, live_chat, flow, chat, admin_user,
+                                                                   root):
+    flow_graph.linear(flow, admin_user)
+    run = live_chat(flow, chat, mode="edit")
+
+    response = api_client(token=run.token).post(f"/api/v2/chat/flows/{flow['group_id']}/root-kind",
+                                                json={"new_type": "B"})        # default: the start card's document
+
+    assert response.status_code == 200, response.text
+    answer = response.json()
+    assert (answer["changed"], answer["doc_id"], answer["old_doc_id"]) == (True, as_bug(root), root)
+    assert answer["conversion"]["mode"] == "succession"
+    assert documents.get_by_id(root)["superseded_by"] == as_bug(root)
+    assert "body preserved" in body_of(client, as_bug(root))
+
+
+def test_a_confirmed_flow_at_work_is_refused_with_its_own_code(flow, admin_user, root):
+    flow_graph.linear(flow, admin_user)
+    states.held(flow_graph.start(flow, admin_user)["run_id"], "running")
+    before = documents.get_by_id(root)
 
     with pytest.raises(GraphApiError) as caught:
-        kind_tools.change(caller(flow, admin_user), {"new_type": "B", "doc_id": graph["root_doc"]})
+        kind_tools.change(caller(flow, admin_user), {"new_type": "B", "doc_id": root})
 
-    assert (caught.value.status, caught.value.code) == (409, "flow_owned_by_graph")
-    assert caught.value.params["doc_id"] == graph["root_doc"] and caught.value.params["group_id"] == flow["group_id"]
-    assert documents.get_by_id(graph["root_doc"]) == before and documents.get_by_id(as_bug(graph["root_doc"])) is None
+    assert (caught.value.status, caught.value.code) == (409, "flow_ai_running")
+    assert caught.value.params["doc_id"] == root
+    assert documents.get_by_id(root) == before and documents.get_by_id(as_bug(root)) is None
 
 
 def test_document_of_another_flow_is_not_found(project, flow, admin_user, root):

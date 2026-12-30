@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Asks nothing by default, like setup.sh:
-      venv + dependencies -> client build -> run.bat -> start server\stg.py in a
+      venv + dependencies -> client and help site build -> run.bat -> start server\stg.py in a
       new window -> print the install URL. Settings are then made in the browser.
       run.bat starts server\stg.py, so the port saved in the browser applies.
 
@@ -211,6 +211,21 @@ try {
     Pop-Location
 }
 
+# ── help site: build -> manual\dist ──────────────────────────────────────────
+# A failed build never stops the setup: only the help pages are missing.
+Write-Host '==> Help site: build -> manual\dist'
+Push-Location (Join-Path $Root 'manual')
+try {
+    & npm ci --include=dev
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed ($LASTEXITCODE)" }
+    & npm run build
+    if ($LASTEXITCODE -ne 0) { throw "npm run build failed ($LASTEXITCODE)" }
+} catch {
+    Write-Host "[!] Help site build failed ($_). Setup goes on without it."
+} finally {
+    Pop-Location
+}
+
 # ── run.bat launcher ───────────────────────────────────────────────────────
 Write-Host '==> Launcher: run.bat'
 # Sets the storage dir env var and starts server\stg.py, like the Linux unit: stg.py
@@ -234,6 +249,10 @@ REM Build the client so server serves the latest client_gui/dist. A failed build
 REM starts on the previous dist (the install screen does not need it).
 cd /d "%~dp0client_gui"
 call npm run build || echo [!] Client build failed - starting on the previous client_gui\dist.
+
+REM Build the help site; a failed build keeps the previous one.
+cd /d "%~dp0manual"
+call npm run build || echo [!] Help site build failed - starting on the previous manual\dist.
 
 cd /d "%~dp0server"
 "$VenvPython" stg.py

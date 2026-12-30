@@ -324,12 +324,14 @@ function toNode(raw: Raw): FlowCanvasNode {
   const position = raw.position ?? {}
   const subflow = raw.kind === 'subflow' ? toSubflowProgress(raw) : null
   const nodeRun = toNodeRun(raw.node_run)
+  const displayDocType = str(raw.display_doc_type)
   return {
     nodeKey: String(raw.node_key),
     identitySource: String(raw.identity_source ?? ''),
     origin: String(raw.origin ?? ''),
     kind: String(raw.kind ?? 'unknown'),
     docType: str(raw.doc_type),
+    ...(displayDocType ? { displayDocType } : {}),
     title: str(raw.title) ?? '',
     state: str(raw.state),
     position: { x: num(position.x) ?? 0, y: num(position.y) ?? 0, source: String(position.source ?? 'auto') },
@@ -681,7 +683,7 @@ export function toReportPolicy(value: unknown): ReportPolicyRecord | null {
   return { rejections, reasons, unmet, limit }
 }
 
-/** a node run's `raised_questions` — the questions the card's own AI asked on any document of the Flow; a malformed row is skipped. */
+/** a node run's `raised_questions` — the questions of all the card's attempts on any document of the Flow; a malformed row is skipped. */
 export function toRaisedQuestions(value: unknown): FlowRaisedQuestion[] {
   if (!Array.isArray(value)) return []
   return value

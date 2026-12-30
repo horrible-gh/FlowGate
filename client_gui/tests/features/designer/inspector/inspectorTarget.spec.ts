@@ -3,6 +3,7 @@ import {
   INSPECTOR_CARD_DOC_TYPES,
   INSPECTOR_CARD_KINDS,
   INSPECTOR_DOC_TYPES,
+  exhaustedUpstream,
   inspectorCardKind,
   inspectorReadOnly,
   toInspectorTarget,
@@ -57,6 +58,18 @@ describe('read-only reason by ownership and view', () => {
     expect(inspectorReadOnly(ownership, viewMode)).toBe(readOnly)
     const graph = { ...GRAPH_GRAPH, ownership, viewMode }
     expect(targetOf(selectionOf(graph, GRAPH_GRAPH.nodes[0].id)).readOnly).toBe(readOnly)
+  })
+})
+
+describe('exhaustedUpstream', () => {
+  it('names a card by its shown type, not by its stored definition', () => {
+    const nodeRun = { status: 'done', openedAt: null, finishedAt: null, resultDocId: null, reviewExhaustionApproval: { review_count: 3, revision_no: 1 } }
+    const start = {
+      id: 'r', kind: 'requirement', title: 'Start', docType: 'B', x: 0, y: 0, nodeRun,
+      definition: { nodeType: 'document', docType: 'R', paletteItemId: null, label: 'Start', assignee: null },
+    }
+    const graph = { nodes: [start], edges: [{ id: 'e', source: 'r', target: 'gate', edgeClass: 'execution' }] }
+    expect(exhaustedUpstream(graph, 'gate').map((card) => card.docType)).toEqual(['B'])
   })
 })
 

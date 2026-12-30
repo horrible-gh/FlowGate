@@ -122,6 +122,14 @@ describe('DesignerMenuBar', () => {
     expect(document.activeElement?.getAttribute('data-sub')).toBe('arrange')
   })
 
+  it('marks the two help pages, not the version window, as opening a new tab', async () => {
+    const { wrapper } = await mountApp(DesignerMenuBar, { props: { runPhase: 'idle', density: 'normal', windowState: WINDOW } })
+    await wrapper.get('[data-menu="help"]').trigger('click')
+    const items = wrapper.findAll('[data-test="designer-menu-item"]')
+    expect(items.map((item) => [item.attributes('data-command'), item.find('.designer-menu-external').exists()]))
+      .toEqual([['help.shortcuts', true], ['help.guide', true], ['help.about', false]])
+  })
+
   it('emits every command, panel, tab and density choice as an event', async () => {
     const { wrapper } = await mountApp(DesignerMenuBar, { props: { runPhase: 'idle', density: 'normal', windowState: WINDOW } })
     await wrapper.get('[data-menu="file"]').trigger('click')

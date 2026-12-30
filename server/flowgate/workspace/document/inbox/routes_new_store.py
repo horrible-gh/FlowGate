@@ -20,6 +20,7 @@ from flowgate.delivery.report.tr2 import service as tr2_service
 from flowgate.delivery.report.tr2.errors import TR2_ERRORS, error_payload
 from flowgate.delivery.report.commit import scope as tr_scope_service
 from flowgate.infra.storage.paths import to_storage_relative
+from flowgate.shared import commit_style
 
 from flowgate.workspace.document.inbox.routes_common import _build_doc_id, _fail, _resolve_storage_path
 from flowgate.workspace.document.inbox.routes_body import _extract_title_from_content, _write_submission_body
@@ -128,6 +129,8 @@ def store_file(new: NewSubmission, body: dict) -> Optional[JSONResponse]:
     _force_encoding_reason = str(body.get("force_encoding_reason") or "").strip()
     if _force_encoding_reason:
         meta_payload["force_encoding_reason"] = _force_encoding_reason
+    if new.commit_message_styled:
+        meta_payload[commit_style.MARK] = True
     meta_value = json.dumps(meta_payload) if meta_payload else None
     # 081: freeze who authored this document at creation time. token_rec.ai_run_id
     # is only ever set on tokens issued to an AI run (0075) — an unmanned/manual token

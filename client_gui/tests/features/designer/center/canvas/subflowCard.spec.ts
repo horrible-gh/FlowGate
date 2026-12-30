@@ -15,6 +15,7 @@ async function mountCard(graph: ReturnType<typeof mainGraph>, id: string, locale
 }
 
 const STATE = '[data-test="designer-canvas-node-subflow-state"]'
+const OPEN_MAIN = 'designer-canvas-node-open-main'
 
 describe('subflow card', () => {
   it('shows its name, progress and open button, and opens on the button', async () => {
@@ -68,18 +69,43 @@ describe('subflow rename window', () => {
 
 describe('start and end cards', () => {
   it.each([['gn_in', '시작', 'Start', '開始'], ['gn_out', '종료', 'End', '終了']])(
-    '%s is the common card with the subflow name, no number and no document button', async (id, ko, en, ja) => {
-      for (const [locale, name] of [['ko', ko], ['en', en], ['ja', ja]] as const) {
+    '%s is the common card with the subflow name, no number, no document button and the way back to the main Canvas', async (id, ko, en, ja) => {
+      for (const [locale, name, back] of [['ko', ko, '메인으로'], ['en', en, 'Back to main'], ['ja', ja, 'メインに戻る']] as const) {
         const w = await mountCard(innerGraph(), id, locale)
         expect(w.get('[data-test="designer-canvas-node-kind"]').text()).toBe(name)
         expect(w.text()).toContain('Payment')
         expect(w.text()).not.toMatch(/#\d/)
         expect(w.get('[data-test="designer-canvas-node"]').classes()).toContain('is-subflow-kind')
         expect(w.get('[data-test="designer-canvas-node"]').classes()).not.toContain('is-unknown')
-        expect(w.findAll('button')).toHaveLength(0)
+        expect(w.findAll('[data-test="designer-canvas-node-document"]')).toHaveLength(0)
+        const buttons = w.findAll('button')
+        expect(buttons.map((button) => button.attributes('data-test'))).toEqual([OPEN_MAIN])
+        expect([buttons[0]!.attributes('title'), buttons[0]!.attributes('aria-label')]).toEqual([back, back])
+        expect(buttons[0]!.classes()).toEqual(['flow-node-document', 'nodrag', 'nopan'])
+        expect(w.text()).not.toContain(back)
+        await buttons[0]!.trigger('click')
+        expect(w.emitted('open-main')).toEqual([[]])
       }
     },
   )
+
+  it('no other card has the way back', async () => {
+    for (const [graph, id] of [[innerGraph(), 'gn_b'], [mainGraph(), 'gn_a'], [mainGraph(), SUBFLOW_KEY]] as const) {
+      expect((await mountCard(graph, id)).find(`[data-test="${OPEN_MAIN}"]`).exists(), id).toBe(false)
+    }
+  })
+
+  it('an end card in conflict has the way back on the left and the conflict button on the right', async () => {
+    const graph = innerGraph()
+    const nodeRun = { status: 'done', openedAt: null, finishedAt: null, resultDocId: null, integrationStatus: 'conflict' }
+    const w = await mountCard({ ...graph, nodes: graph.nodes.map((node) => (node.id === 'gn_out' ? { ...node, nodeRun } : node)) } as typeof graph, 'gn_out')
+    const footer = w.get('[data-test="designer-canvas-node-footer"]')
+    expect(footer.findAll('button').map((button) => button.attributes('data-test'))).toEqual([OPEN_MAIN, 'designer-canvas-node-conflict'])
+    expect(footer.get('.flow-node-documents').findAll('button').map((button) => button.attributes('data-test'))).toEqual([OPEN_MAIN])
+    await footer.get('[data-test="designer-canvas-node-conflict"]').trigger('click')
+    expect(w.emitted('conflict')).toEqual([['gn_out']])
+    expect(w.emitted('open-main')).toBeUndefined()
+  })
 
   it('the three kinds share one color and are known kinds', () => {
     for (const kind of ['subflow', 'subflow_start', 'subflow_end']) {

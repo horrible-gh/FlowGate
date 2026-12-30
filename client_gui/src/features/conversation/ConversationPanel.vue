@@ -158,6 +158,7 @@
       :run-starting="state.runId === 'starting'"
       :unsent-image-ids="unsentImageIds"
       :unsent-text-ids="unsentTextIds"
+      :unsent-of="session.unsentOf"
       :turns="state.turns"
       :cancelling="state.cancelling"
       :stop-state="stopState"
@@ -278,6 +279,7 @@ const source = props.source ?? createHttpConversationSource()
 const session = createConversationSession({
   source,
   onAutoCopyMention: () => void copyMention(true),
+  onResent: (sent) => composerEl.value?.resent(sent) ?? false,
 })
 const state = session.state
 // a message's kind choice row asks the container's host; a refused switch shows the

@@ -22,6 +22,8 @@ const PART_FILES = [
   'ComposerImageStrip.vue', 'ComposerModelPicker.vue', 'ComposerSettings.vue',
   // The settings window's AI tab and the window's place, size and tab memory.
   'ComposerAiSettings.vue',
+  // The commit message row of its Conversation tab: the project's value, read and saved on its own.
+  'ComposerCommitMessage.vue', 'useProjectCommitMessage.ts',
   // The number and unit time input of the command limit and the chat time limit.
   'ComposerDurationInput.vue',
   // The count input of the card follow-up.

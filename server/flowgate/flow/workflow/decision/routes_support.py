@@ -58,17 +58,10 @@ def _superseded_root_response(doc_id: str, doc: Optional[dict]):
     """
     from flowgate.workspace.document.core.roots import live as live_root
 
-    if not live_root.is_succeeded_root(doc) or live_root.conversion_mark(doc, "converted_to") is None:
+    refusal = live_root.converted_root_refusal(doc)
+    if refusal is None:
         return None
-    return JSONResponse(
-        status_code=409,
-        content={
-            "error": "root_superseded",
-            "detail": "This root was already succeeded by a later document; use the live root instead.",
-            "doc_id": doc_id,
-            "live_root_doc_id": live_root.live_end_doc_id(doc),
-        },
-    )
+    return JSONResponse(status_code=409, content={**refusal, "doc_id": doc_id})
 
 
 def _unless_superseded(doc_id: str, call):

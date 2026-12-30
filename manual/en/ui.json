@@ -1,0 +1,17 @@
+{
+  "language": "Language",
+  "contents": "Contents",
+  "search": "Search",
+  "searchLabel": "Search the help",
+  "onThisPage": "On this page",
+  "resultCount": "{count} results",
+  "noResults": "No results for \"{query}\".",
+  "manuscript": {
+    "figure": "Figure",
+    "figureCaption": "Screen to capture:",
+    "step": "Step {number}. ",
+    "expected": "What you should see",
+    "trouble": "If it does not work",
+    "keyColumn": "Key"
+  }
+}

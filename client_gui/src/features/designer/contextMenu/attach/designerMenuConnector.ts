@@ -109,6 +109,8 @@ const SERVER_SET: ReadonlySet<string> = new Set(SERVER_COMMANDS)
 // a discarded card's Delete is not a run item here: this card menu has the Canvas card delete (node.delete).
 type RunMenuKey = Exclude<FlowCardMenuKey, 'delete'>
 const RUN_COMMANDS: Readonly<Record<RunMenuKey, CardRunCommand>> = {
+  switch_to_bug: 'node.run.switchToBug',
+  switch_to_requirement: 'node.run.switchToRequirement',
   hold_set: 'node.run.holdSet',
   hold_release: 'node.run.holdRelease',
   time_machine: 'node.run.timeMachine',
@@ -449,7 +451,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     return center.cardMenu(flowId, nodeId).flatMap((entry: FlowCardMenuItem) => {
       if (entry.key === 'delete') return []
       const label = t(`gui.designer.center.card_menu.${entry.key}`)
-      const reasonKey = entry.reason ? `gui.designer.center.card_menu.reasons.${entry.reason}` : ''
+      const reasonKey = entry.reasonKey ?? (entry.reason ? `gui.designer.center.card_menu.reasons.${entry.reason}` : '')
       // a reason that never passes stands under the label; one that only waits stays in it.
       if (entry.reason === 'already_published') return [{ command: RUN_COMMANDS[entry.key], label, hint: t(reasonKey), disabled: entry.disabled, danger: entry.danger }]
       return [{
@@ -537,7 +539,10 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     const build = () => buildCanvas(entry, screen)
     // The card kind follows selectedNodeIds, so a selection or select mode change closes the menu (§3.4).
     const alive = () => deps.projectId() === projectAt && selectionKey(entry.flowId) === selectionAt && buildCanvas(entry, screen) !== null
-    return show(event, build, alive, (request) => {
+    // The card's kind switch is read while its menu is open (not for a card of a multi-selection).
+    const kindCard = kindCardOf(entry)
+    if (kindCard) center.watchCardKind(kindCard)
+    const opened = show(event, build, alive, (request) => {
       const scope = request.target as CanvasTarget
       if (!canvasState(scope.flowId)) return
       if (request.command === 'canvas.addCard' && scope.kind === 'canvas' && request.definition) {
@@ -590,7 +595,42 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         else if (request.command === 'multi.discard') center.askDiscardNodes(scope.flowId, ids)
       }
     }, entry.fallback)
+    if (kindCard) {
+      kindMenu.value = opened && open.value ? { ...kindCard, generation: open.value.generation } : null
+      if (!kindMenu.value) center.watchCardKind(null)
+    }
+    return opened
   }
+
+  /** The open menu of a single card, whose kind switch is watched; null while no such menu is open. */
+  const kindMenu = shallowRef<{ readonly flowId: string; readonly nodeId: string; readonly generation: number } | null>(null)
+
+  function kindCardOf(entry: CanvasMenuEntry): { flowId: string; nodeId: string } | null {
+    const view = center.state.views[entry.flowId]
+    if (entry.kind !== 'node' || !entry.nodeId || !view) return null
+    return canvasNodeTarget(entry.flowId, entry.nodeId, entry.alone ? [] : view.selectedNodeIds).kind === 'node'
+      ? { flowId: entry.flowId, nodeId: entry.nodeId } : null
+  }
+
+  const isKindSwitch = (item: FlowCardMenuItem) => item.key === 'switch_to_bug' || item.key === 'switch_to_requirement'
+  // Its state is read (again) after the menu opened: the open menu shows what holds now.
+  watch(
+    () => {
+      const menu = kindMenu.value
+      return menu ? JSON.stringify([menu.generation, center.cardMenu(menu.flowId, menu.nodeId).filter(isKindSwitch)]) : null
+    },
+    () => {
+      const entry = open.value
+      const model = entry && entry.generation === kindMenu.value?.generation && !entry.used && entry.alive() ? entry.build() : null
+      if (entry && model) host.update(model, entry.generation)
+    },
+  )
+  // The menu closed or another one took its place: nothing is read for the card any more.
+  watch(() => host.current.value?.generation ?? null, (generation) => {
+    if (kindMenu.value === null || kindMenu.value.generation === generation) return
+    kindMenu.value = null
+    center.watchCardKind(null)
+  })
 
   const subflow: DesignerContextMenuApi['subflow'] = (event, row, fallback) =>
     canvas(event, { flowId: row.flowId, kind: 'node', nodeId: row.nodeKey, alone: true, fallback })

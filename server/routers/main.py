@@ -243,6 +243,8 @@ import os as _os
 from typing import Optional as _Optional
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from urllib.parse import quote as _quote
+from flowgate.account.settings.system import help_site as _help_site
 from .client_fallback import api_aware_fallback, is_install_path
 
 _CLIENT_GUI_DIST = _os.path.normpath(
@@ -371,6 +373,52 @@ async def _serve_client(full_path: str, request: Request):
         return _not_found()
     return _html(login_html)
 
+
+# ── Help site ────────────────────────────────────────────────────
+# manual/dist, shown to everyone without signing in. These are plain (threadpool) handlers: they read
+# the settings and the disk on every request, so a save or a build made after the start applies at once.
+def _help_file(dist_dir: str, path: str, query: str):
+    """The answer to ``/help/<path>`` from the build in ``dist_dir``."""
+    root = _os.path.realpath(dist_dir)
+    found = _safe_dist_file(root, path)
+    if found is None:
+        return _not_found()
+    if _os.path.isdir(found):
+        index = _safe_dist_file(root, _os.path.join(path, "index.html"))
+        if index is None or not _os.path.isfile(index):
+            return _not_found()
+        if path and not path.endswith("/"):
+            # The pages link relatively, so a folder needs its closing slash. The target is built from the
+            # folder that was found, always below /help/: nothing in the request can point it at another site.
+            folder = _os.path.relpath(found, root).replace(_os.sep, "/")
+            target = f"{_help_site.BASE_PATH}{_quote(folder)}/"
+            return RedirectResponse(f"{target}?{query}" if query else target, status_code=302)
+        return _html(index)
+    if path.endswith("/") or not _os.path.isfile(found):
+        return _not_found()
+    return _html(found) if found.endswith(".html") else FileResponse(found)
+
+
+def _help_shown_here() -> bool:
+    return _help_site.base_url() == _help_site.BASE_PATH and _help_site.is_built(_help_site.DIST_DIR)
+
+
+def _serve_help_root(request: Request):
+    if not _help_shown_here():
+        return _not_found()
+    query = request.url.query
+    return RedirectResponse(_help_site.BASE_PATH + (f"?{query}" if query else ""), status_code=302)
+
+
+def _serve_help(path: str, request: Request):
+    if not _help_shown_here():
+        return _not_found()
+    return _help_file(str(_help_site.DIST_DIR), path, request.url.query)
+
+
+# Before the client fallback below, which answers every other address with the sign-in page.
+app.router.add_api_route("/help", _serve_help_root, methods=["GET"], include_in_schema=False)
+app.router.add_api_route("/help/{path:path}", _serve_help, methods=["GET"], include_in_schema=False)
 
 app.router.add_api_route(
     "/{full_path:path}", _serve_client, methods=["GET"], include_in_schema=False,

@@ -1,7 +1,7 @@
 // Conversation session: polling a run, starting the AI call and adopting a run already going.
 import { ConversationRequestError } from './api'
 import { draftUserId } from './drafts'
-import { flowCalled, readFollowUps } from './followUps'
+import { flowCalled, pendingMessageSeqs, readFollowUps } from './followUps'
 import { runBelongsToChat } from './runAssessment'
 import type { AdoptedFor, LivePoll, LiveStart, OffScreenCall, SessionAiRunMembers, SessionContext, StartOutcome } from './sessionContext'
 import { FINAL_TURN_READ_ATTEMPTS, RUN_ADOPT_GRACE_MS, RUN_POLL_MAX, RUN_POLL_MS, START_RECOVERY_MS, START_RESEND_MAX } from './sessionContract'
@@ -27,6 +27,14 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     } catch {
       return null
     }
+  }
+
+  /** What a /start carries after the mode: the [Allow this time] permission and the messages waiting for this answer. */
+  function startExtras(chatId: string, onScreen: boolean, forSeq: number | null, edgeAllowanceId?: string): [string?, number[]?] {
+    // Off screen the chat's turns are not known here: every mark goes along and the server leaves out what was read.
+    const pending = pendingMessageSeqs(onScreen ? state.turns : [], readFollowUps(draftUserId(), chatId), forSeq)
+    if (pending.length) return [edgeAllowanceId, pending]
+    return edgeAllowanceId ? [edgeAllowanceId] : []
   }
 
   async function pollRun(chatId: string, runId: string, gen: number, adopted?: AdoptedFor): Promise<void> {
@@ -286,10 +294,10 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
    * follow-up call itself passes null (its marks are already called for).
    *
    * `edgeAllowanceId` is the [Allow this time] permission of the call (allowEdgeOnce); every resend carries it.
+   * `afterAnswer`: the call follows the answer just ended, so its mode is read again now (a Flow wait's too).
    */
   async function startAiRun(providerId: string, providerOrigin?: ProviderOrigin, forSeq: number | null = null,
-    flowRetry = false, edgeAllowanceId?: string): Promise<StartOutcome> {
-    const edgeArgs: [edgeAllowanceId?: string] = edgeAllowanceId ? [edgeAllowanceId] : []
+    flowRetry = false, edgeAllowanceId?: string, afterAnswer = false): Promise<StartOutcome> {
     const chatId = state.activeChatId
     if (!chatId || running.value) return 'skipped'
     if (!providerId || !hasProviders.value || !state.providers.some((p) => p.id === providerId)) {
@@ -304,7 +312,8 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     // it; the run detail later replaces both with what the server applied.
     // The access is the mode this press carries (callMode, below): shown at once when it is settled, else
     // once the save it waits for or the read it needs has answered.
-    const settled = ctx.settledMode(scope)
+    const reread = flowRetry || afterAnswer
+    const settled = reread ? null : ctx.settledMode(scope, chatId)
     state.runDisplay = { providerName: providerName(providerId), access: settled ? accessOfMode(settled) : null }
     // Decided once for the press; its resends and its send off screen carry the same mode.
     let mode: SourceAccessMode = 'read_only'
@@ -346,7 +355,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     let resends = 0
     try {
       // A mode save the user pressed is waited for first (a chat left meanwhile sends the press off screen).
-      const pressed = await ctx.callMode(scope)
+      const pressed = await ctx.callMode(scope, chatId, reread)
       afterRun = ctx.stopSettles.get(chatId) ?? null
       if (quit()) {
         mode = pressed
@@ -359,7 +368,8 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       }
       for (;;) {
         try {
-          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode, ...edgeArgs)
+          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode,
+            ...startExtras(chatId, true, forSeq, edgeAllowanceId))
           if (press.stopped) {
             // The server said nothing would start; a run named anyway (a restarted server) is stopped too.
             if (runId) void source.cancelRun(runId).catch(() => undefined)
@@ -478,24 +488,24 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
       return
     }
     // A press that left its chat carries the mode it decided; a message whose screen moved on carries the mode
-    // of the Flow it was sent in (`call.scope`; none known: read_only). After a stop -- a press that left while
+    // of the chat it was sent in (`call.scope`; none known: read_only). After a stop -- a press that left while
     // waiting out the stopped run, or a call held back while a stopped run is cleaned up -- that run's end is waited
     // for and the mode is read again then (not the one decided or confirmed before), as settleStop does on screen.
     const decide = async (stoppedRun: string | null, decided: SourceAccessMode | null): Promise<SourceAccessMode | null> => {
       if (stoppedRun && !await stoppedRunEnded(stoppedRun, ended)) return null
       if (stoppedRun && ctx.stopSettles.get(chatId) === stoppedRun) ctx.stopSettles.delete(chatId)
-      const mode = !stoppedRun && decided ? decided : await ctx.callMode(call.scope, !!stoppedRun)
+      const mode = !stoppedRun && decided ? decided : await ctx.callMode(call.scope, chatId, !!stoppedRun)
       return ended() ? null : mode
     }
     let mode = await decide(call.afterRun ?? null, call.mode ?? null)
     if (!mode) return
-    const edgeArgs: [edgeAllowanceId?: string] = call.edgeAllowanceId ? [call.edgeAllowanceId] : []
     const requestId = newStartRequest()
     const recoveryStarted = Date.now()
     let resends = 0
     for (;;) {
       try {
-        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode, ...edgeArgs)
+        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin, mode,
+          ...startExtras(chatId, false, forSeq, call.edgeAllowanceId))
         if (runId && !ended()) showRunIfOpen(chatId, runId)
         return
       } catch (error) {
@@ -572,7 +582,7 @@ export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
     if (ctx.stopSettles.get(chatId) === runId) ctx.stopSettles.delete(chatId)
     await ctx.loadSettings(state.scope, () => isCurrentChat(chatId, gen))
     if (quit()) return false
-    const mode = await ctx.callMode(state.scope)
+    const mode = await ctx.callMode(state.scope, chatId)
     if (quit()) return false
     show(mode)
     return true

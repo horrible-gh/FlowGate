@@ -12,7 +12,8 @@ HTTP address (a server on a free local port). No provider, no database and no re
 
 ``then`` runs inside the model call, before it answers: ``api_loop.expire`` ends the run's time and
 ``api_loop.signal.set`` cancels the run. Unscripted tools answer ``{"ok": true}``; an unscripted model
-call fails the test.
+call fails the test. With ``claude_url`` set (``claude_messages``) the Claude adapter is the real one and
+calls that server instead.
 """
 from __future__ import annotations
 
@@ -64,9 +65,10 @@ class CancelSignal:
 
 
 class FlowGateHttp:
-    """FlowGate's own address: records every request and answers from a queue (default 200 ``{"ok": true}``)."""
+    """FlowGate's own address: records every request and answers from a queue (default 200 ``{"ok": true}``), or with
+    what ``forward(request)`` answers."""
 
-    def __init__(self):
+    def __init__(self, forward: Optional[Callable[[dict], tuple[int, dict]]] = None):
         self.requests: list[dict] = []
         self._answers: list[tuple[int, dict]] = []
         owner = self
@@ -77,7 +79,10 @@ class FlowGateHttp:
                 owner.requests.append({"method": self.command, "path": self.path,
                                        "token": (self.headers.get("Authorization") or "").removeprefix("Bearer "),
                                        "body": json.loads(raw) if raw else None})
-                status, payload = owner._answers.pop(0) if owner._answers else (200, {"ok": True})
+                if forward is not None:
+                    status, payload = forward(owner.requests[-1])
+                else:
+                    status, payload = owner._answers.pop(0) if owner._answers else (200, {"ok": True})
                 data = json.dumps(payload).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
@@ -123,6 +128,7 @@ class ModelRequest:
     tools: Any              # the tool names offered, or the one forced tool's name
     forced: bool
     extra: dict
+    schema: Any = None      # the input schema of the one forced tool
 
 
 class ApiLoop:
@@ -143,6 +149,7 @@ class ApiLoop:
         self.tokens: dict[str, dict] = {}
         self.target_to_end: Optional[int] = None
         self.run: dict = {}
+        self.claude_url: Optional[str] = None                   # a model server the real Claude adapter calls
         self.conversation: list = []                            # the loop's own list, also after the last call
         self._turns: list[ModelTurn] = []
         self._answers: dict[str, list] = {}
@@ -182,7 +189,10 @@ class ApiLoop:
             "continuation_instruction_mode": None, "cancel_event": self.signal,
             "started_mono": time.monotonic(), "timeout_sec": 1000,
             "api_base_url": self.http.url, "_transport_api_base_resolved": self.http.url, **fields}
-        return worker_api._api_execute(dict(PROVIDERS[provider]), prompt, self.run)
+        connection = dict(PROVIDERS[provider])
+        if self.claude_url and connection["kind"] == "claude":
+            connection["api_base_url"] = self.claude_url
+        return worker_api._api_execute(connection, prompt, self.run)
 
     # results -----------------------------------------------------------------
     def inputs(self, name: str) -> list:
@@ -226,7 +236,7 @@ class ApiLoop:
         self.conversation = conversation
         tools = [spec["name"] for spec in tool_name] if isinstance(tool_name, list) else tool_name
         self.requests.append(ModelRequest(adapter, base_url, model, key, copy.deepcopy(conversation), timeout,
-                                          tools, force_tool, extra))
+                                          tools, force_tool, extra, tool_schema))
         if not self._turns:
             self.unscripted += 1
             raise AssertionError("the loop called the model more often than the test scripted")
@@ -238,6 +248,13 @@ class ApiLoop:
         calls = copy.deepcopy(turn.calls)
         message = {"role": "assistant", "content": turn.text, "calls": [c["id"] for c in calls]}
         return ModelResponse(turn.text, calls, message, {"model": model})
+
+    def _call_claude(self, *args, **kwargs):
+        from flowgate.ai.invoke.engine.providers import api as provider_api
+
+        if self.claude_url:
+            return provider_api._call_anthropic(*args, **kwargs)
+        return self._call_model("claude", *args, **kwargs)
 
     def _definitions(self, run: dict) -> list[dict]:
         from flowgate.ai.source.tools import api_server
@@ -265,8 +282,12 @@ class ApiLoop:
 
 
 @pytest.fixture
-def api_loop(monkeypatch):
+def api_loop(monkeypatch, request):
     """An ``ApiLoop`` whose replaced parts stay in place until the end of the test."""
+    # The first store of a process connects the server's ports. Connected while the chat hooks are replaced below, they
+    # would be gone with the test, for every later test of the process.
+    if "store" in request.fixturenames:
+        request.getfixturevalue("store")
     from flowgate.account.identity.tokens import service as token_service
     from flowgate.account.settings.ai import service as ai_settings
     from flowgate.ai.invoke import chat_run_hooks
@@ -280,7 +301,7 @@ def api_loop(monkeypatch):
     seam = runtime._svc()
     ok = (200, {"ok": True})
     monkeypatch.setattr(seam, "_call_openai", lambda *a, **k: loop._call_model("openai", *a, **k))
-    monkeypatch.setattr(seam, "_call_anthropic", lambda *a, **k: loop._call_model("claude", *a, **k))
+    monkeypatch.setattr(seam, "_call_anthropic", loop._call_claude)
     monkeypatch.setattr(seam, "_remaining_sec", lambda run: loop.time_left)
     monkeypatch.setattr(seam, "_conversation_context", lambda run, token: loop.context)
     for name in SEAM_CALLS:

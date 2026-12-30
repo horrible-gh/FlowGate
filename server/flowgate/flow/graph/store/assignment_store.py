@@ -1,8 +1,10 @@
 """Engine assignment store: the Graph assignment record and the root binding.
 
 DB0010 T13 / T14 (migration 143_graph_engine_assignment.sql), queries §4.3 Q-R6c and Q-W8 ④⑤.
-At most one assignment and one binding per Flow; neither is ever updated or removed here
-("do not roll back assignments"). v0.1 assignment is never recorded — the v0.1 sequence
+At most one assignment and one binding per Flow; neither is ever removed here ("do not roll back
+assignments") and an assignment is never updated. Of a binding only ``doc_id`` changes, when an R↔B
+conversion gives the root a new document (``move_root_binding``); ``node_key`` and ``doc_type`` stay the
+start card and the kind it was confirmed with. v0.1 assignment is never recorded — the v0.1 sequence
 itself is its evidence.
 """
 from __future__ import annotations
@@ -65,3 +67,10 @@ def insert_root_binding(flow_id: str, node_key: str, doc_id: str, doc_type: str,
     get_store()._execute(sa.insert(tables.graph_root_bindings).values(
         group_id=flow_id, node_key=node_key, doc_id=doc_id, doc_type=doc_type, bound_at_revision_no=revision_no,
         bound_at=utc_now_ms(), bound_by=by))
+
+
+def move_root_binding(flow_id: str, old_doc_id: str, new_doc_id: str) -> int:
+    """The binding of ``old_doc_id`` names ``new_doc_id`` from now on; 0: the Flow is bound to another document or none."""
+    return get_store()._execute_affected(
+        sa.update(tables.graph_root_bindings).where(_equals(_b.group_id, flow_id), _equals(_b.doc_id, old_doc_id))
+        .values(doc_id=new_doc_id))

@@ -67,9 +67,10 @@ export interface ConversationSource {
   /**
    * `sourceAccessMode` — the mode the screen shows for this call (client_source_access_mode).
    * `edgeAllowanceId` — the [Allow this time] permission the call uses (edge_allowance_id).
+   * `pendingMessageSeqs` — the messages waiting for this answer; its context reaches back to them (pending_message_seqs).
    */
   startChatRun(chatId: string, providerId: string | null, clientRequestId?: string, providerOrigin?: ProviderOrigin,
-    sourceAccessMode?: SourceAccessMode, edgeAllowanceId?: string): Promise<string | null>
+    sourceAccessMode?: SourceAccessMode, edgeAllowanceId?: string, pendingMessageSeqs?: number[]): Promise<string | null>
   fetchRun(runId: string): Promise<AiRunState>
   fetchRunDetails?(runIds: string[]): Promise<Map<string, AiRunState | api.ConversationRequestError>>
   listRuns(scope: ConversationScope, limit: number, cursor?: string, chatId?: string): Promise<AiRunList>
@@ -87,8 +88,9 @@ export interface ConversationSource {
    */
   fetchFlowRunStatus?(flowId: string): Promise<string | null>
 
-  fetchChatSettings(scope?: ConversationScope): Promise<ChatSettings>
-  saveChatSettings(patch: ChatSettingsPatch, scope?: ConversationScope): Promise<ChatSettings>
+  /** `chatId` — the chat whose mode is shown (absent: the mode a new call of the Flow gets). */
+  fetchChatSettings(scope?: ConversationScope, chatId?: string): Promise<ChatSettings>
+  saveChatSettings(patch: ChatSettingsPatch, scope?: ConversationScope, chatId?: string): Promise<ChatSettings>
   issueChatMention(chatId: string): Promise<string>
   /**
    * the user's AI pick and context checkpoint of one chat. Optional: a source without them keeps

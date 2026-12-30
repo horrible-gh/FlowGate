@@ -257,6 +257,8 @@ class ServerProcess:
             "FLOWGATE_GIT_REMOTE_RETRY_DELAYS": "0,0",
             # The fake CLI registers its result before it exits: no late commit for the judge to wait for.
             "FLOWGATE_ORACLE_SETTLE_SEC": "0",
+            # The servers of a test run share one source tree: none of them builds its help site.
+            "FLOWGATE_HELP_BUILD": "off",
         })
         return env
 

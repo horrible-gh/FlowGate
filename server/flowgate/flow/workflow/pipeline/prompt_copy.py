@@ -235,7 +235,8 @@ def build_prompt(
 def _append_qa_block(lines: list[str], doc_id: str, *, include_context: bool = False) -> None:
     """Append the User Q&A block for the document, if any.
 
-    Answered items retain stored answers; missing answers are explicitly unanswered.
+    Answered items retain stored answers; missing answers are explicitly unanswered. A question that ended with an
+    earlier attempt of its card (``ended``) is told apart from those: no answer comes, a new question has to be asked.
     Context mode includes relation/sequence ancestors and labels each source and item id.
     Human/AI distinction is text-only. Multiple answer rows are grouped by source
     document and item id (legacy rows fall back to their container-local seq).
@@ -266,6 +267,7 @@ def _append_qa_block(lines: list[str], doc_id: str, *, include_context: bool = F
                 "body": r.get("body") or "",
                 "title": r.get("title") or r.get("body") or "",
                 "options": _parse_ment_options(r.get("options")),
+                "ended": bool(r.get("ended")),
                 "answers": [],
             }
             order.append(key)
@@ -277,6 +279,9 @@ def _append_qa_block(lines: list[str], doc_id: str, *, include_context: bool = F
     lines.append("## 기존 질의·답변" if include_context else "## 사용자 질의응답")
     if include_context:
         lines.append("미답변은 미답변으로 유지하고 답변을 지어내지 마십시오.")
+    if any(info["ended"] for info in grouped.values()):
+        lines.append("[끝난 질문]은 카드의 이전 시도에서 답 없이 끝나 답변이 오지 않습니다. "
+                     "답이 여전히 필요하면 새 질문으로 등록하십시오.")
     for key in order:
         info = grouped[key]
         seq = info["seq"]
@@ -289,7 +294,7 @@ def _append_qa_block(lines: list[str], doc_id: str, *, include_context: bool = F
             for ans in info["answers"]:
                 lines.append(f"    답: {ans}")
         else:
-            lines.append(f"- [미답변]   Q{seq} {label}")
+            lines.append(f"- [끝난 질문] Q{seq} {label}" if info["ended"] else f"- [미답변]   Q{seq} {label}")
             if info["options"]:
                 shown = " / ".join(
                     f"[{o.get('id')}] {o.get('label')}" for o in info["options"]

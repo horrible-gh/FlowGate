@@ -449,9 +449,14 @@ export default {
   },
   sidebar: {
     help: 'Help',
-    help_unavailable: 'Help is not available yet.',
     version: `${PRODUCT_NAME} v0.2`,
     build: 'Build {build}',
+  },
+  help: {
+    open_failed: 'Could not open the help',
+    version: 'Version',
+    build: 'Build',
+    version_failed: 'Could not load the version',
   },
   dashboard: {
     greeting_line1: 'Have a good day.',

@@ -41,7 +41,8 @@ def test_human_answer_closes_the_last_open_item(client, document, admin_user, ev
     assert answer["body"] == "Keep it for one release."
     assert answer["author_id"] == admin_user["user_id"]
     assert answer["author_name"] == admin_user["username"]
-    assert EventType.QNA_ANSWER_REGISTERED in event_sink.types()
+    announced = [event for event in event_sink.drain() if event.event_type == EventType.QNA_ANSWER_REGISTERED]
+    assert [(event.group_id, event.doc_id) for event in announced] == [(document["group_id"], document["doc_id"])]
 
 
 def test_session_cannot_store_an_answer_as_the_ai(client, document):

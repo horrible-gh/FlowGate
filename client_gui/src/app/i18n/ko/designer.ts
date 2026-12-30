@@ -98,6 +98,8 @@ export default {
       },
     },
     card_menu: {
+      switch_to_bug: '버그로 전환',
+      switch_to_requirement: '요구사항으로 전환',
       hold_set: 'Hold 설정',
       hold_release: 'Hold 해제',
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',
@@ -183,6 +185,7 @@ export default {
     subflow: {
       new_title: '새 서브플로우',
       open: '열기',
+      back_to_main: '메인으로',
       rename: '서브플로우 이름 변경',
       remove: '제거',
       remove_cards: '카드 {count}장도 함께 삭제',

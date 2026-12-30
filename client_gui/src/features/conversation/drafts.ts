@@ -35,6 +35,12 @@ export interface DraftSendSnapshot {
   texts?: TurnText[]
   /** Id of an uploaded voice recording sent as this message (the body is its transcript). */
   audio?: string
+  /** The stamp of the stored draft the text was sent from. None without a typed text, and for a voice message. */
+  draftStamp?: string | null
+  /** ids of the quick messages that were on and went with it. */
+  quickIds?: number[]
+  /** The once ones of them, each with the press that had turned it on: tells a button turned on again since. */
+  quickPresses?: Readonly<Record<number, number>>
   createIntentId?: string
   createdChatId?: string
 }
@@ -138,10 +144,10 @@ export function draftStamp(target: DraftTarget | null): string | null {
   }
 }
 
-/** Saves the text ('' removes it) and returns its stamp. */
-export function saveDraft(target: DraftTarget | null, value: string): string | null {
+/** Saves the text ('' removes it) and returns its stamp: a new one, or `moved` when that same draft only moves here. */
+export function saveDraft(target: DraftTarget | null, value: string, moved?: string | null): string | null {
   if (!target) return null
-  const stamp = value === '' ? null : freshIntent()
+  const stamp = value === '' ? null : moved ?? freshIntent()
   try {
     if (stamp === null) {
       localStorage.removeItem(draftKey(target))

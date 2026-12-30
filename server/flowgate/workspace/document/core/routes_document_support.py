@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from flowgate.workspace.conversation.repository import conversation_turns as conv_turn_store
 from flowgate.workspace.document import attachments
 from flowgate.workspace.document.core import service as document_service
+from flowgate.workspace.document.core.roots import live as _live_root
+from flowgate.workspace.document.core.roots.conversion_errors import ConversionRefused
 from flowgate.workspace.conversation.turns import turn as conversation_turn_service
 
 from flowgate.workspace.document.core.routes_common import (
@@ -260,6 +262,10 @@ def _save_write_checks(doc: dict) -> None:
     if str(doc.get("type_code") or "").upper() == "WP":
         raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
     _refuse_test_card_ts(doc)
+    # Before the card document gate, which answers a card's old root with a bare ``card_document_edit_required``.
+    refusal = _live_root.converted_root_refusal(doc)
+    if refusal is not None:
+        raise ConversionRefused(refusal["error"], body=refusal)
     from flowgate.flow.graph.ports import card_document_ports
     card_document_ports.write_gate("none", doc)
     _reject_if_group_disposed(doc)

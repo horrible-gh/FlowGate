@@ -14,6 +14,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 from flowgate.account.settings.repository import system_settings as _db
+from flowgate.account.settings.system import help_site
 from flowgate.account.settings.system import runtime_values as _values
 from flowgate.account.settings.system.runtime_values import InvalidValue  # noqa: F401 -- re-exported
 from flowgate.infra.db import connection as _connection
@@ -83,6 +84,8 @@ def _effective() -> dict[str, object]:
         "reconcile_auto_window_sec": runner.reconcile_auto_window_sec(),
         "pin_awaiting_cleanup_alert_sec": approval_freeze.pin_awaiting_cleanup_alert_sec(),
         "agent_api_base": _saved_text_or("agent_api_base", "FLOWGATE_AGENT_API_BASE"),
+        "help_location": help_site.location(),
+        "help_url": help_site.url(),
         "query_log": request_scope_middleware._query_log_enabled(),
         "request_cache": request_cache.enabled(),
     }
@@ -124,12 +127,16 @@ def describe(keys: tuple[str, ...] | None = None) -> dict:
 
 def _deny_list() -> dict:
     """The Self-check deny list as the screen draws it: every group in order, which groups are
-    locked, and the names that fetch and run a package once unblocked."""
+    locked, and the names that fetch and run a package once unblocked. Beside it, never inside it,
+    ``execute_groups`` and ``execute_marks``: what a chat in execute mode does differently, from
+    the chat's own rules. None of those names can be unblocked or saved here."""
     from flowgate.delivery.report.self_check import policy
+    from flowgate.shared import ai_run_ports
     return {
         "groups": [{"id": group, "locked": group in policy.LOCKED_GROUPS, "names": list(names)}
                    for group, names in policy.DENY_GROUPS.items()],
         "fetch_and_run": list(policy.FETCH_AND_RUN),
+        **ai_run_ports.chat_execute_mode_view(),
     }
 
 

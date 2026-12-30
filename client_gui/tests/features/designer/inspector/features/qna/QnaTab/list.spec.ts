@@ -3,6 +3,7 @@ import { qnaDoc, qnaServer } from '@testkit/seed/features/qna/qnaServer'
 import { qnaEmptyTarget, qnaTarget } from '@testkit/seed/features/qna/qnaTargets'
 import { qnaWindowHas, qnaWindowOf, qnaWindowText } from '@testkit/seed/features/qna/qnaWindowScreen'
 import { qnaMountTab, qnaIds, qnaItemEl, qnaOpenWindow, qnaOrder } from '@testkit/seed/features/designer/inspector/features/qna/qnaTabScreen'
+import { settle } from '@testkit/time/settle'
 
 let server: ReturnType<typeof qnaServer>
 
@@ -41,6 +42,30 @@ describe('the questions of the target document', () => {
     const { wrapper } = await qnaMountTab(qnaTarget())
     expect(wrapper.find('[data-test="qna-done-group"]').attributes('aria-expanded')).toBe('true')
     expect(qnaItemEl(wrapper, 11).attributes('style') ?? '').not.toContain('display: none')
+  })
+
+  it('puts a question that ended without an answer in the done group as Complete, its window without a form', async () => {
+    server.item(qnaDoc, 10).ended = true
+    const { wrapper } = await qnaMountTab(qnaTarget())
+    expect(qnaOrder(wrapper)).toEqual([[13, 'waiting'], [12, 'open'], [10, 'answered'], [11, 'answered']])
+    expect(qnaItemEl(wrapper, 10).find('[data-test="qna-item-state"]').text()).toBe('완료')
+    expect(wrapper.find('[data-test="qna-done-count"]').text()).toBe('2')
+    await qnaOpenWindow(wrapper, 10)
+    expect(qnaWindowHas(10, 'qna-window-form')).toBe(false)
+  })
+
+  it('reads the questions of the card’s document again when the card gets a new attempt, not for another change of its run', async () => {
+    const run = (attemptId: string, status = 'open') =>
+      qnaTarget({ nodeRun: { status, openedAt: null, finishedAt: null, resultDocId: null, attemptId } })
+    const { wrapper } = await qnaMountTab(run('att_1'))
+    await wrapper.setProps({ target: run('att_1', 'review') })
+    await settle(3)
+    expect(server.reads()).toHaveLength(1)
+    server.item(qnaDoc, 13).ended = true
+    await wrapper.setProps({ target: run('att_2') })
+    await settle(3)
+    expect(server.reads()).toHaveLength(2)
+    expect(qnaItemEl(wrapper, 13).attributes('data-state')).toBe('answered')
   })
 
   // Who answered is read in the window; the list line keeps who asked only.

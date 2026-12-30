@@ -142,7 +142,13 @@ class AiInvokeStartRequest(BaseModel):
     # The [allow this time] the user pressed on a blocked answer: this one call may do what was blocked. Chat only, and
     # only together with client_request_id.
     edge_allowance_id: Optional[str] = None
+    # The messages that wait for this answer (sent while the chat's AI was answering). The call's context reaches back
+    # to the oldest one no AI turn has read. Chat only.
+    pending_message_seqs: Optional[list[int]] = None
 
+
+# More than a browser keeps waiting per chat.
+PENDING_MESSAGE_SEQS_MAX = 100
 
 # the values client_provider_origin may take.
 CLIENT_PROVIDER_ORIGINS = frozenset({"user_pick", "stored", "last_answered", "default_fallback"})

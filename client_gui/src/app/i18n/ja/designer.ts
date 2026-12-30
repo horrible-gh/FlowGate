@@ -98,6 +98,8 @@ export default {
       },
     },
     card_menu: {
+      switch_to_bug: 'バグに切り替え',
+      switch_to_requirement: '要件に切り替え',
       hold_set: 'Hold を設定',
       hold_release: 'Hold を解除',
       time_machine: 'ここから戻す (Graph Time Machine)',
@@ -183,6 +185,7 @@ export default {
     subflow: {
       new_title: '新しいサブフロー',
       open: '開く',
+      back_to_main: 'メインに戻る',
       rename: 'サブフロー名を変更',
       remove: '取り除く',
       remove_cards: 'カード{count}枚も一緒に削除',
