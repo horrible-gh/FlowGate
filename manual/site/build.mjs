@@ -2,7 +2,8 @@
 //
 // The site is written next to dist and takes its place at the end, so a failed build leaves the previous one.
 // Every address inside the site is relative: it works at the root of a web server and below any path.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+// It also works without a web server, opened as files: a link to a page names its index.html.
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readPage } from './markdown.mjs'
@@ -108,6 +109,7 @@ function buildLanguage({ language, source, toc, ui, searchUrl, pages, urls }, la
 /** Every address in the pages leads to a file of the site, and to a heading that is there; nothing is loaded from elsewhere. */
 function checkSite() {
   const files = readdirSync(NEXT, { recursive: true }).map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => statSync(join(NEXT, file)).isFile())
   const htmlOf = new Map(files.filter((file) => file.endsWith('.html')).map((file) => [file, readFileSync(join(NEXT, file), 'utf8')]))
   const errors = []
   for (const [file, html] of htmlOf) {
@@ -115,9 +117,8 @@ function checkSite() {
       if (/^(https?|mailto):/.test(address) && tag === 'a') continue
       const [path, anchor] = address.split('#')
       const target = path ? posix.join(posix.dirname(file), path) : file
-      const found = target.endsWith('/') ? `${target}index.html` : target
-      if (/^[a-z]+:|^\//.test(address) || !files.includes(found)) errors.push(`${file}: ${address}`)
-      else if (anchor && !htmlOf.get(found)?.includes(` id="${anchor}"`)) errors.push(`${file}: no heading ${address}`)
+      if (/^[a-z]+:|^\//.test(address) || !files.includes(target)) errors.push(`${file}: ${address}`)
+      else if (anchor && !htmlOf.get(target)?.includes(` id="${anchor}"`)) errors.push(`${file}: no heading ${address}`)
     }
   }
   for (const file of files.filter((name) => name.endsWith('.css'))) {
@@ -157,10 +158,10 @@ function build() {
 <html lang="${FIRST_LANGUAGE}">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="0; url=${FIRST_LANGUAGE}/">
+<meta http-equiv="refresh" content="0; url=${FIRST_LANGUAGE}/index.html">
 <title>FlowGate</title>
 </head>
-<body><a href="${FIRST_LANGUAGE}/">FlowGate</a></body>
+<body><a href="${FIRST_LANGUAGE}/index.html">FlowGate</a></body>
 </html>
 `)
   checkSite()
