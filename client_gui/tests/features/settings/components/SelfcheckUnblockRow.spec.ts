@@ -7,7 +7,7 @@ import { settle } from '@testkit/time/settle'
 
 // The self-check line of the system AI run settings is one button whatever the number unblocked; the dialog lists the
 // blocked names by group and a press unblocks or blocks a name (saved at once). Locked groups cannot be pressed. The
-// dialog says first that a program not listed was never blocked. A refused save puts the list back as the server has it.
+// dialog has no explanation above its tabs. A refused save puts the list back as the server has it.
 
 const GROUPS = [
   { id: 'shell', locked: true, names: ['bash', 'sh'] },
@@ -19,6 +19,13 @@ const item = (value: string): RuntimeItem => ({
   key: 'selfcheck_unblocked', kind: 'names', value, default: '', min: null, max: null, groups: GROUPS, fetch_and_run: ['npx', 'uvx'],
 })
 
+// What the server adds for execute mode: the names it alone refuses and the listed names it treats differently.
+const EXECUTE: Partial<RuntimeItem> = {
+  groups: [...GROUPS, { id: 'files', locked: false, names: ['rm', 'mv'] }],
+  execute_groups: [{ id: 'execute_files', names: ['cp', 'tee'] }, { id: 'execute_run', names: ['dash', 'timeout'] }],
+  execute_marks: { rm: 'always_blocked', mv: 'always_blocked', git: 'read_only', make: 'always_runs', npx: 'always_runs' },
+}
+
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => document.body.querySelector<T>(selector)
 const all = (selector: string) => [...document.body.querySelectorAll<HTMLElement>(selector)]
 // The button's parts are spaced by CSS, so the spacing around the dot is made even here.
@@ -26,16 +33,16 @@ const summary = (wrapper: VueWrapper) => wrapper.get('[data-testid="unblock-open
 const nameButton = (name: string) => q<HTMLButtonElement>(`[data-testid="unblock-dialog"] [data-name="${name}"]`)!
 
 // Mounts the line as the screen does: a save answers with the stored value, which comes back as the item.
-async function line(value = '', answer: (text: string) => boolean | Promise<boolean> = () => true) {
+async function line(value = '', answer: (text: string) => boolean | Promise<boolean> = () => true, extra: Partial<RuntimeItem> = {}) {
   const saved: string[] = []
   let wrapper!: VueWrapper
   const mounted = await mountApp(SelfcheckUnblockRow, {
     props: {
-      item: item(value), label: '차단 풀기', hint: '기본 차단 목록 중 이 서버에서 풀 이름',
+      item: { ...item(value), ...extra }, label: '차단 풀기', hint: '기본 차단 목록 중 이 서버에서 풀 이름',
       save: async (text: string) => {
         saved.push(text)
         const ok = await answer(text)
-        if (ok) await wrapper.setProps({ item: item(text) })
+        if (ok) await wrapper.setProps({ item: { ...item(text), ...extra } })
         return ok
       },
     },
@@ -60,10 +67,10 @@ describe('SelfcheckUnblockRow', () => {
     expect(wrapper.findAll('.fgs-row')).toHaveLength(1)
   })
 
-  it('the dialog says a program not listed was never blocked and lists every group', async () => {
+  it('the dialog starts with the tabs and the search, then lists every group', async () => {
     const { wrapper } = await line('git')
     await openDialog(wrapper)
-    expect(q('[data-testid="unblock-not-listed"]')!.textContent).toBe('여기 없는 실행 파일은 원래 막혀 있지 않습니다. 등록하지 않아도 바로 실행됩니다.')
+    expect([...q('[data-testid="unblock-dialog"]')!.children].map(el => el.className)).toEqual(['sur-bar', 'sur-list'])
     expect(q('[data-testid="unblock-view-all"]')!.textContent).toBe('전체 9')
     expect(q('[data-testid="unblock-view-open"]')!.textContent).toBe('풀어 둔 것 1')
     expect(all('[data-testid="unblock-dialog"] [data-group]').map(el => el.dataset.group)).toEqual(['shell', 'vcs', 'instant', 'build'])
@@ -162,6 +169,39 @@ describe('SelfcheckUnblockRow', () => {
     search.dispatchEvent(new Event('input'))
     await settle()
     expect(q('[data-testid="unblock-empty"]')!.textContent!.trim()).toBe('찾는 이름이 없습니다')
+  })
+
+  it('what execute mode treats differently is marked, once for a group that shares the mark', async () => {
+    const { wrapper } = await line('', () => true, EXECUTE)
+    await openDialog(wrapper)
+    const groupMark = (id: string) => q(`[data-group="${id}"] [data-testid="unblock-group-mark"]`)?.textContent
+    expect(groupMark('files')).toBe('실행 모드는 항상 막음')
+    expect(nameButton('rm').textContent).toBe('rm')
+    expect(groupMark('vcs')).toBeUndefined()
+    expect(nameButton('git').textContent).toBe('git실행 모드는 조회만')
+    expect(nameButton('make').textContent).toBe('make실행 모드는 항상 실행')
+    expect(nameButton('npx').textContent).toBe('npx실행 모드는 항상 실행')
+    expect(nameButton('gh').textContent).toBe('gh')
+  })
+
+  it('the names only execute mode refuses are two locked groups at the end, and unblocking all leaves them out', async () => {
+    const { wrapper, saved } = await line('', () => true, EXECUTE)
+    await openDialog(wrapper)
+    expect(all('[data-testid="unblock-dialog"] [data-group]').map(el => el.dataset.group).slice(-2)).toEqual(['execute_files', 'execute_run'])
+    expect(q('[data-testid="unblock-view-all"]')!.textContent).toBe('전체 15')
+    for (const id of ['execute_files', 'execute_run']) {
+      const group = q(`[data-group="${id}"]`)!
+      expect(group.textContent).toContain('🔒')
+      expect(group.querySelector('[data-testid="unblock-group-mark"]')!.textContent).toBe('실행 모드만')
+      expect(group.querySelector('[data-testid="unblock-bulk"]')).toBeNull()
+    }
+    expect(nameButton('timeout').disabled).toBe(true)
+    nameButton('timeout').click()
+    await settle()
+    expect(saved).toEqual([])
+    q('[data-group="files"] [data-testid="unblock-bulk"]')!.click()
+    await settle()
+    expect(saved).toEqual(['mv,rm'])
   })
 
   it('a refused save puts the list back as the server has it', async () => {

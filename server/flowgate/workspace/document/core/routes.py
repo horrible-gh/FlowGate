@@ -442,6 +442,9 @@ def import_document_url(
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)
     _reject_if_revert_pending(doc)
+    refusal = _live_root.converted_root_refusal(doc)
+    if refusal is not None:
+        return JSONResponse(status_code=409, content=refusal)
     final_approved = document_service.is_final_approved(doc)
     if not document_service.is_document_editable(doc, final_approved=final_approved):
         if final_approved:

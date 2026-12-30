@@ -33,12 +33,11 @@ def _tr_commit_type(group_id: Optional[str]) -> str:
     if not group_id:
         return "chore"
     try:
-        # The query returns creation order, as in derive_commit_type(). Only the
-        # first B/R root matters here; finalize's design-document rule does not.
-        for root in db_docs.get_documents_by_group_id(group_id):
-            root_type = (root.get("type_code") or root.get("type") or "").upper()
-            if root_type in ("B", "R"):
-                return "fix" if root_type == "B" else "feat"
+        # The same root as in derive_commit_type(). Only its kind matters
+        # here; finalize's design-document rule does not.
+        roots = db_docs.list_current_roots(group_id)
+        if roots:
+            return "fix" if roots[0]["type_code"] == "B" else "feat"
     except Exception:
         # Metadata failure must never fail an approval.
         pass

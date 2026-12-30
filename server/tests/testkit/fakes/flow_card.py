@@ -175,6 +175,23 @@ def broken_settlement(monkeypatch):
 
 
 @pytest.fixture
+def before_guarded_save(monkeypatch):
+    """``before_guarded_save(step)``: ``step()`` runs once when the next document save has passed its first checks and
+    is about to take its guard, as another request that commits right there does."""
+    from flowgate.flow.card.document_edit.rules import boundary
+
+    steps, enter = [], boundary.enter
+
+    def entered(*args, **kwargs):
+        if steps:
+            steps.pop()()
+        return enter(*args, **kwargs)
+
+    monkeypatch.setattr(boundary, "enter", entered)
+    return steps.append
+
+
+@pytest.fixture
 def fail_orphan_draft_scan(monkeypatch):
     """Install a failing orphan-draft scan after the caller has prepared its Flow."""
     from flowgate.flow.card.documents import lines

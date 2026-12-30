@@ -5,8 +5,9 @@
 // - /system/startup-settings: values written to the system environment, applied by a restart.
 // A refused value answers 422 {"detail": {code, key, reason, params}}; `reason` is the message key.
 
-import { getRequest, patchRequest, postRequest } from '@shared/api'
+import { downloadBlobRequest, getRequest, patchRequest, postRequest } from '@shared/api'
 import { normalizeApiError } from '@shared/apiErrors'
+import { saveBlob } from './format'
 
 const API = '/api/v1/system'
 
@@ -19,10 +20,19 @@ export interface DenyGroup {
   names: string[]
 }
 
+/** Names refused by a chat in execute mode only; they are not on the deny list and cannot be unblocked. */
+export interface ExecuteGroup {
+  id: string
+  names: string[]
+}
+
+/** How execute mode treats a listed name: refused although unblocked, git reads only, runs although blocked. */
+export type ExecuteMark = 'always_blocked' | 'read_only' | 'always_runs'
+
 export interface RuntimeItem {
   key: string
-  /** `names` = program names as "a,b,c" (selfcheck_unblocked). */
-  kind: 'int' | 'bool' | 'origin' | 'names'
+  /** `names` = program names as "a,b,c" (selfcheck_unblocked); `choice` = one of fixed words; `url` = an http(s) address or ''. */
+  kind: 'int' | 'bool' | 'origin' | 'names' | 'choice' | 'url'
   value: RuntimeValue
   default: RuntimeValue
   min: number | null
@@ -30,6 +40,9 @@ export interface RuntimeItem {
   /** selfcheck_unblocked only: the whole deny list, and the names that fetch and run a package once unblocked. */
   groups?: DenyGroup[]
   fetch_and_run?: string[]
+  /** selfcheck_unblocked only: what a chat in execute mode does beside that list. */
+  execute_groups?: ExecuteGroup[]
+  execute_marks?: Record<string, ExecuteMark>
 }
 
 export interface StartupItem {
@@ -92,6 +105,17 @@ export const getRuntimeSettings = async () =>
 
 export const saveRuntimeSettings = async (updates: Record<string, RuntimeValue | null>) =>
   (await send(() => patchRequest<{ items: RuntimeItem[] }>(`${API}/runtime-settings`, { updates }))).items
+
+/** Saves the built help site as a file. 'not_built' = this server has no built help to give. */
+export async function downloadHelpFile(filename: string): Promise<'saved' | 'not_built' | 'failed'> {
+  try {
+    saveBlob(filename, (await downloadBlobRequest(`${API}/help/download`)).data)
+    return 'saved'
+  } catch (error) {
+    // The refusal comes as a file too, so its status is read instead of its body.
+    return normalizeApiError(error).status === 404 ? 'not_built' : 'failed'
+  }
+}
 
 export const getStartupSettings = () => send(() => getRequest<StartupView>(`${API}/startup-settings`))
 

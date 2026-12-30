@@ -282,8 +282,12 @@ class ApiLoop:
 
 
 @pytest.fixture
-def api_loop(monkeypatch):
+def api_loop(monkeypatch, request):
     """An ``ApiLoop`` whose replaced parts stay in place until the end of the test."""
+    # The first store of a process connects the server's ports. Connected while the chat hooks are replaced below, they
+    # would be gone with the test, for every later test of the process.
+    if "store" in request.fixturenames:
+        request.getfixturevalue("store")
     from flowgate.account.identity.tokens import service as token_service
     from flowgate.account.settings.ai import service as ai_settings
     from flowgate.ai.invoke import chat_run_hooks

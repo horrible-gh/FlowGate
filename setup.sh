@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # FlowGate setup (Linux). Asks nothing by default:
-#   venv + dependencies → client build → service → start → print the install URL.
+#   venv + dependencies → client and help site build → service → start → print the install URL.
 # Settings (DB, admin, keys) are then made in the browser (server/install_app.py).
 #
 #   ./setup.sh             install, then finish setup in the browser
@@ -221,6 +221,8 @@ mkdir -p "$ROOT/logs"
 # Rebuild the client like the unit's ExecStartPre; a failed build keeps the previous dist.
 bash -lc "'$ROOT/client_gui/build.sh'" >> "$OUT_LOG" 2>&1 \
     || echo "[!] Client build failed (see $OUT_LOG); starting anyway."
+bash -lc "bash '$ROOT/manual/build.sh'" >> "$OUT_LOG" 2>&1 \
+    || echo "[!] Help site build failed (see $OUT_LOG); starting anyway."
 if [[ -f "$PID_FILE" ]]; then
     pid="$(cat "$PID_FILE")"
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && grep -q stg.py "/proc/$pid/cmdline" 2>/dev/null; then
@@ -337,6 +339,9 @@ if [[ $BUILD_OK -eq 0 ]]; then
     echo "[!] Client build failed. The install screen still starts; fix the build before"
     echo "    finishing setup (the service rebuilds the client at every start)."
 fi
+
+echo "==> Help site: build → manual/dist"
+bash "$ROOT/manual/build.sh" || echo "[!] Help site build failed; setup goes on without it."
 
 if [[ $CONFIGURE -eq 0 ]]; then
     # The install app writes a fresh token at every start (F143-2): wait for one

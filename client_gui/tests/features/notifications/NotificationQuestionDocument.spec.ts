@@ -2,11 +2,12 @@ import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { receiveFlowOpens, type FlowOpenRequest } from '@/core/overlay/flowOpenPort'
 import NotificationQuestionDocument from '@/features/notifications/NotificationQuestionDocument.vue'
+import { READ_AGAIN_FIRST_MS } from '@/features/notifications/questionReads'
 import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { closeAllQnaWindows, qnaWindowDocuments } from '@/features/qna/useQnaWindows'
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
-import { apiFake } from '@testkit/network/apiFake'
+import { apiFake, type ReplyInput } from '@testkit/network/apiFake'
 import { forbidden, httpError, serverError } from '@testkit/network/httpErrors'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
@@ -20,10 +21,10 @@ import {
 
 const AI_REQUEST = `POST /api/v1/q/${encodeURIComponent(QUESTION_DOC_ID)}/items/42/answers/ai-request`
 
-async function openRow(locale: 'ko' | 'en' | 'ja' = 'ko'): Promise<{ wrapper: VueWrapper; events: EventSourceFake }> {
+async function openRow(locale: 'ko' | 'en' | 'ja' = 'ko', openProjectId = 'p'): Promise<{ wrapper: VueWrapper; events: EventSourceFake }> {
   const events = eventSourceFake()
   const { wrapper } = await mountApp(NotificationQuestionDocument, {
-    props: { target: questionTarget, rows: [questionRow], flowName: 'Flow Alpha', projectName: 'Alpha', refreshKey: 0, openProjectId: 'p' },
+    props: { target: questionTarget, rows: [questionRow], flowName: 'Flow Alpha', projectName: 'Alpha', refreshKey: 0, openProjectId },
     locale,
   })
   await settle(2)
@@ -35,6 +36,16 @@ const OPEN_FLOW_FAILURE = '[data-test="notification-open-flow-failure"]'
 const ARCHIVE = 'GET /api/v1/flows/:id/archive'
 /** The actions after [Open Flow]: open, answer, AI answer. */
 const actions = (w: VueWrapper) => w.findAll(`.question-actions button:not(${OPEN_FLOW})`)
+
+/** Whether the answer and the AI answer buttons are locked. */
+const locked = (w: VueWrapper) => actions(w).slice(1).map((button) => button.attributes('disabled') !== undefined)
+const LOCKED = [true, true]
+const OPEN = [false, false]
+const ROW = '[data-test="notification-question"]'
+const reads = () => apiFake.requests.filter((request) => request.method === 'GET').length
+const DOCUMENT = 'GET /api/v1/documents/:id'
+const CONTENT = 'GET /api/v1/documents/content'
+const ACTIVITY = 'GET /api/v1/ai-invoke/active'
 
 /** What the Designer is asked to open. */
 function flowOpens(): FlowOpenRequest[] {
@@ -185,5 +196,114 @@ describe('question notification row', () => {
     await w.get('.question-retry').trigger('click')
     await settle(2)
     expect(apiFake.requests.filter((request) => request.path === `/api/v1/q/${encodeURIComponent(QUESTION_DOC_ID)}`)).toHaveLength(2)
+  })
+
+  it.each([['body', CONTENT], ['document', DOCUMENT]])('locks answering while the %s cannot be read, and reads only that again, ever later, until it can', async (_part, route) => {
+    const clock = fakeClock()
+    const server = serveQuestionDocument()
+    const { wrapper: w } = await openRow()
+    expect(locked(w)).toEqual(OPEN)
+
+    const body = () => apiFake.ok({ content: server.content })
+    // The body address also fits the document route: its reply is set again after that one.
+    const answer = (reply: ReplyInput) => {
+      const handle = apiFake.on(route, reply)
+      if (route === DOCUMENT) apiFake.on(CONTENT, body)
+      return handle
+    }
+    const failing = answer(serverError())
+    await w.setProps({ refreshKey: 1 })
+    await settle(2)
+    expect(locked(w)).toEqual(LOCKED)
+    expect(failing.requests).toHaveLength(1)
+
+    const before = reads()
+    await clock.advance(READ_AGAIN_FIRST_MS - 1)
+    expect(reads()).toBe(before)
+    await clock.advance(1)
+    await settle(2)
+    expect(reads()).toBe(before + 1)
+    expect(failing.requests).toHaveLength(2)
+    expect(locked(w)).toEqual(LOCKED)
+
+    // The next try comes after twice the wait; the row stays locked until its answer is there.
+    const hold = apiFake.hold()
+    answer(hold.reply)
+    await clock.advance(2 * READ_AGAIN_FIRST_MS - 1)
+    expect(reads()).toBe(before + 1)
+    await clock.advance(1)
+    await settle()
+    expect(reads()).toBe(before + 2)
+    expect(locked(w)).toEqual(LOCKED)
+    hold.release(apiFake.ok({ doc_id: QUESTION_DOC_ID, title: server.title, content: server.content }))
+    await settle(2)
+    expect(locked(w)).toEqual(OPEN)
+
+    await clock.advance(20 * READ_AGAIN_FIRST_MS)
+    expect(reads()).toBe(before + 2)
+  })
+
+  it('opens answering once a body that was not written yet is there', async () => {
+    const clock = fakeClock()
+    const server = serveQuestionDocument({ content: '' })
+    const { wrapper: w } = await openRow()
+    expect(locked(w)).toEqual(LOCKED)
+    server.content = 'Written later'
+    await clock.advance(READ_AGAIN_FIRST_MS)
+    await settle(2)
+    expect(locked(w)).toEqual(OPEN)
+  })
+
+  it.each([
+    ['was seen running', true],
+    ['was over before it was seen running', false],
+  ])('ends the wait for an AI of a project that is not open when its run %s and gave no answer', async (_name, seen) => {
+    const clock = fakeClock()
+    serveQuestionDocument()
+    let active = false
+    apiFake.on(ACTIVITY, () => apiFake.ok({ active }))
+    const { wrapper: w } = await openRow('ko', 'other')
+    await actions(w)[2]!.trigger('click')
+    active = seen
+    await w.get('.question-ai button').trigger('click')
+    await settle(2)
+    expect(w.get(ROW).attributes('data-state')).toBe('running')
+    expect(locked(w)).toEqual(seen ? LOCKED : OPEN)
+
+    active = false
+    await clock.advance(READ_AGAIN_FIRST_MS)
+    await settle(2)
+    expect(w.get(ROW).attributes('data-state')).toBe('waiting')
+    expect(locked(w)).toEqual(OPEN)
+    const before = reads()
+    await clock.advance(20 * READ_AGAIN_FIRST_MS)
+    expect(reads()).toBe(before)
+  })
+
+  it('unlocks a row whose AI run ended while the activity could not be read, also after its project was opened', async () => {
+    const clock = fakeClock()
+    serveQuestionDocument()
+    apiFake.on(ACTIVITY, apiFake.ok({ active: true }), serverError(), apiFake.ok({ active: false }))
+    const { wrapper: w } = await openRow('ko', 'other')
+    expect(locked(w)).toEqual(LOCKED)
+    await w.setProps({ openProjectId: 'p' })
+    await clock.advance(READ_AGAIN_FIRST_MS)
+    await settle(2)
+    expect(locked(w)).toEqual(LOCKED)
+    await clock.advance(2 * READ_AGAIN_FIRST_MS)
+    await settle(2)
+    expect(locked(w)).toEqual(OPEN)
+  })
+
+  it('reads nothing after it is closed, with failed reads and an AI run waiting', async () => {
+    const clock = fakeClock()
+    serveQuestionDocument({ documentFails: true })
+    apiFake.on(CONTENT, serverError())
+    apiFake.on(ACTIVITY, apiFake.ok({ active: true }))
+    const { wrapper: w } = await openRow('ko', 'other')
+    w.unmount()
+    const before = reads()
+    await clock.advance(20 * READ_AGAIN_FIRST_MS)
+    expect(reads()).toBe(before)
   })
 })

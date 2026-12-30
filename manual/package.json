@@ -1,0 +1,15 @@
+{
+  "name": "flowgate-manual",
+  "private": true,
+  "version": "0.2.1",
+  "type": "module",
+  "scripts": {
+    "build": "node site/build.mjs"
+  },
+  "devDependencies": {
+    "marked": "^18.0.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

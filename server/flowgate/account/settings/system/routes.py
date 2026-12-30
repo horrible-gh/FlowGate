@@ -4,6 +4,9 @@ GET   /api/v1/system/settings  — retrieve all K/V settings
 GET   /api/v1/system/settings/storage-root — configured/effective storage root contract
 PATCH /api/v1/system/settings  — update multiple K/V settings
 GET   /api/v1/system/info      — retrieve version and DB status
+GET   /api/v1/system/version   — version and build ID, for every signed-in user
+GET   /api/v1/system/help      — address of the help site, for every signed-in user
+GET   /api/v1/system/help/download — the built help site as a zip
 GET   /api/v1/system/storage-root — stored vs effective storage root
 GET   /api/v1/system/first-run-checklist — what is left to set up after the first login
 PATCH /api/v1/system/first-run-checklist — dismiss / skip / acknowledge / permission-prompt answer
@@ -16,12 +19,15 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.account.identity.rbac.decorators import require_permission
-from flowgate.account.settings.system.service import get_all, get_system_info, set_values
-from flowgate.account.settings.system import first_run_checklist, runtime_service, startup_service
+from flowgate.account.settings.system.service import (
+    get_all, get_app_version, get_system_info, get_version, set_values,
+)
+from flowgate.account.settings.system import first_run_checklist, help_site, runtime_service, startup_service
 from flowgate.infra.storage.paths import describe_storage_root, get_storage_root_info
 
 router = APIRouter(prefix="/system", tags=["SystemSettings"])
@@ -231,6 +237,25 @@ def restart_server(user=Depends(require_permission("system.settings.manage"))):
 @router.get("/info")
 def system_info(user=Depends(require_permission("system.settings.manage"))):
     return get_system_info()
+
+
+@router.get("/version")
+def system_version(user=Depends(get_current_user)):
+    return get_version()
+
+
+@router.get("/help")
+def help_address(user=Depends(get_current_user)):
+    return {"base_url": help_site.base_url()}
+
+
+@router.get("/help/download")
+def download_help(user=Depends(require_permission("system.settings.manage"))):
+    if not help_site.is_built(help_site.DIST_DIR):
+        raise HTTPException(status_code=404, detail={"code": "help_not_built"})
+    name = help_site.archive_name(get_app_version())
+    return Response(help_site.archive(help_site.DIST_DIR), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/storage-root")

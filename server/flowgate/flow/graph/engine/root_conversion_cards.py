@@ -5,7 +5,8 @@ whose ``requirement`` line now holds the converted document takes the new type. 
 only from one reserved root id to the other, and its label only while it is the old type's default name
 (ko / ja / en, normalized as the earlier implementation 2.1 titles); a label or palette id a person chose stays.
 Only when a card changed: the draft version goes up by one and ``graph_canvas_changed`` (``draft``) is
-queued for after the commit. Confirmed revisions are never touched.
+queued for after the commit. Confirmed revisions are never touched. In a Graph Flow no card changes; its Canvas shows
+another root document, which ``announce_root_moved`` tells the open tabs with the same event (``documents``).
 
 That event's ``origin_client_id`` is the requesting tab's ``x-canvas-client-id`` when the route was given one
 (``conversion_origin``): the tab reads its Canvas again after the answer, and with this id it tells its own
@@ -20,7 +21,7 @@ from typing import Iterable, Iterator, Optional
 
 from flowgate.flow.graph.store import definition_store
 
-from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
+from flowgate.flow.graph.canvas.canvas_events import CANVAS_REASON_DOCUMENTS, publish_canvas_changed
 
 CANVAS_REASON_DRAFT = "draft"
 ROOT_NAME_KEYS = {
@@ -39,7 +40,7 @@ _origin_client_id: ContextVar[Optional[str]] = ContextVar("root_conversion_origi
 
 @contextmanager
 def conversion_origin(client_id: Optional[str]) -> Iterator[None]:
-    """The conversion run inside names ``client_id`` as its draft card event's ``origin_client_id``."""
+    """The conversion run inside names ``client_id`` as its Canvas event's ``origin_client_id``."""
     token = _origin_client_id.set(client_id)
     try:
         yield
@@ -98,3 +99,10 @@ def sync_draft_cards(flow_id: str, project_id: Optional[str], doc_id: str, holde
                            actor_user_id=actor, origin_client_id=_origin_client_id.get(),
                            draft_version=int(head["draft_version"]) + 1)
     return changed
+
+
+def announce_root_moved(flow_id: str, project_id: Optional[str], actor: Optional[str]) -> None:
+    """``graph_canvas_changed`` for after the commit: the start card shows the converted root, no definition changed."""
+    from flowgate.flow.graph.ports.card_document_ports import dedicated_write
+    dedicated_write("conversion_canvas", project_id=project_id, flow_id=flow_id, reason=CANVAS_REASON_DOCUMENTS,
+                    actor_user_id=actor, origin_client_id=_origin_client_id.get())

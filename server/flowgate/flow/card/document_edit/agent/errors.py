@@ -3,6 +3,7 @@ import json
 import logging
 from fastapi.responses import JSONResponse
 from flowgate.infra.db.connection import now_iso
+from flowgate.workspace.document.core.roots.live import ROOT_SUPERSEDED
 from flowgate.flow.card.document_edit.errors import GraphApiError, internal_error
 
 _log = logging.getLogger(__name__)
@@ -10,6 +11,10 @@ HELP = "/flowgate/api/v1/help"
 
 
 def failure(exc):
+    if exc.code == ROOT_SUPERSEDED:
+        # Refused inside the save: the same flat body as the refusal before it (``inbox._converted_root_fail``).
+        return {"ok": False, "http_status": exc.status, "error_message": exc.message, "help_url": HELP,
+                "error": exc.code, "detail": exc.message, **exc.params}
     if exc.code == "invalid_commit_message":
         return normalize(exc.status, {"error_message": exc.message,
             "error": {"code": exc.code, "details": exc.params}})[1]
@@ -20,6 +25,8 @@ def failure(exc):
 def normalize(status, value, *, source=None):
     if isinstance(value, JSONResponse):
         status, value = value.status_code, json.loads(value.body)
+    if isinstance(value, dict) and value.get("error") == ROOT_SUPERSEDED:
+        return status, value      # the flat refusal of a converted root is the same at every write
     if isinstance(value, dict) and status >= 400 and "error" not in value and value.get("code") and value.get("message"):
         # Existing TR2 failures carry code/message/details at the top level.
         value = {**value, "error_message": value["message"], "error": {

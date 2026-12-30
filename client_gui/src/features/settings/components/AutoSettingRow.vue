@@ -1,7 +1,7 @@
 <template>
   <div class="fgs-row asr" :data-setting="name">
     <div class="fgs-row-label">
-      <label :for="inputId">{{ label }}<span v-if="tag" class="fgs-badge amber asr-tag">{{ tag }}</span></label>
+      <label :for="inputId"><slot name="lead" />{{ label }}<span v-if="tag" class="fgs-badge amber asr-tag">{{ tag }}</span></label>
       <small v-if="hint">{{ hint }}</small>
       <small v-if="note" class="asr-note" data-testid="setting-note">{{ note }}<slot name="note-action" /></small>
       <small v-if="problem" class="fgs-error" role="alert" data-testid="setting-problem">{{ problem }}</small>
@@ -74,6 +74,7 @@
         <option v-for="option in options" :key="String(option.value)" :value="String(option.value)">{{ option.label }}</option>
       </select>
       </span>
+      <slot name="action" />
     </div>
   </div>
 </template>
@@ -83,6 +84,7 @@
 // that is there only while the value differs from its default. Nothing is saved while typing --
 // a number or a text is committed when the field is left or Enter is pressed, a selection at
 // once. A value that breaks a rule is not committed; the rule is shown under the title.
+// Slots: `lead` before the title (a step number), `action` after the value (a button about it).
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 

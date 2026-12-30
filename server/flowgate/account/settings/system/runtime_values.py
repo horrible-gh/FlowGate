@@ -16,11 +16,14 @@ as before and count queries); a test of this module switches the read on with
 """
 from __future__ import annotations
 
+import ipaddress
 import os
+import re
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from flowgate.account.settings.repository import system_settings as _db
 
@@ -31,10 +34,11 @@ _TTL_SEC = 5.0
 @dataclass(frozen=True)
 class Spec:
     key: str
-    kind: str                    # "int" | "bool" | "origin" | "names"
+    kind: str                    # "int" | "bool" | "origin" | "names" | "choice" | "url"
     default: object
     low: int | None = None
     high: int | None = None
+    choices: tuple[str, ...] = ()
 
 
 SPECS: dict[str, Spec] = {spec.key: spec for spec in (
@@ -83,6 +87,9 @@ SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     Spec("pin_awaiting_cleanup_alert_sec", "int", 86400, 3600, 604800),
     # Connection
     Spec("agent_api_base", "origin", ""),
+    # Help site: shown by this server, or on another web server at help_url ('' = this server after all)
+    Spec("help_location", "choice", "internal", choices=("internal", "external")),
+    Spec("help_url", "url", ""),
     # Logs
     Spec("query_log", "bool", False),
     Spec("request_cache", "bool", True),
@@ -170,6 +177,37 @@ def origin_error(value: str) -> bool:
                 or parts.password is not None or parts.path not in ("", "/") or parts.query or parts.fragment)
 
 
+# Characters a saved web address may not hold: urlsplit drops some of them silently, and browsers read
+# a backslash as a slash. "?" and "#" would swallow the page path that is added behind the address.
+_NOT_IN_URL = re.compile(r"[\s\x00-\x1f\x7f\\?#]")
+# Characters browsers refuse in a host name once its %XX parts are decoded. A "%" still there was no
+# valid %XX part (or was encoded twice).
+_NOT_IN_HOST = re.compile(r"[\s\x00-\x1f\x7f-\x9f%#/:<>?@\[\\\]^|]")
+
+
+def _host_error(parts: SplitResult) -> bool:
+    """True when a browser cannot read the host of ``parts``. Raises ValueError for some of them."""
+    host = parts.hostname or ""
+    if parts.netloc.startswith("["):
+        ipaddress.IPv6Address(host)
+        return "%" in host  # a zone ("%eth0") is not allowed in a web address
+    # Browsers decode the host and fold look-alike characters (a full-width slash is a slash) before reading it.
+    name = unicodedata.normalize("NFKC", unquote(host, errors="strict"))
+    return bool(_NOT_IN_HOST.search(name)) or not any(char.isalnum() for char in name)
+
+
+def url_error(value: str) -> bool:
+    """True when ``value`` is not ``http(s)://host[:port][/path]``."""
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 -- raises on a bad port
+        bad_host = _host_error(parts)
+    except ValueError:
+        return True
+    return bool(bad_host or _NOT_IN_URL.search(value) or parts.scheme not in ("http", "https")
+                or parts.username is not None or parts.password is not None)
+
+
 def stored_int(key: str) -> int | None:
     """The saved value clamped to the key's range, or None when nothing usable is saved."""
     spec = SPECS[key]
@@ -216,6 +254,15 @@ def canonical(key: str, value: object, low: int | None = None, high: int | None 
         return "true" if flag else "false"
     if spec.kind == "names":
         return _names_text(key, value)
+    if spec.kind == "choice":
+        if value not in spec.choices:
+            raise InvalidValue(key, "not_choice")
+        return str(value)
+    if spec.kind == "url":
+        address = "" if value is None else str(value).strip()
+        if address and url_error(address):
+            raise InvalidValue(key, "not_http_url")
+        return address.rstrip("/") + "/" if address else ""
     text = "" if value is None else str(value).strip().rstrip("/")
     if text and origin_error(text):
         raise InvalidValue(key, "not_origin")

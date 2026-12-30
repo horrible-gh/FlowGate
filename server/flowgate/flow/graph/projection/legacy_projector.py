@@ -12,7 +12,8 @@ external documents). Positions, viewport and collapse are applied by the canvas 
   Graph draft of the Flow is added on top by ``graph_projector.add_draft``.
 The ``graph`` projection (ownership graph / conflict) is built by ``graph_projector``.
 Reference edges (``triggered_by`` / ``target``) are drawn only between documents drawn in this
-Flow; anything else goes to ``external_relations``.
+Flow; anything else goes to ``external_relations``. A relation to a root that an R↔B conversion
+succeeded is drawn to the live document at the end of its chain.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from typing import Callable, Mapping, Optional
 from flowgate.flow.graph.model import canvas_mapping as cm
 from flowgate.flow.graph.model.rematch import doc_key
 from flowgate.flow.graph.model.supersede import live_end
+from flowgate.workspace.document.core.roots.live import conversion_mark
 
 RELATIONS = (("triggered_by", "triggered_by"), ("target", "target_id"))
 
@@ -188,11 +190,22 @@ def _execution_edge(source: str, target: str) -> dict:
     }
 
 
+def _related_doc_id(flow_id, doc_id: Optional[str], by_id) -> Optional[str]:
+    """The document a stored relation to ``doc_id`` means now: the live end of a converted root, else itself.
+
+    Only a conversion is followed. A document a card line replaced (``superseded_by`` alone) stays as stored."""
+    doc = by_id.get(doc_id)
+    if conversion_mark(doc, "converted_to") is None:
+        return doc_id
+    end, _hops = live_end(flow_id, doc, by_id)
+    return end["doc_id"] if end else doc_id
+
+
 def reference_edges(out: Projection, flow_id, drawn, drawn_docs, by_id, lookup) -> None:
     pending: list[tuple[dict, str, str]] = []
     for doc in drawn_docs:
         for relation, column in RELATIONS:
-            other = doc.get(column)
+            other = _related_doc_id(flow_id, doc.get(column), by_id)
             if not other or other == doc["doc_id"]:
                 continue
             if other in drawn:

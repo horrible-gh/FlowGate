@@ -5,6 +5,7 @@ import os
 import subprocess
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from flowgate.account.settings.repository import system_settings as _db
 from flowgate.infra.db import connection as _connection
@@ -16,6 +17,8 @@ from flowgate.infra.storage.paths import DEFAULT_FLOW_WORK_DIR, FLOW_WORK_DIR_KE
 from flowgate.account.settings.ai import title_provider as _title_provider
 
 _JST = timezone(timedelta(hours=9))
+# server/VERSION, found from this file so the working directory does not matter.
+VERSION_FILE = Path(__file__).resolve().parents[4] / "VERSION"
 
 ALLOWLIST: set[str] = {
     "storage_root",
@@ -280,8 +283,25 @@ def set_values(updates: dict[str, str | None], updated_by: str | None = None) ->
 
 
 
+def read_version_file(path: Path = VERSION_FILE) -> str:
+    """The version written in ``path``; ``dev`` when the file is missing, blank or unreadable."""
+    try:
+        return path.read_text(encoding="utf-8").strip() or "dev"
+    except (OSError, ValueError):
+        return "dev"
+
+
+def get_app_version() -> str:
+    """A blank environment value counts as unset."""
+    return os.environ.get("APP_VERSION", "").strip() or read_version_file()
+
+
 def _runtime_build() -> tuple[str, str]:
-    app_version = os.environ.get("APP_VERSION", "dev")
+    """(version, build id). A blank environment value counts as unset."""
+    app_version = get_app_version()
+    build_id = os.environ.get("APP_BUILD_ID", "").strip()
+    if build_id:
+        return app_version, build_id
     build_id = "(unknown)"
     try:
         result = subprocess.run(
@@ -305,6 +325,12 @@ def record_deployment_started() -> dict:
         project_id="__SYSTEM__", actor_user_id="u-system",
         metadata={"app_version": app_version, "build_id": build_id, "started_at": started_at},
     )
+
+
+def get_version() -> dict:
+    """Version and build ID only: every signed-in user may read this."""
+    app_version, build_id = _runtime_build()
+    return {"app_version": app_version, "build_id": build_id}
 
 
 def get_system_info() -> dict:
