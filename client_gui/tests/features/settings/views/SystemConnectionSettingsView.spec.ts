@@ -167,6 +167,19 @@ describe('the help files', () => {
     expect(downloads).toEqual([])
   })
 
+  it.each([
+    ['is being made', { code: 'help_building' }, '도움말 파일을 만드는 중입니다. 잠시 뒤 다시 누르세요'],
+    ['could not be made', { code: 'help_not_built', reason: 'npm error code ENOTFOUND' }, '이 서버에 도움말 파일이 없습니다: npm error code ENOTFOUND'],
+  ])('says on the file line that the help %s', async (_state, detail, text) => {
+    // The Blob of the test browser has no text() of its own.
+    const body = Object.assign(new Blob(), { text: async () => JSON.stringify({ detail }) })
+    apiFake.on(DOWNLOAD, httpError(404, body))
+    const w = await open({ help_location: 'external' })
+    await w.get('[data-testid="help-download"]').trigger('click')
+    await waitUntil(() => w.find('[data-help-step="file"] [data-testid="help-download-problem"]').exists())
+    expect(w.get('[data-testid="help-download-problem"]').text()).toBe(text)
+  })
+
   it('copies the nginx example as it is shown', async () => {
     const clipboard = clipboardFake()
     const w = await open({ help_location: 'external' })

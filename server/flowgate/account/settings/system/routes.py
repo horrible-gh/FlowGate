@@ -27,7 +27,7 @@ from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.account.settings.system.service import (
     get_all, get_app_version, get_system_info, get_version, set_values,
 )
-from flowgate.account.settings.system import first_run_checklist, help_site, runtime_service, startup_service
+from flowgate.account.settings.system import first_run_checklist, help_build, help_site, runtime_service, startup_service
 from flowgate.infra.storage.paths import describe_storage_root, get_storage_root_info
 
 router = APIRouter(prefix="/system", tags=["SystemSettings"])
@@ -252,7 +252,7 @@ def help_address(user=Depends(get_current_user)):
 @router.get("/help/download")
 def download_help(user=Depends(require_permission("system.settings.manage"))):
     if not help_site.is_built(help_site.DIST_DIR):
-        raise HTTPException(status_code=404, detail={"code": "help_not_built"})
+        raise HTTPException(status_code=404, detail=help_build.state())
     name = help_site.archive_name(get_app_version())
     return Response(help_site.archive(help_site.DIST_DIR), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

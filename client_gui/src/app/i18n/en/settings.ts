@@ -217,6 +217,7 @@ export default {
       external: 'External address',
       file: 'Help files',
       download: 'Download',
+      building: 'The help files are being made. Try again in a moment',
       not_built: 'This server has no help files',
       download_failed: 'Could not download',
       unzip: 'Unzip on the web server',
