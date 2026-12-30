@@ -50,6 +50,14 @@ def bound(cards, alias: str, document: dict) -> None:
     lines.adopt_result(cards.flow_id, cards.keys[alias], document["doc_id"])
 
 
+def shown(cards, alias: str, *, result: dict | None = None, instruction: dict | None = None) -> None:
+    """The card's node run has these documents, so the card carries the [Q] mark of a question waiting on them."""
+    for column, document in (("result_doc_id", result), ("instruction_doc_id", instruction)):
+        if document is not None:
+            cards.store._execute(f"UPDATE graph_node_runs SET {column} = ? WHERE run_id = ? AND node_key = ?",
+                                 [document["doc_id"], cards.run_id, cards.keys[alias]])
+
+
 def earlier_run(cards, run_id: str = "run_earlier") -> str:
     """A finished run the Flow had before its present one."""
     cards.store._execute(

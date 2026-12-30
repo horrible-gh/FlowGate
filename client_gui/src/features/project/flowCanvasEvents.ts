@@ -35,6 +35,14 @@ export const CANVAS_CARD_STEP_EVENTS = ['document_explorer_refresh', 'doc_review
  */
 export const CANVAS_GATE_JOB_EVENTS = ['gate_publish_job_changed'] as const
 /**
+ * A question was asked or answered on a document of the Flow. The Canvas read carries each card's [Q] mark, and no run
+ * or node event follows a person's question or answer, so these frames read the Flow's Canvas again too, coalesced like
+ * the card step frames. The notifications read their questions on the same events, so both show the same ones.
+ */
+export const CANVAS_QUESTION_EVENTS = ['qna_q_registered', 'qna_answer_registered'] as const
+/** The events whose burst is one Canvas read of their Flow. */
+const COALESCED_EVENTS: readonly string[] = [...CANVAS_CARD_STEP_EVENTS, ...CANVAS_GATE_JOB_EVENTS, ...CANVAS_QUESTION_EVENTS]
+/**
  * the AI named a Flow's default names (Flow name, root R/B card title, chat title) — the server's
  * `group_view_refresh` with `reason: "first_names"`. The Canvas read carries each card's title (the card body and the
  * Inspector header show it), so the Flow's Canvas is read again, coalesced like the card step frames. Other
@@ -97,7 +105,7 @@ export function subscribeFlowCanvasChanges(projectId: string, handlers: FlowCanv
     )
   }
   const stop = subscribeProjectEvents(projectId, {
-    events: [...CANVAS_REFRESH_EVENTS, ...CANVAS_CARD_STEP_EVENTS, ...CANVAS_GATE_JOB_EVENTS, CANVAS_FIRST_NAMES_EVENT],
+    events: [...CANVAS_REFRESH_EVENTS, ...COALESCED_EVENTS, CANVAS_FIRST_NAMES_EVENT],
     event: (frame: ProjectEventFrame) => {
       if (frame.type === CANVAS_FIRST_NAMES_EVENT) {
         if (frame.payload.reason !== CANVAS_FIRST_NAMES_REASON) return
@@ -109,7 +117,7 @@ export function subscribeFlowCanvasChanges(projectId: string, handlers: FlowCanv
       const flowId = changedFlowOfFrame(frame.type === 'document_explorer_refresh'
         ? { ...frame.payload, origin_client_id: undefined } : frame.payload, frame.groupId)
       if (flowId === null) return
-      if ((CANVAS_CARD_STEP_EVENTS as readonly string[]).includes(frame.type) || (CANVAS_GATE_JOB_EVENTS as readonly string[]).includes(frame.type)) stepChanged(flowId)
+      if (COALESCED_EVENTS.includes(frame.type)) stepChanged(flowId)
       else {
         const origin = frame.payload.origin_client_id
         if (typeof origin === 'string' && origin) handlers.changed(flowId, { originClientId: origin })
