@@ -637,6 +637,10 @@ export interface ChatSettings {
   checkpointMaxTurns?: number
   contextTurns: number
   sourceAccessMode: SourceAccessMode
+  /** The mode pressed that waits for the running AI call to end (absent: none waits). It locks nothing. */
+  sourceAccessNextMode?: SourceAccessMode
+  /** The answer's mode is read only because a card holds the Flow: it widens again once the card is done. */
+  sourceAccessHeldByCard?: boolean
   sourceAccessScope: ConversationScope | null
   contextTurnsPresets: number[]
   contextTurnsMin: number
@@ -672,6 +676,15 @@ export interface MyAiPrefs {
 export interface MyAiPrefsUpdate {
   title_provider?: string
   repeat_count_max?: number | null
+}
+
+/** 'default' = `type(scope): summary`, 'custom' = in the style the project wrote. */
+export type CommitMessageMode = 'default' | 'custom'
+
+/** The two fields of GET / PATCH /projects/{project_id}/settings the settings window uses. The style stays while the default is chosen. */
+export interface ProjectCommitMessage {
+  commit_message_mode: CommitMessageMode
+  commit_message_style: string
 }
 
 export interface ChatSettingsPatch {

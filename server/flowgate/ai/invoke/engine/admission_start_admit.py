@@ -392,8 +392,8 @@ def _start_acquire_lease(
                 token_service.CARD_RUN_REFUSE if chat_followup or edge_allowance_id
                 else token_service.CARD_RUN_DOWNGRADE,
                 continuation_locale,
-                # A call the screen showed narrower is admitted narrower (a read one as a plain read chat).
-                client_mode=client_source_access_mode)
+                # A call the screen showed narrower is admitted narrower (as a card read while a card holds the Flow).
+                client_mode=client_source_access_mode, chat_doc_id=doc_ref)
             read_chat = source_access == "read" and not deferred
     if not project_scoped:
         _refuse_frozen_group(group_id)

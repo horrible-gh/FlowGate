@@ -205,10 +205,13 @@ def set_source_access(token_id: str, source_access: str, chat_mode: Optional[str
 _WIDER_THAN = {
     "read_only": "(source_access = 'read_write' OR command_access = 'execute') "
                  "AND COALESCE(chat_mode, '') <> 'read_only'",
-    "execute": "source_access = 'read_write' AND COALESCE(chat_mode, '') NOT IN ('read_only', 'execute')",
+    "execute": "source_access = 'read_write' "
+               "AND COALESCE(chat_mode, '') NOT IN ('read_only', 'execute', 'edit_once_held')",
 }
 _OPEN_CHAT_OF_USER = ("issued_to = ? AND project = ? AND group_id = ? AND action_scope = 'chat' "
                       "AND consumed_at IS NULL AND revoked_at IS NULL")
+# A copied mention: its AI works outside FlowGate, so its token belongs to no run.
+_COPIED = "ai_run_id IS NULL"
 
 
 def _narrowed() -> None:
@@ -233,6 +236,31 @@ def narrow_chat_grants(user_id: str, project_id: str, group_id: str, mode: str) 
     return [str(row["ai_run_id"]) for row in rows]
 
 
+def narrow_copied_chats(user_id: str, project_id: str, group_id: str, doc_id: str, mode: str) -> None:
+    """The screen of the conversation shows ``mode``: no copied mention of this user there may do more than it."""
+    if mode in _WIDER_THAN:
+        get_store()._execute(
+            f"UPDATE tokens SET chat_mode = ? WHERE {_OPEN_CHAT_OF_USER} AND doc_ref = ? AND {_COPIED} "
+            f"AND {_WIDER_THAN[mode]}", [mode, user_id, project_id, group_id, doc_id])
+        _narrowed()
+
+
+def hold_copied_chats(group_id: str) -> list[dict]:
+    """A card holds the Flow: every copied chat mention in it only reads from now on, also once the card is done. A
+    call of an AI run is left to its run. An edit-once keeps its name (``chat_mode.EDIT_ONCE_HELD``).
+
+    Returns whose mentions could do more until now (``issued_to``, ``project``)."""
+    wider = (f"WHERE group_id = ? AND action_scope = 'chat' AND {_COPIED} AND consumed_at IS NULL "
+             f"AND revoked_at IS NULL AND {_WIDER_THAN['read_only']} AND COALESCE(chat_mode, '') <> 'edit_once_held'")
+    owners = get_store()._fetch_all(f"SELECT DISTINCT issued_to, project FROM tokens {wider}", [group_id])
+    if owners:
+        get_store()._execute(
+            "UPDATE tokens SET chat_mode = "
+            f"CASE WHEN chat_mode = 'edit_once' THEN 'edit_once_held' ELSE 'read_only' END {wider}", [group_id])
+        _narrowed()
+    return owners
+
+
 def end_chat_grant(token_id: str) -> Optional[dict]:
     """The chat call of this token is over (answered, cancelled, failed): it may only read from now on.
 
@@ -247,11 +275,12 @@ def end_chat_grant(token_id: str) -> Optional[dict]:
     return before if affected else None
 
 
-def edit_once_is_open(user_id: str, project_id: str, group_id: str) -> bool:
-    """A call that took this user's edit-once in the Flow may still edit."""
-    return get_store()._fetch_one(
-        f"SELECT 1 AS x FROM tokens WHERE {_OPEN_CHAT_OF_USER} AND chat_mode = 'edit_once' AND expires_at > ? LIMIT 1",
-        [user_id, project_id, group_id, now_iso()]) is not None
+def open_chat_grants(user_id: str, project_id: str, group_id: str, doc_id: str) -> list[dict]:
+    """What the open chat tokens of this user in the conversation were issued with and work in now, each with the AI
+    run it belongs to (NULL: a copied mention)."""
+    return get_store()._fetch_all(
+        f"SELECT ai_run_id, source_access, command_access, chat_mode FROM tokens WHERE {_OPEN_CHAT_OF_USER} "
+        "AND doc_ref = ? AND expires_at > ?", [user_id, project_id, group_id, doc_id, now_iso()])
 
 
 def increment_dry_run(token_id: str) -> None:

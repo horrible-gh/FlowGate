@@ -37,6 +37,23 @@ describe('one follow-up after the running answer', () => {
     expect(rig.session.followUp.value).toBeNull()
   })
 
+  it('carries the mode after the answer ended, never the mode the running answer had', async () => {
+    const rig = followUpRig({
+      settings: { ...DEFAULT_CHAT_SETTINGS, sendAction: 'invoke_ai', sourceAccessMode: 'read_only', sourceAccessNextMode: 'edit' },
+    })
+    await openScope(rig.session)
+    await rig.session.refreshSourceMode()
+    expect(rig.session.state.settings.sourceAccessMode).toBe('read_only')
+    expect(await rig.session.send('now fix it')).toBe(true)
+    await settle(6)
+    expect(rig.countOf('startChatRun')).toBe(0)
+
+    rig.data.settings.sourceAccessMode = 'edit'
+    rig.data.settings.sourceAccessNextMode = undefined
+    await endRun(clock, rig.data)
+    expect(rig.callsOf('startChatRun').map((args) => args[4])).toEqual(['edit'])
+  })
+
   it('three messages: one follow-up only, on the AI of the latest, and the line counts them', async () => {
     const rig = followUpRig()
     await openScope(rig.session)

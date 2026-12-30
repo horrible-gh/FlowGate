@@ -87,19 +87,22 @@ def _settings_scope(user: dict, project_id: Optional[str], group_id: Optional[st
 
 
 @router.get("/me/chat-settings")
-def get_my_chat_settings(user=Depends(get_current_user), project_id: Optional[str] = None, group_id: Optional[str] = None):
+def get_my_chat_settings(user=Depends(get_current_user), project_id: Optional[str] = None, group_id: Optional[str] = None,
+                         chat_doc_id: Optional[str] = None):
+    """``chat_doc_id``: the conversation open on the screen, for the mode its running AI call has."""
     try:
         scope = _settings_scope(user, project_id, group_id)
-        return chat_settings_service.settings_response(user["user_id"], scope)
+        return chat_settings_service.settings_response(user["user_id"], scope, chat_doc_id=chat_doc_id)
     except chat_settings_service.ChatSettingsError as exc:
         return _invalid_request(exc)
 
 
 @router.patch("/me/chat-settings")
-def patch_my_chat_settings(body: ChatSettingsPatch, user=Depends(get_current_user), project_id: Optional[str] = None, group_id: Optional[str] = None):
+def patch_my_chat_settings(body: ChatSettingsPatch, user=Depends(get_current_user), project_id: Optional[str] = None,
+                           group_id: Optional[str] = None, chat_doc_id: Optional[str] = None):
     patch = body.model_dump(exclude_unset=True)
     try:
         scope = _settings_scope(user, project_id, group_id, _scope_field(patch))
-        return chat_settings_service.save_chat_settings(user["user_id"], patch, scope)
+        return chat_settings_service.save_chat_settings(user["user_id"], patch, scope, chat_doc_id)
     except chat_settings_service.ChatSettingsError as exc:
         return _invalid_request(exc)

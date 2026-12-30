@@ -16,11 +16,13 @@ export const PANEL_FLOW = 'p.m.0001'
 export const PANEL_SCOPE = { projectId: PANEL_PROJECT, groupId: PANEL_FLOW }
 
 /**
- * The server answers behind the panel's composer: the project's permissions, the quick message row and the voice state.
- * Everything is allowed, the quick message row is empty and voice input is not installed.
+ * The server answers behind the panel's composer: the project's permissions and commit message style, the quick message
+ * row and the voice state. Everything is allowed, the style is the default, the quick message row is empty and voice
+ * input is not installed.
  */
 export function servePanelRoutes(): void {
   apiFake.on('GET /api/v1/projects/:id/capabilities', apiFake.ok({ capabilities: wireBlock(PROJECT_ACTIONS, 'role_developer') }))
+  apiFake.on('GET /api/v1/projects/:id/settings', apiFake.ok({ commit_message_mode: 'default', commit_message_style: '' }))
   apiFake.on('GET /api/v1/me/quick-messages', apiFake.ok({ data: [] }))
   apiFake.on('GET /api/v1/voice/status', apiFake.ok({ enabled: false, state: 'not_installed', can_manage: false }))
   apiFake.on('GET /api/v1/voice/catalog', apiFake.ok({ services: [] }))

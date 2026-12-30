@@ -40,9 +40,12 @@ export interface Recovery { chatId: string; gen: number; wanted: ChatRefresh | n
 export type StopOutcome = 'idle' | 'sent' | 'refused' | 'unconfirmed'
 /**
  * Where a /me/chat-settings answer comes from: `mark` is settingsMark() when its request was sent; `write` when it
- * answers a save, which saved the execution limits (`savedLimits`) or the Flow's AI (`savedPick`) itself or not.
+ * answers a save, which saved the execution limits (`savedLimits`) or the Flow's AI (`savedPick`) itself or not. `mode`
+ * is modeAsk() when a read was sent, 'keep' when the answer says nothing about the mode; absent: it saved the mode.
  */
-export interface SettingsAnswer { mark: number; write?: boolean; savedLimits?: boolean; savedPick?: boolean; modeAt?: number }
+export interface SettingsAnswer { mark: number; write?: boolean; savedLimits?: boolean; savedPick?: boolean; mode?: ModeAsk | 'keep' }
+/** When a read of the mode shown was sent: its place among those reads, the mode saves till then, whether the open chat's AI call was running, and the chat it asks for (null: a draft). */
+export interface ModeAsk { read: number; saves: number; duringCall: boolean; chatId: string | null }
 /**
  * The mode of a call sent off screen (startAiRunOffScreen). `scope` is the Flow it was made in; `mode` the mode
  * a press decided (absent: the Flow's, decided then); `afterRun` a stopped run whose end comes first -- the mode is then
@@ -186,12 +189,16 @@ export interface SessionProvidersMembers {
   settingsCurrent: (gen: number, scope: ConversationScope | null) => boolean
   /** The moment a /me/chat-settings request is sent, to tell an answer older than a confirmed save. */
   settingsMark: () => number
+  /** The moment a read of the mode shown is sent. */
+  modeAsk: (scope: ConversationScope, chatId?: string | null) => ModeAsk
+  /** The open chat as the last argument of a settings request whose answer sets the mode shown (`onScreen` false: none). */
+  shownChat: (onScreen?: boolean) => [string?]
   applySettings: (settings: ChatSettings, scope: ConversationScope | null, answer?: SettingsAnswer) => boolean
-  loadSettings: (requestScope: ConversationScope | null, current?: () => boolean) => Promise<void>
-  /** The mode a call made in the Flow carries; the only place that decides it. */
-  callMode: (scope: ConversationScope | null, reread?: boolean) => Promise<SourceAccessMode>
+  loadSettings: (requestScope: ConversationScope | null, current?: () => boolean, locks?: boolean) => Promise<void>
+  /** The mode a call made in the Flow's chat carries; the only place that decides it. */
+  callMode: (scope: ConversationScope | null, chatId: string, reread?: boolean) => Promise<SourceAccessMode>
   /** What callMode answers at once when nothing is to wait for or read; null otherwise. */
-  settledMode: (scope: ConversationScope | null) => SourceAccessMode | null
+  settledMode: (scope: ConversationScope | null, chatId: string) => SourceAccessMode | null
   /** A mode save the user pressed starts; the function returned ends it with its answer (null: failed). */
   beginModeSave: (scope: ConversationScope) => (saved: ChatSettings | null) => void
   /** Reads the Flow's mode again after the server said it changed, and shows it. */
@@ -259,7 +266,7 @@ export interface SessionAiRunMembers {
   invokeAi: () => Promise<void>
   allowEdgeOnce: (seq: number) => Promise<void>
   startAiRun: (providerId: string, providerOrigin?: ProviderOrigin, forSeq?: number | null, flowRetry?: boolean,
-    edgeAllowanceId?: string) => Promise<StartOutcome>
+    edgeAllowanceId?: string, afterAnswer?: boolean) => Promise<StartOutcome>
   startAiRunOffScreen: (chatId: string, gen: number, providerId: string, providerOrigin: ProviderOrigin | undefined, forSeq: number | null,
     call: OffScreenCall) => Promise<void>
   adoptActiveRun: (chatId: string, gen: number, attempts?: number) => Promise<void>

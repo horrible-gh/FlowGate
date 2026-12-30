@@ -155,6 +155,7 @@
         :modes="settings.sourceAccessModes"
         :current="settings.sourceAccessMode"
         :pending="pendingSourceMode"
+        :next="settings.sourceAccessNextMode"
         :disabled="readOnly"
         :locked="sourceLocked"
         @set="(mode) => emit('set-source-mode', mode)"
@@ -181,6 +182,7 @@
       <ComposerSettings
         ref="settingsEl"
         :timeout-enabled="chatId !== null"
+        :project-id="projectId"
         :settings="settings"
         :saving="savingSettings"
         :has-providers="hasProviders"

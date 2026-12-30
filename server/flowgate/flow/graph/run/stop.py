@@ -66,6 +66,7 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.run.execution import store as ledger, workspace, fencing
 from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.shared import ai_run_ports
 
 log = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str, *,
                 .where(_equals(_r.run_id, run_id), _r.status.in_(["running", "paused", "stopped", "idle"]))
                 .values(status="stopping", stopped_at=now, updated_at=now)) != 1:
             raise AssertionError("stop missed its run")
+        ai_run_ports.chat_cards_changed(flow_id=flow_id, stopped=True)
         launchers.extend(r["ai_run_id"] for r in run_store._all(
             sa.select(_e.ai_run_id)
             .where(_e.run_id == run_id, _e.status == "requested", _e.ai_run_id.is_not(None))))
@@ -440,6 +442,7 @@ def advance(flow_id: str, run_id: str, *, actor: Optional[str] = None,
                 sa.update(tables.graph_runs).where(_equals(_r.run_id, run_id), _r.status == "stopping")
                 .values(status="idle", idle_reason=STOPPED, finished_at=now, updated_at=now)) != 1:
             raise AssertionError("stop missed its run")
+        ai_run_ports.chat_cards_changed(flow_id=flow_id)
         ctx = _context(run, actor)
         ctx.run["idle_reason"] = STOPPED
         run_apply.emit_run_status(ctx, STOPPING, IDLE, CAUSE_STOP, None)
