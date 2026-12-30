@@ -1,4 +1,6 @@
 """Fakes for live test-report source measurement and completed AI execution."""
+import time
+
 import pytest
 
 from flowgate.ai.roles import assignment_store
@@ -173,6 +175,40 @@ def code_runs_expected():
     ts_code_first._expected.clear()
     yield
     ts_code_first._expected.clear()
+
+
+@pytest.fixture
+def unreadable_code_runs(monkeypatch):
+    """The test runs bound to a card cannot be read (``ts_code_first.bound_running``)."""
+    from flowgate.flow.card.settings import ts_code_first
+
+    def broken(_key):
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(ts_code_first.test_runs, "list_active_with_meta", broken)
+
+
+@pytest.fixture
+def overdue_marks():
+    """``leave(flow_id, run_id, node_key)`` leaves one in-process mark of each kind past its time (an expected code run,
+    the run's hand-off, the card's hand-off) and returns a call that answers the marks there are now."""
+    from flowgate.flow.card.settings import ts_code_first
+    from flowgate.flow.card.settings.review import stage_base
+
+    kinds = (ts_code_first._expected, ledger._handoffs, stage_base._handoffs)
+    before = [dict(marks) for marks in kinds]
+
+    def leave(flow_id, run_id, node_key):
+        past = time.monotonic() - 1
+        ts_code_first._expected[(run_id, node_key, "att_overdue")] = past
+        ledger._handoffs["gx_overdue"] = (run_id, past)
+        stage_base._handoffs[(flow_id, node_key)] = ("aiv_overdue", past)
+        return lambda: [dict(marks) for marks in kinds]
+
+    yield leave
+    for marks, rows in zip(kinds, before):
+        marks.clear()
+        marks.update(rows)
 
 
 @pytest.fixture

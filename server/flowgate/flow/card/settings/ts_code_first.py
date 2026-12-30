@@ -68,9 +68,13 @@ def _expect_key(bound: dict) -> tuple:
 
 def expect(bound: dict) -> None:
     """The card's result stage waits for its code run (in the opening's guard, before its settlement): the Graph run
-    is worked on until the run's end has handed the card on (``expected_done``)."""
+    is worked on until the run's end has handed the card on (``expected_done``). Expectations past their time go here:
+    a read (``working``) drops none."""
     with _expected_lock:
-        _expected[_expect_key(bound)] = _clock() + EXPECT_TTL_SEC
+        clock = _clock()
+        for key in [key for key, until in _expected.items() if until <= clock]:
+            del _expected[key]
+        _expected[_expect_key(bound)] = clock + EXPECT_TTL_SEC
 
 
 def expected_done(bound: dict) -> None:
@@ -87,22 +91,20 @@ def bound_running(run_id: str) -> bool:
                for run in test_runs.list_active_with_meta(spec_execution.GRAPH_CODE_RUN))
 
 
-def working(run_id: str) -> bool:
+def working(run_id: str, unreadable: bool = False) -> bool:
     """``card_settings_ports.code_run_working``: the server runs a TEST card's code Cases for the Graph run -- expected
-    by a card's opening and not handed on yet, or a bound test run still queued / running. A failed read: False (the
-    run is judged as before)."""
+    by a card's opening and not handed on yet, or a bound test run still queued / running. A failed read answers
+    ``unreadable`` (False: the run is judged as before). A read only: an expectation past its time counts for nothing
+    and stays where it is."""
     with _expected_lock:
         clock = _clock()
-        for key, until in list(_expected.items()):
-            if until <= clock:
-                _expected.pop(key, None)
-        if any(key[0] == run_id for key in _expected):
+        if any(key[0] == run_id and until > clock for key, until in _expected.items()):
             return True
     try:
         return bound_running(run_id)
-    except Exception:  # noqa: BLE001 -- the judgement goes on as before
+    except Exception:  # noqa: BLE001 -- the caller says what an unreadable run counts as
         _log.warning("code run read failed run=%s", run_id, exc_info=True)
-        return False
+        return unreadable
 
 
 def code_cases(ts: Optional[dict]) -> list[dict]:

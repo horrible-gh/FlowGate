@@ -80,7 +80,8 @@ named ports the Graph calls and the composition root (``startup.py``) registers 
                      (the review count spent, or broken cases left), or None; no handler: None (the prompt is unchanged)
     code_run_working the run's settlement (``settle.working``) of a running / paused run: the server runs a TEST
                      card's code Cases for it -- the run is about to admit them, they are queued or run, or the run's
-                     end is handing the card on (``ts_code_first.working``); no handler: False
+                     end is handing the card on (``ts_code_first.working``); no handler: False. A failed read
+                     answers what the caller names (``unreadable``)
 
 * With no handler registered ``run_settings`` answers ``{}``, ``result_type`` None,
   ``ai_working`` False, ``instruction_document`` ``{}``, ``approve_instruction`` False and ``node_running``
@@ -336,10 +337,10 @@ def stage_waits(flow_id: str, row: dict):
     return handler(flow_id, row) if handler else None
 
 
-def code_run_working(run_id: str) -> bool:
-    """The server runs a TEST card's code Cases for the run (no handler: False)."""
+def code_run_working(run_id: str, unreadable: bool = False) -> bool:
+    """The server runs a TEST card's code Cases for the run (no handler: False; a failed read: ``unreadable``)."""
     handler = _handler(CODE_RUN_WORKING)
-    return bool(handler(run_id)) if handler else False
+    return bool(handler(run_id, unreadable)) if handler else False
 
 
 def stage_failed(job: dict) -> Optional[str]:

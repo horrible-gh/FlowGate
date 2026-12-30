@@ -23,8 +23,7 @@
 // succession chain) is no longer refused — it is succeeded by a new document of the other kind. The
 // document read with `include=root_conversion` (kindSwitchPreviewRead) carries the server's judgement
 // (number swap / succession / refused, the new or expected number, the child count) and the
-// `converted_from` link (also read alone, without the judgement: kindSwitchOriginRead); the switch answer adds
-// `conversion`. The new refusals answer a flat
+// `converted_from` link; the switch answer adds `conversion`. The new refusals answer a flat
 // `{ error: '<code>', detail, doc_id, … }` 409 and are classified by that code.
 import { normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest } from '@shared/api'
@@ -180,15 +179,6 @@ export async function kindSwitchPreviewRead(docId: string): Promise<KindSwitchPr
 }
 
 /**
- * Reads where a document came from by a succession (`converted_from`), or null: the plain document read, no
- * judgement (the Inspector's 「Previous document」 link, on every ownership). Transport errors are thrown as they are.
- */
-export async function kindSwitchOriginRead(docId: string): Promise<KindSwitchConvertedFrom | null> {
-  const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(docId)}`)
-  return toConvertedFrom(record(response.data).converted_from)
-}
-
-/**
  * Switches a requirement / bug root to the other kind. Transport errors are thrown as they are.
  * `originClientId` (P0008 §1.1: 1~64 of [A-Za-z0-9_-]) is sent as `x-canvas-client-id`: the Canvas event the switch
  * causes (its draft cards changed) names it as `origin_client_id`, so the caller can tell that event from another change.
@@ -213,8 +203,12 @@ export async function kindSwitchConvert(docId: string, newType: KindSwitchType, 
  * ownership_conflict = both engines claim the Flow (409 flow_ownership_conflict);
  * decided = the workflow decision was taken (409, a sequence exists); children = documents already
  * reference the root (409); collision = the target doc_id exists (409); disposed = the group was
- * disposed (409); running = an AI run owns the group (423 GROUP_AI_RUN_LOCKED, run_in_progress);
- * conflict = another 409; invalid = 400 / 422 (not a root, bad type); forbidden 403; not_found 404;
+ * disposed (409); running = an AI run owns the group (423 GROUP_AI_RUN_LOCKED, run_in_progress) or AI works in the
+ * confirmed Flow (409 flow_ai_running); test_running / merging / question_open = a test runs, a result is being merged,
+ * a question waits for its answer (409 flow_test_running / flow_merging in the confirmed Flow, flow_question_open in
+ * any Flow);
+ * conflict = another 409; invalid = 400 / 422 (not a root, bad type) or not the start card (409 root_not_start_card);
+ * forbidden 403; not_found 404;
  * network = no answer.
  */
 export type KindSwitchErrorKind =
@@ -229,6 +223,9 @@ export type KindSwitchErrorKind =
   | 'collision'
   | 'disposed'
   | 'running'
+  | 'test_running'
+  | 'merging'
+  | 'question_open'
   | 'conflict'
   | 'invalid'
   | 'forbidden'
@@ -254,6 +251,12 @@ const CODE_KINDS: ReadonlyMap<string, KindSwitchErrorKind> = new Map([
   ['attachments_changed', 'attachment'],
   ['attachment_target_exists', 'attachment'],
   ['attachment_copy_mismatch', 'attachment'],
+  // A confirmed Flow: the work that is going on, and a root document that is not its start card's.
+  ['flow_ai_running', 'running'],
+  ['flow_test_running', 'test_running'],
+  ['flow_merging', 'merging'],
+  ['flow_question_open', 'question_open'],
+  ['root_not_start_card', 'invalid'],
 ])
 
 /** The judgement's refusal codes (P0006 §3.1 table) -> the kind its reason is shown with. */

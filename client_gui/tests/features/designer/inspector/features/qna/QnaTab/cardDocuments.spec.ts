@@ -5,7 +5,7 @@ import type { InspectorTarget } from '@/features/designer/inspector/inspectorTar
 import QnaTab from '@/features/designer/inspector/features/qna/QnaTab.vue'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
-import { serverError } from '@testkit/network/httpErrors'
+import { notFound, serverError } from '@testkit/network/httpErrors'
 import { qnaIds, qnaItemEl, qnaMountTab, qnaOpenWindow, qnaOrder } from '@testkit/seed/features/designer/inspector/features/qna/qnaTabScreen'
 import { QnaTabWithWindows } from '@testkit/seed/features/designer/inspector/features/qna/qnaWindowsHost'
 import { installInspectorFeatureMessages } from '@testkit/seed/features/designer/inspector/inspectorSelections'
@@ -135,10 +135,11 @@ describe('the window of a question on another document of the card', () => {
   })
 
   it.each([
-    ['offers the answer form once the body of another card’s document was read', 'body', true],
-    ['keeps the form closed while that document is blank', '  ', false],
+    ['offers the answer form once the body of another card’s document was read', () => apiFake.ok({ content: 'body' }), true],
+    ['offers the answer form on a blank document too', () => apiFake.ok({ content: '  ' }), true],
+    ['keeps the form closed while that document has no file', () => notFound(), false],
   ])('%s', async (_label, content, form) => {
-    apiFake.on('GET /api/v1/documents/content', () => apiFake.ok({ content }))
+    apiFake.on('GET /api/v1/documents/content', content)
     const { wrapper } = await qnaMountTab(raisingTarget())
     await qnaOpenWindow(wrapper, 51)
     expect(qnaWindowText(51, 'qna-window-doc')).toBe(`문서: ${ROOT_DOC}`)

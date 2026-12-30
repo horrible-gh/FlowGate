@@ -1,7 +1,15 @@
 """Flow-level Git routes: finalize, work base, update from base, untracked recovery, manual merge and results."""
+import threading
+
 import pytest
 
-from testkit import git
+from flowgate.ai.invoke.repository import group_ai_leases
+from flowgate.delivery.gate.repository import git_concurrency
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.infra.db import connection
+from flowgate.infra.git.locks import manager
+from testkit import git, wait
+from testkit.seed import ai_invoke
 
 
 def test_flow_routes_refuse_a_user_without_a_project_role(outsider_client, flow):
@@ -105,6 +113,67 @@ def test_update_from_base_brings_a_new_base_commit_into_the_worktree(client, wor
 
     assert response.status_code == 200, response.json()
     assert (worktree_flow["path"] / "upstream.txt").read_text(encoding="utf-8") == "upstream\n"
+
+
+def updated_beside_a_held_guard(client, flow, meanwhile):
+    """The answers to an update from base asked for while another thread holds the Flow guard: ``meanwhile(answers)``
+    runs once the update has the group's Git lock, and the guard is let go after it."""
+    flow_id, held, release, answers = flow["group_id"], threading.Event(), threading.Event(), []
+    git_lock = manager.lock_key("G", flow["project_id"], flow_id)
+
+    def hold():                                 # past its commit the guard still holds the Flow, and no database lock
+        connection.after_commit(lambda: (held.set(), release.wait(20)))
+
+    def update():
+        answers.append(client.post(f"/api/v1/groups/{flow_id}/git/worktree/update-from-base"))
+
+    holder = threading.Thread(target=with_flow_guard, args=(flow_id, hold))
+    updater = threading.Thread(target=update)
+    holder.start()
+    try:
+        assert held.wait(5)
+        updater.start()
+        wait.until(lambda: git_concurrency.get_resource_lock(git_lock), timeout=10,
+                   message="the update never took the group's Git lock")
+        meanwhile(answers)
+    finally:
+        release.set()
+        holder.join(10)
+    updater.join(20)
+    return answers
+
+
+def test_update_from_base_waits_for_the_flow_guard_before_it_takes_the_lease(client, worktree_flow):
+    flow_id = worktree_flow["group_id"]
+
+    answers = updated_beside_a_held_guard(
+        client, worktree_flow, lambda told: wait.never(lambda: told or group_ai_leases.get_active(flow_id)))
+
+    assert [answer.status_code for answer in answers] == [200], [answer.json() for answer in answers]
+    assert group_ai_leases.get_active(flow_id) is None
+
+
+def test_update_from_base_goes_on_waiting_for_a_guard_not_given_in_time(client, worktree_flow, short_flow_guard_wait):
+    flow_id = worktree_flow["group_id"]
+
+    answers = updated_beside_a_held_guard(
+        client, worktree_flow,
+        lambda told: wait.never(lambda: told or group_ai_leases.get_active(flow_id), duration=0.5))
+
+    assert [answer.status_code for answer in answers] == [200], [answer.json() for answer in answers]
+    assert group_ai_leases.get_active(flow_id) is None
+
+
+def test_update_from_base_waiting_for_the_guard_is_refused_by_a_lease_taken_meanwhile(
+        client, worktree_flow, admin_user, short_flow_guard_wait):
+    def another_takes_the_lease(answers):
+        wait.never(lambda: answers)             # the guard alone refuses nothing
+        ai_invoke.hold_lease(worktree_flow, admin_user)
+        wait.until(lambda: answers, timeout=10, message="the update did not see the lease")
+
+    answers = updated_beside_a_held_guard(client, worktree_flow, another_takes_the_lease)
+
+    assert [(answer.status_code, answer.json()["error"]["code"]) for answer in answers] == [(409, "group_lease_active")]
 
 
 def test_update_from_base_of_a_flow_without_git_is_refused(client, flow):

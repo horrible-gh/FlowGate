@@ -26,6 +26,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Commit id shown as build_id:  APP_BUILD_ID=$(git rev-parse --short HEAD) docker compose build
+        APP_BUILD_ID: ${APP_BUILD_ID:-}
     image: flowgate:latest
     restart: unless-stopped
     ports:

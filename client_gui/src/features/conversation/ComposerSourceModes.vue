@@ -27,7 +27,7 @@
       :disabled="disabled || (locked && mode !== 'read_only') || pending !== null"
       @click="emit('set', mode)"
     >
-      <span v-if="pending === mode" aria-hidden="true">…</span>
+      <span v-if="pending === mode || next === mode" aria-hidden="true">…</span>
       <svg v-else-if="mode === 'read_only'" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
         <circle cx="12" cy="12" r="2.5" />
@@ -51,6 +51,8 @@ defineProps<{
   modes: readonly SourceAccessMode[]
   current: SourceAccessMode
   pending: SourceAccessMode | null
+  /** the mode that turns on when the running answer ends; the buttons stay pressable meanwhile. */
+  next?: SourceAccessMode
   disabled?: boolean
   /** the Flow's Graph run blocks execute / edit modes; switching to read_only stays available. */
   locked?: boolean

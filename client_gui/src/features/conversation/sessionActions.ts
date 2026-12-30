@@ -304,7 +304,8 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       // Every value of the window is mine: one PATCH of /me/chat-settings.
       const settings = await source.saveChatSettings(patch, scope ?? undefined)
       return settingsCurrent(gen, scope) && request === ctx.settingsRequest &&
-        applySettings(settings, scope, { mark, write: true, savedLimits, savedPick: 'provider_id' in patch })
+        applySettings(settings, scope, { mark, write: true, savedLimits, savedPick: 'provider_id' in patch,
+          ...('source_access_mode' in patch ? {} : { mode: 'keep' as const }) })
     } catch (error) {
       if (settingsCurrent(gen, scope)) notify('danger', 'settings_failed', messageOf(error))
       return false
@@ -324,11 +325,12 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     // left and opened again meanwhile -- its read then kept the mode for this answer).
     const here = () => !ctx.disposed && state.scope?.projectId === scope.projectId && state.scope?.groupId === scope.groupId
     const mark = ctx.settingsMark()
+    const chatId = state.activeChatId
     state.pendingSourceMode = mode
     const endSave = ctx.beginModeSave(scope)
     let saved: ChatSettings | null = null
     try {
-      saved = await source.saveChatSettings({ source_access_mode: mode }, scope)
+      saved = await source.saveChatSettings({ source_access_mode: mode }, scope, ...ctx.shownChat())
       if (here()) applySettings(saved, scope, { mark, write: true })
     } catch (error) {
       if (here()) notify('danger', 'source_mode_failed', messageOf(error))
@@ -336,6 +338,8 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       // a failed save leaves the Flow's mode unconfirmed: the next call reads it again (callMode).
       endSave(saved)
       if (here()) state.pendingSourceMode = null
+      // The answer is for the chat the button was pressed in; another one opened meanwhile reads its own.
+      if (here() && chatId !== state.activeChatId) void ctx.refreshSourceMode()
     }
   }
 

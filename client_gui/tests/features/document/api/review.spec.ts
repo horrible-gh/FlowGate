@@ -155,6 +155,17 @@ describe('document review state', () => {
   })
 })
 
+describe('the documents a kind change handed over', () => {
+  it.each([
+    ['in the order sent', ['p.m.0001.0002-B', 'p.m.0001.0001-R'], ['p.m.0001.0002-B', 'p.m.0001.0001-R']],
+    ['without what is not an id', ['p.m.0001.0001-R', null, 3, ''], ['p.m.0001.0001-R']],
+    ['none when the server sends none', undefined, []],
+  ])('reads them %s', async (_label, sent, read) => {
+    apiFake.on('GET /api/v1/documents/:doc_id', apiFake.ok({ ...ROW, converted_predecessors: sent }))
+    expect((await reviewDocumentRead(DOC)).predecessorDocIds).toEqual(read)
+  })
+})
+
 describe('reviewErrorOf', () => {
   const axiosError = (status: number, data: unknown) => ({ isAxiosError: true, response: { status, data } })
 

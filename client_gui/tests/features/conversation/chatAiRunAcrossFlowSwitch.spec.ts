@@ -33,6 +33,31 @@ describe('the send-time AI run follows the message, not the screen', () => {
     expect(x.argsOf('startChatRun')).toHaveLength(1)
   })
 
+  it.each([
+    { when: 'an edit-once goes on in it', own: { sourceAccessMode: 'edit_once' }, carried: 'edit_once' },
+    { when: 'a chosen mode waits for its running call', own: { sourceAccessMode: 'read_only', sourceAccessNextMode: 'edit' }, carried: 'edit' },
+  ] as const)('a chat left for Flow B while its mode is read again carries its own mode: $when', async ({ own, carried }) => {
+    const x = await setupFlowSwitch({ aChats: true, sendActions: { a: 'invoke_ai', b: 'none' } })
+    const answer = x.source.fetchChatSettings
+    x.source.fetchChatSettings = async (scope, chatId) => ({ ...await answer(scope, chatId), ...(chatId === A1 ? own : {}) })
+    const reading = deferred()
+    x.once('fetchChatSettings', async () => { await reading.promise; throw conversationRequestError(503, 'left') })
+    const refreshing = x.session.refreshSourceMode()
+    const posted = deferred()
+    x.steps.push({ gate: posted.promise })
+    const sending = x.start.send('go on')
+    await x.session.setScope(FLOW_B)
+    await settle()
+    reading.resolve()
+    await refreshing
+    posted.resolve()
+    expect(await sending).toBe(true)
+    await settle()
+    expect(x.argsOf('startChatRun')).toEqual([[A1, 'opus', expect.any(String), expect.any(String), carried]])
+    expectFlowBUntouched(x)
+    expect(x.session.state.settings.sourceAccessMode).toBe('read_only')
+  })
+
   it('the action is the one of the Flow the message was sent in, not of the Flow shown when it was accepted', async () => {
     const x = await setupFlowSwitch({ aChats: true, sendActions: { a: 'none', b: 'invoke_ai' } })
     const answer = deferred()

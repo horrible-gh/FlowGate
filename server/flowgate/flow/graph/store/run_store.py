@@ -36,6 +36,7 @@ from flowgate.flow.graph.model.run_scope_ports import run_scope
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import ai_run_ports
 
 from flowgate.flow.graph.store.layout_store import utc_now_ms
 
@@ -235,6 +236,7 @@ def create_run(run_id: str, flow_id: str, revision_no: int, by: Optional[str], s
     for key in node_keys:
         store._execute(sa.insert(tables.graph_node_runs).values(
             run_id=run_id, node_key=key, status="pending", root_bound=0, updated_at=now))
+    ai_run_ports.chat_cards_changed(flow_id=flow_id)
     return run_by_id(run_id) or {}
 
 
@@ -242,7 +244,15 @@ def set_run_status(run_id: str, expected: str, status: str, idle_reason: Optiona
     """Q-W17: pause (running -> paused), go on (paused / idle -> running), go idle (running -> idle with
     ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle.
     an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
-    reason and no idle time, so both are cleared (a running run's are null already)."""
+    reason and no idle time, so both are cleared (a running run's are null already).
+    A run that leaves or reaches idle locks or frees its Flow, which the chat screens show."""
+    moved = _set_run_status(run_id, expected, status, idle_reason)
+    if moved and IDLE in (expected, status):
+        ai_run_ports.chat_cards_changed(run_id=run_id)
+    return moved
+
+
+def _set_run_status(run_id: str, expected: str, status: str, idle_reason: Optional[str]) -> int:
     now = utc_now_ms()
     this_run = _equals(_r.run_id, run_id)
     as_expected = _r.status.in_(_STORED_STATUS.get(expected, (expected,)))
@@ -306,6 +316,14 @@ def set_root_bound(run_id: str, node_key: str, status: str, doc_id: str) -> int:
         .where(_n.run_id == run_id, _n.node_key == node_key, _n.status == "pending")
         .values(status=status, result_doc_id=doc_id, root_bound=1, opened_at=None,
                 finished_at=now if status == "done" else None, updated_at=now))
+
+
+def move_root_result(run_id: str, old_doc_id: str, new_doc_id: str) -> int:
+    """An R↔B conversion gave the bound root a new document: the run's root row that names the old one names it."""
+    return _affected(
+        sa.update(tables.graph_node_runs)
+        .where(_equals(_n.run_id, run_id), _n.root_bound == 1, _equals(_n.result_doc_id, old_doc_id))
+        .values(result_doc_id=new_doc_id, updated_at=utc_now_ms()))
 
 
 def transition_node_run(run_id: str, node_key: str, expected_status: str, expected_doc_id: Optional[str],

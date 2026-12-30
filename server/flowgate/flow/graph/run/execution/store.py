@@ -186,8 +186,12 @@ _handoffs_lock = threading.Lock()
 
 
 def begin_handoff(exec_id, run_id):
+    """Marks past the TTL go here: a read (``handing_off``) drops none."""
     with _handoffs_lock:
-        _handoffs[exec_id] = (run_id, time.monotonic() + HANDOFF_TTL_SEC)
+        clock = time.monotonic()
+        for left in [key for key, (_owner, until) in _handoffs.items() if until <= clock]:
+            del _handoffs[left]
+        _handoffs[exec_id] = (run_id, clock + HANDOFF_TTL_SEC)
 
 
 def end_handoff(exec_id):
@@ -198,9 +202,7 @@ def end_handoff(exec_id):
 
 
 def handing_off(run_id):
+    """A read only: a mark past the TTL counts for nothing and stays where it is."""
     with _handoffs_lock:
         clock = time.monotonic()
-        for exec_id, (owner, until) in list(_handoffs.items()):
-            if until <= clock:
-                _handoffs.pop(exec_id, None)
-        return any(owner == run_id for owner, _until in _handoffs.values())
+        return any(owner == run_id and until > clock for owner, until in _handoffs.values())

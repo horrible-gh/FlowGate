@@ -20,7 +20,7 @@ import { settle } from '@testkit/time/settle'
 import { waitUntil } from '@testkit/time/waitUntil'
 
 // An administrator's settings screens open from a direct entry too, and each starts its own reads only after /auth/me
-// answered: the view, the project list GET and then that project's own GETs.
+// answered: the view, the project list GET and then that project's one GET.
 
 beforeAll(async () => {
   await warmApp()
@@ -86,7 +86,7 @@ describe('an administrator opening a settings screen directly', () => {
     ['/settings/project', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all'], '/settings/project', ['projectLayout']],
     ['/settings/system/projects', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all'], '/settings/project', ['projectLayout']],
     ['/settings/project/p1/paths', '[data-panel="project-paths"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/storage-root'], '/settings/project/p1/paths', ['projectLayout', 'projectPaths']],
-    ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/settings', 'GET /api/v1/projects/p1/git/config'], '/settings/project/p1/git', ['projectLayout', 'projectGit']],
+    ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/git/config'], '/settings/project/p1/git', ['projectLayout', 'projectGit']],
   ] as [string, string, string[], string, StartScreen[]][])('%s opens its view and starts its GETs only after the answer', async (url, panel, calls, shown, screens) => {
     const { me } = serveStartup()
     const router = await startApp(url, screens)

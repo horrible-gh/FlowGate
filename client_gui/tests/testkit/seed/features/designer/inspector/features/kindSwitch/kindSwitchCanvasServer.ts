@@ -33,8 +33,10 @@ export const UNREAD_PREVIOUS = `${FLOW}.0000-R`
 export type FlowOwnership = 'unassigned' | 'v01' | 'graph' | 'conflict'
 
 export interface CanvasServer {
-  /** Who owns the first Flow; a switch is refused unless it is unassigned. */
+  /** Who owns the first Flow; a switch is refused on a sequence and an ownership conflict. */
   ownership: FlowOwnership
+  /** The latest revision of a Graph Flow; its Canvas always shows revision 1. */
+  latestRevisionNo: number
   /** The id of the first Flow's root document: a switch changes its last letter. */
   rootId: string
   /** The ids the Canvas lists as superseded by the first Flow's root document (none by default). */
@@ -85,7 +87,7 @@ function canvasOf(server: CanvasServer) {
     },
     projection: graph ? 'graph' : server.ownership === 'v01' ? 'sequence' : 'documents',
     view: graph ? { mode: 'revision', revision_no: 1, draft_version: null } : null,
-    graph: { draft: null, latest_revision_no: graph ? 1 : null, root_binding: null },
+    graph: { draft: null, latest_revision_no: graph ? server.latestRevisionNo : null, root_binding: null },
     nodes: [rootNode(server)],
     edges: [],
     external_relations: [],
@@ -125,6 +127,7 @@ export function kindSwitchCanvasServer(): CanvasServer {
   answerReadsNotFound()
   const server: CanvasServer = {
     ownership: 'unassigned',
+    latestRevisionNo: 1,
     rootId: ROOT_R,
     supersedes: [],
     refusal: null,
@@ -141,8 +144,7 @@ export function kindSwitchCanvasServer(): CanvasServer {
       return reply
     }
     const docId = docIdOf(request)
-    // The server's rule: only an unassigned Flow converts.
-    if (server.ownership === 'graph') return httpError(409, { error: 'flow_owned_by_graph', doc_id: docId, group_id: FLOW, graph_revision_no: 1 })
+    // The server's rule: an unassigned and a Graph Flow convert.
     if (server.ownership === 'conflict') return httpError(409, { error: 'flow_ownership_conflict', doc_id: docId, group_id: FLOW, graph_revision_no: 1 })
     if (server.ownership === 'v01') return httpError(409, { detail: 'Cannot convert root type after the workflow decision was taken.' })
     if (docId !== server.rootId) return httpError(404, { detail: `Document not found: ${docId}` })

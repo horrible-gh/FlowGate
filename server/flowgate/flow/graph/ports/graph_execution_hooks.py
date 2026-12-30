@@ -31,7 +31,7 @@ def unregister():
 
 def call(action, *args, **kwargs):
     if _handler is None:
-        if action == "legacy_acquire":
+        if action in ("legacy_acquire", "guarded_lease"):
             return args[0](**kwargs)
         # Ordinary v0.1 callers have no Graph execution and retain their behavior.
         if action in ("launch", "finish", "transition") and args and args[0].get("graph_exec_id"):

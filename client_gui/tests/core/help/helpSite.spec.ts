@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { helpPageUrl, openHelp } from '@/core/help/helpSite'
+import { windowOpenCapture } from '@testkit/browser/windowOpenCapture'
+import { apiFake } from '@testkit/network/apiFake'
+import { notFound } from '@testkit/network/httpErrors'
+
+const HELP = 'GET /api/v1/system/help'
+
+describe('the help site opened from a menu', () => {
+  it('builds the three page addresses on this server and on another one', () => {
+    const here = window.location.origin
+    expect([helpPageUrl('/help/', 'home'), helpPageUrl('/help/', 'tutorial'), helpPageUrl('/help/', 'shortcuts')])
+      .toEqual([`${here}/help/ko/`, `${here}/help/ko/tutorial/`, `${here}/help/ko/shortcuts/`])
+    const base = 'https://example.com/docs/help'
+    expect([helpPageUrl(base, 'home'), helpPageUrl(`${base}/`, 'tutorial'), helpPageUrl(base, 'shortcuts')])
+      .toEqual([`${base}/ko/`, `${base}/ko/tutorial/`, `${base}/ko/shortcuts/`])
+  })
+
+  it('opens an empty tab at once and moves it when the address is there', async () => {
+    const hold = apiFake.hold()
+    apiFake.on(HELP, hold.reply)
+    const opened = windowOpenCapture()
+    const done = openHelp('tutorial')
+    expect(opened.calls).toEqual([{ url: '', target: '_blank', features: undefined }])
+    expect(opened.windows[0]!.opener).toBeNull()
+    expect(opened.windows[0]!.location.href).toBe('')
+
+    hold.release(apiFake.ok({ base_url: 'https://example.com/help/' }))
+    expect(await done).toBe(true)
+    expect(opened.windows[0]!.location.href).toBe('https://example.com/help/ko/tutorial/')
+    expect(opened.windows[0]!.closed).toBe(false)
+  })
+
+  it('reads the address again on every opening', async () => {
+    apiFake.on(HELP, apiFake.ok({ base_url: '/help/' }), apiFake.ok({ base_url: 'https://example.com/help/' }))
+    const opened = windowOpenCapture()
+    await openHelp('home')
+    await openHelp('home')
+    expect(opened.windows.map((tab) => tab.location.href)).toEqual([`${window.location.origin}/help/ko/`, 'https://example.com/help/ko/'])
+  })
+
+  it('closes the empty tab when the address cannot be read or is no address', async () => {
+    apiFake.on(HELP, notFound(), apiFake.ok({ base_url: 'javascript:alert(1)' }))
+    const opened = windowOpenCapture()
+    expect(await openHelp('home')).toBe(false)
+    expect(await openHelp('home')).toBe(false)
+    expect(opened.windows.map((tab) => [tab.closed, tab.location.href])).toEqual([[true, ''], [true, '']])
+  })
+
+  it('says so when the browser refuses the tab, without reading anything', async () => {
+    const read = apiFake.on(HELP, apiFake.ok({ base_url: '/help/' }))
+    windowOpenCapture({ blocked: true })
+    expect(await openHelp('home')).toBe(false)
+    expect(read.requests).toEqual([])
+  })
+})

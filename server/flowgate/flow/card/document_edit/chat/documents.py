@@ -36,7 +36,7 @@ from flowgate.flow.card.document_edit import read, target
 from flowgate.flow.card.document_edit.chat.adapter import (ALTERNATIVE_PATHS, CHAT_EDIT_REASON, _identity, _object, cli_key, edit_facts, serialized_length,
                            success_body, tool_result_limit)
 from flowgate.flow.card.document_edit.contracts import CONTENT_MAX_CHARS, PROJECTION_FAILED, Actor, Origin, ReviseRequest
-from flowgate.flow.card.document_edit.errors import GraphApiError, internal_error, invalid
+from flowgate.flow.card.document_edit.errors import GraphApiError, internal_error, invalid, refuse_succeeded_root
 from flowgate.flow.card.document_edit.rules.validation import KEY_RE, required_text
 
 _log = logging.getLogger(__name__)
@@ -223,6 +223,7 @@ class NonCardRule:
                                  guards.operation_of(req))
         if self.recheck is not None:
             self.recheck()
+        refuse_succeeded_root(fresh)
         if fresh.get("status") in {"cancelled", "archived"}:
             raise _not_editable(fresh, "terminal_status", status=fresh["status"])
         final = document_service.is_final_approved(fresh)
@@ -333,13 +334,18 @@ def chat_revise_document(via, *, token_raw=None, run_hint=None, doc_id=None, req
         _require_write_mode(run, token)
         doc = _document(run, inp["doc_id"])
         guards.authorize(actor, doc["project_id"], "project.document.update", flow_id=doc.get("group_id"))
+        refuse_succeeded_root(doc)  # before the classification: a card's old root would be ``slot_document_changed``
         if _split_frontmatter(content)[0] is None:
             _current, current_body = read._snapshot_parts(doc["doc_id"])
             content = with_current_frontmatter(content, current_body.text)
         content = with_scenario_contract(content, doc)
         classification = target.classify_card_slot(doc)
         holder = chat_gate.TicketHolder()
-        recheck = lambda: chat_authz.chat_recheck(run, token, holder)
+
+        def recheck():
+            chat_authz.chat_recheck(run, token, holder)
+            refuse_succeeded_root(documents.get_by_id(doc["doc_id"]))  # converted since the check above
+
         size_guard = _size_guard(classification) if via == chat_authz.API else None
         try:
             if classification == target.CARD:

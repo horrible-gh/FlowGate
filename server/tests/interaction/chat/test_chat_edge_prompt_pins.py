@@ -13,18 +13,18 @@ from testkit.seed import chat_edge, workspace_conversation
 # in one of the four COPIES (full text, image), which take turns.
 COPIES = ((False, False), (False, True), (True, False), (True, True))
 BEFORE = """
-read_only ko 1c78360d fdeaaa3f 40dec6ee 7de77d7b 52602a9b 7de77d7b 516903ff
-read_only en cfe266ab bad1f399 dee621e6 04aedc0f 4484b402 04aedc0f a0504a97
-read_only ja f5b5565b 593dbb75 e5386448 daa302af faed18fe daa302af 9860b4a3
-execute ko f86fefbe 230a29ec a0707b2d 51912cc3 d947e209 51912cc3 12fe5262
-execute en 72e2959d d17b9336 1824fdcd 85970d16 dbd63dd9 85970d16 8c6a45c6
-execute ja 0945b0c2 5a078305 0b418315 d143e636 a0707a8f d143e636 971f4c62
+read_only ko 50891ab1 31aeb073 40dec6ee 7de77d7b 52602a9b 7de77d7b 07c98257
+read_only en 619df8e7 de9d2326 dee621e6 04aedc0f 4484b402 04aedc0f 62b08b4b
+read_only ja 27f878c8 319ecbef e5386448 daa302af faed18fe daa302af 9860b4a3
+execute ko f86fefbe a3da87ea acf17fd0 23a2b85e 4a6d6593 23a2b85e 7ab37d02
+execute en 72e2959d 4a58ae4d 78899540 44ed650d c5f0ed5c 44ed650d 8c6a45c6
+execute ja 0945b0c2 13a11125 6a30e98e 25ccc21a 61a922cb 25ccc21a 971f4c62
 edit ko 217d0476 458e2383 6c4df98a 991ebd07 82db80de 991ebd07 c9cbd14b
 edit en b2a7d4a3 c4c1d0d7 0b701729 161660ff 3fe11075 161660ff cfefbfd8
 edit ja c3d336e2 de4689d3 1de14b7c 1854a921 b0a76dfb 1854a921 fec6c25c
-edit_once ko 34e2e9ae 5d844f09 1dedae84 5d6ceb94 4cda07ac 5d6ceb94 9e28c476
-edit_once en 4ee13cde cf79a500 77a6e512 afbbe1e6 3344b13a afbbe1e6 38e8b90b
-edit_once ja 47aa67d2 6892324a 479cdd1f d826df93 22be48ec d826df93 7ce5448b
+edit_once ko 471ee171 be958fcc 9be42382 947f7282 bf3ce3f8 947f7282 4fb776f9
+edit_once en 86972939 2b84e112 1453a62e d1efc5a5 a5d1b3f6 d1efc5a5 a0467af1
+edit_once ja 0a962f11 01b77e5f acad7f2b 645c1bed 3a6e533b 645c1bed 6f514d79
 """
 
 

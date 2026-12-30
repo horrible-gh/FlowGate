@@ -46,6 +46,11 @@ describe('kindSwitchErrorOf — conversion refusal codes', () => {
     ['attachments_changed', 'attachment'],
     ['attachment_target_exists', 'attachment'],
     ['attachment_copy_mismatch', 'attachment'],
+    ['flow_ai_running', 'running'],
+    ['flow_test_running', 'test_running'],
+    ['flow_merging', 'merging'],
+    ['flow_question_open', 'question_open'],
+    ['root_not_start_card', 'invalid'],
   ]
 
   it.each(rows)('409 %s -> %s', (code, kind) => {
@@ -59,6 +64,8 @@ describe('kindSwitchErrorOf — conversion refusal codes', () => {
       decision_taken: 'decided', root_superseded: 'superseded', target_id_exists: 'collision',
       attachment_target_rows_exist: 'attachment', root_body_unreadable: 'body_unreadable',
       front_matter_identity_unsafe: 'identity_unsafe',
+      flow_ai_running: 'running', flow_test_running: 'test_running', flow_merging: 'merging', flow_question_open: 'question_open',
+      root_not_start_card: 'invalid',
     }
     for (const [code, kind] of Object.entries(table)) expect(kindSwitchRefusalKind(code), code).toBe(kind)
     expect(kindSwitchRefusalKind('something_new')).toBe('other')

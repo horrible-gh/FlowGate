@@ -126,7 +126,8 @@ export function createSessionFollowUps(ctx: SessionContext): SessionFollowUpsMem
     // the marks it calls for stay (as `auto`) until the next end: a mark is answered at most once automatically.
     storeFollowUps(chatId, withoutReplyNow(waiting).map((m) => ({ ...m, auto: true })))
     const latest = waiting.at(-1)
-    if (latest) void ctx.startAiRun(latest.providerId, latest.providerOrigin, null)
+    // the mode is read after the answer ended: what that answer could do is over, a mode pressed meanwhile is on.
+    if (latest) void ctx.startAiRun(latest.providerId, latest.providerOrigin, null, false, undefined, true)
   }
 
   /**

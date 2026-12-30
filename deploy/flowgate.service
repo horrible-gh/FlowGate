@@ -23,6 +23,8 @@ WorkingDirectory=__ROOT__/server
 # goes on: the install screen does not need the client). '-lc' uses a login shell so node/npm from the
 # user's profile (nvm, /usr/local/bin) are on PATH (systemd's default PATH lacks them).
 ExecStartPre=-/bin/bash -lc '__ROOT__/client_gui/build.sh'
+# The help site (manual/dist) is rebuilt the same way; a failed build keeps the previous one.
+ExecStartPre=-/bin/bash -lc 'bash __ROOT__/manual/build.sh || echo "[!] Help site build failed; starting anyway."'
 # Start the server through the SAME login shell as the build step. This is what
 # fixes B0001: the FlowGate process (and therefore the test-run runner, which
 # copies this process's os.environ) inherits the user's full profile PATH, so

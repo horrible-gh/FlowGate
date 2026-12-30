@@ -4,6 +4,8 @@
     interaction_chat.command_request(chat, user, status="running")   # a request row a dead server left behind
     interaction_chat.run_change(chat)                                # a stored change summary of one run
     interaction_chat.write_script(folder, "hold.py")                 # a script a chat command runs
+    interaction_chat.fake_program(folder, "php")                     # a program on the worktree's PATH that prints its argv
+    interaction_chat.link_program(folder, "remove", target)          # a link to a program there
     interaction_chat.title_provider(folder, "{mark}: Billing review") # a CLI provider that answers title requests
     interaction_chat.release_scripts(folder)                         # lets every running hold.py end
     interaction_chat.write_instruction(flow, node_key)               # the written instruction of a card
@@ -50,6 +52,25 @@ def write_script(folder, name: str) -> Path:
     """Write one of ``SCRIPTS`` into ``folder`` (a Flow's worktree) and return its path."""
     path = Path(folder) / name
     path.write_text(SCRIPTS[name], encoding="utf-8")
+    return path
+
+
+def fake_program(folder, name: str) -> Path:
+    """A program ``name`` that prints ``<name> <arguments>``, in the ``.venv/bin`` of ``folder`` (a Flow's worktree):
+    commands look there before the server's PATH, so the real program need not be installed. POSIX only. Write it after
+    the chat run started: the first run of a Flow resets its new worktree."""
+    path = Path(folder) / ".venv" / "bin" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!{sys.executable}\nimport sys\nprint({name!r}, *sys.argv[1:])\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+def link_program(folder, name: str, target) -> Path:
+    """A link ``name`` to the program ``target``, where :func:`fake_program` puts its programs."""
+    path = Path(folder) / ".venv" / "bin" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(target)
     return path
 
 
