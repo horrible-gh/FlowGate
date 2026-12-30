@@ -5,11 +5,12 @@
 //
 // One operation, a change operation (D#1 §8.3 rule 0):
 //   switch   the requirement (R) / bug (B) root with a bound document becomes the other kind
-//            through the v0.1 converter — a new doc_id. Shown on ownership `unassigned` only:
-//            a v01 Flow has a sequence and the converter always refuses it (D#2 E1); a Graph or
-//            conflict Flow is refused by the server's v0.1 contact (D#2 E2, §3.3 C). A place that
-//            always fails is not drawn (DS0007 §5), so those Flows show nothing — not even under
-//            a Graph revision view (D#2 §3.5: kind switch leaves D#1 §8.3 rule 5's "shown disabled" list).
+//            through the v0.1 converter — a new doc_id. Shown on ownership `unassigned` and `graph`
+//            (a confirmed or running Flow: its start card). A v01 Flow has a sequence and the
+//            converter always refuses it (D#2 E1), as it does a conflict Flow. A place that always
+//            fails is not drawn (DS0007 §5), so those Flows show nothing. A revision view is open while
+//            it shows the Flow's latest revision (`viewsLatest`) and locked on a past one.
+// The Inspector's kind badge, the start card's context menu and the chat's kind row share this one rule.
 // Whether child documents already reference the root is not known here for sure; the server
 // refuses it (409) and the refusal is shown (D#2 §3.4). Permissions are the server's (403).
 // a root with children is succeeded instead of refused, and the
@@ -26,8 +27,8 @@ export const KIND_SWITCH_OPERATION_CLASS: Readonly<Record<KindSwitchOperation, '
   switch: 'change',
 }
 
-/** The one ownership the switch is offered on (D#2 §3.4). */
-export const KIND_SWITCH_OWNERSHIPS: readonly string[] = ['unassigned']
+/** The ownerships the switch is offered on. */
+export const KIND_SWITCH_OWNERSHIPS: readonly string[] = ['unassigned', 'graph']
 
 /** The kinds a root switches between: requirement and bug. */
 export type KindSwitchKind = 'R' | 'B'
@@ -39,6 +40,8 @@ export interface KindSwitchInput {
   readonly hasDocument: boolean
   readonly ownership: string | null
   readonly readOnly: InspectorReadOnly
+  /** The view shows the Flow's latest revision (InspectorTarget.viewsLatest); absent = not known to. */
+  readonly viewsLatest?: boolean
   /** An AI run owns the Flow's group. */
   readonly aiRunning: boolean
   readonly groupDisposed: boolean
@@ -73,18 +76,20 @@ function visibleOf(input: KindSwitchInput): boolean {
     input.cardKind === 'requirement' &&
     kindSwitchTarget(input.docType) !== null &&
     input.ownership !== null &&
-    KIND_SWITCH_OWNERSHIPS.includes(input.ownership)
+    KIND_SWITCH_OWNERSHIPS.includes(input.ownership) &&
+    // The server judged that this card is not one that switches (not the Flow's start card).
+    input.refusal !== 'invalid'
   )
 }
 
 /**
  * Why the switch is disabled: one reason, in the order of D#1 §8.3 rule 6-1 — ownership
- * conflict, revision view, disposed, AI running, then this feature's own (a switch in flight).
+ * conflict, past revision view, disposed, AI running, then this feature's own (a switch in flight).
  */
 export function kindSwitchDisabledReason(input: KindSwitchInput): string | null {
   if (input.readOnly === 'archived') return 'reason.read_only_archived'
   if (input.readOnly === 'conflict') return 'reason.read_only_conflict'
-  if (input.readOnly === 'revision') return 'reason.read_only_revision'
+  if (input.readOnly === 'revision' && input.viewsLatest !== true) return 'reason.read_only_revision'
   if (input.groupDisposed) return 'reason.disposed'
   if (input.aiRunning) return 'reason.ai_running'
   if (input.busy) return 'reason.busy'
@@ -112,6 +117,9 @@ export type KindSwitchFailureKind =
   | 'collision'
   | 'disposed'
   | 'running'
+  | 'test_running'
+  | 'merging'
+  | 'question_open'
   | 'conflict'
   | 'invalid'
   | 'forbidden'
@@ -122,6 +130,13 @@ export type KindSwitchFailureKind =
 /** Message key of a refused switch; the state is read again after it is shown. */
 export function kindSwitchFailureKey(kind: KindSwitchFailureKind): string {
   return `failure.${kind}`
+}
+
+/** Refusals that hold only while work goes on in the Flow: they lock the switch until the state is read again. */
+const WHILE_WORKING: readonly KindSwitchFailureKind[] = ['running', 'test_running', 'merging', 'question_open']
+
+export function kindSwitchWaits(kind: KindSwitchFailureKind): boolean {
+  return WHILE_WORKING.includes(kind)
 }
 
 /**

@@ -10,6 +10,8 @@ so no closed-run mark from an earlier test can name a run in this test.
 Only the hold limit of ``ai_executor`` is raised here, so that a held run outlives a slow test. The command queue's
 controller runs while a live run exists, so that an approved command is executed.
 
+``unblock("curl")`` saves the names unblocked on the System > Command execution screen, and the server applies them.
+
 For the restart recovery of chat calls: ``db_lease_recovery`` keeps group leases on the test database with no remote
 Job holds; ``scripted_lease_stamps(stamps)`` gives the lease table's next stamps.
 """
@@ -81,6 +83,23 @@ def short_approval_wait(monkeypatch):
 
 
 @pytest.fixture
+def unblock(client):
+    """``unblock("curl", ...)``: exactly these names of the deny list are unblocked, saved as the screen saves them;
+    ``unblock()`` blocks all again. Under TESTING=1 saved values are read only while this fixture is in use."""
+    from flowgate.account.settings.system import runtime_values
+
+    def save(*names: str) -> None:
+        response = client.patch("/api/v1/system/command-limits", json={"updates": {"selfcheck_unblocked": list(names)}})
+        assert response.status_code == 200, response.text
+
+    runtime_values.use_store_in_tests(True)
+    try:
+        yield save
+    finally:
+        runtime_values.use_store_in_tests(False)
+
+
+@pytest.fixture
 def live_chat(client, ai_executor, storage_root, command_controller):
     """Factory ``live_chat(flow, chat, mode="edit", policy="user_approval")`` -> ``LiveChatRun``.
 
@@ -103,7 +122,7 @@ def live_chat(client, ai_executor, storage_root, command_controller):
                                  json={"source_access_mode": mode, "command_policy": policy})
             assert saved.status_code == 200, saved.text
         turn = client.post(f"/api/v1/documents/{chat['doc_id']}/conversation/turn",
-                           json={"body": "Please look at the repository.", "idempotency_key": f"turn-key-{next(_turns):06d}"})
+                           json={"body": "Please look at the repository.", "idempotency_key": f"live-turn-key-{next(_turns):06d}"})
         assert turn.status_code == 201, turn.text
         provider = seed.providers.register_provider()
         calls_before = len(ai_executor.calls)

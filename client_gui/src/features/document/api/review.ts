@@ -38,11 +38,18 @@ export interface ReviewDocument {
   readonly record: DocumentRecord
   /** The document's group was disposed (a DC document exists); every change is refused. */
   readonly groupDisposed: boolean
+  /** The documents a start card kind change handed over to this one, the nearest first (`converted_predecessors`). */
+  readonly predecessorDocIds: readonly string[]
 }
 
 /** The v0.1 document response -> ReviewDocument. Throws when it carries no doc_id. */
 export function toReviewDocument(raw: unknown): ReviewDocument {
-  return { record: toDocumentRecord(raw), groupDisposed: record(raw).group_disposed === true }
+  const { group_disposed: disposed, converted_predecessors: predecessors } = record(raw)
+  return {
+    record: toDocumentRecord(raw),
+    groupDisposed: disposed === true,
+    predecessorDocIds: Array.isArray(predecessors) ? predecessors.flatMap((docId) => text(docId) ?? []) : [],
+  }
 }
 
 /** Reads one document's review state. Transport errors are thrown as they are. */

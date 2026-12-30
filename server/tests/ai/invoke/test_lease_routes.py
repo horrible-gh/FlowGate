@@ -109,7 +109,7 @@ def test_providers_lists_the_projects_runtime_providers(api_client, client, proj
     assert response.status_code == 200 and by_reader.status_code == 200
     briefs = {brief["id"]: brief for brief in response.json()["providers"]}
     assert provider["id"] in briefs
-    assert briefs[provider["id"]]["owner"] == "system" and "accepts_images" in briefs[provider["id"]]
+    assert briefs[provider["id"]]["owner"] == "system"
     assert "cli_command" not in briefs[provider["id"]]
 
 

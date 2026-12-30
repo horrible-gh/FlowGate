@@ -154,18 +154,21 @@ def test_a_missing_verdict_is_told_before_the_question(card, reviewing):
 
 @pytest.fixture
 def chat_client(card_flow, admin_user, api_client):  # noqa: F811
-    """An execute chat of the Flow; asked for before ``card``, whose run would make a chat opened later read-only."""
+    """An execute chat mention copied before the card starts and takes it back to reading."""
     return api_client(token=help_seed.chat_token(card_flow, admin_user, mode="execute"))
 
 
-def test_anyone_else_registers_cases_in_the_last_review(chat_client, card, reviewing, api_client, admin_user):
+def test_non_reviewer_writes_still_need_permission_in_the_last_review(chat_client, card, reviewing, api_client, admin_user):
     every_case_judged(card)
     reviewer = reviewing(1)
     worker = tokens.issue_worker_token(card.doc, admin_user, action_scope="test_run")["raw_token"]
 
-    assert _register(reviewer.client, card, "TC-010").status_code == 409
-    for label, client in (("TC-011", api_client(token=worker)), ("TC-012", chat_client),
-                          ("TC-013", api_client(admin_user))):
+    refused = _register(reviewer.client, card, "TC-010")
+    assert (refused.status_code, refused.json()["error"]) == (409, "case_registration_closed")
+    chat_refused = _register(chat_client, card, "TC-012")
+    assert (chat_refused.status_code, chat_refused.json()["error"], chat_refused.json()["chat_mode"]) == (
+        403, "chat_read_mode_forbidden", "read_only")
+    for label, client in (("TC-011", api_client(token=worker)), ("TC-013", api_client(admin_user))):
         added = _register(client, card, label)
         assert added.status_code == 201, (label, added.text)
-    assert _labels(card) == ["TC-001", "TC-002", "TC-011", "TC-012", "TC-013"]
+    assert _labels(card) == ["TC-001", "TC-002", "TC-011", "TC-013"]

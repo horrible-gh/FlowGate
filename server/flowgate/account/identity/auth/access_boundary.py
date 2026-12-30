@@ -18,9 +18,9 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Match, Mount, Route
 
-from flowgate.account.identity.auth.middleware import get_current_user, verify_token
+from flowgate.account.identity.auth.middleware import SignInExpired, get_current_user, verify_token
 from flowgate.account.identity.rbac import access
-from flowgate.infra.observability import current_request_id
+from flowgate.infra.observability import current_request_id, mark_sign_in_expired
 from flowgate.infra.process import route_logging
 
 _log = route_logging.get_logger(__name__)
@@ -47,6 +47,13 @@ CASE_GROUP_BODY_ROUTES = frozenset({"POST /api/v1/flows/{flow_id}/test-cases",
 # The default limit counts per address and URL: they used it up within two minutes, and the cancel with it.
 FOLLOW_ROUTES = frozenset({"GET /api/v1/system/tools/installs/{install_id}",
                            "GET /api/v1/system/tools/logins/{login_id}"})
+# The public help site: every page loads the same style and script files, so people sharing one address
+# would use up the default limit of those files first and see broken pages.
+HELP_ROUTES = frozenset({"GET /help", "GET /help/{path}"})
+# Lists the notification bell and its window repeat every five seconds for as long as the app is open. Under the
+# default limit new questions, runs and results stopped showing within minutes.
+NOTIFICATION_ROUTES = frozenset({"GET /api/v1/q", "GET /api/v1/notifications", "GET /api/v1/merge-items",
+                                 "GET /api/v1/ai-invoke/active-all", "GET /api/v1/ai-invoke/flow-activity"})
 
 
 def route_key(route, method, context):
@@ -219,6 +226,9 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
         else:
             policy = getattr(route, "access_policies", {}).get(request.method)
         if policy == "public":
+            if route_key(route, request.method, self.context) in HELP_ROUTES:
+                # Same mark as for FOLLOW_ROUTES below.
+                request.state._rate_limiting_complete = True
             return await call_next(request)
         if not policy:
             return JSONResponse({"detail": "Unclassified access route"}, status_code=403)
@@ -249,8 +259,9 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                     except ClientDisconnect:
                         # The body's target ids are unknown, so neither the access check nor the route may run.
                         # Nobody receives this response; the middleware has to return one.
-                        _log.info("client disconnected before the request body was read: route=%s request_id=%s",
-                                  key or request.method, current_request_id())
+                        # A closed tab or a dropped network is ordinary, so the line is for debugging only.
+                        _log.debug("client disconnected before the request body was read: route=%s request_id=%s",
+                                   key or request.method, current_request_id())
                         return Response(status_code=400)
                     except (ValueError, UnicodeDecodeError):
                         body = None
@@ -271,11 +282,13 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
                                            read_request=read_request)
                 )
             request.state.access_identity = identity
-            if key in FOLLOW_ROUTES:
+            if key in FOLLOW_ROUTES or key in NOTIFICATION_ROUTES:
                 # slowapi's own "already checked" mark. Its exempt() goes by handler, and for a GET it finds
                 # the client fallback, the last route that matches, instead of the route that answers.
                 request.state._rate_limiting_complete = True
         except HTTPException as exc:
+            if isinstance(exc, SignInExpired):
+                mark_sign_in_expired(request.scope)
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return await call_next(request)
 

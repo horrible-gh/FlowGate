@@ -42,6 +42,7 @@ from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.engine.errors import FlowLockTimeout
 
 _e = tables.graph_attempt_runs.c
 _r = tables.graph_runs.c
@@ -227,6 +228,23 @@ def legacy_acquire(acquire, **kwargs):
             busy(row.get("ai_run_id"))
         return acquire(**kwargs)
     return with_flow_guard(kwargs["group_id"], body)
+
+
+def guarded_lease(acquire, **kwargs):
+    """Take a group lease that is no AI start (the update from the work base) inside the Flow guard, so a write that
+    judges the Flow under the guard sees the lease or comes before it. Executions are not judged here, unlike
+    ``legacy_acquire``: the caller keeps its own refusals. A guard not given in time is no lease held by another, so it
+    is asked for again (each time is logged, ``flow_guard.lock_timeout``) until it is given or a lease of the group is
+    active: that one is answered, as ``acquire`` answers the lease in its way."""
+    if not get_store().table_exists("graph_flow_guards"):
+        return acquire(**kwargs)
+    while True:
+        try:
+            return with_flow_guard(kwargs["group_id"], lambda: acquire(**kwargs))
+        except FlowLockTimeout:
+            blocking = group_ai_leases.get_active(kwargs["group_id"])
+            if blocking is not None:
+                return blocking
 
 
 def admit(exec_id, ai_run_id, flow_id, attempt_id=None):

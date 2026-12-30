@@ -55,6 +55,7 @@ def register_ai_run_ports() -> None:
     ai_run_ports.register(ai_run_ports.NEW_SCENARIO_REFUSAL, _new_scenario_refusal)
     ai_run_ports.register(ai_run_ports.SOURCE_CHANGES, _source_changes)
     ai_run_ports.register(ai_run_ports.BASE_PULLED, _base_pulled)
+    ai_run_ports.register(ai_run_ports.CARD_QUESTIONS, _card_questions)
 
 
 def _run_record(run_id):
@@ -135,6 +136,11 @@ def _source_changes(scenario):
 def _base_pulled(group_id):
     from flowgate.flow.graph.run.source_card import entry
     entry.base_pulled(group_id)
+
+
+def _card_questions(flow_id, waiting):
+    from flowgate.flow.graph.canvas import question_marks
+    return question_marks.shown_items(flow_id, waiting)
 
 
 def unregister() -> None:

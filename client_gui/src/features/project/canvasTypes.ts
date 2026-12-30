@@ -71,6 +71,11 @@ export interface FlowCanvasNode {
   origin: string
   kind: string
   docType: string | null
+  /**
+   * the type (R / B) of the root document the bound start card shows (`display_doc_type`), for display only: after a kind
+   * change it differs from `docType`, the stored definition a draft save sends back. Absent on every other node.
+   */
+  displayDocType?: string
   title: string
   state: string | null
   position: FlowCanvasPosition
@@ -269,7 +274,7 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
    */
   questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
-  /** the questions the card's own AI asked on any document of the Flow, answered ones too; absent when not sent. */
+  /** the questions of all the card's attempts on any document of the Flow, answered ones too; absent when not sent. */
   raisedQuestions?: readonly FlowRaisedQuestion[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by

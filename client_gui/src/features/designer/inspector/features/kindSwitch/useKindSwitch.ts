@@ -4,6 +4,9 @@
 // again on its own hub events. The switch calls the existing v0.1 converter through
 // `@/features/document`.
 //
+// In a confirmed or running Flow the judgement also refuses while AI, a test or a merge goes on or a
+// question waits, so it is read again on the events that begin and end them (KIND_SWITCH_DOCUMENT_EVENTS).
+//
 // The converter gives the document a new doc_id and sends no event (D#2 §3.1), so after a switch
 // the Flow's Canvas is read again through the Host intent `refresh-flow` (D#1 §5.7). The Center
 // session then rebuilds the selection: the Node stays selected when its node_key survives, and the
@@ -11,7 +14,8 @@
 // `doc:<doc_id>`, so the old key is gone (D#1 §10.2, D#2 §3.4). The Inspector target, its header,
 // tabs and this feature all follow that recomputed selection; no other feature is called.
 // A refusal is shown as a reason; the switch's own state is read again, and the Canvas too when the
-// refusal says the Flow moved under it (kindSwitchRefreshesFlow).
+// refusal says the Flow moved under it (kindSwitchRefreshesFlow). A refusal by work that is going on
+// (kindSwitchWaits) is no failure to show: it locks the switch, as the judgement does, until that state is read.
 //
 // The answer may come after another Flow tab was activated, so `refresh-flow` names the Flow the
 // switch was made in (its `flowId`): that Flow is read again at once even when its tab is not the
@@ -19,8 +23,7 @@
 //
 // the document state is read with the server's judgement
 // (kindSwitchPreviewRead): `preview` is that judgement (a number swap or a succession); a refused judgement
-// disables the switch with its reason; no judgement yet blocks nothing. The link to the document a succeeded
-// root came from is features/kindSwitchOrigin.
+// disables the switch with its reason; no judgement yet blocks nothing.
 // picking the other kind runs the switch at once, a number swap and a succession
 // alike — no confirmation and no read awaited before the call; the server judges and runs it.
 import { computed, inject, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
@@ -34,21 +37,36 @@ import {
   type KindSwitchPreviewJudgement,
   type KindSwitchResult,
 } from '@/features/document'
-import { INSPECTOR_HOST, flowWritableOf } from '../../inspectorHost'
+import { INSPECTOR_HOST, flowWritableOf, type InspectorHost } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
-import { useInspectorResource, type InspectorEventMatch } from '../../useInspectorResource'
+import { inspectorEventMatches, useInspectorResource, type InspectorEventMatch } from '../../useInspectorResource'
 import {
   kindSwitchAvailability,
   kindSwitchFailureKey,
   kindSwitchRefreshesFlow,
   kindSwitchTarget,
+  kindSwitchWaits,
   type KindSwitchAvailability,
   type KindSwitchFailureKind,
   type KindSwitchKind,
 } from './kindSwitchModel'
 
-/** Server events after which the document's state (group disposed) is read again (D#1 §7.4). */
-export const KIND_SWITCH_DOCUMENT_EVENTS = ['doc_review_status_changed', 'document_explorer_refresh'] as const
+/**
+ * Server events after which the document's state (group disposed, the judgement) is read again (D#1 §7.4): the
+ * document's own, and those of the work that keeps a Flow's start card from switching — an AI run, the Graph run and
+ * its cards, a test, a merge, a question.
+ */
+export const KIND_SWITCH_DOCUMENT_EVENTS = [
+  'doc_review_status_changed', 'document_explorer_refresh',
+  'ai_invoke_started', 'ai_invoke_finished', 'graph_run_status_changed', 'graph_node_state_changed',
+  'test_run_started', 'test_run_finished',
+  'gate_publish_job_changed', 'git_status_changed', 'git_pending_changed', 'git_finalize_done', 'git_merge_conflict', 'git_approval_job_changed',
+  'qna_q_registered', 'qna_answer_registered',
+] as const
+
+/** An event of the target document, or of any work in its Flow (a question's frame names its document only). */
+export const kindSwitchDocumentMatches: InspectorEventMatch = (frame, scope) =>
+  inspectorEventMatches(frame, scope) || frame.groupId === scope.flowId || !!frame.docId?.startsWith(`${scope.flowId}.`)
 
 /** Server events after which the group's AI activity is read again (D#1 §7.4). */
 export const KIND_SWITCH_ACTIVITY_EVENTS = ['ai_invoke_started', 'ai_invoke_finished'] as const
@@ -82,10 +100,15 @@ export function newKindSwitchId(): string {
   return `kind_${[...bytes].map((b) => b.toString(36).padStart(2, '0')).join('')}`
 }
 
-export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchState {
-  const host = inject(INSPECTOR_HOST, null)
+/** `host`: who reads the Canvas again and answers whether the Flow is writable (the Inspector's own by default). */
+export function useKindSwitch(target: () => InspectorTarget | null, host: InspectorHost | null = inject(INSPECTOR_HOST, null)): KindSwitchState {
   const writable = flowWritableOf(() => host)
-  const docState = useInspectorResource<KindSwitchPreview>({ target, read: kindSwitchPreviewRead, events: KIND_SWITCH_DOCUMENT_EVENTS })
+  const docState = useInspectorResource<KindSwitchPreview>({
+    target,
+    read: kindSwitchPreviewRead,
+    events: KIND_SWITCH_DOCUMENT_EVENTS,
+    matches: kindSwitchDocumentMatches,
+  })
   const activity = useInspectorResource({
     target,
     read: () => {
@@ -98,6 +121,8 @@ export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchS
 
   const busy = ref(false)
   const failure = ref<KindSwitchFailureKind | null>(null)
+  /** The work a switch was just refused for, until the document's state is read after it. */
+  const waiting = ref<KindSwitchFailureKind | null>(null)
   const done = shallowRef<KindSwitchResult | null>(null)
 
   /**
@@ -112,9 +137,11 @@ export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchS
     () => `${target()?.nodeId ?? ''}\n${target()?.docId ?? ''}\n${target()?.docType ?? ''}`,
     () => {
       failure.value = null
+      waiting.value = null
       done.value = null
     },
   )
+  watch(docState.data, () => { waiting.value = null }, { flush: 'sync' })
 
   const readDocument = computed(() => {
     const read = docState.data.value
@@ -138,12 +165,13 @@ export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchS
       hasDocument: !!current?.docId,
       ownership: current?.ownership ?? null,
       readOnly: current?.readOnly ?? null,
+      viewsLatest: current?.viewsLatest === true,
       // An unanswered guard read does not block: the server refuses in the same states.
       aiRunning: activity.data.value?.active === true,
       groupDisposed: readDocument.value?.groupDisposed === true,
       // A finished switch waits for the Canvas read it asked for: the target still names the old id.
       busy: busy.value || done.value !== null,
-      refusal: judged?.decision === 'refused' && judged.refusal ? kindSwitchRefusalKind(judged.refusal.code) : null,
+      refusal: waiting.value ?? (judged?.decision === 'refused' && judged.refusal ? kindSwitchRefusalKind(judged.refusal.code) : null),
     })
   })
 
@@ -175,7 +203,7 @@ export function useKindSwitch(target: () => InspectorTarget | null): KindSwitchS
       return true
     } catch (error) {
       const kind = kindSwitchErrorOf(error).kind
-      if (sameNode()) failure.value = kind
+      if (sameNode()) (kindSwitchWaits(kind) ? waiting : failure).value = kind
       if (kindSwitchRefreshesFlow(kind)) readFlow(flowId)
       await Promise.all([docState.reload(), activity.reload()])
       return false

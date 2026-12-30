@@ -20,6 +20,9 @@
 - the earlier change T-B4b: every Graph / draft node carries its card's title
   state (``title_state``: title, source, version; version 0 without a row) and shows that title first; with
   none it keeps the rules above. The canvas service hands each view the Flow's states read in one statement.
+- the root-bound start node also carries ``display_doc_type``, the type (R / B) of the root document it shows: an
+  R↔B conversion changes the document, never the stored definition. ``doc_type`` stays the stored type, which a draft
+  save sends back and the root binding is checked against.
 - the earlier change T-B4d: the card's document (``card_document``) and the title it shows before its
   title state (``card_title_source``) are pure functions the AI naming judgement shares, so it reads a card exactly
   as it is drawn.
@@ -27,11 +30,11 @@ Pure over its inputs; positions are placed by the canvas service.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Optional
 
 from flowgate.flow.graph.model import canvas_mapping as cm
-from flowgate.flow.graph.model.graph_model import GraphNode, node_kind
+from flowgate.flow.graph.model.graph_model import ROOT_DOC_TYPES, GraphNode, node_kind
 
 from flowgate.flow.graph.projection.legacy_projector import Projection, doc_node, doc_order, document_block, reference_edges, supersedes_map
 
@@ -126,6 +129,8 @@ def graph_node(row: dict, origin: str, ownership: str, document: Optional[dict],
                root_bound: bool, lines: Optional[list] = None, line_doc: Optional[dict] = None,
                title_state: Optional[dict] = None, by_id: Optional[dict] = None) -> dict:
     node = to_graph_node(row)
+    root_type = cm.normalize_type((document or {}).get("type_code")) if root_bound else ""
+    display_doc_type = root_type if root_type in ROOT_DOC_TYPES else None
     state = title_state_block(title_state)
     titled = document if document is not None else reported_document(lines, by_id or {})
     shown = card_title_source(row, titled)[1]
@@ -139,8 +144,9 @@ def graph_node(row: dict, origin: str, ownership: str, document: Optional[dict],
         "node_key": node.key,
         "identity_source": "graph_node",
         "origin": origin,
-        "kind": node_kind(node, cm.kind_for_type),
+        "kind": node_kind(replace(node, doc_type=display_doc_type or node.doc_type), cm.kind_for_type),
         "doc_type": node.doc_type,
+        **({"display_doc_type": display_doc_type} if display_doc_type else {}),
         "title": state["title"] or shown,
         "state": (cm.document_state(document.get("doc_review_status"), document.get("type_code"))
                   if document else "draft"),

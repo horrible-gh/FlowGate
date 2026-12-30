@@ -366,10 +366,10 @@ def _remove_merge_worktrees(base: Path, storage: Path, worktrees: list) -> None:
 
 def _prune_merge_folder(folder: Path, kept: list) -> bool:
     """Remove ``folder`` except the worktrees git still knows; True when it is gone."""
+    allow_owner(folder)         # first: a folder closed to its owner does not even tell whether git knows it
     if _known_to_git(folder):
         kept.append(folder)
         return False
-    allow_owner(folder)
     gone = True
     for child in sorted(folder.iterdir()):
         if child.is_dir() and not child.is_symlink():

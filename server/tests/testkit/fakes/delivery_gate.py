@@ -6,6 +6,8 @@ conftest.py re-exports them.
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 
 
@@ -116,3 +118,28 @@ def merge_workspace_steps(monkeypatch):
 
     monkeypatch.setattr(target_workspace, "_timed_git", spy)
     return steps
+
+
+@pytest.fixture
+def commit_answer(monkeypatch):
+    """``commit_answer(text, truncated=False)``: the AI asked for a commit message answers ``text`` between the two
+    marker lines its prompt names. ``printed`` is all that its CLI prints, with ``{begin}``, ``{text}``, ``{end}`` and
+    ``{prompt}`` filled in: words around the markers, or markers left out. Returns the list its calls are added to,
+    each ``{"prompt", "max_tokens", "title_output"}``."""
+    from flowgate.ai.invoke.engine import runtime
+    from flowgate.ai.providers import connection_test
+
+    def answer(text: str, *, truncated: bool = False, printed: str = "{begin}\n{text}\n{end}\n") -> list[dict]:
+        calls: list[dict] = []
+
+        def execute(subject, prompt, handle, timeout, *, max_tokens, title_output=False):
+            calls.append({"prompt": prompt, "max_tokens": max_tokens, "title_output": title_output})
+            begin, end = re.findall(r'"(COMMIT-(?:BEGIN|END)-[0-9a-f]+)"', prompt)
+            output = printed.format(begin=begin, text=text, end=end, prompt=prompt)
+            return runtime.ProbeOutcome(runtime.PROBE_OK, text=output, truncated=truncated)
+
+        monkeypatch.setattr(connection_test, "resolve_subject", lambda project_id, provider_id, **options: provider_id)
+        monkeypatch.setattr(connection_test, "execute_prompt", execute)
+        return calls
+
+    return answer

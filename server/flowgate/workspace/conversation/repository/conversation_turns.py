@@ -133,6 +133,23 @@ def newest_user_seq(doc_id: str, after_seq: int, upto_seq: int) -> int:
     return int((row or {}).get("seq") or 0)
 
 
+def oldest_unread_user_seq(doc_id: str, seqs: list[int]) -> Optional[int]:
+    """The oldest of ``seqs`` that is a person's message, not deleted, and that no AI turn has read; None without one.
+
+    An AI turn read up to its ``based_on_seq``."""
+    if not seqs:
+        return None
+    read = (sa.select(sa.func.coalesce(sa.func.max(_t.based_on_seq), 0))
+            .where(_t.doc_id == doc_id, _t.speaker == 'ai', _t.deleted_at.is_(None)).scalar_subquery())
+    row = get_store()._fetch_one(
+        sa.select(sa.func.min(_t.seq).label("seq")).where(
+            _t.doc_id == doc_id, _t.speaker == 'user', _t.deleted_at.is_(None),
+            _t.seq.in_([int(seq) for seq in seqs]), _t.seq > read)
+    )
+    value = (row or {}).get("seq")
+    return int(value) if value is not None else None
+
+
 def insert_turn_with_next_seq(
     *,
     doc_id: str,

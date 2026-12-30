@@ -746,6 +746,7 @@ def start_run(
         # the chat commit point. The AI's reply turn records the
         # message (chat_commit_service.record_message); the run end writes the outcome.
         "chat_commit_message": None,
+        "chat_commit_styled": False,
         "chat_commit": None,
     }
     return _start_launch_run(run=run, **_ns)

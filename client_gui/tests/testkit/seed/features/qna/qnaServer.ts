@@ -27,6 +27,8 @@ interface QuestionRow {
   options: { id: string; label: string }[]
   asker_provider: Record<string, unknown> | null
   answers: Record<string, unknown>[]
+  /** Its card was started again before anyone answered; absent: no. */
+  ended?: boolean
   created_at?: string
 }
 
@@ -98,6 +100,8 @@ export function qnaServer() {
     aiRunning: false,
     disposed: false,
     supersededBy: null as string | null,
+    /** The documents a start card kind change handed over to a document, the nearest first; each of them reads as superseded. */
+    predecessors: new Map<string, string[]>(),
     providers: [{ id: 'p1', name: 'Claude Opus 5.5' }, { id: 'p2', name: 'Codex' }],
     defaultProviderId: 'p1' as string | null,
     /** Questions an AI run was started for and has not answered. */
@@ -217,7 +221,8 @@ export function qnaServer() {
     status: 'open',
     doc_review_status: 'approved',
     group_disposed: server.disposed,
-    superseded_by: server.supersededBy,
+    superseded_by: server.supersededBy ?? [...server.predecessors].find(([, earlier]) => earlier.includes(docId))?.[0] ?? null,
+    converted_predecessors: server.predecessors.get(docId) ?? [],
     is_editable: true,
   })
 

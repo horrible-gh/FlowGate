@@ -2,9 +2,9 @@
 // (📄Requirement · 🐞Bug · Keep as is under the latest AI answer; the Conversation part draws it, `KindChoiceHost`).
 //
 // The row is drawn by the very rule of the Inspector's 「요구사항 ▾」 badge (kindSwitchModel.kindSwitchAvailability):
-// the card is a requirement / bug root with a document, its Flow's ownership is `unassigned` (a confirmed Flow — a Graph
-// revision, a v0.1 sequence — shows nothing), the Flow is not read only (archived / conflict / revision view), the group
-// is not disposed, no AI run owns the group, and the server's judgement does not refuse the switch. The inputs are read
+// the card is a requirement / bug root with a document, its Flow's ownership is `unassigned` or `graph` (a confirmed or
+// running Flow; a v0.1 sequence shows nothing), the Flow is not read only (archived / conflict / a past revision's view),
+// the group is not disposed, no AI run owns the group, and the server's judgement does not refuse the switch. The inputs are read
 // as useKindSwitch reads them: the document with the judgement and the group's AI activity, and the Flow's ownership /
 // view / archive from the open Canvas (the container passes them in: `flow`). A Flow the Canvas has not read shows
 // nothing — its ownership is unknown, where the badge is not drawn either.
@@ -24,10 +24,15 @@ import { inspectorCardKind, inspectorReadOnly } from '../../inspectorTarget'
 import { kindSwitchAvailability, kindSwitchRefreshesFlow, kindSwitchTarget, type KindSwitchKind } from './kindSwitchModel'
 import { newKindSwitchId } from './useKindSwitch'
 
+// The Shell lends the start card's menu the same switch; it reaches this feature through this one file.
+export { useCardKindSwitch } from './useCardKindSwitch'
+
 /** The open Canvas's facts about a Flow that the badge's rule reads. */
 export interface ChatKindChoiceFlow {
   readonly ownership: string | null
   readonly viewMode: string | null
+  /** The view shows the Flow's latest revision (InspectorTarget.viewsLatest); absent = not known to. */
+  readonly viewsLatest?: boolean
   /** The Flow is read only (archived). */
   readonly archived: boolean
 }
@@ -79,6 +84,7 @@ export function chatKindChoiceGate(
     hasDocument: true,
     ownership: flow.ownership,
     readOnly: flow.archived ? 'archived' : inspectorReadOnly(flow.ownership, flow.viewMode),
+    viewsLatest: flow.viewsLatest,
     // As in useKindSwitch, an unanswered activity read does not block: the server refuses in the same state.
     aiRunning: activity?.active === true,
     groupDisposed: preview.groupDisposed,

@@ -13,7 +13,7 @@ from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.write import contacts
 from flowgate.flow.card.document_edit.agent import binding as agent_binding, errors as agent_errors
 from flowgate.flow.card.document_edit.contracts import Actor, Origin, ReviseRequest, PROJECTION_FAILED
-from flowgate.flow.card.document_edit.errors import GraphApiError, invalid, internal_error
+from flowgate.flow.card.document_edit.errors import GraphApiError, invalid, internal_error, refuse_succeeded_root
 from flowgate.flow.card.document_edit.write.revise import revise
 
 _log = logging.getLogger(__name__)
@@ -154,6 +154,8 @@ def prepare(raw, body, *, model_input=_CLI, run=None):
     doc = documents.get_by_id(token.get("doc_ref"))
     if doc is None:
         raise agent_binding.missing()
+    from flowgate.flow.card.document_edit.legacy.edit import refuse_converted_root
+    refuse_converted_root(doc)  # before the card binding, which answers a card's old root with other codes
     kind = agent_binding.classification(doc)
     if kind == target.NON_CARD:
         from flowgate.flow.graph.store import run_store
@@ -212,6 +214,8 @@ def prepare(raw, body, *, model_input=_CLI, run=None):
         inbox._truthy(source.get("dry_run")), locale=inbox.template_provision.normalize_locale(locale))
     def recheck():
         check_boundary(raw, body, run=run)
+        if binding:
+            refuse_succeeded_root(documents.get_by_id(token["doc_ref"]))  # converted since the check above
         result_slot_binding.validate(token, expected)
         if binding and agent_binding.bind(token, doc) != binding:
             raise agent_binding.missing()

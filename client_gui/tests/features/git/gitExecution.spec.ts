@@ -29,6 +29,20 @@ describe('scope execution', () => {
     expect(count(f, 'manualMerge')).toBe(0)
   })
 
+  it('commits a message of the AI with the mark of my style; a typed one goes without it', async () => {
+    const commits = async (message: string, styled?: true) => {
+      const f = createWorktreeSourceFake()
+      f.once('suggestCommitMessage', async () => ({
+        suggested: '제목\n\n본문', styled: true, providerId: 'ai', stagedCount: 1, inputTruncated: false, head: 'h', indexToken: f.db.status.indexToken,
+      }))
+      await executeGit(newExecution('commit', null), f.source, { ...input(), message, styled })
+      return f.calls.filter((call) => call.method === 'commit').map((call) => [call.args[1], call.args[3]])
+    }
+    expect(await commits('')).toEqual([['제목\n\n본문', true]])
+    expect(await commits('제목\n\n고친 본문  ', true)).toEqual([['제목\n\n고친 본문  ', true]])
+    expect(await commits(' change ')).toEqual([['change', undefined]])
+  })
+
   it('leaves excluded files uncommitted and does not call that complete', async () => {
     const f = createWorktreeSourceFake({ status: worktreeStatus({ files: [worktreeFile('a'), worktreeFile('b', { staged: 'M' })] }) })
     const p = newExecution('commit', null)

@@ -8,6 +8,7 @@ chat tool modules' own ``contract_*`` functions (single definitions owned under 
 import json
 
 from flowgate.ai.prompt import blocks as prompt_blocks
+from flowgate.shared import ai_run_ports
 from flowgate.ai.prompt.blocks.blocks.conversation import (  # noqa: F401 - compatibility re-export
     conversation_turn_submission_lines,
     encoding_probe_paragraph as _encoding_probe_paragraph,
@@ -58,7 +59,9 @@ def content(name, ctx):
         lines = prompt_blocks.detail(
             "conversation.turn", api_base=base, doc_id="{doc_id}", raw_token=token, token_id=token_id,
             payload_lines=json.dumps(example, ensure_ascii=False, indent=2).splitlines(),
-            can_write=True, provider=None,
+            can_write=True, provider=None, locale=ctx["locale"],
+            commit_style=ai_run_ports.project_commit_style(
+                ctx.get("project") or (ctx.get("token_rec") or {}).get("project")),
         )
         sections = ["\n".join(lines).replace(prompt_blocks.detail("conversation.encoding", token_id)[2],
                     "<encoding_probe supplied in this invocation; never copy this placeholder>")]

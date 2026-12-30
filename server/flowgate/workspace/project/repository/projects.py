@@ -264,6 +264,26 @@ def upsert_settings(project_id: str, data: dict[str, Any]) -> dict:
     return get_settings(project_id)  # type: ignore[return-value]
 
 
+COMMIT_MESSAGE_COLUMNS = ("commit_message_mode", "commit_message_style")
+
+
+def save_commit_message(project_id: str, values: dict[str, Any]) -> None:
+    """Write the COMMIT_MESSAGE_COLUMNS that are in ``values``; every other setting of the project stays as it is.
+
+    A row made here gets the product default of the self-check (ON), which is not the default of its column."""
+    names = [name for name in COMMIT_MESSAGE_COLUMNS if name in values]
+    if not names:
+        return
+    set_parts = [f"{name}=excluded.{name}" for name in (*names, "updated_at")]
+    get_store()._execute(
+        "INSERT INTO project_settings "
+        "(project_id, commit_message_mode, commit_message_style, tr_self_check_enabled, updated_at) "
+        "VALUES (?, ?, ?, 1, ?) "
+        "ON CONFLICT(project_id) DO UPDATE SET " + ", ".join(set_parts),
+        [project_id, *(values.get(name) for name in COMMIT_MESSAGE_COLUMNS), now_iso()],
+    )
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Legacy compatibility API (migrated from store.py, phase 1).
 # Ports the store.FlowGateStore methods previously called by the legacy shim in db/__init__.py.

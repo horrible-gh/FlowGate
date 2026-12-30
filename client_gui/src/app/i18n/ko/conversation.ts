@@ -307,7 +307,7 @@ export default {
         read_only: 'AI가 소스를 읽기만 합니다. 명령은 실행하지 않습니다',
         execute: 'AI가 테스트·빌드 등 명령을 실행할 수 있습니다. 소스와 문서는 수정하지 않습니다',
         edit: 'AI가 소스를 수정할 수 있습니다',
-        edit_once: '이번 답 한 번만 소스를 수정할 수 있습니다',
+        edit_once: '이번 답과 이 답에서 돌린 카드의 일이 끝날 때까지만 소스를 수정할 수 있습니다',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',
@@ -342,7 +342,6 @@ export default {
       notice: {
         limit: '메시지당 5장까지 붙일 수 있습니다',
         not_image: '이미지 파일만 붙일 수 있습니다',
-        ai_unsupported: '이 AI는 이미지를 받지 못해 이미지만 보낼 수 없습니다',
         unsupported: 'PNG·JPEG·GIF·WebP 이미지만 붙일 수 있습니다',
         too_large: '이미지가 5MB를 넘습니다',
         unreadable: '이미지를 읽을 수 없습니다',
@@ -392,6 +391,15 @@ export default {
       edge_mid_title: '이유와 대안을 말하고 합의합니다',
       edge_high: '강',
       edge_high_title: '허용하기 전에는 하지 않습니다',
+      // how the AI writes the commit messages of this chat's project (one value per project).
+      commit_message: '커밋 메시지',
+      commit_message_default: '기본 · type(scope): summary',
+      commit_message_custom: '사용자 입력',
+      commit_message_style: '커밋 메시지 스타일',
+      commit_message_hint: '예: 한글로, [기능] 내용',
+      commit_message_too_long: '{max}자까지 입력할 수 있습니다',
+      commit_message_load_failed: '커밋 메시지 설정을 불러오지 못했습니다.',
+      commit_message_save_failed: '커밋 메시지 설정을 저장하지 못했습니다.',
       // 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
       card_followup: '카드 후속 처리',
       card_followup_times: '회까지',

@@ -1,6 +1,6 @@
 """What the screen shows is what a chat call gets: a chat whose stored mode is read only can never change the source,
-whether the user calls it or a stopped card run wakes it. Starting cards never changes the mode, an edit-once ends with
-its one answer, and every change of the mode is told to the open screens of its user."""
+whether the user calls it or a stopped card run wakes it. Starting cards never changes the stored mode, an edit-once goes
+on with the work of the cards it started, and every change of the mode is told to the open screens of its user."""
 import os
 from types import SimpleNamespace
 
@@ -107,7 +107,7 @@ def test_an_edit_once_picked_while_cards_run_is_kept_for_the_users_next_message(
     assert REPORT_ONLY in ai_executor.prompts[-1] and "카드가 실행 중이라" not in ai_executor.prompts[-1]
 
 
-def test_an_edit_once_that_starts_cards_ends_with_its_answer_and_the_wake_up_only_reads(
+def test_an_edit_once_that_starts_cards_goes_on_in_the_call_their_stop_wakes(
         flow, chat, admin_user, card_run, ai_executor):
     seed.providers.register_provider()
     flow_card.chat_mode(admin_user, flow, "edit_once")
@@ -117,7 +117,9 @@ def test_an_edit_once_that_starts_cards_ends_with_its_answer_and_the_wake_up_onl
     run = card_run()
 
     assert arm_with(flow, chat, admin_user, own) is True
-    assert grant(db_tokens.get_by_id(own["token_id"])) == ("read_write", None)
+    # The call was a copied mention: it reads while the cards hold the Flow, as the screen shows, and its edit-once
+    # goes on in the call their stop wakes.
+    assert grant(db_tokens.get_by_id(own["token_id"])) == ("read", None)
     assert mode_of(flow, admin_user) == "read_only"
 
     set_status(run, "idle")
@@ -126,7 +128,7 @@ def test_an_edit_once_that_starts_cards_ends_with_its_answer_and_the_wake_up_onl
                message="the stopped card run never woke its chat")
 
     woken = token_of_run(card_followup.get(flow["group_id"])["last_wake_ai_run_id"])
-    assert grant(woken) == ("read", None)
+    assert grant(woken) == ("read_write", None)
     assert mode_of(flow, admin_user) == "read_only"
 
 

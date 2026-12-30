@@ -7,7 +7,8 @@ line's document). Rows are keyed by node key, so a draft node and the same node 
 them; the document type keeps the lines of each card kind apart, so a node retyped in the draft
 (D -> P, TS -> T) adds its new lines without replacing those a confirmed revision of it shows.
 The R↔B root conversion rewrites the line holding the root (``retarget``): new doc_id and kind.
-Reads ``graph_revision_nodes`` (the Graph's confirmed revisions) and never writes it.
+Reads ``graph_revision_nodes`` (the Graph's confirmed revisions) and ``graph_root_bindings`` (the start card's root
+document) and never writes them.
 """
 from __future__ import annotations
 
@@ -84,6 +85,15 @@ def revision_kinds(flow_id: str, node_key: str) -> set[tuple]:
         sa.select(nodes.node_type, nodes.doc_type).distinct()
         .where(nodes.group_id == flow_id, nodes.node_key == node_key))
     return {(r["node_type"], r["doc_type"]) for r in found or []}
+
+
+def bound_root(flow_id: str) -> Optional[tuple]:
+    """``(node_key, doc_id)`` of the start card a confirmed Flow is bound to and the root document it holds, or None."""
+    if not get_store().table_exists("graph_root_bindings"):
+        return None
+    bindings = tables.graph_root_bindings.c
+    row = get_store()._fetch_one(sa.select(bindings.node_key, bindings.doc_id).where(bindings.group_id == flow_id))
+    return (row["node_key"], row["doc_id"]) if row else None
 
 
 def flow_ids() -> list[str]:

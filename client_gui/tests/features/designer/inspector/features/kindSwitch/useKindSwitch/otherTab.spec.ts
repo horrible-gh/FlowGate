@@ -81,11 +81,11 @@ describe("another Flow tab is activated while the switch waits (refresh-flow nam
     expect(server.canvasReads(OTHER)).toHaveLength(1)
   })
 
-  it("reads the switch's Flow, not the active one, after a refusal that moves the Flow (graph 409)", async () => {
+  it("reads the switch's Flow, not the active one, after a refusal that moves the Flow (ownership conflict 409)", async () => {
     const server = kindSwitchCanvasServer()
     const column = await openKindSwitchColumn()
     await column.select(`doc:${ROOT_R}`)
-    server.ownership = 'graph'
+    server.ownership = 'conflict'
     const release = server.holdNextConvert()
     await column.switchKind()
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { useFlowAttachmentPending } from '@/features/flowAttachments/pendingCount'
+import { PROJECT_STREAM_RETRY_MS } from '@/features/project/projectEvents'
 import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { eventSourceFake, type EventSourceFake } from '@testkit/browser/eventSourceFake'
 import { mountApp } from '@testkit/mount/mountApp'
@@ -77,10 +78,11 @@ describe('useFlowAttachmentPending', () => {
   it('reads again after the event stream reconnects', async () => {
     apiFake.on(COUNTS_ROUTE, counted(1), counted(4))
     const wrapper = await mountProbe()
-    const stream = streams.latest()
-    stream.open()
-    stream.fail()
-    stream.open()
+    streams.latest().open()
+    streams.latest().fail()
+    await clock.advance(PROJECT_STREAM_RETRY_MS)
+    await settle()
+    streams.latest().open()
     await afterCoalescing()
     expect(shown(wrapper)).toBe('4')
   })

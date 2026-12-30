@@ -3,7 +3,7 @@
     <div class="workspace-panes">
       <WorkspacePane v-for="tab in workspace.tabs.value" :key="tab.key" v-slot="{ component }" :tab="tab" :workspace="workspace" :shown="tab.key === workspace.current.value">
         <GitStationScreen v-if="tab.key === GIT_TAB" :project-id="station.projectId.value" :start="station.pick.value" :start-base="station.base.value" :changed="onStationChanged" :reload="stationReload" @choose="station.choose($event)" @settings-changed="onStationSettings" @pick="station.pick.value = $event" @base="station.base.value = $event" @to-window="station.toWindow()" @open-flow="openFlow" />
-        <component :is="component" v-else @close-designer="emit('close-designer')" @git-station="openStation" />
+        <component :is="component" v-else @close-designer="emit('close-designer')" @git-station="openStation" @open-help="onHelp" />
         <SettingsWindows v-if="tab.key === DESIGNER_PANE" />
       </WorkspacePane>
     </div>
@@ -42,9 +42,12 @@
           @tab="onTab"
           @close-tab="onCloseTab"
           @view-mobile="emit('view-mobile')"
+          @help="help.open('home')"
         />
       </div>
+      <AboutDialog :open="aboutOpen" @close="aboutOpen = false" @failed="help.tellFailed('version_failed')" />
     </PaneScope>
+    <ToastHost :toasts="helpToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="help.dismissToast" />
   </div>
 </template>
 
@@ -52,10 +55,13 @@
 // The workspace on screen: every open tab's screen, stacked with one shown, over the taskbar.
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ToastHost from '@/components/ui/ToastHost.vue'
 import { uiZoom, zoomStyle } from '@/core/display/fontScale'
 import { drawnModelessStyle } from '@/core/overlay/modelessRegistry'
 import { DESIGNER_PANE, PaneScope, setPanes } from '@/core/overlay/panes'
 import { designerTaskbarPort } from '@/core/overlay/taskbarPort'
+import AboutDialog from '../help/AboutDialog.vue'
+import { useHelpOpener } from '../help/useHelpOpener'
 import { designerTaskbar } from './designerParts'
 import { GIT_TAB, useGitStation } from './gitStation'
 import { isTabKey, tabDef, WORKSPACE_TABS } from './tabs'
@@ -114,6 +120,15 @@ function onCloseTab(key: string): void {
 // The pinned buttons act on the Designer, so it is shown first.
 async function onPin(key: string): Promise<void> {
   if (await toDesigner()) designerTaskbarPort.pin?.(key)
+}
+
+// The Designer's Help menu (two pages of the help site, and the version window) and the help line of the taskbar menu.
+const help = useHelpOpener()
+const helpToasts = help.toasts
+const aboutOpen = ref(false)
+function onHelp(item: 'shortcuts' | 'tutorial' | 'about'): void {
+  if (item === 'about') aboutOpen.value = true
+  else void help.open(item)
 }
 
 // The Git station: a window over the Designer or a tab, never both.

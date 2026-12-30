@@ -78,7 +78,7 @@ describe('an unassigned Flow: the switch, the Canvas and the Inspector agree', (
     await column.switchKind()
     expect(server.canvasReads(FLOW)).toHaveLength(1)
     expect(column.center.activeSelection.value?.node.id).toBe(`doc:${ROOT_R}`)
-    expect(column.line().text()).toBe('AI 실행 중이라 거절되었습니다. 상태를 다시 읽었습니다.')
+    expect(column.line().exists()).toBe(false)
   })
 
   it('reads the Canvas again after a refusal that keeps the node key (children), keeping the selection with its reason', async () => {
@@ -94,10 +94,39 @@ describe('an unassigned Flow: the switch, the Canvas and the Inspector agree', (
   })
 })
 
-describe('sequence / graph / conflict Flows: the root shows no switch', () => {
+describe('a confirmed Flow: its start card switches in place', () => {
+  it('changes the badge and the card kind only: the same card stays selected and nothing else shows', async () => {
+    const server = kindSwitchCanvasServer()
+    server.ownership = 'graph'
+    const column = await openKindSwitchColumn()
+    await column.select(START_KEY)
+    expect(column.openButton().text()).toBe('요구사항 ▾')
+    await column.switchKind()
+    expect(server.converts()).toEqual([{ docId: ROOT_R, newType: 'B', clientId: SWITCH_ID }])
+    expect(column.canvasNodes()).toEqual([{ id: START_KEY, docType: 'B', docId: ROOT_B }])
+    expect(column.center.activeSelection.value?.node.id).toBe(START_KEY)
+    expect(column.openButton().text()).toBe('버그 ▾')
+    expect(column.line().exists()).toBe(false)
+    expect(column.find('designer-inspector-header').text()).not.toMatch(/\d{4}-[RB]/)
+
+    await column.switchKind()
+    expect(column.canvasNodes()).toEqual([{ id: START_KEY, docType: 'R', docId: ROOT_R }])
+    expect(column.openButton().text()).toBe('요구사항 ▾')
+  })
+
+  it('locks the badge in a past revision view', async () => {
+    const server = kindSwitchCanvasServer()
+    server.ownership = 'graph'
+    server.latestRevisionNo = 2
+    const column = await openKindSwitchColumn()
+    await column.select(START_KEY)
+    expect(column.openButton().text()).toBe('요구사항 🔒')
+  })
+})
+
+describe('sequence / conflict Flows: the root shows no switch', () => {
   it.each([
     ['v01', `doc:${ROOT_R}`],
-    ['graph', START_KEY],
     ['conflict', START_KEY],
   ] as const)('shows no switch on the root of a %s Flow', async (ownership, nodeKey) => {
     const server = kindSwitchCanvasServer()
@@ -113,21 +142,20 @@ describe('sequence / graph / conflict Flows: the root shows no switch', () => {
 })
 
 describe('a stale Canvas: the Flow became a Graph Flow meanwhile', () => {
-  it('shows the flat 409 flow_owned_by_graph, reads the Canvas again, and the new selection has no switch', async () => {
+  it('switches all the same, reads the Canvas again, and the start card has the switch', async () => {
     const server = kindSwitchCanvasServer()
     const column = await openKindSwitchColumn()
     await column.select(`doc:${ROOT_R}`)
     server.ownership = 'graph'
     await column.pickOther()
-    // The refusal is read before the Canvas answer moves the selection.
     await waitUntil(() => server.converts().length === 1)
-    expect(server.rootId).toBe(ROOT_R)
+    expect(server.rootId).toBe(ROOT_B)
     expect(server.canvasReads(FLOW)).toHaveLength(2)
     // The root is now the Graph start Node: the old key is gone, so nothing is selected.
-    expect(column.canvasNodes()).toEqual([{ id: START_KEY, docType: 'R', docId: ROOT_R }])
+    expect(column.canvasNodes()).toEqual([{ id: START_KEY, docType: 'B', docId: ROOT_B }])
     expect(column.center.activeSelection.value).toBeNull()
     await column.select(START_KEY)
     expect(column.center.activeSelection.value?.graph.ownership).toBe('graph')
-    expect(column.find('inspector-kind-switch').exists()).toBe(false)
+    expect(column.openButton().text()).toBe('버그 ▾')
   })
 })

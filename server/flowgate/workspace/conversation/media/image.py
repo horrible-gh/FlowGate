@@ -36,8 +36,8 @@ class MessageImageError(attachments.RequestError):
 
 
 def provider_accepts_images(provider_row) -> bool:
+    """Every CLI is given the images: its command does not tell which program or model reads them."""
     return (provider_row.get("exec_type") == "cli"
-            and provider_row.get("kind") in {"claude", "codex"}
             and (provider_row.get("exec_location") or "local") in {"local", "remote"})
 
 
@@ -274,6 +274,14 @@ def images_for_window(conversation_id, after_seq, limit=MAX_WINDOW_IMAGES, throu
         .order_by(_l.seq.desc(), _l.position.desc()).limit(limit))
     return [{**{key: row[key] for key in ("seq", "position", "image_id", "media_type")},
              "abs_path": str(file_path(row).resolve())} for row in reversed(rows)]
+
+
+def linked_rows(conversation_id, image_ids):
+    """``{image_id: row}`` of those images that a message of the conversation carries; no file is touched."""
+    return {row["image_id"]: row for row in get_store()._fetch_all(
+        sa.select(tables.message_images).select_from(tables.message_image_links)
+        .join(tables.message_images, _i.image_id == _l.image_id)
+        .where(_l.conversation_id == conversation_id, _i.image_id.in_(list(image_ids))))}
 
 
 def sweep_expired(now=None):

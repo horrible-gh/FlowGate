@@ -129,6 +129,14 @@ describe('AI run', () => {
       client_request_id: 'run-1', client_provider_origin: 'stored', client_source_access_mode: 'read_only' })
   })
 
+  it('carries the messages waiting for the answer as pending_message_seqs, and no field without one', async () => {
+    apiFake.on('POST /api/v1/ai-invoke/start', apiFake.ok({ ok: true, run_id: 'r1' }))
+    await startChatRun(CHAT, 'a', 'run-1', 'stored', 'read_only', undefined, [2, 4])
+    expect(lastSent('POST', '/api/v1/ai-invoke/start').body).toMatchObject({ pending_message_seqs: [2, 4] })
+    await startChatRun(CHAT, 'a', 'run-2', 'stored', 'read_only', undefined, [])
+    expect(lastSent('POST', '/api/v1/ai-invoke/start').body).not.toHaveProperty('pending_message_seqs')
+  })
+
   it('carries code and run id of a 409 run_in_progress', async () => {
     apiFake.on('POST /api/v1/ai-invoke/start', httpError(409, { code: 'run_in_progress', run_id: 'r9' }))
     const error = await startChatRun('p.m.0001.0002-CH', null).catch((e) => e)
@@ -179,6 +187,7 @@ describe('chat settings / mention', () => {
       contextTurns: 15,
       checkpointMaxTurns: 5,
       sourceAccessMode: 'edit_once',
+      sourceAccessHeldByCard: false,
       sourceAccessScope: null,
       contextTurnsPresets: [10, 20],
       contextTurnsMin: 1,
@@ -203,6 +212,24 @@ describe('chat settings / mention', () => {
     const settings = await fetchChatSettings({ projectId: 'p', groupId: 'p.m.0001' })
     expect([settings.timeoutSeconds, settings.commandTimeoutSeconds, settings.cardFollowupLimit, settings.providerId]).toEqual([3600, 0, 2, 'sonnet'])
     expect(lastSent('GET', '/api/v1/me/chat-settings').query).toEqual({ project_id: 'p', group_id: 'p.m.0001' })
+  })
+
+  it('asks for the mode of the open chat and reads the one that waits for its answer to end', async () => {
+    apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({
+      settings: { source_access_mode: 'read_only' }, source_access_next_mode: 'edit', domain: {},
+    }))
+    const settings = await fetchChatSettings({ projectId: 'p', groupId: 'p.m.0001' }, 'p.m.0001.0002-CH')
+    expect([settings.sourceAccessMode, settings.sourceAccessNextMode]).toEqual(['read_only', 'edit'])
+    expect(lastSent('GET', '/api/v1/me/chat-settings').query)
+      .toEqual({ project_id: 'p', group_id: 'p.m.0001', chat_doc_id: 'p.m.0001.0002-CH' })
+  })
+
+  it('tells a read shown only because a card holds the Flow from any other', async () => {
+    const answer = { settings: { source_access_mode: 'read_only' }, domain: {} }
+    apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok({ ...answer, source_access_held_by_card: true }))
+    expect((await fetchChatSettings()).sourceAccessHeldByCard).toBe(true)
+    apiFake.on('GET /api/v1/me/chat-settings', apiFake.ok(answer))
+    expect((await fetchChatSettings()).sourceAccessHeldByCard).toBe(false)
   })
 
   it('keeps the four source modes in button order whatever order the server lists them', async () => {

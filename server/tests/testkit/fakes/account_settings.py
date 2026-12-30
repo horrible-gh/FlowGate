@@ -65,6 +65,42 @@ def signing_key_in_use(startup_file, monkeypatch):
     monkeypatch.setattr(startup_service, "_signing_key_used", lambda: True)
 
 
+# ── help site: the build is looked for in the test's folder ──────────────────
+
+@pytest.fixture
+def help_dist(tmp_path, monkeypatch):
+    """Where the server looks for the built help site (``manual/dist``). The folder does not exist yet."""
+    from flowgate.account.settings.system import help_site
+
+    dist = tmp_path / "manual_dist"
+    monkeypatch.setattr(help_site, "DIST_DIR", dist)
+    return dist
+
+
+class HelpSources:
+    """The ``manual`` folder of an installation in the test's folder; its ``build.sh`` really runs."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def build_with(self, script: str) -> None:
+        self.folder.mkdir(exist_ok=True)
+        (self.folder / "build.sh").write_text(script, encoding="utf-8")
+
+
+@pytest.fixture
+def help_sources(tmp_path, monkeypatch):
+    """A ``HelpSources`` whose build is looked for in ``dist`` below it. Nothing was built or tried yet."""
+    from flowgate.account.settings.system import help_build, help_site
+
+    sources = HelpSources(tmp_path / "manual")
+    monkeypatch.setattr(help_build, "MANUAL_DIR", sources.folder)
+    monkeypatch.setattr(help_build, "_reason", "")
+    monkeypatch.setattr(help_site, "DIST_DIR", sources.folder / "dist")
+    monkeypatch.delenv(help_build.SWITCH, raising=False)
+    return sources
+
+
 # ── policy assistant: the AI call is a stand-in ──────────────────────────────
 
 GOOD_REPLY = {

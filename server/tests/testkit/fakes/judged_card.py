@@ -1,5 +1,5 @@
 """A test card in review on stored rows, for the tests of its approval by the server (``tests/flow/card/
-test_judged_approval*.py``): the card with its cases and its review AI (``card_of``), the states its
+judged_approval/``): the card with its cases and its review AI (``card_of``), the states its
 cases may be in when the review AI ends (``every_case_judged``, ``one_case_failed`` and ``NOT_JUDGED``) and what the
 card shows afterwards (``assert_approved`` / ``assert_in_review`` / ``assert_not_approved``, with broken cases left
 ``assert_went_on`` / ``assert_stopped``). Everything it calls is the server's own; the
@@ -245,3 +245,11 @@ def assert_in_review(card):
 def assert_not_approved(card):
     assert_in_review(card)
     assert card.records(judged.DECIDED) == []
+
+
+def assert_completed(card):
+    """The review ended with every case digested: the server approved the card as passed by the review AI."""
+    assert card.doc["doc_review_status"] == "approved" and card.states[0] == "done"
+    scenario = scenario_store.get_scenario(card.scenario["scenario_id"])
+    assert scenario_store.get_approval(scenario["approved_snapshot_id"])["approval_kind"] == "review_pass"
+    assert card.completion["cause"] == "ai_review_passed"

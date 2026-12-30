@@ -452,6 +452,15 @@
   font-size: 11px;
 }
 
+textarea.gw-commit-input.is-lines {
+  height: auto;
+  min-height: 72px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 .gw-commit-input:disabled {
   opacity: var(--fg2-control-disabled-opacity);
   cursor: not-allowed;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { apiFake } from '@testkit/network/apiFake'
+import { serverError } from '@testkit/network/httpErrors'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { settle } from '@testkit/time/settle'
 import {
@@ -68,6 +69,18 @@ describe('notification refresh', () => {
     expect(readCount()).toBe(count + READS_PER_REFRESH)
     expect(w.findAll('[data-test="notification-run"]')).toHaveLength(0)
     expect(w.text()).toContain('실행·대기·결과 회수 중인 작업이 없습니다.')
+  })
+
+  it('shows no question list when it could not be read from the start', async () => {
+    const clock = fakeClock()
+    serveNotifications({ questions: serverError() })
+    const { wrapper: w } = await openNotifications()
+    await w.get('#notification-tab-questions').trigger('click')
+    await clock.advance(5000)
+    await settle(2)
+    expect(w.get('[role="alert"]').exists()).toBe(true)
+    expect(w.get('[role="tabpanel"]').findAll('ul, [data-test="notification-question"]')).toHaveLength(0)
+    expect(w.text()).not.toContain('답변 대기 질문이 없습니다.')
   })
 
   it('does not replay a queued refresh after unmount', async () => {

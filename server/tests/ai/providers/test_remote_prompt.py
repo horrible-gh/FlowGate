@@ -160,6 +160,19 @@ def test_only_a_title_request_reads_the_whole_output_of_the_agent(pull, owner, s
     assert title_remote.complete(None, mine(owner, agent), "p", owner["user_id"], 30, **options) == (answer, None)
 
 
+@pytest.mark.parametrize("options, answer", [
+    ({"title_output": True}, "subject\n\nbody\n\nstatus line"),
+    ({}, "status line"),
+], ids=["marked-answer", "other-prompt"])
+def test_only_a_request_for_the_whole_output_gets_it_from_a_remote_cli_subject(pull, owner, options, answer):
+    agent = add_agent(owner=owner["user_id"])
+    pull(agent, completes("subject\n\nbody\n\nstatus line\n"))
+
+    outcome = ct.execute_prompt(remote_subject(owner, agent), "p", rt.ProbeHandle(), 30, **options)
+
+    assert (outcome.kind, outcome.text) == (rt.PROBE_OK, answer)
+
+
 def test_the_agents_truncation_flag_reaches_the_run(pull):
     agent = add_agent()
     pull(agent, truncated)

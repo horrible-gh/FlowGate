@@ -1,0 +1,330 @@
+{
+  "fixed_urls" : {
+    "home" : "ja/",
+    "shortcuts" : "ja/shortcuts/",
+    "tutorial" : "ja/tutorial/"
+  },
+  "home" : {
+    "file" : "index.md",
+    "title" : "FlowGate ヘルプ",
+    "url" : "ja/"
+  },
+  "language" : "ja",
+  "sections" : [
+    {
+      "id" : "tutorial",
+      "pages" : [
+        {
+          "file" : "tutorial.md",
+          "title" : "チュートリアル: 最初からマージまで",
+          "url" : "ja/tutorial/"
+        }
+      ],
+      "title" : "チュートリアル"
+    },
+    {
+      "id" : "start",
+      "pages" : [
+        {
+          "file" : "start/overview.md",
+          "title" : "FlowGate でできること",
+          "url" : "ja/start/overview/"
+        },
+        {
+          "file" : "start/screen.md",
+          "title" : "画面構成",
+          "url" : "ja/start/screen/"
+        },
+        {
+          "file" : "start/designer-menu.md",
+          "title" : "デザイナーのメニューとツールバー",
+          "url" : "ja/start/designer-menu/"
+        },
+        {
+          "file" : "start/project-flow.md",
+          "title" : "プロジェクト、グループ、Flow を作成する",
+          "url" : "ja/start/project-flow/"
+        },
+        {
+          "file" : "start/login.md",
+          "title" : "ログインとアカウント",
+          "url" : "ja/start/login/"
+        },
+        {
+          "file" : "start/mobile.md",
+          "title" : "スマートフォンで使う",
+          "url" : "ja/start/mobile/"
+        },
+        {
+          "file" : "start/terms.md",
+          "title" : "用語",
+          "url" : "ja/start/terms/"
+        }
+      ],
+      "title" : "はじめに"
+    },
+    {
+      "id" : "chat",
+      "pages" : [
+        {
+          "file" : "chat/basics.md",
+          "title" : "チャットを始める",
+          "url" : "ja/chat/basics/"
+        },
+        {
+          "file" : "chat/send.md",
+          "title" : "AI を選んで送信する",
+          "url" : "ja/chat/send/"
+        },
+        {
+          "file" : "chat/modes.md",
+          "title" : "読み取り、実行、編集モード",
+          "url" : "ja/chat/modes/"
+        },
+        {
+          "file" : "chat/messages.md",
+          "title" : "メッセージの操作",
+          "url" : "ja/chat/messages/"
+        },
+        {
+          "file" : "chat/attach.md",
+          "title" : "ファイルと画像を添付する",
+          "url" : "ja/chat/attach/"
+        },
+        {
+          "file" : "chat/quick-messages.md",
+          "title" : "クイックメッセージ",
+          "url" : "ja/chat/quick-messages/"
+        },
+        {
+          "file" : "chat/voice.md",
+          "title" : "音声で入力する",
+          "url" : "ja/chat/voice/"
+        },
+        {
+          "file" : "chat/settings.md",
+          "title" : "会話の設定",
+          "url" : "ja/chat/settings/"
+        }
+      ],
+      "title" : "チャット"
+    },
+    {
+      "id" : "cards",
+      "pages" : [
+        {
+          "file" : "cards/kinds.md",
+          "title" : "カードの種類",
+          "url" : "ja/cards/kinds/"
+        },
+        {
+          "file" : "cards/place-connect.md",
+          "title" : "カードを置いてつなぐ",
+          "url" : "ja/cards/place-connect/"
+        },
+        {
+          "file" : "cards/canvas.md",
+          "title" : "カードの移動とキャンバスの表示",
+          "url" : "ja/cards/canvas/"
+        },
+        {
+          "file" : "cards/delete-discard.md",
+          "title" : "削除、破棄、Hold",
+          "url" : "ja/cards/delete-discard/"
+        },
+        {
+          "file" : "cards/parallel-join.md",
+          "title" : "並列と合流",
+          "url" : "ja/cards/parallel-join/"
+        },
+        {
+          "file" : "cards/subflow.md",
+          "title" : "サブフロー",
+          "url" : "ja/cards/subflow/"
+        }
+      ],
+      "title" : "カードとキャンバス"
+    },
+    {
+      "id" : "run",
+      "pages" : [
+        {
+          "file" : "run/run.md",
+          "title" : "実行する",
+          "url" : "ja/run/run/"
+        },
+        {
+          "file" : "run/status.md",
+          "title" : "カードと Flow の状態を読む",
+          "url" : "ja/run/status/"
+        },
+        {
+          "file" : "run/documents.md",
+          "title" : "カードの文書を見る、直す",
+          "url" : "ja/run/documents/"
+        },
+        {
+          "file" : "run/qna.md",
+          "title" : "AI の質問に答える",
+          "url" : "ja/run/qna/"
+        },
+        {
+          "file" : "run/review.md",
+          "title" : "AI レビュー",
+          "url" : "ja/run/review/"
+        },
+        {
+          "file" : "run/approve.md",
+          "title" : "確認カードと承認",
+          "url" : "ja/run/approve/"
+        },
+        {
+          "file" : "run/test-card.md",
+          "title" : "テストカード",
+          "url" : "ja/run/test-card/"
+        },
+        {
+          "file" : "run/rewind.md",
+          "title" : "前の時点に戻す",
+          "url" : "ja/run/rewind/"
+        }
+      ],
+      "title" : "実行と確認"
+    },
+    {
+      "id" : "git",
+      "pages" : [
+        {
+          "file" : "git/overview.md",
+          "title" : "Git 画面の見方",
+          "url" : "ja/git/overview/"
+        },
+        {
+          "file" : "git/connect.md",
+          "title" : "リポジトリを接続する",
+          "url" : "ja/git/connect/"
+        },
+        {
+          "file" : "git/commit-sync.md",
+          "title" : "コミット、取り込み、プッシュ",
+          "url" : "ja/git/commit-sync/"
+        },
+        {
+          "file" : "git/merge.md",
+          "title" : "承認してからマージする",
+          "url" : "ja/git/merge/"
+        },
+        {
+          "file" : "git/conflict.md",
+          "title" : "競合を解決する",
+          "url" : "ja/git/conflict/"
+        },
+        {
+          "file" : "git/push-failed.md",
+          "title" : "プッシュが拒否されたとき",
+          "url" : "ja/git/push-failed/"
+        },
+        {
+          "file" : "git/station.md",
+          "title" : "Git ステーション",
+          "url" : "ja/git/station/"
+        }
+      ],
+      "title" : "Git"
+    },
+    {
+      "id" : "ai",
+      "pages" : [
+        {
+          "file" : "ai/overview.md",
+          "title" : "AI 設定画面の見方",
+          "url" : "ja/ai/overview/"
+        },
+        {
+          "file" : "ai/connections.md",
+          "title" : "AI 接続の追加と動作確認",
+          "url" : "ja/ai/connections/"
+        },
+        {
+          "file" : "ai/agents.md",
+          "title" : "エージェント",
+          "url" : "ja/ai/agents/"
+        },
+        {
+          "file" : "ai/tools.md",
+          "title" : "ツールのインストールとログイン",
+          "url" : "ja/ai/tools/"
+        },
+        {
+          "file" : "ai/roles.md",
+          "title" : "指示AI、実行AI、レビューAI を選ぶ",
+          "url" : "ja/ai/roles/"
+        },
+        {
+          "file" : "ai/groups.md",
+          "title" : "AI グループと新しいカードの既定値",
+          "url" : "ja/ai/groups/"
+        }
+      ],
+      "title" : "AI 設定"
+    },
+    {
+      "id" : "shortcuts",
+      "pages" : [
+        {
+          "file" : "shortcuts.md",
+          "title" : "ショートカット",
+          "url" : "ja/shortcuts/"
+        }
+      ],
+      "title" : "ショートカット"
+    },
+    {
+      "id" : "trouble",
+      "pages" : [
+        {
+          "file" : "trouble/install-login.md",
+          "title" : "インストール直後とログインできないとき",
+          "url" : "ja/trouble/install-login/"
+        },
+        {
+          "file" : "trouble/chat.md",
+          "title" : "チャットの返事がない、モードが変わらないとき",
+          "url" : "ja/trouble/chat/"
+        },
+        {
+          "file" : "trouble/canvas.md",
+          "title" : "プロジェクト、Flow、カードを作成、編集できないとき",
+          "url" : "ja/trouble/canvas/"
+        },
+        {
+          "file" : "trouble/run.md",
+          "title" : "実行が始まらない、止まるとき",
+          "url" : "ja/trouble/run/"
+        },
+        {
+          "file" : "trouble/review-approve.md",
+          "title" : "文書、レビュー、承認で止まったとき",
+          "url" : "ja/trouble/review-approve/"
+        },
+        {
+          "file" : "trouble/ai.md",
+          "title" : "AI を接続できない、使えないとき",
+          "url" : "ja/trouble/ai/"
+        },
+        {
+          "file" : "trouble/git.md",
+          "title" : "Git の接続や操作ができないとき",
+          "url" : "ja/trouble/git/"
+        },
+        {
+          "file" : "trouble/merge.md",
+          "title" : "マージ、競合、反映の失敗で止まったとき",
+          "url" : "ja/trouble/merge/"
+        }
+      ],
+      "title" : "よくある問題"
+    }
+  ],
+  "title" : "FlowGate ヘルプ"
+}

@@ -196,6 +196,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
+        <!-- the start and end cards of a subflow's inside lead back to the main Canvas (「열기」 mirrored). -->
+        <button v-if="data.subflow?.role === 'start' || data.subflow?.role === 'end'" type="button" class="flow-node-document nodrag nopan"
+          :title="t('gui.designer.center.subflow.back_to_main')" :aria-label="t('gui.designer.center.subflow.back_to_main')"
+          data-test="designer-canvas-node-open-main"
+          @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop @click.stop="emit('open-main')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v6 M4 4l9 9 M6 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-5"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
         <button v-for="doc in data.documents" :key="cardDocumentButtonKey(doc)" type="button"
           class="flow-node-document nodrag nopan" :class="{ 'is-empty': doc.empty }"
           :title="documentLabel(doc)" :aria-label="documentLabel(doc)"
@@ -280,6 +288,8 @@ const emit = defineEmits<{
   conflict: [nodeId: string]
   /** a subflow card's 「열기」. */
   'open-subflow': [nodeId: string]
+  /** 「메인으로」 of a subflow's start or end card. */
+  'open-main': []
   approve: [nodeId: string]
   cancel: [nodeId: string, attemptId: string]
   'open-document': [document: CardDocumentOpen]
