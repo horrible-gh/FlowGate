@@ -106,7 +106,7 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   - Unsaved name / path / capability or create input is guarded like System › General, also when
     switching to another Agent or starting New Agent inside the screen. Leave without saving throws
     the typed values away: cancelling New Agent shows the confirmed values again.
-- Project (flowgate.v02.0076 T#5, D §2.3 / §2.4), administrators only, read only except the commit message style. Screen
+- Project (flowgate.v02.0076 T#5, D §2.3 / §2.4), administrators only, read only. Screen
   (flowgate.v02.0077): the picker (by project name) and Reload sit in the navigation; the Project
   Selection panel shows only while no listed project is open, so a section is the only card. General information no
   longer shows the project ID (an internal key, kept in the URL).
@@ -133,22 +133,12 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     configured_value / project_override / effective_value / effective_source / env_override as
     answered, null = Not configured. Never `/system/settings/storage-root`, settings or paths, not even as a
     fallback; no path is worked out on the client.
-  - Git (`ProjectGitReadView`): the connection reads GET `/api/v1/projects/{id}/git/config` only. configured=false /
+  - Git (`ProjectGitReadView`): reads GET `/api/v1/projects/{id}/git/config` only. configured=false /
     config=null is Not configured, apart from a failed read. Shows repo_url, provider, enabled, base_branch,
     default_finalize_action, author name / email and whether a secret is registered — the masked
     secret is not kept or shown. `Git settings` (`GitSettingsButton` of `features/git`) opens the connection window,
     which tests, saves and prepares the repository; the values are read again after it. It is there for an
     unconfigured or unreadable project too, and off only when the project row refuses `project.settings.edit`.
-    Below it the commit message card (`components/ProjectCommitMessageCard`, `useProjectCommitMessage`): the default
-    format or the project's own style, read with GET and saved with PATCH `/api/v1/projects/{id}/settings`
-    (`commit_message_mode` / `commit_message_style`, the changed one only). It is apart from the connection: neither
-    failure hides the other. The choice is saved at once, the text when its box is left or the card goes away, always to
-    the project it was typed for; over 1,000 characters is not sent. A failed save shows the saved value again with a
-    toast; a text that could not be sent before leaving is back in the box the next time, also when its save fails only
-    after the return. The saves of a project go one after another; one still waiting when the session ends or another
-    person signs in is not sent. The answer to an earlier save leaves a later entry alone, even one of the same text; a
-    read that a save overtook does not count, and the values are read again after that save. Without
-    `project.settings.edit` the values only.
   - 401 / 403 / 500 are shown as errors (Access denied / Failed) with a retry of the same GET — never as an
     empty list, Not configured or success. Requests live in an epoch (`components/useLiveRequests.ts`, the
     System Agent rule): leaving, sign-out, a lost administrator role or a lost token drops the data and
@@ -156,7 +146,7 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     (before sending — every GET asks first —, on an answer, or on the 1 s token check of a screen with
     nothing out) ends the list, the picker and every section view together and shows a notice; after
     that Reload / Retry send nothing.
-  - Never sent from here: PATCH of any other settings field / paths, storage migrate, Git PUT / DELETE / test-connection /
+  - Never sent from here: PATCH settings / paths, storage migrate, Git PUT / DELETE / test-connection /
     provision / reconnect / finalize, legacy `/projects` · `/list/projects` · `/project-settings/pick-folder`.
 - Project › Project selection, all-projects table (`components/AllProjectsTable.vue`, D §2.8; formerly
   System › All projects): before a project is chosen, a system administrator (`system.settings.read`, the

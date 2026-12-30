@@ -21,6 +21,7 @@
 //                  POST  /api/v1/ai-invoke/{run}/cancel · GET /ai-invoke/active?group_id=
 //   chat settings  GET/PATCH /api/v1/me/chat-settings  (with the Flow scope: also the Flow's provider_id)
 //   per-chat       GET/PATCH /api/v1/documents/{doc_id}/conversation/settings  { context_checkpoint_seq, context_checkpoint_kind }
+//   commit style   GET/PATCH /api/v1/projects/{project_id}/settings  { commit_message_mode, commit_message_style }
 //   mention copy   POST  /api/v1/token/issue                        (action_scope chat)
 
 export type { BackgroundReadOption } from '@shared/api'
@@ -86,8 +87,10 @@ export {
   fetchChatDocSettings,
   fetchChatSettings,
   fetchMyAiPrefs,
+  fetchProjectCommitMessage,
   saveChatDocSettings,
   saveChatSettings,
   saveMyAiPrefs,
+  saveProjectCommitMessage,
   toChatSettings,
 } from './chatSettingsApi'
