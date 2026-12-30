@@ -159,7 +159,7 @@ function focusParentRow(el: HTMLElement) {
 }
 
 .explorer-row:hover {
-  background: var(--fg2-hover, rgba(255, 255, 255, 0.05));
+  background: var(--explorer-row-hover-bg, var(--fg2-hover, rgba(255, 255, 255, 0.05)));
   color: var(--fg2-text);
 }
 
@@ -167,7 +167,8 @@ function focusParentRow(el: HTMLElement) {
    , told apart without any badge or text:
    - selected: neutral highlight only;
    - active:   accent left bar + faint accent tint + weight;
-   - both:     the accent tint and bar with the neutral highlight layered on top.
+   - both:     the accent tint and bar with the neutral highlight layered on top
+               (FlowGate theme: the selected background and the bar, see the end of this block).
    Hover never overrides either, and keyboard focus is the separate outline above. */
 .explorer-row.is-selected {
   background: var(--fg2-selected, var(--fg2-line));
@@ -175,7 +176,7 @@ function focusParentRow(el: HTMLElement) {
 }
 
 .explorer-row.is-active {
-  background: var(--fg2-selected, var(--fg2-status-info-bg));
+  background: var(--fg2-status-info-bg);
   box-shadow: inset 2px 0 0 var(--fg2-blue);
   color: var(--fg2-text);
   font-weight: 650;
@@ -205,8 +206,15 @@ function focusParentRow(el: HTMLElement) {
   padding: 0;
 }
 
-/* FlowGate theme (theme.css): both states have the one selected background; the open Flow keeps its weight and its blue
-   icon (FlowRow), without the bar. */
-:where(:root[data-flowgate-theme]) .explorer-row.is-active { box-shadow: none; }
+/* FlowGate theme (theme.css): the selected background belongs to the selected line only. The open line keeps the common
+   accent bar and faint tint, with square left corners so that this theme's 8px corner does not bend the bar. Selected and
+   open: the selected background plus the bar (--fg2-line is opaque here, so the common layering would hide it). Hover is
+   a neutral grey so that it does not look like the open tint. The focus outline covers the left 2px, so a focused open
+   line draws its bar 4px in, behind a dark gap. */
+:where(:root[data-flowgate-theme]) .explorer-row { --explorer-row-hover-bg: rgba(255, 255, 255, 0.12); }
+:where(:root[data-flowgate-theme]) .explorer-row.is-active { border-radius: 0 var(--fg2-control-radius-sm) var(--fg2-control-radius-sm) 0; }
 :where(:root[data-flowgate-theme]) .explorer-row.is-selected.is-active { background: var(--fg2-selected); }
+:where(:root[data-flowgate-theme]) .explorer-node:focus-visible > .explorer-row.is-active {
+  box-shadow: inset 4px 0 0 var(--fg2-side), inset 6px 0 0 var(--fg2-blue);
+}
 </style>

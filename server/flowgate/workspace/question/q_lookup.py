@@ -8,6 +8,7 @@ import json
 import logging
 from typing import Any, Optional
 
+from flowgate.shared import ai_run_ports
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.workspace.question.repository import question_items as db_question_items
 from flowgate.workspace.question.repository import answers as db_answers
@@ -205,10 +206,22 @@ def open_item_snapshot(
     project_id: Optional[str] = None, access: tuple[str, list] = ("", [])
 ) -> list[dict]:
     """Read the shared open-question row snapshot, including document title enrichment. Without the questions that
-    ended with an earlier attempt of their card (``repository.ended_questions``, as ``get_qa_detail`` marks them)."""
+    ended with an earlier attempt of their card (``repository.ended_questions``, as ``get_qa_detail`` marks them) and
+    those no card shows by its [Q] mark (``_on_cards``)."""
     rows = db_questions.list_open_items(project_id, access)
     ended = ended_questions.ended_item_ids(rows)
-    return [row for row in rows if row["item_id"] not in ended]
+    return _on_cards([row for row in rows if row["item_id"] not in ended])
+
+
+def _on_cards(rows: list[dict]) -> list[dict]:
+    """The rows whose question a card of its Flow shows (``ai_run_ports.card_questions``), in their order: a person who
+    follows any other question to its Flow would find no mark there."""
+    waiting: dict[str, dict[int, str]] = {}
+    for row in rows:
+        if row.get("group_id"):
+            waiting.setdefault(row["group_id"], {})[row["item_id"]] = row["doc_id"]
+    shown = {item_id for flow_id, items in waiting.items() for item_id in ai_run_ports.card_questions(flow_id, items)}
+    return [row for row in rows if row["item_id"] in shown]
 
 
 def project_open_items(rows: list[dict]) -> list[dict]:

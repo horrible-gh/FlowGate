@@ -48,6 +48,23 @@ describe('ProjectExplorer — selection vs activation', () => {
     expect(row(w, 'Designer v0.2').attributes('aria-current')).toBe('true')
   })
 
+  it('marks the selected line and the open lines apart, and both on one line when the open Flow is selected', async () => {
+    const w = await mountExplorer({ projectId: 'p', projectIds: ['p'], activeFlowId: 'p.ui.0001' })
+    await expandGroup(w, 'UI 개선')
+    const states = (classes: string[]) => classes.filter((name) => name === 'is-selected' || name === 'is-active').sort()
+    const project = () => states(w.get('[data-test="project-explorer-project"] .explorer-row').classes())
+
+    await clickRow(w, 'Canvas')
+    expect(states(line(w, 'Canvas').classes())).toEqual(['is-selected'])
+    expect(states(line(w, 'Designer v0.2').classes())).toEqual(['is-active'])
+    expect(project()).toEqual(['is-active'])
+
+    await clickRow(w, 'Designer v0.2')
+    expect(states(line(w, 'Designer v0.2').classes())).toEqual(['is-active', 'is-selected'])
+    expect(states(line(w, 'Canvas').classes())).toEqual([])
+    expect(project()).toEqual(['is-active'])
+  })
+
   it('reports Group selection with the Group id', async () => {
     const w = await mountExplorer()
     await mouse(w, 'core', 'click', 1)
