@@ -18,10 +18,12 @@ const ICONS = {
 }
 const icon = (name) => (ICONS[name] ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>` : '')
 
-/** The address of `to` as seen from the page at `from`; both are paths below the site's root. */
+/**
+ * The address of `to` as seen from the page at `from`; both are paths below the site's root.
+ * A folder is addressed by its index.html: a browser that opens the files would list the folder instead.
+ */
 export function relativeUrl(from, to) {
-  const path = posix.relative(`/${from}`, `/${to}`) || '.'
-  return to.endsWith('/') ? `${path}/` : path
+  return posix.relative(`/${from}`, `/${to.endsWith('/') ? `${to}index.html` : to}`)
 }
 
 /**
