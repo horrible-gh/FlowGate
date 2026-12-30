@@ -14,6 +14,8 @@ const DIST = join(ROOT, 'dist')
 const NEXT = join(ROOT, '.dist-next')
 const PREVIOUS = join(ROOT, '.dist-previous')
 const FIRST_LANGUAGE = 'ko'
+/** The names in the language menu, in its order. A new language folder needs its name here. */
+const LANGUAGE_NAMES = { ko: '한국어', en: 'English', ja: '日本語' }
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
@@ -25,21 +27,26 @@ function write(path, content) {
 
 const writePage = (url, html) => write(`${url}index.html`, html)
 
-function buildLanguage(language, version) {
+/** The contents and the addresses of one language; the pages of every language link to those of the others. */
+function readLanguage(language) {
   const source = join(ROOT, language)
   const toc = readJson(join(source, 'toc.json'))
   const ui = readJson(join(source, 'ui.json'))
   if (toc.language !== language) throw new Error(`${language}/toc.json is of the language "${toc.language}"`)
 
-  const counts = { pictures: 0, missing: 0 }
   const searchUrl = `${language}/search/`
   const pages = toc.sections.flatMap((section) => section.pages.map((page) => Object.assign(page, { section })))
-  const urlOfFile = new Map([toc.home, ...pages].map(({ file, url }) => [file, url]))
   const urls = [searchUrl, toc.home.url, ...pages.map(({ url }) => url)]
   for (const url of urls) {
     if (!/^[a-z0-9-]+\/([a-z0-9-]+\/)*$/.test(url) || !url.startsWith(`${language}/`)) throw new Error(`unusable address: ${url}`)
   }
   if (new Set(urls).size !== urls.length) throw new Error(`${language}/toc.json gives one address to two pages`)
+  return { language, name: LANGUAGE_NAMES[language], homeUrl: toc.home.url, source, toc, ui, searchUrl, pages, urls }
+}
+
+function buildLanguage({ language, source, toc, ui, searchUrl, pages, urls }, languages, version) {
+  const counts = { pictures: 0, missing: 0 }
+  const urlOfFile = new Map([toc.home, ...pages].map(({ file, url }) => [file, url]))
 
   const read = ({ file, url }) => {
     const resolvePage = (href) => {
@@ -71,7 +78,7 @@ function buildLanguage(language, version) {
     }
   }
 
-  const { manuscriptPage, homePage, searchPage } = createPages({ toc, ui, version, searchUrl })
+  const { manuscriptPage, homePage, searchPage } = createPages({ toc, ui, version, searchUrl, languages })
   const entries = []
   const steps = new Map()
   for (const page of pages) {
@@ -137,10 +144,14 @@ function build() {
   rmSync(NEXT, { recursive: true, force: true })
 
   const { version } = readJson(join(ROOT, 'package.json'))
-  const languages = readdirSync(ROOT).filter((name) => existsSync(join(ROOT, name, 'toc.json')))
-  if (!languages.includes(FIRST_LANGUAGE)) throw new Error(`the folder ${FIRST_LANGUAGE}/ with its toc.json is missing`)
+  const folders = readdirSync(ROOT).filter((name) => existsSync(join(ROOT, name, 'toc.json')))
+  if (!folders.includes(FIRST_LANGUAGE)) throw new Error(`the folder ${FIRST_LANGUAGE}/ with its toc.json is missing`)
 
-  for (const language of languages) buildLanguage(language, version)
+  const unnamed = folders.filter((name) => !Object.hasOwn(LANGUAGE_NAMES, name))
+  if (unnamed.length) throw new Error(`no name for the language menu: ${unnamed.join(', ')}`)
+
+  const languages = Object.keys(LANGUAGE_NAMES).filter((name) => folders.includes(name)).map(readLanguage)
+  for (const language of languages) buildLanguage(language, languages, version)
   for (const name of ['site.css', 'site.js']) write(`assets/${name}`, readFileSync(join(SITE, 'assets', name)))
   write('index.html', `<!doctype html>
 <html lang="${FIRST_LANGUAGE}">

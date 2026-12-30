@@ -22,9 +22,20 @@
   --infob: rgba(110,180,255,.1);
   color-scheme: dark;
 }
+/* The same character has another shape in Korean and Japanese fonts, so each language names its own first. */
+:root, :lang(ko) {
+  --font: Inter,Pretendard,'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic',system-ui,sans-serif;
+  --mono: ui-monospace,Consolas,'Noto Sans Mono CJK KR',monospace;
+}
+:lang(ja) {
+  --font: Inter,'Pretendard JP','Noto Sans JP','Noto Sans CJK JP','Hiragino Sans','Yu Gothic UI','Yu Gothic',Meiryo,system-ui,sans-serif;
+  --mono: ui-monospace,Consolas,'Noto Sans Mono CJK JP','Noto Sans JP','Hiragino Sans','Yu Gothic UI',Meiryo,monospace;
+}
 * { box-sizing: border-box; }
 html { scroll-padding-top: 80px; }
-body { margin: 0; background: var(--bg); color: var(--t); font: 15px/1.7 Inter,Pretendard,'Noto Sans KR','Noto Sans CJK KR','Malgun Gothic',system-ui,sans-serif; letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere; }
+body { margin: 0; background: var(--bg); color: var(--t); font: 15px/1.7 var(--font); letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere; }
+/* Japanese has no spaces to break a line at. */
+body:lang(ja) { word-break: normal; }
 a { color: var(--blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button, input { font: inherit; letter-spacing: inherit; color: inherit; }
@@ -40,6 +51,15 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .hs { display: flex; align-items: center; gap: 8px; width: 300px; height: 36px; margin-left: auto; padding: 0 12px; border: 1px solid var(--fline); border-radius: 8px; background: var(--field); color: var(--m); }
 .hs:focus-within { border-color: var(--blue); }
 .hs input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--t); font-size: 14px; }
+.lg { position: relative; flex: none; margin-left: auto; font-size: 14px; }
+.hs + .lg { margin-left: 0; }
+.lg summary { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--fline); border-radius: 8px; color: var(--t2); white-space: nowrap; list-style: none; cursor: pointer; }
+.lg summary::-webkit-details-marker { display: none; }
+.lg summary:hover, .lg[open] summary { background: var(--hover); color: var(--t); }
+.lg div { position: absolute; top: calc(100% + 6px); right: 0; min-width: 140px; padding: 6px; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel); }
+.lg a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--t2); font-family: var(--font); line-height: 1.5; white-space: nowrap; }
+.lg a:hover { background: var(--hover); text-decoration: none; }
+.lg a[aria-current] { background: var(--sel); color: var(--t); font-weight: 650; }
 .mb { display: none; place-items: center; width: 40px; height: 40px; margin-left: -8px; border: 0; border-radius: 8px; background: none; color: var(--t2); cursor: pointer; }
 
 /* layout */
@@ -132,6 +152,12 @@ mark { padding: 0 2px; border-radius: 3px; background: rgba(238,196,120,.28); co
   .hd { height: 56px; padding: 0 14px; gap: 8px; }
   .hs { width: auto; flex: 0 0 40px; padding: 0; justify-content: center; border: 0; background: none; color: var(--t2); }
   .hs input { display: none; }
+  .brand { flex: 0 1 auto; min-width: 0; }
+  .brand i { flex: none; }
+  .brand span { overflow: hidden; text-overflow: ellipsis; }
+  .ver { flex: none; }
+  .lg summary { width: 40px; height: 40px; padding: 0; border: 0; }
+  .lg summary span { display: none; }
   .wrap { grid-template-columns: minmax(0,1fr); }
   .nav { display: none; position: fixed; inset: 56px 0 0 0; z-index: 15; height: auto; background: var(--side); border: 0; font-size: 15px; }
   .nav a { padding: 9px 10px; font-size: 15px; }
@@ -157,7 +183,7 @@ mark { padding: 0 2px; border-radius: 3px; background: rgba(238,196,120,.28); co
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 article h4 { margin: 22px 0 8px; font-size: 15px; }
 article .ql, .home .ql { color: var(--t); }
-code { padding: 1px 6px; border: 1px solid var(--line2); border-radius: 6px; background: var(--field); color: var(--t); font: .88em/1.5 ui-monospace,Consolas,'Noto Sans Mono CJK KR',monospace; }
+code { padding: 1px 6px; border: 1px solid var(--line2); border-radius: 6px; background: var(--field); color: var(--t); font: .88em/1.5 var(--mono); }
 article li > ul, article li > ol { margin: 4px 0 6px; }
 article li > .tw, article li > .msg { margin: 10px 0 12px; }
 .toc { max-height: calc(100vh - 120px); overflow-y: auto; }
@@ -166,6 +192,10 @@ article li > .tw, article li > .msg { margin: 10px 0 12px; }
 .tw td { min-width: 92px; }
 .tw td:first-child { white-space: normal; }
 .kt td:first-child { width: 200px; }
+/* English and Japanese titles are long, so they wrap; English words stay whole and only code may break inside. */
+thead th:lang(en), thead th:lang(ja) { white-space: normal; }
+.tw :is(th, td):lang(en) { overflow-wrap: break-word; }
+.tw code:lang(en) { overflow-wrap: anywhere; }
 
 /* pictures and notes */
 .fig img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
@@ -201,4 +231,10 @@ article li > .tw, article li > .msg { margin: 10px 0 12px; }
   .tw.t3 td { display: grid; grid-template-columns: 80px minmax(0,1fr); gap: 10px; width: auto; min-width: 0; padding: 3px 0; border: 0; }
   .tw.t3 td:before { content: attr(data-l); color: var(--m); font-size: 12.5px; font-weight: 600; line-height: 1.9; }
   .tw.t3 td:empty { display: none; }
+  .tw.t3 td:lang(en) { grid-template-columns: 96px minmax(0,1fr); }
+}
+/* The narrowest phones have no room for the logo beside the title. */
+@media (max-width:420px) {
+  .hd { gap: 6px; padding: 0 10px; }
+  .hd:has(.hs) .brand i { display: none; }
 }

@@ -20,6 +20,20 @@
     addEventListener('keydown', (event) => { if (event.key === 'Escape') toggleMenu(false) })
   }
 
+  // The language menu opens and closes by itself; it also closes on a click anywhere else, on Escape and when the focus leaves.
+  const languageMenu = document.querySelector('.lg')
+  if (languageMenu) {
+    addEventListener('click', (event) => { if (!event.target.closest('.lg summary')) languageMenu.open = false })
+    addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !languageMenu.open) return
+      languageMenu.open = false
+      languageMenu.querySelector('summary').focus()
+    })
+    languageMenu.addEventListener('focusout', ({ relatedTarget }) => {
+      if (relatedTarget && !languageMenu.contains(relatedTarget)) languageMenu.open = false
+    })
+  }
+
   // On a small screen the search box of the header is only an icon; it opens the search page.
   const headerSearch = document.querySelector('.hs')
   headerSearch?.addEventListener('click', () => {

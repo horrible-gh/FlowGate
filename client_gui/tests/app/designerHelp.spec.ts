@@ -29,14 +29,17 @@ beforeEach(() => {
 })
 
 describe('the Help menu of the Designer', () => {
-  it('opens the shortcuts page and the tutorial in new tabs', async () => {
+  it('opens the shortcuts page and the tutorial in new tabs, each in the language shown at the click', async () => {
     apiFake.on('GET /api/v1/system/help', apiFake.ok({ base_url: 'https://example.com/help/' }))
     const wrapper = await openDesigner()
     const opened = windowOpenCapture()
     await choose(wrapper, 'help.shortcuts')
     await waitUntil(() => opened.windows[0]?.location.href === 'https://example.com/help/ko/shortcuts/')
+    // The app was loaded again for this test, so its language is the one of the module loaded now.
+    const { default: i18n } = await import('@shared/i18n')
+    i18n.global.locale.value = 'en'
     await choose(wrapper, 'help.guide')
-    await waitUntil(() => opened.windows[1]?.location.href === 'https://example.com/help/ko/tutorial/')
+    await waitUntil(() => opened.windows[1]?.location.href === 'https://example.com/help/en/tutorial/')
     expect(opened.calls).toHaveLength(2)
   })
 

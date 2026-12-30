@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import i18n from '@shared/i18n'
 import { helpPageUrl, openHelp } from '@/core/help/helpSite'
 import { windowOpenCapture } from '@testkit/browser/windowOpenCapture'
 import { apiFake } from '@testkit/network/apiFake'
 import { notFound } from '@testkit/network/httpErrors'
 
 const HELP = 'GET /api/v1/system/help'
+const showLanguage = (language: string) => { (i18n.global.locale as unknown as { value: string }).value = language }
+
+beforeEach(() => {
+  showLanguage('ko')
+})
 
 describe('the help site opened from a menu', () => {
   it('builds the three page addresses on this server and on another one', () => {
@@ -14,6 +20,30 @@ describe('the help site opened from a menu', () => {
     const base = 'https://example.com/docs/help'
     expect([helpPageUrl(base, 'home'), helpPageUrl(`${base}/`, 'tutorial'), helpPageUrl(base, 'shortcuts')])
       .toEqual([`${base}/ko/`, `${base}/ko/tutorial/`, `${base}/ko/shortcuts/`])
+  })
+
+  it.each(['ko', 'en', 'ja'])('leads to the three pages in the language of the screen: %s', (language) => {
+    showLanguage(language)
+    const base = 'https://example.com/help/'
+    expect([helpPageUrl(base, 'home'), helpPageUrl(base, 'tutorial'), helpPageUrl(base, 'shortcuts')])
+      .toEqual([`${base}${language}/`, `${base}${language}/tutorial/`, `${base}${language}/shortcuts/`])
+  })
+
+  it('leads to the Korean pages when the help is not written in the language of the screen', () => {
+    showLanguage('fr')
+    expect(helpPageUrl('https://example.com/help/', 'tutorial')).toBe('https://example.com/help/ko/tutorial/')
+  })
+
+  it('opens the language shown at each click, also when it changes while the address is read', async () => {
+    const hold = apiFake.hold()
+    apiFake.on(HELP, hold.reply, apiFake.ok({ base_url: 'https://example.com/help/' }))
+    const opened = windowOpenCapture()
+    const first = openHelp('home')
+    showLanguage('ja')
+    hold.release(apiFake.ok({ base_url: 'https://example.com/help/' }))
+    await first
+    await openHelp('home')
+    expect(opened.windows.map((tab) => tab.location.href)).toEqual(['https://example.com/help/ko/', 'https://example.com/help/ja/'])
   })
 
   it('opens an empty tab at once and moves it when the address is there', async () => {
