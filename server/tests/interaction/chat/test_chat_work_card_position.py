@@ -94,6 +94,18 @@ def test_the_cards_behind_it_go_one_place_on_and_nothing_is_learned_from_it(begi
     assert layout_memory.last_undo_id(work.flow_id) == undo and layout_memory.samples(admin_user["user_id"]) == []
 
 
+@pytest.mark.parametrize("width", [800, 1060], ids=["three cards wide", "four cards wide"])
+def test_the_cards_behind_it_keep_their_order_whatever_canvas_width_was_last_looked_at(
+        begin, chat_work, admin_user, width):
+    user_card_layout.upsert(admin_user["user_id"], "auto")
+    layout_memory.save_width(admin_user["user_id"], width)
+    work = begin(["r a b c"], {"r": (0, 0), "a": (260, 0), "b": (520, 0), "c": (780, 0)}, "a")
+
+    chat_work()
+
+    assert named(work) == {"r": (0, 0), "a": (260, 0), "chat": (520, 0), "b": (780, 0), "c": (780, 160)}
+
+
 def test_a_card_of_another_line_and_a_document_are_passed_over(begin, chat_work, papers):
     work = begin(["r a b", "a x"], {"r": (0, 0), "a": (260, 0), "b": (520, 0), "x": (780, 0)}, "a")
     paper = papers([(1040, 0)])

@@ -5,9 +5,11 @@
 they are drawn at now, so a longer line does not move them.
 
 - The direction, the gap and the line wrap are the ones a chat's cards get (``card_tidy.plan``), judged on the whole
-  canvas or, when that is untidy, on the first line up to the card before.
+  canvas or, when that is untidy, on the first line up to the card before. A line never wraps after fewer cards than
+  the first line already has on one: the Canvas width last looked at may be narrower than what is drawn.
 - The places follow each other from the card before (``places``). The new card takes the first one that nothing but the
-  cards behind it covers. A card behind that is then overlapped goes to the next free place; the others stay.
+  cards behind it covers. The first card behind that is then overlapped goes to the next free place, and so does every
+  card behind that one, in line order; with nothing overlapped they all stay.
 - Done cards, cards of other lines and documents never move: their places are passed over. A document without a stored
   place is not in the way, since the Canvas draws it below the lowest card.
 
@@ -59,6 +61,8 @@ def save_card(flow_id: str, user_id: Optional[str], drawn: Drawn, place: placeme
     others = {k: p for k, p in {**drawn.cards, **drawn.documents}.items() if k not in behind}
     count = 4 * (len(others) + len(behind)) + 1 + len(behind)
     plan = _plan(user_id, drawn, before)
+    line = [drawn.cards[k] for k in (*before, *after) if k in drawn.cards]
+    plan = {**plan, "lane": max(plan["lane"], _longest(line, plan["direction"]))}
     head = drawn.cards.get(place.head) or drawn.saved.get(place.head)
     if head is not None:
         spots = [head, *places([head], count - 1, plan)]
@@ -103,11 +107,14 @@ def places(chain: Sequence[Point], count: int, plan: Mapping) -> list[Point]:
 
 def arrange(spots: Iterable[Point], others: Mapping[str, Point], behind: Iterable[tuple[str, Point]],
             key: str) -> dict[str, Point]:
-    """``{card: place}`` of the new card ``key`` and of the cards ``behind`` it (in line order) that have to move."""
+    """``{card: place}`` of the new card ``key`` and of the cards ``behind`` it (in line order) that have to move:
+    from the first one the new card or a moved one overlaps, all of them."""
     left, taken = iter(spots), dict(others)
     out = {key: next(p for p in left if _free(p, taken))}
+    moving = False
     for card, at in behind:
-        if not _free(at, out):
+        moving = moving or not _free(at, out)
+        if moving:
             at = out[card] = next(p for p in left if _free(p, taken))
         taken[card] = at
     return out
@@ -115,6 +122,12 @@ def arrange(spots: Iterable[Point], others: Mapping[str, Point], behind: Iterabl
 
 def _free(at: Point, others: Mapping[str, Point]) -> bool:
     return not card_layout.overlapped({**others, "": at}, [""])
+
+
+def _longest(points: Sequence[Point], direction: str) -> int:
+    """The most of ``points`` that are drawn on one line along ``direction``."""
+    across = [y if direction == HORIZONTAL else x for x, y in points]
+    return max((sum(abs(a - b) <= card_tidy.AXIS_TOLERANCE for b in across) for a in across), default=0)
 
 
 def _inside(x: float, y: float) -> Point:

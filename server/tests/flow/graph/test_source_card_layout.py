@@ -64,9 +64,16 @@ def test_a_card_after_the_first_one_of_the_second_line_goes_to_its_left():
     assert layout.places(list(at.values()), 1, plan) == [(780.0, 160.0)]
 
 
-def test_only_the_cards_that_are_in_the_way_move():
+def test_every_card_behind_the_first_one_in_the_way_moves_on_in_line_order():
     spots = [(260.0 * at, 0.0) for at in range(1, 9)]
-    behind = [("near", (260.0, 0.0)), ("far", (1040.0, 0.0)), ("last", (520.0, 0.0))]
+    behind = [("before", (0.0, 320.0)), ("near", (260.0, 0.0)), ("far", (1040.0, 0.0)), ("last", (520.0, 0.0))]
 
     assert layout.arrange(spots, {"done": (0.0, 0.0)}, behind, "new") == {
-        "new": (260.0, 0.0), "near": (520.0, 0.0), "last": (780.0, 0.0)}
+        "new": (260.0, 0.0), "near": (520.0, 0.0), "far": (780.0, 0.0), "last": (1040.0, 0.0)}
+
+
+def test_no_card_behind_moves_when_the_new_one_finds_room():
+    spots = [(260.0 * at, 0.0) for at in range(1, 9)]
+    behind = [("near", (520.0, 0.0)), ("last", (1040.0, 0.0))]
+
+    assert layout.arrange(spots, {"done": (0.0, 0.0)}, behind, "new") == {"new": (260.0, 0.0)}
