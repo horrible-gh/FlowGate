@@ -1,6 +1,7 @@
 """The card a pull of the upstream branch leaves on the Flow: the two buttons, the Git run and a pull that conflicted."""
 import pytest
 
+from flowgate.flow.graph.store import layout_store
 from testkit.seed import delivery_gate, flow_graph_work, infra_git, source_cards
 
 
@@ -19,6 +20,22 @@ def press(client, worktree_flow):
         return response.json()["result"]
 
     return go
+
+
+def test_the_card_of_a_pull_is_drawn_to_the_left_of_the_first_card_of_the_second_line(worktree_flow, admin_user,
+                                                                                      upstream, press):
+    work = flow_graph_work.begin(worktree_flow, admin_user, ["r a b"])
+    at = {work.keys[alias]: spot for alias, spot in {"r": (0, 0), "a": (260, 0), "b": (260, 160)}.items()}
+    for alias in "ab":
+        work.finish(alias, {})
+    for key, (x, y) in at.items():
+        layout_store.save_position(work.flow_id, key, x, y, admin_user["user_id"])
+    upstream("up.txt", "upstream\n")
+
+    press()
+
+    [card] = source_cards.cards(worktree_flow)
+    assert {**at, card["key"]: (0, 160)}.items() <= layout_store.positions(work.flow_id).items()
 
 
 @pytest.mark.parametrize("route", ["update-from-base", "worktree/update-from-base"])
