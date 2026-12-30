@@ -88,7 +88,7 @@ If **Answer** is off, hover over it to see the reason.
 
 ## On a phone
 
-1. Press **Alerts** in **More**.
+1. Press **Notifications** in **More**.
 2. Press the **Q&A** tab.
 3. Press **Answer** in the row.
 

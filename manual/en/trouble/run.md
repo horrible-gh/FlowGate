@@ -102,7 +102,7 @@ For subflows, almost no reason is shown when something is refused. See the condi
 | A card dropped on a subflow goes back to its place | The card cannot be moved or has already started. Or the subflow or a card after it has already progressed | Move only cards that have not started. The conditions are in [Subflows](../cards/subflow.md) |
 | **Move out to main** is dimmed | Same as above. The **Start** and **End** cards cannot be taken out | Same as above |
 | **Remove** of a subflow card is dimmed | A card inside or the card right after it has already progressed | It cannot be removed after it has progressed |
-| **Rename** in the **Rename** window is dimmed | The name is empty or over 30 characters | Write 1 to 30 characters |
+| **Rename** in the **Rename subflow** window is dimmed | The name is empty or over 30 characters | Write 1 to 30 characters |
 | Right-clicking a subflow row in the explorer shows no menu | The subflow menu does not appear in the explorer | Right-click the subflow card on the main canvas |
 | While you look inside, the view changes to the main canvas | That subflow was removed somewhere else | Check the state on the main canvas |
 

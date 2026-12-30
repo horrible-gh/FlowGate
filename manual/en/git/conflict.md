@@ -92,7 +92,7 @@ This goes back to before the conflict without resolving it. It works only on a P
 
 1. Press **Abort** on the conflict card or **Abort merge** on the awaiting-approval card.
 2. Read the **Abort merge** confirmation window. **Puts the workspace back to before the merge. The group branch is kept.** appears. If a Confirm card's approval is linked, a line saying that the approval is cancelled too appears with it.
-3. Press **Abort merge**. To stop, press **Back**.
+3. Press **Abort merge**. To go back without aborting, press **Back**.
 
 If you abort an update conflict, only the update is undone. The work branch and its commits stay, and since no approval is linked, none is cancelled.
 

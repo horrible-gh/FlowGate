@@ -47,9 +47,9 @@ A project must be open. A Flow does not have to be. For details see [Git station
 
 **Git** in the left menu is not ready yet.
 
-## Different names in different places
+## Names in each place
 
-The same work has different names in different places.
+Most work has the same name everywhere. Taking in new changes has a different name in each place.
 
 | What it does | Git tab | Git window | Git station |
 |---|---|---|---|

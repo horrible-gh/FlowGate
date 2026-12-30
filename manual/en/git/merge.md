@@ -60,12 +60,12 @@ Without merge permission, **Run** is off for **Through merge** and **Through pus
 
 ### In the **Base apply** tab of the Git window
 
-Press the **Merge details** icon in the **Merge** row to open the **Base apply** tab of the Git window. This tab calls the same work **Merge** and **Push**.
+Press the **Merge details** icon in the **Merge** row to open the **Base apply** tab of the Git window. The buttons in this tab are **Merge** and **Push**.
 
 1. Choose **Merge into**. The work base branch is shown as **(name) (default)**. If you choose another branch, **This target differs from the work base.** appears.
 2. To upload to the remote as well, turn on **Push after merge**. The button text changes from **Merge** to **Merge + Push**.
 3. Press **Merge** or **Merge + Push**.
-4. In the confirmation window, read the number of commits to go up and the target, then press the button with the same name. To stop, press **Back**.
+4. In the confirmation window, read the number of commits to go up and the target, then press the button with the same name. To go back without merging, press **Back**.
 5. When it is done, **Merged into (target).** or **Merged into (target) and pushed.** appears.
 
 If a merged result has not been uploaded to the remote, **Not on remote · (target)** and **Push** appear lower in the same tab. Press **Push**, then press it once more in the **Push merge result** confirmation window.
