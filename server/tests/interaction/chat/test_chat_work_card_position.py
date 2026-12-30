@@ -172,3 +172,6 @@ def test_a_start_card_that_comes_later_is_drawn_beside_the_done_card(
     key = root_start.ensure_in_guard(worktree_flow["group_id"])
 
     assert places(worktree_flow) == {key: expected, card["key"]: card_at}
+
+
+

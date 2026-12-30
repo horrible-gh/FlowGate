@@ -24,12 +24,17 @@ from flowgate.flow.graph.run.source_card import placement, write
 from flowgate.flow.graph.store import assignment_store, definition_store, layout_store, run_store
 
 
+def waits(flow_id: str) -> bool:
+    """The confirmed Flow holds nothing but cards of source changes and has no start card bound."""
+    if read_ownership(flow_id).state != "graph" or assignment_store.root_binding(flow_id) is not None:
+        return False
+    record = definition_store.revision(flow_id, definition_store.latest_revision_no(flow_id))
+    return record is not None and all(n.get("palette_item_id") in SOURCE_CARD_PALETTE_IDS for n in record["nodes"])
+
+
 def missing_root(flow_id: str) -> Optional[dict]:
     """The Flow's one live root when it waits for this: ``{"doc_id", "doc_type"}``."""
-    if read_ownership(flow_id).state != "graph" or assignment_store.root_binding(flow_id) is not None:
-        return None
-    record = definition_store.revision(flow_id, definition_store.latest_revision_no(flow_id))
-    if record is None or any(n.get("palette_item_id") not in SOURCE_CARD_PALETTE_IDS for n in record["nodes"]):
+    if not waits(flow_id):
         return None
     status, candidates = resolve_root(alive_documents(read_snapshot(flow_id)))
     if status != "one":
@@ -41,15 +46,24 @@ def missing_root(flow_id: str) -> Optional[dict]:
     return {"doc_id": candidates[0]["doc_id"], "doc_type": doc_type}
 
 
+def new_card_key(flow_id: str) -> str:
+    """A node key no card of the Flow has or had a place under."""
+    record = definition_store.revision(flow_id, definition_store.latest_revision_no(flow_id))
+    drawn = (definition_store.draft(flow_id) or {}).get("nodes") or []
+    return new_key(NODE_KEY_PREFIX, {n["node_key"] for n in [*record["nodes"], *drawn]}
+                   | set(layout_store.positions(flow_id)))
+
+
 def put_in_front(group: dict, root: dict, palette_item_id: str, label: str, user_id: Optional[str],
-                 locale: Optional[str]) -> str:
-    """Inside the Flow guard, for ``root`` of ``missing_root``. The start card's node key."""
+                 locale: Optional[str], key: Optional[str] = None) -> str:
+    """Inside the Flow guard, for ``root`` of ``missing_root``. The start card's node key: ``key`` when its document
+    was made for it before (``new_card_key``), else a new one."""
     flow_id = group["group_id"]
     latest = definition_store.latest_revision_no(flow_id)
     record = definition_store.revision(flow_id, latest)
     head = placement.head_of(record, {e["source"]: [(e["edge_id"], e["target"])] for e in record["edges"]}, None)
-    taken = {n["node_key"] for n in record["nodes"]} | set(layout_store.positions(flow_id))
-    key, edge_id = new_key(NODE_KEY_PREFIX, taken), new_key(EDGE_ID_PREFIX, {e["edge_id"] for e in record["edges"]})
+    key = key or new_card_key(flow_id)
+    edge_id = new_key(EDGE_ID_PREFIX, {e["edge_id"] for e in record["edges"]})
     node = {"node_key": key, "node_type": "document", "doc_type": root["doc_type"], "palette_item_id": palette_item_id,
             "label": label, "assignee_kind": None, "assignee_user_id": None, "assignee_provider_id": None}
     arrow = {"edge_id": edge_id, "source": key, "target": head, "condition": None}
