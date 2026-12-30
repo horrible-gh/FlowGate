@@ -2,7 +2,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { projectEventFrames } from '@testkit/seed/features/project/projectEventFrames'
 import {
-  NODES, clickRow, doubleClickRow, expandGroup, mountExplorer, row, serveTree, treeReads,
+  NODES, clickRow, doubleClickRow, expandGroup, line, mountExplorer, row, serveTree, treeReads,
 } from '@testkit/seed/features/project/explorer/explorerTree'
 import { fakeClock } from '@testkit/time/fakeClock'
 import { CANVAS_CLIENT_ID } from '@shared/canvasClient'
@@ -51,6 +51,11 @@ describe('ProjectExplorer — subflows of a Flow', () => {
     await w.setProps({ activeFlowId: FLOW, activeSubflowKey: 'gn_1' })
     expect(row(w, 'Payment').attributes('aria-current')).toBe('true')
     expect(row(w, 'Designer v0.2').attributes('aria-current')).toBeUndefined()
+    // The open mark is on the subflow line, the selected mark on its Flow: never both on one line.
+    expect(line(w, 'Payment').classes()).toContain('is-active')
+    expect(line(w, 'Payment').classes()).not.toContain('is-selected')
+    expect(line(w, 'Designer v0.2').classes()).toContain('is-selected')
+    expect(line(w, 'Designer v0.2').classes()).not.toContain('is-active')
     await doubleClickRow(w, 'Designer v0.2')
     expect(w.emitted('activate-flow')!.at(-1)).toEqual([{ ...flow, subflowKey: null }])
   })
