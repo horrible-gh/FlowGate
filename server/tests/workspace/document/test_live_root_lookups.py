@@ -9,7 +9,9 @@ from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.document.repository import documents
 from flowgate.workspace.document.workflow.process_group_tree import get_hidden_group_tree
 from flowgate.workspace.question import q
-from testkit.seed import flow_card, flow_workflow
+from testkit.seed import flow_card, flow_graph, flow_workflow
+from testkit.seed import flow_graph_release as states, question_attempts as attempts
+from testkit.seed.graph_test_cards import GraphCards
 
 
 @pytest.fixture(params=[("R", "B"), ("B", "R")], ids=["requirement-to-bug", "bug-to-requirement"])
@@ -156,8 +158,15 @@ def test_a_completed_old_root_does_not_complete_the_flow(flow, roots):
     assert documents.group_root_wf_done(flow_id) is True and documents.groups_root_wf_done([flow_id]) == {flow_id}
 
 
-def test_a_flow_reopened_after_the_change_is_back_in_the_tree_and_the_open_questions(flow, admin_user, roots, step):
+def test_a_flow_reopened_after_the_change_is_back_in_the_tree_and_the_open_questions(flow, admin_user, roots, step, store):
     flow_id, project_id = flow["group_id"], flow["project_id"]
+    nodes = [flow_graph.root("root", doc_type=roots["live"]["type_code"]),
+             flow_graph.card("work", assignee=flow_graph.human(admin_user))]
+    keys = flow_graph.confirm(flow, admin_user, nodes, [("root", "work")])["keys"]
+    run_id = flow_graph.start(flow, admin_user)["run_id"]
+    states.ran(run_id, keys.values())
+    cards = GraphCards(flow, run_id, keys, {keys[node["alias"]]: node for node in nodes}, admin_user, store)
+    attempts.shown(cards, "work", result=step)
     flow_card.question(step["doc_id"], admin_user)
 
     def shown():
@@ -165,6 +174,7 @@ def test_a_flow_reopened_after_the_change_is_back_in_the_tree_and_the_open_quest
                 flow_id in {node["id"] for node in get_hidden_group_tree(project_id)["nodes"]},
                 [item["doc_id"] for item in q.list_open_items(project_id=project_id)] == [step["doc_id"]])
 
+    assert shown() == (True, True, True)
     flow_workflow.set_review_status(roots["old"], "wf_done")
     flow_workflow.set_review_status(roots["live"], "wf_done")
     completed = shown()
