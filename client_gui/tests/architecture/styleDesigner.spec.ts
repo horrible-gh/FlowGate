@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { themeTokenViolations } from '@testkit/rules/designerRules'
 import { readSource, splitViolations } from '@testkit/rules/folderRules'
 import { realRoots } from '@testkit/rules/sourceFiles'
-import { blockFrom, ruleByPattern, ruleFromSelector, ruleViolations, styleAfter, textExpectationViolations } from '@testkit/rules/styleRules'
+import { blockFrom, ruleBodyOf, ruleByPattern, ruleFromSelector, ruleViolations, styleAfter, textExpectationViolations } from '@testkit/rules/styleRules'
 
 const { srcRoot } = realRoots
 const NARROW = '@media (max-width: 1120px)'
@@ -115,6 +115,33 @@ describe('test case window lines keep their height', () => {
       { selector: '.inspector-segment-option.is-loading .inspector-segment-label', has: [/visibility:\s*hidden;/] },
       { selector: '.inspector-segment-spinner', has: [/position:\s*absolute;/] },
     ])).toEqual([])
+  })
+})
+
+describe('project explorer row styles', () => {
+  const style = () => styleAfter(readSource(srcRoot, 'features/project/explorer/ExplorerRowFrame.vue'), '<style scoped>')
+
+  it('gives the selected background to the selected line and the bar with a faint tint to the open line', () => {
+    expect(ruleViolations('ExplorerRowFrame.vue', style(), ruleBodyOf(''), [
+      { selector: '.explorer-row:hover', has: ['background: var(--explorer-row-hover-bg, var(--fg2-hover, rgba(255, 255, 255, 0.05)));'] },
+      { selector: '.explorer-row.is-selected', has: ['background: var(--fg2-selected, var(--fg2-line));'], lacks: ['box-shadow'] },
+      { selector: '.explorer-row.is-active', has: ['background: var(--fg2-status-info-bg);', 'box-shadow: inset 2px 0 0 var(--fg2-blue);'], lacks: ['--fg2-selected'] },
+      { selector: '.explorer-node:focus-visible > .explorer-row', has: ['outline: 2px solid var(--fg2-focus);', 'outline-offset: -2px;'] },
+    ])).toEqual([])
+  })
+
+  it('keeps the bar in the FlowGate theme, also under the focus outline, and hovers in grey', () => {
+    expect(ruleViolations('ExplorerRowFrame.vue', style(), ruleBodyOf(':where(:root[data-flowgate-theme]) '), [
+      { selector: '.explorer-row', has: ['--explorer-row-hover-bg: rgba(255, 255, 255, 0.12);'], lacks: ['background:'] },
+      { selector: '.explorer-row.is-active', has: ['border-radius: 0 '], lacks: ['box-shadow', 'background'] },
+      { selector: '.explorer-row.is-selected.is-active', has: ['background: var(--fg2-selected);'], lacks: ['box-shadow'] },
+      {
+        selector: '.explorer-node:focus-visible > .explorer-row.is-active',
+        has: ['box-shadow: inset 4px 0 0 var(--fg2-side), inset 6px 0 0 var(--fg2-blue);'],
+        lacks: ['outline'],
+      },
+    ])).toEqual([])
+    expect(textExpectationViolations('ExplorerRowFrame.vue', style(), { lacks: ['box-shadow: none'] })).toEqual([])
   })
 })
 
