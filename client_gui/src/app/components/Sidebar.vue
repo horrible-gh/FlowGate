@@ -29,15 +29,16 @@
           <span class="gui-nav-title gui-notices-title">{{ t('gui.licenses.nav_title') }}</span>
         </span>
       </button>
-      <!-- No v0.2 help destination exists yet: shown as a disabled control, not a dead link. -->
-      <Button variant="ghost" size="lg" class="gui-help" disabled :title="t('gui.sidebar.help_unavailable')">
+      <Button variant="ghost" size="lg" class="gui-help" @click="help.open('home')">
         <span class="gui-help-mark" aria-hidden="true">?</span>
         <span>{{ t('gui.sidebar.help') }}</span>
+        <LineIcon name="external" class="gui-help-external" />
       </Button>
       <div class="gui-version">
         {{ t('gui.sidebar.version') }}<br />{{ t('gui.sidebar.build', { build: BUILD_STAMP }) }}
       </div>
     </div>
+    <ToastHost :toasts="helpToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="help.dismissToast" />
   </aside>
 </template>
 
@@ -46,14 +47,19 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import Button from '@/components/ui/Button.vue'
+import LineIcon from '@/components/ui/LineIcon.vue'
+import ToastHost from '@/components/ui/ToastHost.vue'
 import { LICENSE_PROJECT_TAB, openLicenseWindow } from '@/features/licenses'
 import { useProjectStore } from '@/features/project'
+import { useHelpOpener } from '../help/useHelpOpener'
 import { APP_NAV_ITEMS, type AppNavItem, type AppNavKey } from '../navigation'
 import NavGlyph from './NavGlyph.vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const projectStore = useProjectStore()
+const help = useHelpOpener()
+const helpToasts = help.toasts
 
 // Build date injected by vite.config.ts `define` — the real build, not a hand-kept string.
 const BUILD_STAMP = __FG_GUI_BUILD__
@@ -223,18 +229,22 @@ function onNavClick(item: AppNavItem, navigate: (e: MouseEvent) => void, event: 
   color: #c7d5e6;
   font-size: 14px;
   text-align: left;
-  cursor: not-allowed;
 }
 
-/* Button's own `.ui-btn` (font-weight: 650) and `:disabled` (dimmed opacity) rules would
-   otherwise leak into this always-disabled control, which HEAD never bolded or dimmed.
-   Combined selectors guarantee the override wins regardless of build order. */
+/* Button's own `.ui-btn` weight (650) would make this bolder than the notices entry above it.
+   The combined selector guarantees the override wins regardless of build order. */
 .gui-help.ui-btn {
   font-weight: normal;
 }
 
-.gui-help.ui-btn:disabled {
-  opacity: 1;
+.gui-help :deep(.ui-btn-content) {
+  flex: 1;
+  gap: 12px;
+}
+
+.gui-help-external {
+  margin-left: auto;
+  color: var(--fg2-muted);
 }
 
 .gui-help-mark {

@@ -46,7 +46,11 @@ export function toCsv(header: string[], rows: (string | number | null | undefine
 }
 
 export function downloadCsv(filename: string, csv: string): void {
-  const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' })
+  saveBlob(filename, new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }))
+}
+
+/** Saves `blob` as a file of the browser's download folder. */
+export function saveBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
