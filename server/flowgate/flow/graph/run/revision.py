@@ -22,7 +22,8 @@ is told as before.
 
 ``placed``: a revision the server itself made by putting finished cards in (``run.source_card``). The arrows of those
 cards are no change of the cards around them, and a rejected confirm card does not refuse it: the rework that puts that
-card back waits for these cards, so they may not wait for the rework.
+card back waits for these cards, so they may not wait for the rework. A rejected card keeps its live attempt then, as an
+open one does. Such an adoption never puts a card back to pending: a change that would need it is refused.
 """
 import sqlalchemy as sa
 
@@ -111,9 +112,9 @@ def release_due(flow_id: str) -> bool:
         return False
 
 
-def _refuse_as_before(flow_id: str, nodes: list, edges: list, run) -> None:
-    protect_definition(flow_id, nodes, edges, run)
-    protect_placement(flow_id, nodes, edges, run)
+def _refuse_as_before(flow_id: str, nodes: list, edges: list, run, placed=frozenset()) -> None:
+    protect_definition(flow_id, nodes, edges, run, placed=placed)
+    protect_placement(flow_id, nodes, edges, run, placed=placed)
     raise AssertionError("a card release without its refusal")
 
 
@@ -162,7 +163,8 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, r
     if run_store.has_active_attempts(run_id):
         active = set(run_store.active_attempt_node_keys(run_id))
         statuses = {r["node_key"]: r["status"] for r in rows}
-        unguarded = {k for k in active if statuses.get(k) not in LIVE}
+        guarded = LIVE | {"rejected"} if placed else LIVE
+        unguarded = {k for k in active if statuses.get(k) not in guarded}
         # A count without listable keys is inconsistent: refuse rather than adopt over it.
         blocked = bool(unguarded) or not active
     else:
@@ -276,8 +278,8 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list, *, keep_step:
         # Every check passed; the started cards in the way of the definition go back to pending first.
         from flowgate.flow.graph.run import release
         from flowgate.flow.graph.run.execution import fencing
-        if not fencing.exclusive_held(flow_id):
-            _refuse_as_before(flow_id, record["nodes"], record["edges"], run)
+        if placed or not fencing.exclusive_held(flow_id):
+            _refuse_as_before(flow_id, record["nodes"], record["edges"], run, placed)
         ctx = load_context(run, group.get("project_id"), actor)
         attempts = release.release(ctx, releases, release.REASON_DEFINITION)
         run["last_event_seq"] = ctx.run["last_event_seq"]
