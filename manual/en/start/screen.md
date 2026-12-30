@@ -92,6 +92,7 @@ It appears at the very bottom of the screen when you open the designer. It stays
 |---|---|
 | **Menu** › **Screens** | The screen you choose from **Designer**, **Projects**, **Git station**, **AI Management** and **Settings** opens as a tab in the taskbar. **Git station** can be pressed only when a project is open. |
 | **Menu** › **Windows** | The window you choose from **Theme**, **My AI**, **Agents**, **My card management** and **Preferences** appears over the designer. |
+| **Menu** › **Help** | The home page of the help opens in a new browser tab. |
 | **Open project** | **Open project** opens as a floating window. |
 | **Attachments** | Opens the attachments window of the open Flow. |
 | **Terminal** | Opens the terminal window of the open Flow. Only system administrators see it. |
@@ -100,7 +101,8 @@ It appears at the very bottom of the screen when you open the designer. It stays
 | × on a tab | Closes that tab. The **Designer** tab cannot be closed. |
 | The icon of a minimized window | Shows that window again. |
 
-- When the taskbar style is **FlowGate**, the two groups of **Menu** are separated only by a divider, and the group names **Screens** and **Windows** are not shown. Above the divider is **Screens**, below it is **Windows**. The other styles show the group names.
+- When the taskbar style is **FlowGate**, the two groups of **Menu** are separated only by a divider, and the group names **Screens** and **Windows** are not shown. Above the first divider is **Screens**, below it is **Windows**. The other styles show the group names.
+- In every style, **Help** stands on its own at the very end, below the two groups.
 - **Open project**, **Attachments**, **Terminal** and **Source** show only icons. The name appears when you hover over one.
 - **Attachments**, **Terminal** and **Source** can be pressed only when a Flow is open.
 - Choose the look of the taskbar and menu in **Menu** › **Windows** › **Theme**. There are four: **FlowGate**, **Modern**, **Dock** and **Classic**. The items are the same in every style.
