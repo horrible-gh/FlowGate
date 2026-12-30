@@ -50,6 +50,36 @@ def test_checks_after_the_sweep_name_their_flow_once(released_flows, project, wa
     assert len(warnings(f"effective_src_root: base tree for {released_flows[0]} ({UNREGISTERED}")) == 1
 
 
+def test_reads_of_a_flow_without_its_worktree_folder_log_once_per_loss(released_flows, project, warnings):
+    project_id, flow_id = project["project_id"], released_flows[0]
+    git_service.db_git.register_worktree(flow_id, project_id, "fg/flow/none/0")
+    folder = git_service.src_root(project["project_name"], "fg/flow/none/0")
+    missing = f"effective_src_root: base tree for {flow_id} ({git_service.SRC_ROOT_DIR_MISSING}"
+
+    found = [git_service.effective_src_root_ex(project_id, flow_id) for _read in range(3)]
+    assert found == [(None, git_service.SRC_ROOT_DIR_MISSING)] * 3
+    assert len(warnings(missing)) == 1
+
+    folder.mkdir(parents=True)
+    (folder / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+    assert git_service.effective_src_root_ex(project_id, flow_id) == (folder.resolve(), git_service.SRC_ROOT_WORKTREE)
+    (folder / ".git").unlink()
+    folder.rmdir()
+    for _read in range(3):
+        git_service.effective_src_root_ex(project_id, flow_id)
+    assert len(warnings(missing)) == 2
+
+
+def test_reads_of_flows_without_a_git_state_name_each_flow_once(released_flows, project, warnings):
+    flow_ids = [seed.flows.create_flow(project)["group_id"] for _flow in range(2)]
+
+    for flow_id in flow_ids * 3:
+        assert git_service.effective_src_root_ex(project["project_id"], flow_id) == (None, git_service.SRC_ROOT_NO_STATE)
+
+    for flow_id in flow_ids:
+        assert len(warnings(f"effective_src_root: base tree for {flow_id} ({git_service.SRC_ROOT_NO_STATE}")) == 1
+
+
 def test_a_missing_worktree_folder_keeps_its_own_line_in_the_sweep(released_flows, project, warnings):
     git_service.db_git.register_worktree(released_flows[0], project["project_id"], "fg/flow/none/0")
 

@@ -89,6 +89,17 @@ def _classify_worktree_dir(base_root: Path, wt_path: Path) -> str:
     return "live" if resolved in live else "orphan"
 
 
+_RESOLUTION = "effective_src_root"
+
+
+def _warn_fallback(message: str, group_id: str, reason: str, *details: object) -> None:
+    """Log why a Flow falls back to the base tree, once until its reason or ``details`` change.
+
+    Every read of a Flow resolves its source root again, so an unchanged fallback would repeat its line each time."""
+    if log_counts.changed(_RESOLUTION, group_id, (reason, *details)):
+        _log.warning(message, group_id, reason, *details)
+
+
 def effective_src_root_ex(
     project_id: Optional[str],
     group_id: Optional[str],
@@ -102,9 +113,9 @@ def effective_src_root_ex(
     base tree left zero evidence. Two of them are routine (integration off / no
     group context) and log at debug; the rest mean a worktree was *expected* and
     is not there — notably ``worktree_unregistered``, which is what a post-merge
-    re-run hits (CLEANUP_STATUSES clears the flag) — so they log at warning
-    (``worktree_unregistered`` once per Flow and status, not on every read).
-    Never raises.
+    re-run hits (CLEANUP_STATUSES clears the flag) — so they log at warning,
+    once per Flow until the outcome changes (``_warn_fallback``), not on every
+    read. Never raises.
 
     (NR Set D): ``state`` lets a caller that ALREADY holds this
     group's ``group_git_state`` row hand it in instead of paying another
@@ -130,7 +141,7 @@ def effective_src_root_ex(
         if state is None:
             state = db_git.get_state(group_id)
         if state is None:
-            _log.warning(
+            _warn_fallback(
                 "effective_src_root: base tree for %s (%s) — git integration is on "
                 "but the group has no git state row",
                 group_id,
@@ -138,12 +149,10 @@ def effective_src_root_ex(
             )
             return None, SRC_ROOT_NO_STATE
         if not state.get("worktree_registered"):
-            # The server start asks for every completed Flow and logs their number instead. Every later read of a
-            # Flow asks again, so its line comes once per status.
+            # The server start asks for every completed Flow and logs their number instead.
             status = state.get("status")
-            if (not log_counts.counted(SRC_ROOT_UNREGISTERED, status)
-                    and log_counts.changed(SRC_ROOT_UNREGISTERED, group_id, status)):
-                _log.warning(
+            if not log_counts.counted(SRC_ROOT_UNREGISTERED, status):
+                _warn_fallback(
                     "effective_src_root: base tree for %s (%s, status=%s) — the worktree "
                     "was never registered or was released (merged/pushed cleanup)",
                     group_id,
@@ -153,13 +162,13 @@ def effective_src_root_ex(
             return None, SRC_ROOT_UNREGISTERED
         branch = (state.get("branch") or "").strip()
         if not branch:
-            _log.warning(
+            _warn_fallback(
                 "effective_src_root: base tree for %s (%s)", group_id, SRC_ROOT_NO_BRANCH
             )
             return None, SRC_ROOT_NO_BRANCH
         project_name = _project_name(project_id)
         if not project_name:
-            _log.warning(
+            _warn_fallback(
                 "effective_src_root: base tree for %s (%s, project_id=%s)",
                 group_id,
                 SRC_ROOT_NO_PROJECT_NAME,
@@ -169,7 +178,7 @@ def effective_src_root_ex(
         wt_path = src_root(project_name, branch)
         if not wt_path.is_dir():
             # E7/E13: ledger without directory → fallback
-            _log.warning(
+            _warn_fallback(
                 "effective_src_root: base tree for %s (%s, expected=%s branch=%s)",
                 group_id,
                 SRC_ROOT_DIR_MISSING,
@@ -182,7 +191,7 @@ def effective_src_root_ex(
             # link the path is what an interrupted teardown left behind, and
             # returning it here is what silently pointed a suite at a half-erased
             # checkout while the TSR still labelled the root "worktree".
-            _log.warning(
+            _warn_fallback(
                 "effective_src_root: base tree for %s (%s, path=%s branch=%s) — the "
                 "directory has no .git link (leftover of an interrupted worktree "
                 "teardown); it is NOT a usable source tree",
@@ -192,6 +201,8 @@ def effective_src_root_ex(
                 branch,
             )
             return None, SRC_ROOT_DIR_BROKEN
+        # Remember the usable worktree too: losing it later is a new outcome and logs again.
+        log_counts.changed(_RESOLUTION, group_id, (SRC_ROOT_WORKTREE,))
         return wt_path.resolve(), SRC_ROOT_WORKTREE
     except Exception:
         _log.warning("effective_src_root failed for %s", group_id, exc_info=True)
