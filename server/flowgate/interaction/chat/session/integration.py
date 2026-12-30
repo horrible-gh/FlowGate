@@ -127,11 +127,15 @@ def _run_was_cancelled(run: dict) -> bool:
     )
 
 
-def _end_grant(run: dict) -> None:
-    """The call is over or cancelled: its tokens only read from now on. A failure is logged and never holds the stop."""
+def _end_grant(run: dict, *, cancelled: bool) -> None:
+    """The call is over or cancelled: its tokens only read from now on, and a cancelled call's edit-once does not go on
+    after the cards it ran. A failure is logged and never holds the stop."""
     from flowgate.account.identity.tokens import service as token_service
+    from flowgate.interaction.chat.runtime import card_followup
     try:
         token_service.end_chat_run(run)
+        if cancelled:
+            card_followup.end_edit_once(run["group_id"], ai_run_id=run["run_id"])
     except Exception:
         logger.error("ai-invoke %s: the run's edit right could not be ended", run.get("run_id"), exc_info=True)
 
@@ -165,7 +169,7 @@ def on_chat_run_finalize(run: dict) -> None:
     from flowgate.interaction.chat.runtime import source_card
 
     chat_gate.close_on_finalize(run)
-    _end_grant(run)
+    _end_grant(run, cancelled=_run_was_cancelled(run))
     edge_allowance.run_ended(run)
     if run.get("post_process_recovered"):
         _end_self_checks(run)
@@ -195,7 +199,7 @@ def on_chat_run_cancel(run: dict, announce) -> None:
     the existing command stop, which announces the cancel under its launch gate."""
     from flowgate.flow.card.document_edit.chat import gate as chat_gate
 
-    _end_grant(run)
+    _end_grant(run, cancelled=True)
     chat_gate.close_on_cancel(run)
     commands.stop_run(run["run_id"], on_closed=announce)
     _end_self_checks(run)
@@ -257,6 +261,15 @@ def _edge_handlers() -> dict:
     }
 
 
+def _shown_mode_handlers() -> dict:
+    """The mode the chat screens show, for the Graph runs and leases (a card took or left the Flow) and token issue."""
+    from flowgate.interaction.chat.runtime import shown_mode
+    return {
+        ai_run_ports.CHAT_CARDS_CHANGED: shown_mode.cards_changed,
+        ai_run_ports.CHAT_ANSWERING_MODE: shown_mode.answering_mode,
+    }
+
+
 def _settings_handlers() -> dict:
     """What the System settings screens show about the chat."""
     from flowgate.interaction.chat.session import command_policy
@@ -275,7 +288,7 @@ def register() -> None:
     card_followup.register()                                   # a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
-    for name, handler in {**_edge_handlers(), **_settings_handlers()}.items():
+    for name, handler in (_edge_handlers() | _shown_mode_handlers() | _settings_handlers()).items():
         ai_run_ports.register(name, handler)
 
 
@@ -288,15 +301,16 @@ def unregister() -> None:
     card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
-    for name in (*_edge_handlers(), *_settings_handlers()):
+    for name in _edge_handlers() | _shown_mode_handlers() | _settings_handlers():
         ai_run_ports.unregister(name)
 
 
 def recover_on_startup() -> dict:
     """Startup recovery: open commands of a dead process are cancelled (never resumed), its self-check requests end,
-    activity anchors left behind are repaired, and allowances its calls held are settled."""
+    activity anchors left behind are repaired, allowances its calls held are settled, and an edit-once whose chat it was
+    waking is over."""
     from flowgate.interaction.chat.edge import allowance as edge_allowance
-    from flowgate.interaction.chat.runtime import case_self_check
+    from flowgate.interaction.chat.runtime import card_followup, case_self_check
 
     closed = commands.recover()
     case_self_check.end_for_run()
@@ -305,4 +319,8 @@ def recover_on_startup() -> dict:
         edge_allowance.recover_all()
     except Exception:
         logger.warning("chat edge allowances were not recovered", exc_info=True)
+    try:
+        card_followup.recover()
+    except Exception:
+        logger.warning("the edit-once of chats being woken were not ended", exc_info=True)
     return {"commands_closed": closed, "anchors_moved": moved}

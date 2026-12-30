@@ -103,7 +103,7 @@ describe("the execution limits are mine (/me/chat-settings), not the chat's", ()
     await session.selectChat(B)
     await settle()
     expect(session.state.settings.commandTimeoutSeconds).toBe(60)
-    expect(argsOf(calls, 'fetchChatSettings').at(-1)).toEqual([SCOPE])
+    expect(argsOf(calls, 'fetchChatSettings').at(-1)).toEqual([SCOPE, B])
   })
 
   it('a chat read sent before a ⚙ save landed never undoes the saved limits', async () => {
