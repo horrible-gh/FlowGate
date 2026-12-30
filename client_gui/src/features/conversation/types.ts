@@ -678,6 +678,15 @@ export interface MyAiPrefsUpdate {
   repeat_count_max?: number | null
 }
 
+/** 'default' = `type(scope): summary`, 'custom' = in the style the project wrote. */
+export type CommitMessageMode = 'default' | 'custom'
+
+/** The two fields of GET / PATCH /projects/{project_id}/settings the settings window uses. The style stays while the default is chosen. */
+export interface ProjectCommitMessage {
+  commit_message_mode: CommitMessageMode
+  commit_message_style: string
+}
+
 export interface ChatSettingsPatch {
   timeout_seconds?: number | null
   command_timeout_seconds?: number | null

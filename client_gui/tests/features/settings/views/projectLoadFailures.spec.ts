@@ -9,7 +9,7 @@ import ProjectPathsReadView from '@/features/settings/views/ProjectPathsReadView
 import { apiFake } from '@testkit/network/apiFake'
 import { waitUntil } from '@testkit/time/waitUntil'
 import { callLog, signIn } from '@testkit/seed/features/settings/settingsReplies'
-import { GIT, LIST, P1_GIT, P1_ROOT, ROOT, projectState, resetProjectState, seedProjectSettingsAccess, SETTINGS, serveProjects } from '@testkit/seed/features/settings/projectReplies'
+import { GIT, LIST, P1_GIT, P1_ROOT, ROOT, projectState, resetProjectState, seedProjectSettingsAccess, serveProjects } from '@testkit/seed/features/settings/projectReplies'
 
 // Reads that go wrong or arrive late: a late answer for another project is dropped, and a failure is never shown
 // as an empty list, Not set or a success. Retry repeats only the read that failed.
@@ -158,7 +158,7 @@ describe('project reads that fail or arrive late', () => {
     expect(w.get('[data-testid="git-error"] .ui-error-state-title').text()).toBe(title)
     expect(w.find('[data-testid="git-unconfigured"]').exists()).toBe(false)
     expect(w.text()).not.toContain('Git이 설정되지 않았습니다')
-    expect(requests()).toEqual(status === 401 ? [LIST, SETTINGS('p1'), GIT('p1'), GIT('p1')] : [LIST, SETTINGS('p1'), GIT('p1')])
+    expect(requests()).toEqual(status === 401 ? [LIST, GIT('p1'), GIT('p1')] : [LIST, GIT('p1')])
     if (refresh) expect(refresh.requests).toHaveLength(1)
   })
 

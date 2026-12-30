@@ -1,5 +1,5 @@
 import { getRequest, patchRequest } from '@shared/api'
-import { API, call, doc, textOrNull } from './apiRequest'
+import { API, call, clientCheckFailure, doc, textOrNull } from './apiRequest'
 import { EDGE_LEVELS } from './types'
 import type {
   ChatDocSettings,
@@ -11,6 +11,7 @@ import type {
   ConversationScope,
   MyAiPrefs,
   MyAiPrefsUpdate,
+  ProjectCommitMessage,
   SendAction,
   SourceAccessMode,
 } from './types'
@@ -137,6 +138,26 @@ export async function fetchChatDocSettings(chatId: string): Promise<ChatDocSetti
 /** Saves only the sent fields; answers the stored settings. */
 export async function saveChatDocSettings(chatId: string, patch: ChatDocSettingsPatch): Promise<ChatDocSettings> {
   return toChatDocSettings(await call(() => patchRequest<RawChatDocSettings>(`${doc(chatId)}/conversation/settings`, patch)))
+}
+
+// ── The project's commit message style ──────────────────────
+// One value per project, not mine: the project settings API, of which only these two fields are read and sent.
+const projectSettings = (projectId: string) => `${API}/projects/${encodeURIComponent(projectId)}/settings`
+
+function toProjectCommitMessage(raw: Partial<Record<keyof ProjectCommitMessage, unknown>> | null | undefined): ProjectCommitMessage {
+  const mode = raw?.commit_message_mode
+  const style = raw?.commit_message_style
+  if ((mode !== 'default' && mode !== 'custom') || typeof style !== 'string') throw clientCheckFailure()
+  return { commit_message_mode: mode, commit_message_style: style }
+}
+
+export async function fetchProjectCommitMessage(projectId: string): Promise<ProjectCommitMessage> {
+  return toProjectCommitMessage(await call(() => getRequest<ProjectCommitMessage>(projectSettings(projectId))))
+}
+
+/** Saves only the sent field; answers the stored values. */
+export async function saveProjectCommitMessage(projectId: string, patch: Partial<ProjectCommitMessage>): Promise<ProjectCommitMessage> {
+  return toProjectCommitMessage(await call(() => patchRequest<ProjectCommitMessage>(projectSettings(projectId), patch)))
 }
 
 // ── My AI preferences ──────────────────────────────────────

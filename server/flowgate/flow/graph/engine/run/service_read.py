@@ -120,7 +120,15 @@ def waiting_questions(flow_id: str) -> dict[int, str]:
 
 
 def question_nodes(run_id: str, flow_id: str, waiting: Optional[dict[int, str]] = None) -> frozenset:
-    """the nodes whose own document (result document, the root bound one included, or instruction)
+    """The nodes whose card shows the [Q] mark: those ``asked_items`` tells a question for."""
+    return frozenset(asked_items(run_id, flow_id, waiting))
+
+
+def asked_items(run_id: str, flow_id: str, waiting: Optional[dict[int, str]] = None) -> dict[str, frozenset]:
+    """``{node_key: item ids}``: the questions behind each card's [Q] mark, a card without one absent. The open-question
+    list shows these questions and no other (``canvas.question_marks``).
+
+    A card is marked while its own document (result document, the root bound one included, or instruction)
     holds a question (Q&A item) that waits for an answer — the card of the document the question is on. A failed read
     marks nothing. ``waiting``: the Flow's ``waiting_questions`` when the caller read them already.
 
@@ -129,21 +137,22 @@ def question_nodes(run_id: str, flow_id: str, waiting: Optional[dict[int, str]] 
     that waits for that answer, wherever the question hangs."""
     from flowgate.flow.graph.store import assignment_store  # noqa: PLC0415
     try:
-        asked = frozenset((waiting_questions(flow_id) if waiting is None else waiting).values())
-        if not asked:
-            return frozenset()
+        waiting = waiting_questions(flow_id) if waiting is None else waiting
+        if not waiting:
+            return {}
         binding = assignment_store.root_binding(flow_id) or {}
-        nodes: set[str] = set()
+        asked: dict[str, frozenset] = {}
         for row in run_store.node_runs(run_id):
             docs = {row.get("result_doc_id"), row.get("instruction_doc_id")}
             if row["node_key"] == binding.get("node_key"):
                 docs.add(binding.get("doc_id"))
-            if docs & asked or node_asks(flow_id, row):
-                nodes.add(row["node_key"])
-        return frozenset(nodes)
+            items = {item_id for item_id, doc_id in waiting.items() if doc_id in docs} | _own_questions(flow_id, row)
+            if items:
+                asked[row["node_key"]] = frozenset(items)
+        return asked
     except Exception:  # noqa: BLE001 — the run read goes on
         _log.warning("graph question nodes read failed flow=%s", flow_id, exc_info=True)
-        return frozenset()
+        return {}
 
 
 def question_wait_details(flow_id: str, row: dict, waiting: Optional[dict[int, str]] = None) -> list[dict]:
@@ -204,12 +213,17 @@ def node_asks(flow_id: str, row: dict) -> bool:
     """the open node run ``row``'s own AI — a run of its live attempt
     (``run_store.ai_runs_of_node``) — asked a question nobody has answered yet (``finalize.open_questions_raised_by_run``,
     the question wait's own read): the card waits for that answer. Reads only; raises on a failed read."""
+    return bool(_own_questions(flow_id, row))
+
+
+def _own_questions(flow_id: str, row: dict) -> set[int]:
+    """The item ids of the questions ``node_asks`` tells of; none for a node run that is not open."""
     if row.get("status") != "open":
-        return False
+        return set()
     from flowgate.ai.invoke.engine.finalize import open_questions_raised_by_run  # noqa: PLC0415
 
-    return any(open_questions_raised_by_run(flow_id, ai_run_id)
-               for ai_run_id in run_store.ai_runs_of_node(row["run_id"], row["node_key"]))
+    return {item["id"] for ai_run_id in run_store.ai_runs_of_node(row["run_id"], row["node_key"])
+            for item in open_questions_raised_by_run(flow_id, ai_run_id)}
 
 
 QA_PENDING_GRACE_SEC = 600      # how long an unclaimed question counts as the AI's turn (``_qa_held``)

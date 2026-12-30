@@ -217,6 +217,7 @@ export default {
       external: '외부 주소',
       file: '도움말 파일',
       download: '내려받기',
+      building: '도움말 파일을 만드는 중입니다. 잠시 뒤 다시 누르세요',
       not_built: '이 서버에 도움말 파일이 없습니다',
       download_failed: '내려받지 못했습니다',
       unzip: '웹서버에 압축 풀기',

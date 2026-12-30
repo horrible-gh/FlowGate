@@ -69,13 +69,15 @@ logger = logging.getLogger(__name__)
 # ── SSE notifications ────────────────────────────────────────────────────────────
 
 def _notify_q_registered(
-    audience: Optional[str], doc_id: str, project_id: Optional[str], titles: list[str]
+    audience: Optional[str], doc_id: str, project_id: Optional[str], titles: list[str],
+    group_id: Optional[str] = None,
 ) -> None:
     """Notice event announcing a query registration to the console/UI.
 
     Conveys only the fact that something was 'registered', with no choice menu,
     recommendation, or default selection. A delivery failure does not affect
-    registration success.
+    registration success. ``group_id`` names the document's Flow, so an open Canvas
+    of that Flow reads its cards again.
     """
     if not audience:
         return
@@ -84,6 +86,7 @@ def _notify_q_registered(
         payload={"doc_id": doc_id, "project_id": project_id, "titles": titles},
         audience=audience,
         project=project_id,
+        group_id=group_id,
         doc_id=doc_id,
     )
     # add_questions runs inside a sync FastAPI route (POST /q/{doc_id}/questions),
@@ -101,6 +104,7 @@ def _notify_q_answered(
     project_id: Optional[str],
     item_id: int,
     unanswered_count: int,
+    group_id: Optional[str] = None,
 ) -> None:
     """Tell every tab for the answering user that server-side Q state changed."""
     if not audience:
@@ -115,6 +119,7 @@ def _notify_q_answered(
         },
         audience=audience,
         project=project_id,
+        group_id=group_id,
         doc_id=doc_id,
     ))
 
@@ -302,6 +307,7 @@ def add_questions(
             audience=notify_audience or container.get("pm_id"), doc_id=doc_id,
             project_id=container.get("project_id"),
             titles=[normalized[r["index"]][0] or normalized[r["index"]][1][:40] for r in pending],
+            group_id=(target_doc or {}).get("group_id"),
         )
     return precheck.response(doc_id, results)
 
@@ -623,12 +629,14 @@ def register_answer(
     all_answers = db_answers.list_by_question_item(item_id)
     answer_id: Optional[int] = all_answers[-1]["id"] if all_answers else None
 
+    group_id = (db_documents.get_by_id(doc_id) or {}).get("group_id")
     _notify_q_answered(
         audience=notify_audience,
         doc_id=doc_id,
         project_id=container.get("project_id"),
         item_id=item_id,
         unanswered_count=len(unanswered),
+        group_id=group_id,
     )
 
     result = {
@@ -655,7 +663,7 @@ def register_answer(
     from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
     from flowgate.flow.graph.canvas.flow_guard import after_release
     answered = {
-        "group_id": (db_documents.get_by_id(doc_id) or {}).get("group_id"), "doc_id": doc_id, "item_id": item_id,
+        "group_id": group_id, "doc_id": doc_id, "item_id": item_id,
         "asker_kind": item.get("asker_kind"), "asker_ai_run_id": item.get("asker_ai_run_id"),
         "author_kind": author_kind,
     }

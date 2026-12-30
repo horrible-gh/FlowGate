@@ -35,8 +35,12 @@ def next_report(flow, admin_user):
 @pytest.fixture
 def cards(flow, admin_user, store, storage_root, document, report, next_report):
     """A Flow with a run; its card ``next`` was never opened. The three documents were there before its cards: a Flow
-    with cards takes such a document through a card only."""
-    return make_graph(flow, admin_user, store)
+    with cards takes such a document through a card only. A card shows each of them, so only the end of a question takes
+    it out of the open list."""
+    made = make_graph(flow, admin_user, store)
+    attempts.shown(made, "work", result=document)
+    attempts.shown(made, "next", result=report, instruction=next_report)
+    return made
 
 
 def open_items(client, flow):
@@ -189,7 +193,8 @@ def test_a_question_whose_ai_run_no_attempt_knows_stays_open(client, cards, admi
     lambda flow, on: groups.set_archive(flow["group_id"], on, None),
     lambda flow, on: module_archive.set_archive(flow["project_id"], flow.get("module") or "none", on, None),
 ], ids=["the Flow", "its module"])
-def test_open_list_leaves_out_an_archived_flow_until_it_is_restored(client, admin_user, flow, document, set_archive):
+def test_open_list_leaves_out_an_archived_flow_until_it_is_restored(client, admin_user, cards, flow, document,
+                                                                    set_archive):
     questions.ask(document, admin_user, "Which team signs off the rollout?")
 
     set_archive(flow, True)

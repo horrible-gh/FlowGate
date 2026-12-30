@@ -182,6 +182,7 @@
       <ComposerSettings
         ref="settingsEl"
         :timeout-enabled="chatId !== null"
+        :project-id="projectId"
         :settings="settings"
         :saving="savingSettings"
         :has-providers="hasProviders"

@@ -44,7 +44,9 @@ CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
 CHAT_EXECUTE_MODE_VIEW = "chat_execute_mode_view"
 # how the AI writes the commit messages of a project (workspace/project/settings/commit_message)
 PROJECT_COMMIT_STYLE = "project_commit_style"
-PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
+# the waiting questions the cards of a Flow show by their [Q] mark (flow/graph/canvas/question_marks)
+CARD_QUESTIONS = "card_questions"
+PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, CARD_QUESTIONS, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
               CHAT_CARDS_CHANGED, CHAT_ANSWERING_MODE,
@@ -125,6 +127,11 @@ def api_base_url(user_id) -> str:
 
 def group(group_id: str) -> Optional[dict]:
     return _call(GROUP, group_id)
+
+
+def card_questions(flow_id: str, waiting: dict[int, str]) -> set[int]:
+    """The item ids among the Flow's ``waiting`` questions (``{item_id: doc_id}``) a card shows by its [Q] mark."""
+    return _call(CARD_QUESTIONS, flow_id, waiting)
 
 
 def command_access_for_token(auth: dict) -> Optional[str]:

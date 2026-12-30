@@ -3,7 +3,7 @@
 * A command that FlowGate runs for a person or an AI goes through the command queue. Inside ``flowgate/`` a call of
   ``subprocess.Popen`` / ``subprocess.run`` / ``process_runner.run_command`` / ``executor.spawn`` (import aliases
   followed) is allowed only in the files of ``PERMITTED``: git internals, voice input, the terminal (pty), the AI
-  CLI itself and provider checks, and the queue controller and executor.
+  CLI itself and provider checks, the help site build at the start, and the queue controller and executor.
 * A remote git command (fetch, push, pull, ls-remote, clone) runs only through ``infra/git/command.py``'s
   ``_run_git``, which retries it: no other file runs one directly or calls ``_run_git_once``.
 
@@ -14,7 +14,7 @@ from collections import Counter
 
 import pytest
 
-GIT, VOICE, TERMINAL, AI_CLI, CONTROLLER = "git", "voice", "terminal", "ai_cli", "controller"
+GIT, VOICE, TERMINAL, AI_CLI, CONTROLLER, HELP_SITE = "git", "voice", "terminal", "ai_cli", "controller", "help_site"
 PERMITTED = {
     "infra/git/command.py": GIT,
     "infra/git/refs.py": GIT,
@@ -37,6 +37,7 @@ PERMITTED = {
     "ai/providers/provider_probe.py": AI_CLI,
     "workspace/question/qa_routes.py": AI_CLI,
     "workspace/project/settings/env_vars_routes.py": AI_CLI,
+    "account/settings/system/help_build.py": HELP_SITE,
     "infra/process/command_queue.py": CONTROLLER,
     "infra/process/process_runner.py": CONTROLLER,
     "delivery/report/self_check/executor.py": CONTROLLER,
