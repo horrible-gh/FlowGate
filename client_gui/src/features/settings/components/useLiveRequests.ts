@@ -7,7 +7,7 @@ import { currentSettingsAccess } from '../access'
 export const STALE = Symbol('stale')
 
 // The same token check the auth guard makes (core/router/guard).
-export const hasToken = () => !!(window.__accessToken__ || sessionStorage.getItem('fg_access_token'))
+const hasToken = () => !!(window.__accessToken__ || sessionStorage.getItem('fg_access_token'))
 
 /** How often a shown project screen looks for a token that went away with no request out. */
 export const SESSION_CHECK_MS = 1000

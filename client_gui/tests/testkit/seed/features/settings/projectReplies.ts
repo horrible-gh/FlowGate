@@ -1,4 +1,4 @@
-// Project list, storage-root, git and commit message answers for the project settings screens' specs, on apiFake.
+// Project list, storage-root and git answers for the project settings screens' specs, on apiFake.
 import { useCurrentUser, type CurrentUser } from '@/core/auth/currentUser'
 import { loadSettingsAccess, resetSettingsAccess } from '@/features/settings/capabilities'
 import { parseCapabilities } from '@shared/permissions/capabilities'
@@ -11,8 +11,6 @@ import { callOf } from '@testkit/seed/features/settings/settingsReplies'
 export const LIST = 'GET /api/v1/projects?status=all'
 export const ROOT = (id: string) => `GET /api/v1/projects/${id}/storage-root`
 export const GIT = (id: string) => `GET /api/v1/projects/${id}/git/config`
-export const SETTINGS = (id: string) => `GET /api/v1/projects/${id}/settings`
-export const SAVE_SETTINGS = (id: string) => `PATCH /api/v1/projects/${id}/settings`
 export const SECRET_MASK = 'ghp_****9f2c'
 
 export const P1_ROOT = { project_id: 'p1', configured_value: '/srv/flowgate-system', project_override: '/data/p1-override', effective_value: '/env/flowgate', effective_source: 'env', env_override: true }
@@ -44,8 +42,6 @@ export const projectState = {
   listBody: null as unknown,
   roots: {} as Record<string, unknown>,
   gits: {} as Record<string, unknown>,
-  /** The commit message style of a project; one that is not here has the default. */
-  styles: {} as Record<string, { commit_message_mode: string; commit_message_style: string }>,
   fail: {} as Record<string, number>,
   /** Rows of the capability probe (GET /api/v1/projects?status=active): the projects the person can see. */
   capRows: [] as unknown[],
@@ -68,7 +64,6 @@ export function resetProjectState(): void {
   projectState.listBody = null
   projectState.roots = { p1: P1_ROOT, p2: P2_ROOT, p3: P3_ROOT }
   projectState.gits = { p1: P1_GIT, p3: P3_GIT }
-  projectState.styles = {}
   projectState.fail = {}
   projectState.capRows = []
 }
@@ -76,7 +71,7 @@ export function resetProjectState(): void {
 const failure = (status: number) => httpError(status, { detail: status === 403 ? 'Forbidden' : `status ${status}` })
 const projectIdOf = (path: string) => decodeURIComponent(path.split('/')[4] ?? '')
 
-/** The project reads — the list, the storage root, the git config and the settings (the probe shares the list route) — and the settings save. */
+/** The three project reads: the list, the storage root and the git config (the probe shares the list route). */
 export function serveProjects(withCapabilities = false): void {
   // Any other read is refused, so an unexpected request shows up in the request log.
   apiFake.on('GET /api/v1/*', serverError('unexpected request in test'))
@@ -109,21 +104,6 @@ export function serveProjects(withCapabilities = false): void {
     const status = projectState.fail[callOf(request)]
     if (status) return failure(status)
     return apiFake.ok(projectState.gits[projectIdOf(request.path)] ?? { ok: true, configured: false, config: null })
-  })
-  const settingsOf = (id: string) => ({
-    project_id: id, digits_group: 4, ...(projectState.styles[id] ?? { commit_message_mode: 'default', commit_message_style: '' }),
-  })
-  apiFake.on('GET /api/v1/projects/:id/settings', (request) => {
-    const status = projectState.fail[callOf(request)]
-    return status ? failure(status) : apiFake.ok(settingsOf(projectIdOf(request.path)))
-  })
-  apiFake.on('PATCH /api/v1/projects/:id/settings', (request) => {
-    const status = projectState.fail[callOf(request)]
-    if (status) return failure(status)
-    const id = projectIdOf(request.path)
-    const { commit_message_mode, commit_message_style } = { ...settingsOf(id), ...(request.body as object) }
-    projectState.styles[id] = { commit_message_mode, commit_message_style }
-    return apiFake.ok(settingsOf(id))
   })
 }
 
