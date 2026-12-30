@@ -35,6 +35,9 @@
               <button v-for="item in group.items" :key="item.key" v-bind="itemAttrs(item)" class="dock-tile"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="item.icon" /></svg></span><span class="dock-tile-name">{{ item.name }}</span><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
             </div>
           </template>
+          <div class="dock-grid-row dock-help">
+            <button v-bind="itemAttrs(helpItem)" class="dock-tile"><span class="dock-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="helpItem.icon" /></svg></span><span class="dock-tile-name">{{ helpItem.name }}<svg class="menu-ext" viewBox="0 0 24 24" aria-hidden="true"><path :d="NEW_TAB_ICON" /></svg></span></button>
+          </div>
         </div>
       </template>
       <template v-else-if="popup === 'menu' && modelessStyle === 'modern'">
@@ -44,6 +47,9 @@
             <button v-for="item in group.items" :key="item.key" v-bind="itemAttrs(item)" class="start-tile"><span class="start-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="item.icon" /></svg></span><span class="start-tile-name">{{ item.name }}</span><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
           </div>
         </template>
+        <div class="start-foot">
+          <button v-bind="itemAttrs(helpItem)" class="start-help"><span class="start-tile-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="helpItem.icon" /></svg></span><span class="start-tile-name">{{ helpItem.name }}</span><svg class="menu-ext" viewBox="0 0 24 24" aria-hidden="true"><path :d="NEW_TAB_ICON" /></svg></button>
+        </div>
       </template>
       <template v-else-if="popup === 'menu' && modelessStyle === 'classic'">
         <!-- A two-level menu: the user's name on top, then one "group ▸" line per group; pointing at or pressing a line
@@ -51,6 +57,8 @@
         <div v-if="user" class="start-classic-side"><span class="classic-avatar" aria-hidden="true">{{ user.username.charAt(0).toUpperCase() }}</span><b>{{ user.username }}</b></div>
         <div class="start-classic-list">
           <button v-for="group in menuGroups" :key="group.key" :ref="(el) => setGroupRef(group.key, el)" type="button" role="menuitem" class="classic-group" :class="{ active: classicGroup === group.key }" :style="{ '--card-color': group.color }" aria-haspopup="menu" :aria-expanded="classicGroup === group.key" :data-group="group.key" @pointerenter="hoverGroup(group.key)" @pointerleave="cancelHover" @click="openGroup(group.key)"><span class="classic-group-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="group.icon" /></svg></span><b>{{ group.name }}</b><i v-if="group.items.some(item => item.state !== 'closed')" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /><span class="classic-group-arrow" aria-hidden="true">▸</span></button>
+          <div class="classic-rule" role="separator" />
+          <button :ref="(el) => setGroupRef(helpItem.key, el)" v-bind="itemAttrs(helpItem)" class="classic-group classic-help" @pointerenter="hoverHelp" @pointerleave="cancelHover"><span class="classic-group-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="helpItem.icon" /></svg></span><b>{{ helpItem.name }}</b><svg class="menu-ext" viewBox="0 0 24 24" aria-hidden="true"><path :d="NEW_TAB_ICON" /></svg></button>
         </div>
         <div v-if="classicSub" ref="classicSubRoot" class="start-classic-sub" role="menu" :aria-label="classicSub.name" :data-group="classicSub.key" :style="classicSubPos" @pointerenter="cancelHover">
           <button v-for="item in classicSub.items" :key="item.key" v-bind="itemAttrs(item)" class="classic-card"><span class="classic-card-icon" aria-hidden="true"><svg class="menu-glyph" viewBox="0 0 24 24"><path :d="item.icon" /></svg></span><b class="classic-card-name">{{ item.name }}</b><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
@@ -63,6 +71,8 @@
             <button v-for="item in group.items" :key="item.key" v-bind="itemAttrs(item)" class="menu-row"><svg class="menu-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg><span class="menu-row-name">{{ item.name }}</span><i v-if="item.state !== 'closed'" class="menu-card-dot" data-test="menu-card-dot" aria-hidden="true" /></button>
           </div>
         </template>
+        <div class="menu-separator" role="separator" />
+        <button v-bind="itemAttrs(helpItem)" class="menu-row"><svg class="menu-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="helpItem.icon" /></svg><span class="menu-row-name">{{ helpItem.name }}</span><svg class="menu-ext" viewBox="0 0 24 24" aria-hidden="true"><path :d="NEW_TAB_ICON" /></svg></button>
       </template>
       <button v-for="entry in popup === 'overflow' ? overflow : []" :key="entry.id" type="button" role="menuitem" :title="entry.title" :style="{ '--kind-color': entry.color }" @click="restore(entry)"><svg v-if="modelessStyle === 'flowgate'" class="menu-glyph" viewBox="0 0 24 24" aria-hidden="true"><path :d="KIND_ICONS[kindOf(entry)]" /></svg>{{ entry.title }}</button>
     </div>
@@ -84,7 +94,7 @@ import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import { projectWindowUi } from '@/features/project/windowState'
 import { rightDockTools } from './rightDockTools'
-import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, MENU_LINES_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
+import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, MENU_LINES_ICON, NEW_TAB_ICON, PIN_ICONS, TASKBAR_PINS, type TaskbarPin } from './taskbarIcons'
 import { uiZoom, zoomOf } from '@/core/display/fontScale'
 import {
   cardManageWindowUi, meWindowsUi, openCardManageWindow, openMeWindow, openPreferencesWindow, preferencesWindowUi,
@@ -96,11 +106,12 @@ interface TaskbarScreen { key: string; label: string; icon: string; open?: boole
 // tabs: the workspace's tabs (app/workspace); without them the bar shows the Designer alone. screens: every tab the menu can
 // open, in menu order; `open`: it is open as a window instead, `disabled`: it cannot be opened now.
 // toDesigner: shows the Designer, over which the menu's windows open. mobileLabel: names the button that goes to the mobile
-// screen, drawn only with a name.
+// screen, drawn only with a name. `help`: the Shell opens the help site; it is emitted within the click itself, so the
+// new tab is not blocked as a pop-up.
 const props = withDefaults(defineProps<{ hasFlow?: boolean; tabs?: readonly TaskbarTab[]; screens?: readonly TaskbarScreen[]; toDesigner?: () => Promise<boolean>; mobileLabel?: string }>(), {
   hasFlow: false, tabs: undefined, screens: undefined, toDesigner: undefined, mobileLabel: undefined,
 })
-const emit = defineEmits<{ pin: [key: TaskbarPin]; tab: [key: string]; 'close-tab': [key: string]; 'view-mobile': [] }>()
+const emit = defineEmits<{ pin: [key: TaskbarPin]; tab: [key: string]; 'close-tab': [key: string]; 'view-mobile': []; help: [] }>()
 const { t } = useI18n()
 installAiManageMessages(useI18n({ useScope: 'global' }))
 const { user } = useCurrentUser()
@@ -198,8 +209,9 @@ async function toggle(which: 'menu' | 'overflow') {
   popupRoot.value?.querySelector<HTMLButtonElement>('button')?.focus()
 }
 function restore(entry: ModelessEntry) { hideTip(); close(); entry.restore() }
-// The menu: ten items in two groups, the same in every style. 「Screens」 show a workspace tab (opening it if needed); 「Windows」 open a
-// small window over the Designer. An item whose window is already open (or minimized) brings that window back rather than opening a second one.
+// The menu: ten items in two groups, the same in every style, and the help line under them. 「Screens」 show a workspace tab
+// (opening it if needed); 「Windows」 open a small window over the Designer. An item whose window is already open (or minimized)
+// brings that window back rather than opening a second one. The help line stands outside the groups: it opens a new browser tab.
 type ItemState = 'closed' | 'open' | 'minimized'
 interface MenuItem { key: string; name: string; icon: string; color: string; state: ItemState; disabled?: boolean; open: () => void | Promise<void> }
 interface MenuGroup { key: string; name: string; icon: string; color: string; items: MenuItem[] }
@@ -236,8 +248,9 @@ const menuGroups = computed<MenuGroup[]>(() => [
   { key: 'screens', name: t('gui.taskbar.group_screens'), icon: KIND_ICONS.window, color: '#4ba3ff', items: screenItems.value },
   { key: 'windows', name: t('gui.taskbar.group_windows'), icon: MENU_CARD_ICONS.cards, color: '#f0a23a', items: windowItems.value },
 ])
+const helpItem = computed<MenuItem>(() => ({ key: 'help', name: t('gui.taskbar.help'), icon: MENU_CARD_ICONS.help, color: '#4fb8a8', state: 'closed', open: () => emit('help') }))
 // Left-to-right place of each dock tile, so the icons can rise one after another when the menu opens.
-const tileOrder = computed(() => new Map(menuGroups.value.flatMap(group => group.items).map((item, index) => [item.key, index])))
+const tileOrder = computed(() => new Map([...menuGroups.value.flatMap(group => group.items), helpItem.value].map((item, index) => [item.key, index])))
 function pressItem(item: MenuItem) {
   if (item.disabled) return
   close()
@@ -307,6 +320,8 @@ let hoverTimer: ReturnType<typeof setTimeout> | undefined
 function cancelHover() { clearTimeout(hoverTimer); hoverTimer = undefined }
 // A short pause before following the pointer, so crossing the other line on the way to a sub-menu does not swap it.
 function hoverGroup(key: string) { cancelHover(); if (classicGroup.value !== key) hoverTimer = setTimeout(() => { void openGroup(key) }, 150) }
+// The help line has no sub-menu: pointing at it closes the one that is open, after the same pause.
+function hoverHelp() { cancelHover(); hoverTimer = setTimeout(() => closeGroup(), 150) }
 async function openGroup(key: string, focusFirst = false) {
   cancelHover()
   classicGroup.value = key
@@ -348,7 +363,7 @@ function placeSub() {
 function classicKey(event: KeyboardEvent) {
   const active = document.activeElement as HTMLElement | null
   const inSub = !!(active && classicSubRoot.value?.contains(active))
-  const lines = menuGroups.value.map(group => groupRefs[group.key]).filter((el): el is HTMLButtonElement => !!el)
+  const lines = [...menuGroups.value.map(group => group.key), helpItem.value.key].map(key => groupRefs[key]).filter((el): el is HTMLButtonElement => !!el)
   const buttons = inSub ? [...(classicSubRoot.value?.querySelectorAll<HTMLButtonElement>('button') ?? [])] : lines
   const current = buttons.indexOf(active as HTMLButtonElement)
   const line = !inSub ? lines[current] : null
@@ -507,6 +522,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .menu-separator { height: 1px; margin: 5px 4px; background: var(--fg2-line-strong); }
 .taskbar-popup .menu-row { display: flex; align-items: center; gap: 10px; width: 100%; }
 .menu-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-ext { width: 14px; height: 14px; margin-left: auto; flex: none; fill: none; stroke: var(--fg2-muted, #91a6bb); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 [data-taskbar-style="flowgate"] .overflow-list { right: 8px; }
 [data-taskbar-style="flowgate"] .overflow-list button { margin: 0; }
 [data-taskbar-style="flowgate"] .overflow-list .menu-glyph { margin-right: 10px; vertical-align: -4px; color: var(--kind-color, var(--fg2-accent, #6eb4ff)); }
@@ -574,6 +590,8 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .dock-tile[aria-disabled="true"] .dock-tile-icon { transform: none; box-shadow: 0 3px 8px #0005; }
 .dock-tile-name { max-width: 100%; font-size: 14px; line-height: 1.25; text-shadow: 0 1px 2px #000a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dock-tile .menu-card-dot { position: absolute; top: 6px; right: 20px; margin: 0; }
+.dock-help { margin-top: 26px; }
+.dock-tile-name .menu-ext { display: inline-block; width: 12px; height: 12px; margin: 0 0 -1px 5px; stroke: #9fb2cc; }
 @media (max-width: 720px) { .dock-grid-tiles { --dock-cols: 4; } }
 @media (max-width: 580px) { .dock-grid-tiles { --dock-cols: 3; } }
 /* Dock bar icons: grow and rise on hover, neighbours grow a little, a press dips the icon and lets it spring back. */
@@ -604,6 +622,9 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .start-tile-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; font-size: 18px; color: var(--card-color, #94a3b8); background: color-mix(in srgb, var(--card-color, #94a3b8) 18%, var(--fg2-panel)); }
 .start-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow-wrap: anywhere; }
 .start-tile .menu-card-dot { position: absolute; top: 8px; right: 12px; margin: 0; }
+.start-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--fg2-line-strong); }
+.taskbar-popup .start-help { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px 6px 14px; border: 1px solid transparent; border-radius: 8px; background: transparent; }
+.taskbar-popup .start-help:hover { background: color-mix(in srgb, var(--fg2-text) 8%, transparent); }
 /* Classic: a deep navy bar where the [Menu] button and every item keep their names, aligned left. Plain gradients only. */
 .designer-taskbar[data-taskbar-style="classic"] { height: 44px; flex-basis: 44px; padding: 4px 8px; gap: 6px; border-top: 1px solid #3a5680; color: #e6eefb; background: linear-gradient(180deg, #24395a, #142338); }
 [data-taskbar-style="classic"] .taskbar-item { height: 36px; border: 1px solid rgba(150, 180, 220, .28); border-radius: 5px; color: #e6eefb; background: rgba(255, 255, 255, .06); }
@@ -631,6 +652,8 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .classic-group .menu-card-dot { margin-left: auto; }
 .classic-group-arrow { flex: none; margin-left: auto; padding-left: 8px; font-size: 11px; color: #9db6d8; }
 .classic-group .menu-card-dot + .classic-group-arrow { margin-left: 0; }
+.classic-rule { flex: none; height: 1px; margin: 4px 2px; background: rgba(255, 255, 255, .12); }
+.classic-group .menu-ext { stroke: #9db6d8; }
 .start-classic-sub { position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 2px; width: min(290px, calc(100vw - 16px)); overflow-y: auto; box-sizing: border-box; padding: 6px; border: 1px solid #3a5680; border-radius: 6px; color: #e6eefb; background: #1d3150; box-shadow: 2px 4px 16px rgba(0, 0, 0, .45); }
 .taskbar-popup .classic-card { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; box-sizing: border-box; padding: 6px 12px; border: 1px solid transparent; border-radius: 5px; color: #e6eefb; background: transparent; }
 .taskbar-popup .classic-card:hover, .taskbar-popup .classic-card:focus-visible { border-color: #4f86c9; background: rgba(79, 134, 201, .22); }

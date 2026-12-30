@@ -39,5 +39,10 @@ export const MENU_CARD_ICONS = {
   theme: `${ring(12, 12, 8)} M12 4v16 M12 8h3.5 M12 12h8 M12 16h3.5`,
   // a robot head
   agents: 'M6 8.5h12v10H6z M12 4.5v4 M9.5 12.5v1.5 M14.5 12.5v1.5 M3.5 12v3.5 M20.5 12v3.5',
+  // a question mark in a ring
+  help: `${ring(12, 12, 8.5)} M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8 M12 16.6v.1`,
 } as const
 export type MenuIconKey = keyof typeof MENU_CARD_ICONS
+
+/** Beside a menu item that leaves the app for a new browser tab: a box with an arrow going out of it. */
+export const NEW_TAB_ICON = 'M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'
