@@ -1,13 +1,15 @@
 """Where a card of source changes goes on the first line of a Flow, and a definition with it put in. Pure: no storage.
 
-The card goes right after the last card of the first line that has started, and takes over the arrow from there to the
-next card: what follows waits for the card, and the card before it keeps the arrow into it. The new arrow stands where
-the one it takes over stood, so every line stays on its cards.
+The card goes right after the last done card of the first line, before the first card that is not done (stopped, in
+review, rejected or worked on by a person), and takes over the arrow between them: what follows waits for the card. The
+new arrow stands where the one it takes over stood, so every line stays on its cards. A test card whose results are all
+in and which only waits for its approval counts as done: its results are of the source before the card. With no done
+card the card goes after the start card, or in front of a line that begins with a card of source changes.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Mapping, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import ROOT_DOC_TYPES, SOURCE_CARD_PALETTE_IDS
@@ -15,8 +17,14 @@ from flowgate.flow.graph.model.graph_model import ROOT_DOC_TYPES, SOURCE_CARD_PA
 
 @dataclass(frozen=True)
 class Place:
-    anchor: Optional[str]       # the card it goes after; None: it stands alone
+    anchor: Optional[str]       # the card it goes after; None: it stands alone or in front of ``head``
     arrow: Optional[dict]       # the arrow out of ``anchor`` it takes over; None: nothing follows
+    head: Optional[str] = None  # the first card of the line, when it goes in front of it
+
+    @property
+    def following(self) -> Optional[str]:
+        """The card right behind it."""
+        return self.arrow["target"] if self.arrow else self.head
 
 
 @dataclass(frozen=True)
@@ -63,16 +71,37 @@ def first_line(record: dict, arrows: Iterable[tuple], mainlines: Mapping[str, st
     return chain
 
 
+def with_subflows(record: dict, done: Iterable[str]) -> set[str]:
+    """``done`` and the subflow cards that are done with their end card."""
+    done = set(done)
+    return done | {key for key, frame in subflow.frames(record["nodes"]).items() if frame.end in done}
+
+
+def _is_test(node: Mapping) -> bool:
+    return node.get("node_type") == "document" and node.get("doc_type") == "TS"
+
+
 def find(record: dict, arrows: Iterable[tuple], mainlines: Mapping[str, str], bound: Optional[str],
-         started: Iterable[str]) -> Place:
-    """``started``: the cards the run has started, without the discarded ones."""
-    arrows = list(arrows)
+         done: Iterable[str], discarded: Iterable[str] = (),
+         only_approval_left: Callable[[str], bool] = lambda _key: False) -> Place:
+    """``done``: the done cards of the run, without the discarded ones. ``only_approval_left(key)``: the test card has
+    all its results and waits for its approval only; asked at most once, of the first card behind the last done one that
+    is not discarded."""
+    arrows, discarded = list(arrows), set(discarded)
     chain = first_line(record, arrows, mainlines, bound)
     if not chain:
         return Place(None, None)
-    begun = set(started)
-    begun |= subflow.entered(record["nodes"], begun)
-    at = max((i for i, key in enumerate(chain) if key in begun), default=0)
+    nodes = {n["node_key"]: n for n in record["nodes"]}
+    ended = with_subflows(record, done)
+    at = max((i for i, key in enumerate(chain) if key in ended), default=None)
+    if at is None:
+        if nodes[chain[0]].get("palette_item_id") in SOURCE_CARD_PALETTE_IDS:
+            return Place(None, None, chain[0])
+        at = 0                                                  # nothing goes in front of a start card
+    else:
+        first = next((i for i in range(at + 1, len(chain)) if chain[i] not in discarded), None)
+        if first is not None and _is_test(nodes[chain[first]]) and only_approval_left(chain[first]):
+            at = first
     if at + 1 == len(chain):
         return Place(chain[at], None)
     edge_id = next(e for e, source, target in arrows if source == chain[at] and target == chain[at + 1])
@@ -91,6 +120,8 @@ def splice(nodes: list, edges: list, place: Place, node: dict, in_id: str, out_i
     ``known``: the arrows of the revision the place was found in, when this is the Flow's draft. An arrow a person drew
     out of the anchor since then leaves the card instead: the anchor's next card has started once the card is there, and
     a card may not be put after such a card."""
+    if place.head is not None:
+        return _in_front(nodes, edges, place.head, node, out_id)
     out_nodes = _after(nodes, place.anchor, node)
     if place.anchor is None or all(n["node_key"] != place.anchor for n in nodes):
         return Spliced(out_nodes, [dict(e) for e in edges], {}, {})
@@ -119,3 +150,13 @@ def splice(nodes: list, edges: list, place: Place, node: dict, in_id: str, out_i
     if not moved:
         out_edges.append(entering)
     return Spliced(out_nodes, out_edges, replaces, moved)
+
+
+def _in_front(nodes: list, edges: list, head: str, node: dict, out_id: str) -> Spliced:
+    """A draft may have dropped the first card: the new one then stands alone in it."""
+    at = next((i for i, n in enumerate(nodes) if n["node_key"] == head), None)
+    kept = [dict(e) for e in edges]
+    if at is None:
+        return Spliced([*nodes, dict(node)], kept, {}, {})
+    arrow = {"edge_id": out_id, "source": node["node_key"], "target": head, "condition": None}
+    return Spliced([*nodes[:at], dict(node), *nodes[at:]], [arrow, *kept], {}, {})

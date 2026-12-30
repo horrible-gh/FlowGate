@@ -150,10 +150,13 @@ def opening(ctx, keys):
     ready = confirmed_inputs_ready(ctx, set(keys) & candidates, state)
     if ready:
         # The next card waits until every change of the source has its card (``source_card.pending``).
+        # ``settle.settle_plan`` leaves the same cards out, or it would propose them again and again.
         from flowgate.flow.graph.run.source_card import pending
-        if pending.holds(ctx.flow_id):
+        held = pending.held(ctx.flow_id)
+        if held.every:
             pending.reopen_given_up(ctx.flow_id)
             return []
+        ready = held.free(ready)
     return ordered(ctx.revision, ready)
 
 
