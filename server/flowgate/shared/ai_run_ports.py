@@ -38,13 +38,15 @@ CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
 CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
 # how the AI writes the commit messages of a project (workspace/project/settings/commit_message)
 PROJECT_COMMIT_STYLE = "project_commit_style"
+# the waiting questions the cards of a Flow show by their [Q] mark (flow/graph/canvas/question_marks)
+CARD_QUESTIONS = "card_questions"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
               CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
-              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, PROJECT_COMMIT_STYLE)
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, PROJECT_COMMIT_STYLE, CARD_QUESTIONS)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -117,6 +119,11 @@ def api_base_url(user_id) -> str:
 
 def group(group_id: str) -> Optional[dict]:
     return _call(GROUP, group_id)
+
+
+def card_questions(flow_id: str, waiting: dict[int, str]) -> set[int]:
+    """The item ids among the Flow's ``waiting`` questions (``{item_id: doc_id}``) a card shows by its [Q] mark."""
+    return _call(CARD_QUESTIONS, flow_id, waiting)
 
 
 def command_access_for_token(auth: dict) -> Optional[str]:

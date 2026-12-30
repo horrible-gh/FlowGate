@@ -4,7 +4,9 @@ import pytest
 from flowgate.infra.events.event_types import EventType
 from flowgate.workspace.document.workflow import process
 from flowgate.workspace.project.repository import groups, projects
-from testkit import seed
+from testkit import questions, seed
+from testkit.seed import flow_graph, question_attempts as attempts
+from testkit.seed.graph_test_cards import make_graph
 
 
 @pytest.fixture
@@ -20,6 +22,30 @@ def document(flow, admin_user):
 @pytest.fixture
 def outsider(store):
     return seed.users.create_user()
+
+
+@pytest.fixture
+def put_on_card(admin_user, store, storage_root):
+    """``put_on_card(flow, document)``: the Flow gets a run whose card ``work`` shows the document; returns its cards."""
+    def put(flow, document):
+        cards = make_graph(flow, admin_user, store)
+        attempts.shown(cards, "work", result=document)
+        return cards
+
+    return put
+
+
+@pytest.fixture
+def carded(put_on_card, flow, document):
+    """``document``, shown by a card of its Flow."""
+    put_on_card(flow, document)
+    return document
+
+
+def open_numbers(client, flow):
+    response = client.get(f"/api/v1/q?project_id={flow['project_id']}")
+    assert response.status_code == 200, response.json()
+    return [(item["doc_id"], item["seq"]) for item in response.json()["items"]]
 
 
 def ask(client, doc_id, *bodies):
@@ -233,11 +259,13 @@ def test_detail_by_path_of_a_missing_document_is_not_found(client, flow):
     assert response.status_code == 404
 
 
-def test_open_list_shows_unanswered_items_of_the_project(client, flow, document):
+def test_open_list_shows_unanswered_items_of_the_project(client, flow, document, put_on_card):
     asked = ask(client, document["doc_id"], "Which team signs off the rollout?")
     other_flow = seed.flows.create_flow(seed.projects.create_project(client.user))
     elsewhere = seed.documents.create_document(other_flow, client.user, type_code="T")
     ask(client, elsewhere["doc_id"], "Is the other project frozen this week?")
+    put_on_card(flow, document)
+    put_on_card(other_flow, elsewhere)
 
     response = client.get(f"/api/v1/q?project_id={flow['project_id']}")
 
@@ -249,11 +277,46 @@ def test_open_list_shows_unanswered_items_of_the_project(client, flow, document)
     assert client.get(f"/api/v1/q?project_id={flow['project_id']}").json()["items"] == []
 
 
-def test_open_list_gives_the_body_of_an_untitled_question_only(client, document):
+def test_open_list_leaves_out_a_question_until_a_card_shows_it(client, flow, document, admin_user, put_on_card):
+    summary = f"/api/v1/projects/{flow['project_id']}/dashboard/summary"
+    feed = f"/api/v1/projects/{flow['project_id']}/notifications"
+
+    def counted():
+        return (len(client.get(summary).json()["open_queries"]["items"]),
+                client.get(feed).json()["open_questions"]["total"])
+
+    ask(client, document["doc_id"], "Which folder keeps the logs?")
+    assert open_numbers(client, flow) == [] and counted() == (0, 0)          # a Flow without cards
+
+    other = seed.documents.create_document(flow, admin_user, type_code="T", title="On a card")
+    questions.ask(other, admin_user, "Which port serves metrics?")
+    cards = put_on_card(flow, other)
+    assert open_numbers(client, flow) == [(other["doc_id"], 1)] and counted() == (1, 1)
+
+    attempts.shown(cards, "next", instruction=document)
+    assert set(open_numbers(client, flow)) == {(document["doc_id"], 1), (other["doc_id"], 1)} and counted() == (2, 2)
+
+
+def test_open_list_shows_the_question_an_open_card_waits_for_wherever_it_hangs(client, flow, document, admin_user,
+                                                                               put_on_card):
+    other = seed.documents.create_document(flow, admin_user, type_code="T", title="On a card")
+    cards = put_on_card(flow, other)
+    attempts.opened(cards, "next", "att_1", ai_run_id="aiv_1")
+    flow_graph.ai_question(document["doc_id"], admin_user, "aiv_1")
+    questions.ask(document, admin_user, "Who reads this?")                   # no card waits for this one
+    assert open_numbers(client, flow) == []
+
+    cards.store._execute("UPDATE graph_node_runs SET status = 'open' WHERE run_id = ? AND node_key = ?",
+                         [cards.run_id, cards.keys["next"]])
+    assert open_numbers(client, flow) == [(document["doc_id"], 1)]
+
+
+def test_open_list_gives_the_body_of_an_untitled_question_only(client, document, put_on_card, flow):
     registered = client.post(f"/api/v1/q/{document['doc_id']}/questions", json={"questions": [
         {"body": "Which team signs off the rollout?"},
         {"title": "Target branch", "body": "Which branch should the release merge into?"}]})
     assert registered.status_code == 200, registered.json()
+    put_on_card(flow, document)
 
     response = client.get("/api/v1/q")
 
@@ -263,12 +326,15 @@ def test_open_list_gives_the_body_of_an_untitled_question_only(client, document)
         1: (None, "Which team signs off the rollout?"), 2: ("Target branch", None)}
 
 
-def test_open_list_without_a_project_covers_the_readable_projects_only(api_client, client, flow, document):
+def test_open_list_without_a_project_covers_the_readable_projects_only(api_client, client, flow, document,
+                                                                       put_on_card):
     hidden_project = seed.projects.create_project(client.user)
     hidden_flow = seed.flows.create_flow(hidden_project)
     hidden = seed.documents.create_document(hidden_flow, client.user, type_code="T")
     ask(client, document["doc_id"], "Which region hosts the backup?")
     ask(client, hidden["doc_id"], "Is the merger public yet?")
+    put_on_card(flow, document)
+    put_on_card(hidden_flow, hidden)
     reader = seed.users.create_user(project_roles=[{"project_id": flow["project_id"], "role_id": "role_viewer"}])
 
     readable = api_client(reader).get("/api/v1/q")
@@ -283,8 +349,8 @@ def test_open_list_without_a_project_covers_the_readable_projects_only(api_clien
     assert {item["doc_id"] for item in everything.json()["items"]} >= {document["doc_id"], hidden["doc_id"]}
 
 
-def test_open_list_without_a_project_is_empty_for_a_person_without_any_role(api_client, client, outsider, document):
-    ask(client, document["doc_id"], "Who approves the budget?")
+def test_open_list_without_a_project_is_empty_for_a_person_without_any_role(api_client, outsider, carded, admin_user):
+    questions.ask(carded, admin_user, "Who approves the budget?")
 
     response = api_client(outsider).get("/api/v1/q")
 
