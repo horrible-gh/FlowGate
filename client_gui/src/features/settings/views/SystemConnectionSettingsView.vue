@@ -72,7 +72,7 @@
                 <div class="fgs-row-label">
                   <strong><span class="conn-step">1</span>{{ t('gui.settings.connection.help.file') }}</strong>
                   <small v-if="helpFile" data-testid="help-file-name">{{ helpFile }}</small>
-                  <small v-if="downloadProblem" class="fgs-error" role="alert" data-testid="help-download-problem">{{ t(`gui.settings.connection.help.${downloadProblem}`) }}</small>
+                  <small v-if="downloadProblem" class="fgs-error" role="alert" data-testid="help-download-problem">{{ t(`gui.settings.connection.help.${downloadProblem}`) }}<template v-if="downloadReason">: {{ downloadReason }}</template></small>
                 </div>
                 <div class="fgs-row-ctrl">
                   <Button class="conn-act" size="sm" :loading="downloading" data-testid="help-download" @click="downloadHelp">{{ t('gui.settings.connection.help.download') }}</Button>
@@ -194,7 +194,8 @@ const helpUrl = computed(() => String(items.value.help_url?.value ?? ''))
 const savingHelpUrl = ref(false)
 const helpFile = ref('')
 const downloading = ref(false)
-const downloadProblem = ref<'' | 'not_built' | 'download_failed'>('')
+const downloadProblem = ref<'' | 'building' | 'not_built' | 'download_failed'>('')
+const downloadReason = ref('')
 
 /** Unlike the AI address, a sub path is fine here (https://example.com/help/). */
 function isWebAddress(text: string): boolean {
@@ -230,8 +231,10 @@ watch(helpOutside, async (outside) => {
 async function downloadHelp() {
   downloading.value = true
   downloadProblem.value = ''
-  const result = await downloadHelpFile(helpFile.value || 'flowgate-help.zip')
-  if (result !== 'saved') downloadProblem.value = result === 'not_built' ? 'not_built' : 'download_failed'
+  downloadReason.value = ''
+  const { result, reason } = await downloadHelpFile(helpFile.value || 'flowgate-help.zip')
+  if (result !== 'saved') downloadProblem.value = result === 'failed' ? 'download_failed' : result
+  downloadReason.value = reason
   downloading.value = false
 }
 

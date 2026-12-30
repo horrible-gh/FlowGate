@@ -217,6 +217,7 @@ export default {
       external: '外部アドレス',
       file: 'ヘルプファイル',
       download: 'ダウンロード',
+      building: 'ヘルプファイルを作成中です。少し待ってからもう一度押してください',
       not_built: 'このサーバーにヘルプファイルがありません',
       download_failed: 'ダウンロードできませんでした',
       unzip: 'Web サーバーに展開',
