@@ -71,12 +71,24 @@ from flowgate.workspace.document.attachments.requests.views import (  # noqa: F4
     _BOMS, _conflict, _image_type, _previewable, ai_result, chat_groups, content, get_row, list_for_chat,
     list_for_node, pending_counts, preview, public, readable_row,
 )
+from flowgate.workspace.document.core.roots.live import conversion_mark
 
 _sweep_lock = threading.Lock()
 
 
 # Seam for tests: the real resolver reads the Canvas projection.
 card_resolver: Callable[[str, str], TargetView] = _project_card
+
+
+def flow_document(docs: list) -> Optional[dict]:
+    """The document of a Flow its attachments are filed on: the first current root, else the first document.
+
+    A root an R↔B conversion handed over is history and is never chosen; None when nothing else is left.
+    """
+    from flowgate.workspace.document.repository import documents as db_documents
+
+    roots = db_documents.current_roots(docs)
+    return roots[0] if roots else next((doc for doc in docs if conversion_mark(doc, "converted_to") is None), None)
 
 
 def resolve_card(flow_id: str, node_key: str) -> TargetView:
@@ -89,7 +101,7 @@ def resolve_card(flow_id: str, node_key: str) -> TargetView:
         docs = get_store()._fetch_all(
             "SELECT * FROM documents WHERE group_id = ? AND project_id = ? ORDER BY seq, doc_id",
             [flow_id, group["project_id"]])
-        doc = next((d for d in docs if d.get("type_code") in ("B", "R")), docs[0] if docs else None)
+        doc = flow_document(docs)
         if not doc:
             raise RequestError(409, "attachment_target_document_missing", "The Flow has no document yet")
         return TargetView(flow_id, "__flow__", True, doc["doc_id"], group.get("title") or flow_id)

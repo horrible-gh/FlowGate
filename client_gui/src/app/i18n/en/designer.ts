@@ -98,6 +98,8 @@ export default {
       },
     },
     card_menu: {
+      switch_to_bug: 'Switch to Bug',
+      switch_to_requirement: 'Switch to Requirement',
       hold_set: 'Set Hold',
       hold_release: 'Release Hold',
       time_machine: 'Rewind from here (Graph Time Machine)',
@@ -183,6 +185,7 @@ export default {
     subflow: {
       new_title: 'New subflow',
       open: 'Open',
+      back_to_main: 'Back to main',
       rename: 'Rename subflow',
       remove: 'Remove',
       remove_cards: 'Also deletes the cards inside: {count}',

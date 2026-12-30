@@ -4,9 +4,12 @@
 them to commit what the call edited. ``chat_mode`` is the mode the token works in now:
 
 * empty -- as issued;
-* ``edit_once`` -- the call that took the user's edit-once: it edits, and its end is the end of the edit-once;
+* ``edit_once`` -- a call of the user's edit-once: it edits. The edit-once ends with it, or, when it ran cards, with
+  the work the calls made when those cards stop still do;
 * ``read_only`` / ``execute`` -- narrowed while the call went on (the user pressed a narrower mode, cancelled it, or it
-  ended): the call may do no more than that mode from then on. A token is never widened again.
+  ended): the call may do no more than that mode from then on. A token is never widened again;
+* ``edit_once_held`` -- a copied mention of an edit-once that a card took back to reading when it took the Flow. It
+  reads like ``read_only``; the name tells that the user ended nothing, so the work of the cards it ran still goes on.
 
 Every gate asks here through the tool registry (``kind_for_token`` / ``command_access_for_token``).
 """
@@ -22,7 +25,9 @@ MODE_CHANGED_EVENT = "chat_source_mode_changed"
 
 READ_ONLY = "read_only"
 EXECUTE = "execute"
+EDIT = "edit"
 EDIT_ONCE = "edit_once"
+EDIT_ONCE_HELD = "edit_once_held"
 
 
 def announce(user_id: str, project_id: str, group_id: str) -> None:
@@ -37,10 +42,17 @@ def announce(user_id: str, project_id: str, group_id: str) -> None:
         send()
 
 
+def mode_of(token: dict) -> str:
+    """The mode a screen shows for the call that works with this token: what the gates let it do now."""
+    if source_access(token) == "read_write":
+        return EDIT_ONCE if token.get("chat_mode") == EDIT_ONCE else EDIT
+    return EXECUTE if command_access(token) == EXECUTE else READ_ONLY
+
+
 def source_access(token: dict) -> Optional[str]:
     """The source access the token has now: its issued one, ``read`` once it was narrowed."""
     issued = token.get("source_access")
-    if issued == "read_write" and token.get("chat_mode") in (READ_ONLY, EXECUTE):
+    if issued == "read_write" and token.get("chat_mode") in (READ_ONLY, EXECUTE, EDIT_ONCE_HELD):
         return "read"
     return issued
 
@@ -48,7 +60,7 @@ def source_access(token: dict) -> Optional[str]:
 def command_access(token: dict) -> Optional[str]:
     """``execute`` for a token that reads and may run commands now, else None (an editing token has its own access)."""
     mode = token.get("chat_mode")
-    if mode == READ_ONLY or source_access(token) != "read":
+    if mode in (READ_ONLY, EDIT_ONCE_HELD) or source_access(token) != "read":
         return None
     if mode == EXECUTE or token.get("command_access") == EXECUTE:
         return EXECUTE

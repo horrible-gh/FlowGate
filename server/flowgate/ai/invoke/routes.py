@@ -172,13 +172,6 @@ def get_ai_invoke_providers(project: str, request: Request):
         return JSONResponse(status_code=403, content={"code": "permission_denied",
                                                       "message": "project.document.read required"})
     effective = ai_invoke_service.list_runtime_providers(project, user_id)
-    from flowgate.infra.db.connection import get_store
-    from flowgate.workspace.conversation.media.image import provider_accepts_images
-    for provider in effective.get("providers", []):
-        row = get_store()._fetch_one(
-            "SELECT exec_type, kind, exec_location FROM ai_providers WHERE provider_id = ?",
-            [provider["id"]])
-        provider["accepts_images"] = provider_accepts_images(row or {})
     return JSONResponse(status_code=200, content=effective)
 
 

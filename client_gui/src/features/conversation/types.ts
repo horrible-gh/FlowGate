@@ -592,8 +592,6 @@ export type CommandDecision = 'approve' | 'reject'
 export interface ChatProvider {
   id: string
   name: string
-  /** false = this AI is never given message images; absent = the server did not say. */
-  acceptsImages?: boolean
   /** 'user' = one of my own AI, 'system' = a system AI; absent = the server did not say (shown as a system AI). */
   owner?: 'system' | 'user'
 }
@@ -639,6 +637,10 @@ export interface ChatSettings {
   checkpointMaxTurns?: number
   contextTurns: number
   sourceAccessMode: SourceAccessMode
+  /** The mode pressed that waits for the running AI call to end (absent: none waits). It locks nothing. */
+  sourceAccessNextMode?: SourceAccessMode
+  /** The answer's mode is read only because a card holds the Flow: it widens again once the card is done. */
+  sourceAccessHeldByCard?: boolean
   sourceAccessScope: ConversationScope | null
   contextTurnsPresets: number[]
   contextTurnsMin: number

@@ -107,6 +107,7 @@
           @node-cancel="(nodeId, attemptId) => activeTab && center.cancelGateNode(activeTab.flowId, nodeId, attemptId)"
           @node-conflict="onNodeConflict(activeTab.flowId, $event)"
           @open-subflow="center.openCanvas(activeTab.flowId, $event)"
+          @open-main="center.openCanvas(activeTab.flowId, null, subflow?.key)"
           :card-menu="cardMenuOf"
           :holds="holds"
           :discards="discards"

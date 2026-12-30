@@ -65,6 +65,18 @@ def signing_key_in_use(startup_file, monkeypatch):
     monkeypatch.setattr(startup_service, "_signing_key_used", lambda: True)
 
 
+# ── help site: the build is looked for in the test's folder ──────────────────
+
+@pytest.fixture
+def help_dist(tmp_path, monkeypatch):
+    """Where the server looks for the built help site (``manual/dist``). The folder does not exist yet."""
+    from flowgate.account.settings.system import help_site
+
+    dist = tmp_path / "manual_dist"
+    monkeypatch.setattr(help_site, "DIST_DIR", dist)
+    return dist
+
+
 # ── policy assistant: the AI call is a stand-in ──────────────────────────────
 
 GOOD_REPLY = {

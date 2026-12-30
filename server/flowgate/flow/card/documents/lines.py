@@ -30,6 +30,9 @@ removed only through the existing v0.1 services (``document_access``).
 - A card whose kind the save does not change keeps its lines. The R↔B conversion of a root a card
   holds moves its line to the new id and kind, so the card keeps showing, owning and — when removed
   while still a draft — deleting it.
+- The start card of a confirmed Flow holds the document the Flow is bound to, whatever kind the draft or the
+  revisions give the card (a conversion changes the document, never the definition): no save releases that line,
+  and none adds another root document next to it.
 - A run result bound to a node takes the line of its type: the empty draft it replaces is
   superseded by the result, so the line, the Canvas and the supersede chain agree.
 - Historical AI delegation lines and settings remain readable. New delegation lines are never
@@ -89,10 +92,12 @@ def sync_draft(group: dict, user_id: Optional[str], nodes: list[dict], removed_k
         wanted = {cs.slot_signature(s) for s in _slots(flow_id, node)}
         _dispose(flow_id, _released(flow_id, node["node_key"], by_node.get(node["node_key"], []), wanted), user_id)
     by_node = _rows_by_node(flow_id)            # every release is done before any line is filled
+    bound = repository.bound_root(flow_id)
     for node in nodes:
         spec = _slots(flow_id, node)
         wanted = {cs.slot_signature(s) for s in spec}
-        made = {r["slot"]: r["doc_id"] for r in by_node.get(node["node_key"], []) if _signature(r) in wanted}
+        made = {r["slot"]: r["doc_id"] for r in by_node.get(node["node_key"], [])
+                if _signature(r) in wanted or _is_bound_root(r, bound)}
         for ordinal, slot in enumerate(spec):
             if slot.slot in made:
                 continue
@@ -130,15 +135,22 @@ def _rows_by_node(flow_id: str) -> dict[str, list[dict]]:
     return by_node
 
 
+def _is_bound_root(row: dict, bound: Optional[tuple]) -> bool:
+    """The line is the start card's and holds the document the confirmed Flow is bound to (``repository.bound_root``)."""
+    return row["slot"] == cs.REQUIREMENT and (row["node_key"], row["doc_id"]) == bound
+
+
 def _released(flow_id: str, node_key: str, rows: list[dict], wanted: set) -> list[dict]:
-    """The node's lines the draft no longer uses and no confirmed revision of the node shows."""
+    """The node's lines the draft no longer uses and no confirmed revision of the node shows, without the line of the
+    root the Flow is bound to."""
     stale = [r for r in rows if _signature(r) not in wanted and r["slot"] != cs.DELEGATION
              and not ((cs.SCENARIO, "TS") in wanted and _signature(r) == (cs.INSTRUCTION, "TS"))]
     if not stale:
         return []
     kept = {cs.slot_signature(s) for node_type, doc_type in repository.revision_kinds(flow_id, node_key)
             for s in cs.card_slots(node_type, doc_type, ai_delegation=True)}
-    return [r for r in stale if _signature(r) not in kept]
+    bound = repository.bound_root(flow_id)
+    return [r for r in stale if _signature(r) not in kept and not _is_bound_root(r, bound)]
 
 
 def instruction_omitted(flow_id: str, node_key: str, slot: str, doc_type: str) -> bool:

@@ -203,7 +203,8 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       kind: node.kind,
       title: node.title,
       state: node.state,
-      docType: node.docType,
+      // shown type; the definition below keeps the stored one, which a draft save sends back.
+      docType: node.displayDocType ?? node.docType,
       x: node.position.x,
       y: node.position.y,
       positionSource: node.position.source,

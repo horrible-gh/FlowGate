@@ -120,6 +120,39 @@ describe('the open panel hears that the mode changed', () => {
     expect(pressed()).toEqual([true, false, false, false])
   })
 
+  it('shows the eye while cards run and edit again once they stop, without a reload', async () => {
+    const { data, hub, pressed } = await mountShowing('edit')
+    for (const [mode, on] of [['read_only', 0], ['edit', 3]] as const) {
+      data.settings.sourceAccessMode = mode
+      hub.emit({ type: SOURCE_MODE_EVENT, groupId: PANEL_FLOW })
+      await settle()
+      expect(pressed().indexOf(true)).toBe(on)
+    }
+  })
+
+  it('shows … on a wider mode pressed during an answer, locks nothing, and turns it on when the answer ends', async () => {
+    const { data, find, hub, pressed, once, calls } = await mountShowing('read_only')
+    const buttons = () => find('conv-source-mode').findAll('button')
+    const waits = () => buttons().map((button) => button.text() === '…')
+    once('saveChatSettings', async (_patch: unknown, scope?: ConversationScope) => {
+      data.settings.sourceAccessNextMode = 'edit'
+      return { ...data.settings, sourceAccessScope: scope ?? null }
+    })
+    await buttons()[3]!.trigger('click')
+    await settle()
+    expect(callsOf(calls, 'saveChatSettings').at(-1)?.[0]).toEqual({ source_access_mode: 'edit' })
+    expect(pressed()).toEqual([true, false, false, false])
+    expect(waits()).toEqual([false, false, false, true])
+    expect(buttons().every((button) => button.attributes('disabled') === undefined)).toBe(true)
+
+    data.settings.sourceAccessMode = 'edit'
+    data.settings.sourceAccessNextMode = undefined
+    hub.emit({ type: SOURCE_MODE_EVENT, groupId: PANEL_FLOW })
+    await settle()
+    expect(pressed()).toEqual([false, false, false, true])
+    expect(waits()).toEqual([false, false, false, false])
+  })
+
   it('reads the mode again when the stream reconnects', async () => {
     const { data, hub, pressed } = await mountShowing('edit')
     data.settings.sourceAccessMode = 'read_only'

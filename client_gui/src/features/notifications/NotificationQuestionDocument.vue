@@ -22,7 +22,7 @@
           <option value="">{{ t(k('ai_provider_none')) }}</option>
           <option v-for="provider in providers" :key="provider.id" :value="provider.id">{{ provider.name }}</option>
         </select>
-        <button type="button" class="question-ai-request" :disabled="!availability.ai_request.enabled || !validPick || requesting !== null" @click="requestAi(itemOf(row.seq)!.id, picked)">{{ t(k('ai_request')) }}</button>
+        <button type="button" class="question-ai-request" :disabled="!canAnswer(itemOf(row.seq)!, true) || !validPick || requesting !== null" @click="requestAi(itemOf(row.seq)!.id, picked)">{{ t(k('ai_request')) }}</button>
         <p v-if="aiFailure?.itemId === itemOf(row.seq)!.id" class="question-ai-failure" role="alert">{{ t(k(aiFailure.key)) }}</p>
       </div>
     </template>
@@ -52,15 +52,19 @@ import { useQna } from '@/features/qna/useQna'
 import { openQnaWindow } from '@/features/qna/useQnaWindows'
 import { installQnaMessages } from '@/features/qna/messages'
 import { relativeNotificationTime } from './notificationAiModel'
+import { useFlowActivityPoll, useReadRetry, type ReadOutcome } from './questionReads'
 import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
-const props = defineProps<{ target: QnaTarget & { readonly docType: string | null }; rows: QaOpenItem[]; flowName: string; projectName: string; refreshKey: number; openProjectId: string | null }>()
+const props = defineProps<{ target: QnaTarget & { readonly docType: string | null }; rows: QaOpenItem[]; flowName: string; projectName: string; refreshKey: number; revision?: number; openProjectId: string | null }>()
 const emit = defineEmits<{ 'flow-opened': [] }>()
-// Only the open project's events are heard: a question of another project is read again with each poll (`refreshKey`).
+// The document is read when its row appears and then only when something changed: its questions in the list (`revision`), the
+// person's refresh (`refreshKey`), or an event about it. Only the open project's events are heard.
 const listen = () => props.target.projectId === props.openProjectId
 const body = useInspectorResource({ target: () => props.target, read: documentContentRead, events: ['document_explorer_refresh'], listen })
 const metadata = useInspectorResource({ target: () => props.target, read: documentRead, events: ['document_explorer_refresh'], listen })
+// A body whose last read failed is not confirmed until a read succeeds, also while it is read again.
+const hasBody = computed(() => body.error.value === null && body.data.value?.missing === false && !!body.data.value.content.trim())
 const documentTitle = computed(() => metadata.status.value === 'error' ? props.target.docId ?? '' : metadata.data.value?.title || props.target.docId || '')
-const target = computed(() => ({ ...props.target, title: documentTitle.value, cardDocuments: [{ slot: 'notification', docId: props.target.docId, docType: props.target.docType, author: null, title: documentTitle.value, status: null, docReviewStatus: null, hasBody: body.status.value !== 'error' && body.data.value?.missing === false && !!body.data.value.content.trim(), bodyState: body.data.value?.reason ?? null }] }))
+const target = computed(() => ({ ...props.target, title: documentTitle.value, cardDocuments: [{ slot: 'notification', docId: props.target.docId, docType: props.target.docType, author: null, title: documentTitle.value, status: null, docReviewStatus: null, hasBody: hasBody.value, bodyState: body.data.value?.reason ?? null }] }))
 const { t, te, locale } = useI18n()
 installQnaMessages(useI18n({ useScope: 'global' }))
 const n = (key: string) => `gui.designer.top.notifications.${key}`
@@ -70,13 +74,34 @@ const ACTION_ICONS: readonly LineIconName[] = ['external', 'pencil', 'bot']
 type RowState = 'waiting' | 'running' | 'done'
 const STATE_ICONS: Record<RowState, LineIconName> = { waiting: 'help-circle', running: 'loader', done: 'check-circle' }
 const STATE_TONES: Record<RowState, string> = { waiting: 'is-wait', running: 'is-run', done: 'is-ok' }
-const { items, availability, providers, defaultProviderId, requesting, awaiting, aiFailure, requestAi, errorKey, reload } = useQna(() => target.value, { listen })
+const { items, availability, providers, defaultProviderId, requesting, awaiting, aiFailure, requestAi, errorKey, reload, reads, aiRunning, followActivity } = useQna(() => target.value, { listen })
 const expanded = ref<number | null>(null), picked = ref('')
 const validPick = computed(() => providers.value.some(p => p.id === picked.value))
 watch([providers, defaultProviderId], () => { if (!validPick.value) picked.value = defaultProviderId.value ?? providers.value[0]?.id ?? '' }, { immediate: true })
-watch(() => props.refreshKey, () => { void body.reload(); void metadata.reload(); void reload() })
+watch([() => props.refreshKey, () => props.revision], () => { void body.reload(); void metadata.reload(); void reload() })
+// Each failed read is repeated on its own. A body that is not written yet counts as one, so the row opens once it is.
+function outcomeOf(read: Pick<typeof body, 'status'>, complete = true): ReadOutcome {
+  if (read.status.value === 'error') return 'failed'
+  if (read.status.value !== 'ready') return 'reading'
+  return complete ? 'settled' : 'failed'
+}
+useReadRetry(() => outcomeOf(body, hasBody.value), () => { void body.reload() })
+useReadRetry(() => outcomeOf(reads.questions), () => { void reads.questions.reload() })
+// The title and the check that the document is current are one address: tried again together, they are one request.
+const recordReads = [metadata, reads.document]
+useReadRetry(() => {
+  const outcomes = recordReads.map((read) => outcomeOf(read))
+  return outcomes.includes('reading') ? 'reading' : outcomes.includes('failed') ? 'failed' : 'settled'
+}, () => { for (const read of recordReads.filter((record) => outcomeOf(record) === 'failed')) void read.reload() })
+// The end of an AI run is an event, which is not heard for a project that is not open: what waits for it is polled. A wait
+// that was not heard from its start is polled to its end, as the end may have come just before the project was opened.
+const waitingForAi = computed(() => aiRunning.value || awaiting.value.size > 0)
+const unheardWait = ref(false)
+watch([waitingForAi, listen], ([waiting, heard]) => { unheardWait.value = waiting && (unheardWait.value || !heard) }, { immediate: true, flush: 'sync' })
+useFlowActivityPoll(props.target.flowId, () => unheardWait.value || reads.activity.error.value !== null, followActivity)
 const itemOf = (seq: number) => items.value?.find(item => item.seq === seq)
-function canAnswer(item: QnaItemView, ai: boolean) { const a = ai ? availability.value.ai_request : availability.value.answer; return item.answerable && a.visible && a.enabled }
+// A document whose last read failed is not confirmed current until a read succeeds, also while it is read again.
+function canAnswer(item: QnaItemView, ai: boolean) { const a = ai ? availability.value.ai_request : availability.value.answer; return item.answerable && a.visible && a.enabled && reads.document.error.value === null }
 function stateOf(item: QnaItemView): RowState { return item.state === 'answered' ? 'done' : awaiting.value.has(item.id) ? 'running' : 'waiting' }
 function stateLabel(item: QnaItemView) { return t(n(`question_${stateOf(item)}`)) }
 function typeLabel(code: string) { const key = `gui.document_window.types.${code?.toUpperCase()}`; return te(key) ? t(key) : t('gui.document_window.types.other') }

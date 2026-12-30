@@ -307,7 +307,7 @@ export default {
         read_only: 'AI가 소스를 읽기만 합니다. 명령은 실행하지 않습니다',
         execute: 'AI가 테스트·빌드 등 명령을 실행할 수 있습니다. 소스와 문서는 수정하지 않습니다',
         edit: 'AI가 소스를 수정할 수 있습니다',
-        edit_once: '이번 답 한 번만 소스를 수정할 수 있습니다',
+        edit_once: '이번 답과 이 답에서 돌린 카드의 일이 끝날 때까지만 소스를 수정할 수 있습니다',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',
@@ -342,7 +342,6 @@ export default {
       notice: {
         limit: '메시지당 5장까지 붙일 수 있습니다',
         not_image: '이미지 파일만 붙일 수 있습니다',
-        ai_unsupported: '이 AI는 이미지를 받지 못해 이미지만 보낼 수 없습니다',
         unsupported: 'PNG·JPEG·GIF·WebP 이미지만 붙일 수 있습니다',
         too_large: '이미지가 5MB를 넘습니다',
         unreadable: '이미지를 읽을 수 없습니다',

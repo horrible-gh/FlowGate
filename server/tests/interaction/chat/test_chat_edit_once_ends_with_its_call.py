@@ -12,6 +12,7 @@ from flowgate.ai.invoke.repository import group_ai_leases
 from flowgate.ai.source.tools import registry as tool_registry
 from flowgate.infra.db.connection import now_iso
 from flowgate.interaction.chat.repository import user_chat_source_access
+from flowgate.interaction.chat.runtime import shown_mode
 from testkit import seed
 from testkit.seed import flow_card
 
@@ -33,12 +34,12 @@ def admitted(flow, chat, user):
     assert group_ai_leases.activate(flow["group_id"], RUN_ID, issued["token_id"], "chat", user["user_id"], 60)
     assert user_chat_source_access.commit(
         user["user_id"], flow["project_id"], flow["group_id"], issued["token_id"], now_iso()) == "COMMITTED"
-    assert shown(flow, user) == "edit_once" and may(issued["token_id"]) == "read_write"
+    assert shown(flow, chat, user) == "edit_once" and may(issued["token_id"]) == "read_write"
     return issued["token_id"]
 
 
-def shown(flow, user):
-    return user_chat_source_access.shown_source_access_mode(user["user_id"], flow["project_id"], flow["group_id"])
+def shown(flow, chat, user):
+    return shown_mode.shown(user["user_id"], flow["project_id"], flow["group_id"], chat["doc_id"]).mode
 
 
 def may(token_id):
@@ -56,12 +57,12 @@ def test_a_restart_ends_the_edit_once(flow, chat, admin_user, cancelled):
     token_id = admitted(flow, chat, admin_user)
     if cancelled:
         token_service.end_chat_run(lease_row(RUN_ID))
-        assert (shown(flow, admin_user), may(token_id)) == ("read_only", "read")
+        assert (shown(flow, chat, admin_user), may(token_id)) == ("read_only", "read")
 
     assert admission_recovery.startup_recover_leases() == 1
 
     assert lease_row(RUN_ID) is None
-    assert (shown(flow, admin_user), may(token_id)) == ("read_only", None)
+    assert (shown(flow, chat, admin_user), may(token_id)) == ("read_only", None)
 
 
 def test_a_manual_release_ends_the_edit_once(flow, chat, admin_user):
@@ -69,7 +70,7 @@ def test_a_manual_release_ends_the_edit_once(flow, chat, admin_user):
 
     assert admission_recovery.force_release_group_lease(flow["group_id"])["released"] is True
 
-    assert (shown(flow, admin_user), may(token_id)) == ("read_only", "read")
+    assert (shown(flow, chat, admin_user), may(token_id)) == ("read_only", "read")
 
 
 def test_a_mode_saved_during_the_call_outlives_its_end(flow, chat, admin_user):
@@ -78,7 +79,7 @@ def test_a_mode_saved_during_the_call_outlives_its_end(flow, chat, admin_user):
 
     token_service.end_chat_run({"token_id": token_id})
 
-    assert (shown(flow, admin_user), may(token_id)) == ("execute", "read")
+    assert (shown(flow, chat, admin_user), may(token_id)) == ("execute", "read")
 
 
 def test_the_end_of_a_run_of_another_kind_leaves_its_token_as_it_is(flow, chat, admin_user):

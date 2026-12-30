@@ -119,7 +119,8 @@ def list_open_items(
     rows to readable projects: an SQL condition on ``d.project_id``
     (``rbac.access.member_permission_clause``) with its parameters.
     Each row: {doc_id, seq, title, type_code} plus the document's project and Flow
-    (project_id, project_name, group_id, group_title). type_code is the host document's
+    (project_id, project_name, group_id, group_title) and who asked (asker_kind,
+    asker_ai_run_id). type_code is the host document's
     type (so the dashboard can open the real document, not a Q-tree viewer).
 
     Exclusions mirror the dashboard's terminal-group definition
@@ -127,10 +128,12 @@ def list_open_items(
     when its GROUP has completed its workflow — i.e. the group's root R/B document
     reached doc_review_status='wf_done', or the group carries a DC discard record —
     or when the group is manually closed (status CLOSED/DISCARDED, closed_at set,
-    or deleted_at set). Keying the wf_done exclusion off the group root rather than
+    or deleted_at set) or archived, itself or with the module it is in (it comes back
+    when that is restored). Keying the wf_done exclusion off the group root rather than
     the individual host document is what suppresses questions that live on a
     non-root child doc (e.g. a T/N whose review is merely 'approved') inside an
-    already-completed group.
+    already-completed group. A root a later root of the other kind (R/B) took over is history
+    and completes nothing.
     """
     clause, params = access
     store = get_store()

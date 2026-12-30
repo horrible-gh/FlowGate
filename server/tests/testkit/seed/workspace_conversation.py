@@ -49,15 +49,18 @@ def chat_token(conversation: dict, user: dict, *, provider_id: str | None = None
 
 
 def add_ai_turn(conversation: dict, user: dict, body: str, *, provider_id: str | None = None,
-                display_name: str | None = None) -> dict:
-    """Append a turn written by an AI worker: issues a chat token and uses it once, like a real reply."""
+                display_name: str | None = None, based_on_seq: int | None = None) -> dict:
+    """Append a turn written by an AI worker: issues a chat token and uses it once, like a real reply.
+
+    ``based_on_seq`` is the last message the AI had read (default: what the append service takes without one)."""
     from flowgate.account.identity.tokens import service
     from flowgate.workspace.conversation.turns import turn
 
     issued = chat_token(conversation, user, provider_id=provider_id)
     record = service.verify(issued["raw_token"])
     return turn.append_turn(doc_id=conversation["doc_id"], actor={"kind": "worker", "token": record},
-                            body_raw=body, idempotency_key=issued["token_id"], display_name_hint=display_name)
+                            body_raw=body, idempotency_key=issued["token_id"], display_name_hint=display_name,
+                            based_on_seq=based_on_seq)
 
 
 def edit_chat_token(conversation: dict, user: dict) -> dict:

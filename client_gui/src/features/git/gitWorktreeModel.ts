@@ -19,8 +19,10 @@ import type {
 import type { WorktreeFilter, WorktreeFolderMode, WorktreeSectionView } from './worktreeList'
 import type { WorktreeButton, WorktreeReason } from './worktreeReasons'
 
-/** The server's normalized commit subject maximum (COMMIT_SUBJECT_MAX); the server decides. */
+/** The server's normalized commit subject maximum (COMMIT_SUBJECT_MAX) in characters, not UTF-16 units; the server decides. */
 export const WORKTREE_MESSAGE_MAX = 200
+/** An AI draft in my commit message style: a subject, a blank line and a body (the server's limits). */
+export const WORKTREE_STYLED_MESSAGE_MAX = WORKTREE_MESSAGE_MAX + 2 + 5000
 
 /**
  * server events after which the worktree area reads again (refresh:
@@ -57,6 +59,8 @@ export interface WorktreeSuggestion {
   // The staged snapshot the draft was made from.
   indexToken: string | null
   inputTruncated: boolean
+  // Written in my commit message style: it may have several lines, and they are kept.
+  styled?: true
 }
 
 export interface WorktreeState {
@@ -139,6 +143,8 @@ export interface WorktreeCommitSnapshot {
   count: number
   indexToken: string | null
   message: string
+  // The message is an AI draft in my commit message style.
+  styled?: true
   ticket: WorktreeTicket
 }
 

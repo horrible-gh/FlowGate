@@ -71,3 +71,8 @@ def begin(client, project: dict, flow: dict, user: dict, git_remote, alias: str,
     else:
         rewinds.chat_commit(line.folder, {SHARED: latest})
     return card
+
+
+def rest(alias: str) -> dict:
+    """What the source holds beside the shared file once the card's work is in it."""
+    return {**A, **TWO, **THREE} if alias == "chat" else {"one.txt": "one\n"}

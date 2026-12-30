@@ -13,6 +13,7 @@ GET                   /api/v1/jobs/{job_id}/status
 from __future__ import annotations
 
 import os
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -466,8 +467,7 @@ def get_settings(
     project_id: str,
     user=Depends(require_permission("project.settings.read", "project_id")),
 ):
-    row = get_project_settings(project_id)
-    return row or {}
+    return get_project_settings(project_id)
 
 
 @router.get("/projects/{project_id}/storage-root")
@@ -488,6 +488,9 @@ class ProjectSettingsPatch(BaseModel):
     storage_root_override: str | None = None
     source_mode_override: str | None = None
     tr_self_check_enabled: bool | None = None
+    # Judged by the service (commit_message.check), which answers every bad value with the same 422.
+    commit_message_mode: Any = None
+    commit_message_style: Any = None
 
 
 class GlobalSourceModeBody(BaseModel):

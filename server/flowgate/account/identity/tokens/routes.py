@@ -482,9 +482,9 @@ def _issue_token(
             # token, so the mention's CRUD section matches the real grant.
             source_access=result.get("source_access"),
             command_access=result.get("command_access"),
-            one_shot_claimed=result.get("one_shot_claimed", False),
+            one_shot_claimed=bool(result.get("one_shot_claimed") or result.get("edit_once_carried")),
             locale=req_locale,
-            client_source_access_mode=body.client_source_access_mode,
+            client_source_access_mode=result.get("client_source_access_mode"),
         )
         # mention-build failure/empty always revokes the just-minted CH
         # token; a one-shot claim that won additionally has to commit before the token

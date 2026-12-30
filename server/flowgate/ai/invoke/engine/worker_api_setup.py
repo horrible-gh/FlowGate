@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from flowgate.ai.prompt import terminal_prompt
 from flowgate.ai.source.tools import api_server as api_server_tools
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.ai.invoke.engine.worker_tools import (
-    chat_command_service, _chat_tool_definitions, _conflict_turn_budget, _registration_error_summary,
+    chat_command_service, _chat_reply_tool, _chat_tool_definitions, _conflict_turn_budget, _registration_error_summary,
 )
 from flowgate.account.settings.ai import service as ai_settings_service
 from flowgate.infra.crypto.api_key import ApiKeyCryptoError
@@ -19,7 +19,7 @@ from flowgate.ai.invoke.engine.providers import (
 )
 from flowgate.ai.invoke.engine.provenance import effective_action_scope
 from flowgate.ai.invoke.engine.runtime import (
-    API_CONFLICT_SOURCE_CALLS_PER_TURN, _CHAT_TOOL_DESC, _CHAT_TOOL_NAME, _CHAT_TOOL_SCHEMA,
+    API_CONFLICT_SOURCE_CALLS_PER_TURN,
     _RESOLVE_TOOL_DESC, _RESOLVE_TOOL_NAME, _RESOLVE_TOOL_SCHEMA, _svc, logger,
 )
 from flowgate.ai.invoke.engine.worker_register import _run_register_context
@@ -69,6 +69,8 @@ class LoopState:
     # The pasted text pieces and searches the model already got, and the turns they were given on top of ``max_turns``.
     text_answers: set = field(default_factory=set)
     text_turns: int = 0
+    # The images in the conversation of a chat (``image_delivery.RequestImages``); None for any other run.
+    images: Optional[Any] = None
 
 
 @dataclass
@@ -190,16 +192,13 @@ def prepare_loop(
         # The history/help reads of _chat_tool_definitions stay; the port's tools replace
         # its in-module run_command, and the reply tool closes the list.
         chat_tool_specs = [
-            spec for spec in _chat_tool_definitions()
+            spec for spec in _chat_tool_definitions(run)
             if not spec.get("completion") and spec["name"] != chat_command_service.TOOL_NAME
             and spec["name"] not in chat_tool_handlers
         ] + [
             {"name": tool["name"], "description": tool["description"], "schema": tool["schema"]}
             for tool in chat_tools if tool.get("prompt_visible", True)
-        ] + [{
-            "name": _CHAT_TOOL_NAME, "description": _CHAT_TOOL_DESC,
-            "schema": _CHAT_TOOL_SCHEMA, "completion": True,
-        }]
+        ] + [_chat_reply_tool(run)]
 
     def loop_remaining() -> float:
         # A chat tool (run_command) may wait for the user and run a command for longer
@@ -281,10 +280,21 @@ def prepare_loop(
         conversation, locale=run.get("continuation_locale") or run.get("locale"),
         fallback_kind=effective_action_scope(run),
     )
+    images = None
     if is_chat:
         # last of all, at the end of everything the model is sent: nothing settles the text again after it
         conversation[-1]["content"] = ai_run_ports.chat_edge_prompt(
             conversation[-1]["content"], run, terminal_spec.get("locale"))
+        # From here on the content of the message may be a list: images first, then this same text.
+        from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
+        remote = provider_remote_api.is_remote_api(provider)
+        images = message_image_delivery.RequestImages(
+            run, provider, run["doc_ref"],
+            (run.get("message_image_context") or {}).get("locale") or terminal_spec.get("locale"),
+            max_bytes=provider_remote_api.IMAGE_BYTES_MAX if remote else None)
+        images.put(conversation[-1], chat_context.get("turns"))
+        if remote:
+            remote_wire["post"].images = images
     # A chat that can neither write source (no `commit` in its block) nor run commands is
     # read-only: its re-request must not invite it to "change" anything.
     read_only_chat = bool(is_chat and not run_command_offered
@@ -301,6 +311,6 @@ def prepare_loop(
     state = LoopState(
         max_turns=max_turns, current_token=current_token, registered=registered,
         workflow_pending=workflow_pending, last_text=last_text, conflict_source_calls=conflict_source_calls,
-        conflict_read_msgs=conflict_read_msgs, conversation=conversation,
+        conflict_read_msgs=conflict_read_msgs, conversation=conversation, images=images,
     )
     return None, setup, state

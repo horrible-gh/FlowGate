@@ -93,6 +93,7 @@ describe('qaRead', () => {
       ],
       answerCount: 0,
       answers: [],
+      ended: false,
       provider: { runId: 'aiv_1', providerId: 'p_claude', providerName: 'Claude Opus 5.5' },
       createdAt: null,
     })
@@ -115,9 +116,16 @@ describe('toQaThread', () => {
     ])
   })
 
-  it('missing fields become empty lists / zero / null', () => {
+  it('missing fields become empty lists / zero / false / null', () => {
     const smoke = toQaThread(TREE).items[2]
-    expect(smoke).toEqual({ id: 19, seq: 2, title: null, body: 'CLI E2E smoke question', askerKind: 'human', options: [], answerCount: 0, answers: [], provider: null, createdAt: null })
+    expect(smoke).toEqual({ id: 19, seq: 2, title: null, body: 'CLI E2E smoke question', askerKind: 'human', options: [], answerCount: 0, answers: [], ended: false, provider: null, createdAt: null })
+  })
+
+  it.each([true, false])('preserves the explicit ended flag %s', (ended) => {
+    const thread = toQaThread({
+      qa: { doc_id: DOC, items: [{ id: 19, asker_kind: 'ai', answer_count: 0, ended }] },
+    })
+    expect(thread.items[0]!.ended).toBe(ended)
   })
 
   it('a document without a container is an empty thread', () => {

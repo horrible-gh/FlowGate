@@ -307,7 +307,7 @@ export default {
         read_only: 'AI はソースを読み取るだけで、コマンドは実行しません',
         execute: 'AI はテスト・ビルドなどのコマンドを実行できますが、ソースや文書は変更しません',
         edit: 'AI がソースを変更できます',
-        edit_once: '今回の回答1回だけソースを変更できます',
+        edit_once: '今回の回答と、その回答で動かしたカードの作業が終わるまでに限りソースを変更できます',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'このフローの Graph 実行中（実行中・一時停止中・停止中）または実行状態の確認前は、読み取りモードへの切り替えのみ可能です',
@@ -342,7 +342,6 @@ export default {
       notice: {
         limit: '1メッセージにつき5枚まで添付できます',
         not_image: '画像ファイルのみ添付できます',
-        ai_unsupported: 'この AI は画像を受け取れないため、画像だけでは送信できません',
         unsupported: 'PNG・JPEG・GIF・WebP の画像のみ添付できます',
         too_large: '画像が 5MB を超えています',
         unreadable: '画像を読み取れません',

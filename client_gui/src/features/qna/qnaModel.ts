@@ -6,11 +6,14 @@
 // Waiting for the user (D#1 §10.4, fixed here from the response fields): a question an AI asked
 // (`asker_kind = 'ai'`) that has no answer yet (`answer_count = 0` and no `answers`). A question a
 // person asked waits for the AI or the team, not for the user, and an answered question waits for
-// nobody. The tab number counts every question without an answer, whoever asked it — the lines the list
-// shows as Unanswered — and is shown only when it is at least one.
+// nobody. An unanswered question of an earlier attempt of a card that was started again has `ended` (the server
+// decides it, for the notifications too): it waits for nobody either and stands where the answered ones do. The tab
+// number counts every other question without an answer, whoever asked it — the lines the list shows as Unanswered —
+// and is shown only when it is at least one.
 //
-// A card's Q&A covers every document of the card and the questions its own AI asked on other documents
-// (`qnaCardDocuments`): the same questions the card's "waiting for an answer" state is decided on.
+// A card's Q&A covers every document of the card and the card's questions on other documents, those of its earlier
+// attempts too (`qnaCardDocuments`). The card's "waiting for an answer" state is decided on the server, on its present
+// attempt alone.
 //
 // Operations (D#1 §8.3 rule 0): reading the questions is a query; answering is a change, so it is
 // disabled with one reason — ownership conflict, disposed group, AI running (the
@@ -33,7 +36,8 @@
 // (B5) — a question is answered after its context is checked: the Inspector list shows and opens
 // the questions only; the ↗ window shows the document id, the full question, who asked and when, then the answer form.
 // Answering, picking and asking an AI need a body that can be checked (`qnaBodyContext`): the document's card line says
-// its body is there and reads, and the document is not history (an earlier document opened exactly, a superseded one).
+// its body reads (a blank one too: the question itself is then the whole context), and the document is not history (an
+// earlier document opened exactly, a superseded one).
 // Otherwise they are not offered — the window says why in one line (history: its Read-only badge) — and the questions
 // and their answers stay readable. Asking a question is not changed.
 import type { QnaReadOnly, QnaTarget } from './qnaTarget'
@@ -48,6 +52,8 @@ export interface QnaItemFacts {
   readonly options: readonly { readonly id: string; readonly label: string }[]
   readonly answerCount: number
   readonly answers: readonly QnaAnswerFacts[]
+  /** Unanswered, but the card went on without an answer (a later attempt); absent: no. */
+  readonly ended?: boolean
   readonly provider: QnaProviderFacts | null
   /** When the question was registered (`created_at`); the API has no time the question changed. */
   readonly createdAt?: string | null
@@ -86,34 +92,39 @@ export function qnaAnswered(item: Pick<QnaItemFacts, 'answerCount' | 'answers'>)
   return item.answerCount > 0 || item.answers.length > 0
 }
 
-/** A question waits for the user: an AI asked it and nobody answered yet. */
-export function qnaWaitingForUser(item: Pick<QnaItemFacts, 'askerKind' | 'answerCount' | 'answers'>): boolean {
-  return item.askerKind === 'ai' && !qnaAnswered(item)
+/** Nobody has to answer the question any more: it has an answer, or its attempt ended without one. */
+export function qnaDone(item: Pick<QnaItemFacts, 'answerCount' | 'answers' | 'ended'>): boolean {
+  return qnaAnswered(item) || item.ended === true
 }
 
-/** How many questions have no answer, whoever asked them; null before the questions are read. */
-export function qnaUnansweredCount(items: readonly Pick<QnaItemFacts, 'answerCount' | 'answers'>[] | null): number | null {
-  return items === null ? null : items.filter((item) => !qnaAnswered(item)).length
+/** A question waits for the user: an AI asked it and nobody answered yet. */
+export function qnaWaitingForUser(item: Pick<QnaItemFacts, 'askerKind' | 'answerCount' | 'answers' | 'ended'>): boolean {
+  return item.askerKind === 'ai' && !qnaDone(item)
+}
+
+/** How many questions still need an answer, whoever asked them; null before the questions are read. */
+export function qnaUnansweredCount(items: readonly Pick<QnaItemFacts, 'answerCount' | 'answers' | 'ended'>[] | null): number | null {
+  return items === null ? null : items.filter((item) => !qnaDone(item)).length
 }
 
 /** The Q&A tab number: the unanswered count when it is at least one; none otherwise (or not read). */
-export function qnaTabCount(items: readonly Pick<QnaItemFacts, 'answerCount' | 'answers'>[] | null): number | null {
+export function qnaTabCount(items: readonly Pick<QnaItemFacts, 'answerCount' | 'answers' | 'ended'>[] | null): number | null {
   const count = qnaUnansweredCount(items)
   return count !== null && count > 0 ? count : null
 }
 
-/** Where a question stands: waiting for the user, open (a person asked, no answer), answered. */
+/** Where a question stands: waiting for the user, open (a person asked, no answer), answered (or ended without one). */
 export type QnaItemState = 'waiting' | 'open' | 'answered'
 
-export function qnaItemState(item: Pick<QnaItemFacts, 'askerKind' | 'answerCount' | 'answers'>): QnaItemState {
-  if (qnaAnswered(item)) return 'answered'
+export function qnaItemState(item: Pick<QnaItemFacts, 'askerKind' | 'answerCount' | 'answers' | 'ended'>): QnaItemState {
+  if (qnaDone(item)) return 'answered'
   return qnaWaitingForUser(item) ? 'waiting' : 'open'
 }
 
 const STATE_RANK: Readonly<Record<QnaItemState, number>> = { waiting: 0, open: 1, answered: 2 }
 
 /** Display order: waiting first, then open, then answered; within each, by seq (then id). */
-export function qnaSorted<T extends Pick<QnaItemFacts, 'id' | 'seq' | 'askerKind' | 'answerCount' | 'answers'>>(items: readonly T[]): T[] {
+export function qnaSorted<T extends Pick<QnaItemFacts, 'id' | 'seq' | 'askerKind' | 'answerCount' | 'answers' | 'ended'>>(items: readonly T[]): T[] {
   return [...items].sort(
     (a, b) =>
       STATE_RANK[qnaItemState(a)] - STATE_RANK[qnaItemState(b)] ||
@@ -193,7 +204,7 @@ export interface QnaItemView {
   readonly asker: QnaSide
   readonly options: readonly { readonly id: string; readonly label: string }[]
   readonly answers: readonly QnaAnswerView[]
-  /** An answer form is offered (the question has no answer yet). */
+  /** An answer form is offered (the question still needs an answer). */
   readonly answerable: boolean
   /** when the question was registered, or null. */
   readonly createdAt: string | null
@@ -259,8 +270,8 @@ export function qnaDocumentNameKey(slot: string | null | undefined, docType: str
 
 /**
  * The documents a card's Q&A reads: the card's own (its lines in their order, the target's and the run's when no line
- * holds them) with every question, then the other documents its AI asked on with only the questions it asked. None for
- * a target without a document.
+ * holds them) with every question, then the other documents that hold questions of the card (its AI asked there, or an
+ * earlier attempt left the document behind) with those questions only. None for a target without a document.
  */
 export function qnaCardDocuments(target: QnaTarget | null): QnaCardDocument[] {
   if (!target?.docId) return []
@@ -285,6 +296,17 @@ export function qnaCardDocuments(target: QnaTarget | null): QnaCardDocument[] {
   ]
 }
 
+/**
+ * The earlier documents of a start card whose kind was changed (`predecessors`, the nearest first), with every question:
+ * a kind change leaves the questions and their answers on them. A document the card already covers (`present`) is not
+ * listed again.
+ */
+export function qnaEarlierDocuments(predecessors: readonly string[], present: readonly QnaCardDocument[]): QnaCardDocument[] {
+  return predecessors
+    .filter((docId) => !present.some((document) => document.docId === docId))
+    .map((docId) => ({ docId, docType: null, nameKey: qnaDocumentNameKey('requirement', null), itemIds: null }))
+}
+
 /** The questions of `items` the card's Q&A shows for the document. */
 export function qnaCardItems<T extends Pick<QnaItemFacts, 'id'>>(document: QnaCardDocument, items: readonly T[]): readonly T[] {
   const { itemIds } = document
@@ -306,10 +328,10 @@ export function qnaCardSorted(items: readonly QnaItemView[], documents: readonly
 
 /**
  * (B5): whether the body of the questions' document can be checked before answering.
- *   readable     the document's card line says it has a body, and the body reads
+ *   readable     the document's card line says it has a body, or that its body was read and is blank
  *   unreadable   the body read failed (the line's `body_state`, the slot rows' rule — judged by the caller)
- *   unconfirmed  not known to have a body: no document, no card line of the document, no body (blank) or not sent;
- *                or not known whether a later document supersedes it (the document read not back, or failed)
+ *   unconfirmed  not known to read: no document, no card line of the document, no body without a word on its read, or
+ *                not sent; or not known whether a later document supersedes it (the document read not back, or failed)
  *   history an earlier document read as history (exact window), or one a later document superseded
  */
 export type QnaBodyContext = 'readable' | 'unreadable' | 'unconfirmed' | 'history'
@@ -319,6 +341,8 @@ export interface QnaBodyLine {
   readonly docId: string | null
   readonly docType: string | null
   readonly hasBody?: boolean
+  /** The server read the line's body, blank or not (`body_state` is `readable`); absent: it did not say. */
+  readonly readable?: boolean
   /** The line's body read failed (`body_state` the slot rows warn on: features/document cardLineWarns). */
   readonly unreadable: boolean
 }
@@ -347,8 +371,8 @@ export function qnaBodyContext(facts: QnaBodyFacts): QnaBodyContext {
   const line = facts.docId ? facts.lines.find((candidate) => candidate.docId === facts.docId) : undefined
   if (!line) return 'unconfirmed'
   if (line.unreadable) return 'unreadable'
-  // A blank line (has_body false) and a line whose body was not sent are not known to have a body; M always has one.
-  if (line.hasBody !== true && !QNA_ALWAYS_BODY_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')) return 'unconfirmed'
+  // A blank line is answered on once its body was read; without that word, or a body flag, nothing is known. M always has one.
+  if (line.hasBody !== true && line.readable !== true && !QNA_ALWAYS_BODY_TYPES.includes(line.docType?.trim().toUpperCase() ?? '')) return 'unconfirmed'
   // A body that reads, of a document not yet known not to be superseded, is not confirmed current.
   return facts.superseded === null ? 'unconfirmed' : 'readable'
 }

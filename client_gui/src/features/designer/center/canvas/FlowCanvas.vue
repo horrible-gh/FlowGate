@@ -50,6 +50,9 @@
     tabindex="-1"
     @dragover="onDragOver"
     @drop="onDrop"
+    @mousedown.capture="onPress"
+    @click.capture="dropStrayClick"
+    @dblclick.capture="dropStrayClick"
     @keydown="onKeydown"
     @contextmenu="onCanvasContextMenu"
   >
@@ -120,6 +123,7 @@
           :data="nodeProps.data"
           @conflict="emit('node-conflict', $event)"
           @open-subflow="emit('open-subflow', $event)"
+          @open-main="emit('open-main')"
           @approve="emit('node-approve', $event)"
           @cancel="(nodeId, attemptId) => emit('node-cancel', nodeId, attemptId)"
           @open-document="emit('open-document', $event)"
@@ -335,6 +339,8 @@ const emit = defineEmits<{
   'node-conflict': [nodeId: string]
   /** a subflow card was double-clicked or its 「열기」 pressed. */
   'open-subflow': [nodeId: string]
+  /** a subflow's start or end card was double-clicked or its 「메인으로」 pressed. */
+  'open-main': []
   /** an item of a card's context menu was chosen. */
   'node-menu': [nodeId: string, key: FlowCardMenuKey]
 }>()
@@ -520,7 +526,51 @@ async function applyViewRequest(request: CanvasViewRequest) {
   emit('viewport-commit', { x, y, zoom })
 }
 
-function onNodeClick({ node }: NodeMouseEvent) {
+// ── presses of this Canvas ───────────────────────────────────────────────────
+// A click that opens another Canvas (「열기」, 「메인으로」) may be the first of two: the second one lands on the Canvas just
+// shown. It belongs to the Canvas that is gone, so this one takes no later click of a press it did not see, and none
+// right after it was shown. A click made by the keyboard (`detail` 0) is always taken.
+
+/** How long after it is shown a Canvas takes no click (ms). */
+const JUST_SHOWN_MS = 350
+/** The first press of a click was on this Canvas. */
+let pressedHere = false
+/** The latest press moved its card (or dropped it on a target); a double click it ends in opens nothing. */
+let cardMoved = false
+let justShown = true
+let justShownTimer: ReturnType<typeof setTimeout> | undefined
+onMounted(() => {
+  justShownTimer = setTimeout(() => { justShown = false }, JUST_SHOWN_MS)
+})
+onBeforeUnmount(() => clearTimeout(justShownTimer))
+
+function onPress(event: MouseEvent) {
+  if (event.detail >= 2) return
+  pressedHere = true
+  cardMoved = false
+}
+
+function isStrayClick(event: NodeMouseEvent['event']): boolean {
+  return event.detail > 0 && ((event.detail >= 2 && !pressedHere) || justShown)
+}
+
+function dropStrayClick(event: MouseEvent) {
+  if (!isStrayClick(event)) return
+  event.stopPropagation()
+  event.preventDefault()
+}
+
+/** Whether the pointer is on the card's footer strip. By its height: the connection handles lie over the card. */
+function onCardFooter(event: NodeMouseEvent['event'], nodeId: string): boolean {
+  if (!('clientY' in event)) return false
+  const card = [...(canvasEl.value?.querySelectorAll<HTMLElement>('.flow-node-card') ?? [])].find((shown) => shown.dataset.nodeId === nodeId)
+  const footer = card?.querySelector('.flow-node-footer')
+  return !!footer && event.clientY >= footer.getBoundingClientRect().top
+}
+
+function onNodeClick({ event, node }: NodeMouseEvent) {
+  // Vue Flow also calls this without a DOM click (a press that moved a little).
+  if (isStrayClick(event)) return
   // a second click on the card alone selected shows every line again (a third focuses its line once more).
   const again = selectedEdgeId.value === null && selection.value.length === 1 && selection.value[0] === node.id
   lineFocusReleased.value = again ? !lineFocusReleased.value : false
@@ -530,9 +580,11 @@ function onNodeClick({ node }: NodeMouseEvent) {
   emit('select-node', node.id)
 }
 
-function onNodeDoubleClick({ node }: NodeMouseEvent) {
+function onNodeDoubleClick({ event, node }: NodeMouseEvent) {
   const card = props.graph.nodes.find((candidate) => candidate.id === graphIdOf(node.id))
-  if (card && subflowRole(card) === 'card') emit('open-subflow', card.id)
+  const role = subflowRole(card)
+  if (card && role === 'card') emit('open-subflow', card.id)
+  else if ((role === 'start' || role === 'end') && !cardMoved && !onCardFooter(event, node.id)) emit('open-main')
 }
 
 // the Selection as last sent up — Vue Flow may report several changes before
@@ -679,10 +731,16 @@ function onNodeDragStop({ event, node, nodes: dragged }: NodeDragEvent) {
   const target = dropTargetOf(event, dragged)
   dropTracker.clear()
   if (target) {
+    cardMoved = true
     putBack(dragged, target)
     return
   }
   const drops = clampGroupToCanvas(steppedPositions(dragged, node?.id), props.moveStep)
+  // A hand that shook leaves the card where it was: that is no move.
+  cardMoved = drops.some((drop) => {
+    const start = dragStarts.get(drop.nodeId)
+    return !!start && (start.x !== drop.x || start.y !== drop.y)
+  })
   dragStarts = new Map()
   heldAt = new Map()
   for (const drop of drops) {

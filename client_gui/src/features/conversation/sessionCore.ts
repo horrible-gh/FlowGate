@@ -2,7 +2,7 @@
 import { computed, reactive } from 'vue'
 import { DEFAULT_CHAT_SETTINGS } from './api'
 import { createHttpConversationSource } from './conversationSource'
-import { type DraftSendSnapshot, draftUserId } from './drafts'
+import { type DraftOwner, type DraftSendSnapshot, draftUserId } from './drafts'
 import type { ChatPick, SendOwner, SessionContext, SessionCoreMembers } from './sessionContext'
 import type { ConversationSessionOptions, ConversationState } from './sessionContract'
 import { defaultSleep } from './sessionHelpers'
@@ -83,6 +83,10 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
     const key = visibleKey()
     return key ? outbox.get(key) ?? [] : []
   }
+  /** The messages not stored yet of a chat, or of a new chat not made yet, also while it is not on screen. */
+  const unsentOf = (owner: DraftOwner): readonly PendingTurn[] => outbox.get(owner.chatId !== null
+    ? JSON.stringify([owner.userId, owner.projectId, owner.groupId, owner.chatId])
+    : draftOwnerKey(owner, owner.userId, owner.intentId)) ?? []
   // the unconfirmed sends of this session and where they are kept in this browser (local id ->
   // owner). An entry's user is the one who sent it; only that user's storage is ever written for it.
   const sendOwners = new Map<string, SendOwner>()
@@ -94,6 +98,7 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
       ...(item.images?.length ? { images: [...item.images] } : {}),
       ...(item.texts?.length ? { texts: [...item.texts] } : {}),
       ...(item.audio ? { audio: item.audio } : {}),
+      ...(item.draftStamp ? { draftStamp: item.draftStamp } : {}),
     }
   }
   /** Writes the send as `phase` (starting to keep it when this session did not yet). */
@@ -209,7 +214,7 @@ export function createSessionCore(ctx: SessionContext, options: ConversationSess
     // a recovery asked for while the chat was opening or one of its messages was being sent.
     deferredRefresh: null,
     options, source, sleep, state, outbox, progress, traces, pendingDrafts, retryReceipts, ownerKey, scopedOwnerKey,
-    submission, draftOwnerKey, visibleOwner, visiblePending, sendOwners, persistSend, storeSendPhase,
+    submission, draftOwnerKey, visibleOwner, visiblePending, unsentOf, sendOwners, persistSend, storeSendPhase,
     settleStoredSend, forgetFailedSend, publishOutbox, publishProgress, chatProviders, unlistedChats, titleGuard,
     titleRevisions, manualTitlesPending, titleRevision, touchTitle, titleTerminal, terminalRuns, runChecks,
     settingsRefreshedRuns, offscreenReplies, stoppedRuns, stopSettles,

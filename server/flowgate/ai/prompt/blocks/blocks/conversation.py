@@ -7,6 +7,7 @@ Moved verbatim from ``chat_help_content``. The chat mention
 from __future__ import annotations
 
 from flowgate.ai.prompt.blocks.registry import Block, register
+from flowgate.shared import commit_style as style_rules
 
 
 def encoding_probe_paragraph(token_id: str) -> list[str]:
@@ -50,8 +51,9 @@ def attachment_link_lines(api_base, doc_id):
 
 
 def conversation_turn_submission_lines(*, api_base, doc_id, raw_token, token_id,
-                                       payload_lines, can_write, provider):
-    """Shared CLI/help turn contract; callers supply examples, never another token."""
+                                       payload_lines, can_write, provider, commit_style="", locale="en"):
+    """Shared CLI/help turn contract; callers supply examples, never another token. ``commit_style``: the style the
+    person of the call wrote for commit messages ("": the default), told in ``locale``."""
     lines = [
         "",
         "To reply, append ONE turn. Do NOT resubmit the conversation body — the body is no",
@@ -77,7 +79,9 @@ def conversation_turn_submission_lines(*, api_base, doc_id, raw_token, token_id,
         lines += [
             "",
             "If you changed source files in this chat, put the commit message in commit_message:",
-            "English, `type(scope): summary`, one line. Do not commit yourself: when this chat",
+            (f"written in this project's style under {style_rules.heading(locale)} below. Do not commit yourself: when this chat"
+             if commit_style else
+             "English, `type(scope): summary`, one line. Do not commit yourself: when this chat"),
             "ends FlowGate commits the flow's worktree with that message and writes the result",
             "(or why the commit failed) into the conversation. commit_message is REQUIRED",
             "whenever the flow worktree holds uncommitted changes (yours or left from before):",
@@ -95,11 +99,15 @@ def conversation_turn_submission_lines(*, api_base, doc_id, raw_token, token_id,
             "display_name is a badge only and is not used to determine identity. If you do not",
             "know your own model name, omit the field.",
         ]
-    return lines
+    return lines + _style_lines(can_write, commit_style, locale)
+
+
+def _style_lines(can_write, commit_style, locale):
+    return ["", *style_rules.section(commit_style, locale).split("\n")] if can_write and commit_style else []
 
 
 def conversation_turn_brief(*, api_base, doc_id, raw_token, token_id,
-                            payload_lines, can_write, provider):
+                            payload_lines, can_write, provider, commit_style="", locale="en"):
     from flowgate.ai.source import encoding_probe
     lines = [
         "", "To reply, append ONE turn. Do NOT resubmit the conversation body.",
@@ -118,13 +126,15 @@ def conversation_turn_brief(*, api_base, doc_id, raw_token, token_id,
     if can_write:
         lines += [
             "If the worktree has uncommitted changes (including earlier edits), commit_message is required:",
-            "one English line, type(scope): summary. Do not commit yourself; FlowGate commits when this chat ends.",
+            (f"written in this project's style under {style_rules.heading(locale)} below." if commit_style else
+             "one English line, type(scope): summary.")
+            + " Do not commit yourself; FlowGate commits when this chat ends.",
             "422 commit_message_required registers nothing, even in dry_run; resend with commit_message.",
         ]
     lines += ["display_name is a badge only, not identity.",
               "Keep the pinned provider name." if provider else "If your model name is unknown, omit display_name."]
 
-    return lines
+    return lines + _style_lines(can_write, commit_style, locale)
 
 
 register(Block("conversation.turn", brief=conversation_turn_brief,

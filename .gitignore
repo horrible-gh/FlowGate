@@ -53,6 +53,10 @@ secrets.*
 /client_gui/.vite/
 .vite
 
+# Help site (dist/ is covered below)
+/manual/node_modules/
+/manual/.dist-*/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

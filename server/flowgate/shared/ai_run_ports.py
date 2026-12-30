@@ -20,6 +20,10 @@ API_ONLY_REFUSAL = "api_only_refusal"
 NEW_SCENARIO_REFUSAL = "new_scenario_refusal"
 SOURCE_CHANGES = "source_changes"
 BASE_PULLED = "base_pulled"
+# the mode the chat screens show (interaction/chat/runtime/shown_mode): a card run took or left the Flow, so it may be
+# another one; and the mode of the user's call that answers in a conversation now
+CHAT_CARDS_CHANGED = "chat_cards_changed"
+CHAT_ANSWERING_MODE = "chat_answering_mode"
 # the edge level of a chat call (interaction/chat/edge)
 CHAT_EDGE_LEVEL = "chat_edge_level"
 CHAT_EDGE_ISSUED = "chat_edge_issued"
@@ -36,13 +40,19 @@ CHAT_EDGE_ALLOWANCE_CHECK = "chat_edge_allowance_check"
 CHAT_EDGE_ALLOWANCE_CARRIES = "chat_edge_allowance_carries"
 CHAT_EDGE_ALLOWANCE_HOLD = "chat_edge_allowance_hold"
 CHAT_EDGE_ALLOWANCE_START_FAILED = "chat_edge_allowance_start_failed"
+# what the System screen shows about the commands of an execute-mode chat (interaction/chat/session)
+CHAT_EXECUTE_MODE_VIEW = "chat_execute_mode_view"
+# how the AI writes the commit messages of a project (workspace/project/settings/commit_message)
+PROJECT_COMMIT_STYLE = "project_commit_style"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
+              CHAT_CARDS_CHANGED, CHAT_ANSWERING_MODE,
               CHAT_EDGE_LEVEL, CHAT_EDGE_ISSUED, CHAT_EDGE_PROMPT, CHAT_EDGE_ANSWERED, CHAT_EDGE_TURNS,
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
-              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED)
+              CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, CHAT_EXECUTE_MODE_VIEW,
+              PROJECT_COMMIT_STYLE)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -164,6 +174,12 @@ def source_changes(scenario: dict) -> dict:
     return _call(SOURCE_CHANGES, scenario)
 
 
+def project_commit_style(project_id: Optional[str]) -> str:
+    """The style the AI writes the commit messages of this project in, whoever asked for the work; "" for the default
+    one, for an unknown project and with no handler registered."""
+    return (_call(PROJECT_COMMIT_STYLE, project_id) or "") if project_id and registered(PROJECT_COMMIT_STYLE) else ""
+
+
 def base_pulled(group_id: Optional[str]) -> None:
     """The upstream branch was pulled into the Flow branch. The job of its card was stored with the pull's record: this
     only makes the card at once instead of at the next sweep. Called with no Git lock and no AI lease of the pull held.
@@ -264,3 +280,22 @@ def chat_edge_allowance_start_failed(allowance_id: Optional[str]) -> None:
     """The start request with this allowance failed: its call gives back what it took."""
     if allowance_id and registered(CHAT_EDGE_ALLOWANCE_START_FAILED):
         _call(CHAT_EDGE_ALLOWANCE_START_FAILED, allowance_id)
+
+
+def chat_cards_changed(**change) -> None:
+    """A Graph run or a card's AI took or left the Flow (``flow_id``, or the Graph run ``run_id``; ``stopped``: a
+    person stopped it). Told after the open transaction commits; never the caller's failure."""
+    if registered(CHAT_CARDS_CHANGED):
+        _call(CHAT_CARDS_CHANGED, **change)
+
+
+def chat_answering_mode(user_id: str, project_id: str, group_id: str, chat_doc_id: str) -> Optional[str]:
+    """The mode the user's call that answers in the conversation has now (None: none answers). A copied mention is
+    capped to it, so with no handler registered this raises instead of telling that none answers."""
+    return _call(CHAT_ANSWERING_MODE, user_id, project_id, group_id, chat_doc_id)
+
+
+def chat_execute_mode_view() -> dict:
+    """How execute mode differs from the Self-check deny list: ``execute_groups`` (names refused there only) and
+    ``execute_marks`` (listed names it treats its own way). Empty with no handler registered."""
+    return _call(CHAT_EXECUTE_MODE_VIEW) if registered(CHAT_EXECUTE_MODE_VIEW) else {}
