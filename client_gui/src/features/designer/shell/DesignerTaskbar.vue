@@ -588,7 +588,7 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
 .dock-tile:hover .dock-tile-icon, .dock-tile:focus-visible .dock-tile-icon { transform: translateY(-4px) scale(1.14); box-shadow: 0 8px 18px #0006; }
 .dock-tile:active .dock-tile-icon { transform: translateY(-1px) scale(.94); transition-duration: .08s; }
 .dock-tile[aria-disabled="true"] .dock-tile-icon { transform: none; box-shadow: 0 3px 8px #0005; }
-.dock-tile-name { max-width: 100%; font-size: 14px; line-height: 1.25; text-shadow: 0 1px 2px #000a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-tile-name { max-width: 100%; font-size: 14px; line-height: 1.25; text-shadow: 0 1px 2px #000a; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: break-word; }
 .dock-tile .menu-card-dot { position: absolute; top: 6px; right: 20px; margin: 0; }
 .dock-help { margin-top: 26px; }
 .dock-tile-name .menu-ext { display: inline-block; width: 12px; height: 12px; margin: 0 0 -1px 5px; stroke: #9fb2cc; }
@@ -613,14 +613,14 @@ button:focus-visible { outline: 2px solid var(--fg2-accent, #6478dc); outline-of
   .dock-tile:hover .dock-tile-icon, .dock-tile:focus-visible .dock-tile-icon, .dock-tile:active .dock-tile-icon,
   [data-taskbar-style="dock"] .taskbar-item > :is(svg, .item-icon) { transform: none !important; }
 }
-.start-box { left: 50%; transform: translateX(-50%); width: 480px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; padding: 18px 22px; }
+.start-box { left: 50%; transform: translateX(-50%); width: 540px; max-width: calc(100vw - 48px); max-height: calc(100vh - 140px); overflow-y: auto; box-sizing: border-box; padding: 18px 22px; }
 .start-group-label { margin: 14px 4px 8px; font-size: 12px; font-weight: 700; color: var(--fg2-text); }
 .start-group-label:first-child { margin-top: 0; }
 .start-group-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .taskbar-popup .start-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: center; }
 .taskbar-popup .start-tile:hover { background: color-mix(in srgb, var(--fg2-text) 8%, transparent); }
 .start-tile-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; font-size: 18px; color: var(--card-color, #94a3b8); background: color-mix(in srgb, var(--card-color, #94a3b8) 18%, var(--fg2-panel)); }
-.start-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.start-tile-name { max-width: 100%; font-size: 11.5px; line-height: 1.25; word-break: keep-all; overflow-wrap: break-word; }
 .start-tile .menu-card-dot { position: absolute; top: 8px; right: 12px; margin: 0; }
 .start-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--fg2-line-strong); }
 .taskbar-popup .start-help { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px 6px 14px; border: 1px solid transparent; border-radius: 8px; background: transparent; }
