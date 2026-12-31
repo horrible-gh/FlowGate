@@ -32,6 +32,24 @@ def test_form_of_a_q_document(client, q_document, flow):
     assert body["questions"] == []
 
 
+@pytest.mark.parametrize("text, questions", [
+    ("---\ntype: Q\n---\n### Q\nWhich month?\n### A\n\n### Q\nWhich unit?\n", ["Which month?", "Which unit?"]),
+    ("---\ntype: Q\n---\nPlease confirm the figures.\n", ["Please confirm the figures."]),
+])
+def test_form_reads_the_questions_from_the_document_file(client, flow, admin_user, storage_root, text, questions):
+    stored = storage_root / "documents" / "open_points.md"
+    stored.parent.mkdir(parents=True)
+    stored.write_text(text, encoding="utf-8")
+    q = seed.documents.create_document(flow, admin_user, type_code="Q", status="open",
+                                       file_path="documents/open_points.md")
+
+    response = client.get(f"/api/v1/qa/{q['id']}/form")
+
+    assert response.status_code == 200
+    assert response.json()["questions"] == [{"index": index, "text": value}
+                                            for index, value in enumerate(questions, 1)]
+
+
 def test_form_of_a_document_that_is_not_a_q_is_not_found(client, flow, admin_user):
     other = seed.documents.create_document(flow, admin_user, type_code="T")
 
