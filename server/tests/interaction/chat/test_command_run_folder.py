@@ -21,7 +21,7 @@ def approved_run(live_chat, worktree_flow, worktree_chat):
 
 @pytest.fixture
 def tmp_root(worktree_flow):
-    return delivery_gate.work_folder(worktree_flow) / "tmp"
+    return delivery_gate.work_folder(worktree_flow) / "runtime"
 
 
 @pytest.mark.parametrize("exit_code, status", [(0, "succeeded"), (3, "failed")])

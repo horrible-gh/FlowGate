@@ -30,12 +30,12 @@ def files_of(flow):
 
 
 def work_tmp(flow):
-    folder = delivery_gate.work_folder(flow) / "tmp"
+    folder = delivery_gate.work_folder(flow) / "runtime"
     return sorted(folder.iterdir()) if folder.exists() else None
 
 
 def everything(flows):
-    """The sources and ``W/tmp`` of the Flows that have a worktree."""
+    """The sources and ``W/runtime`` of the Flows that have a worktree."""
     return {name: (files_of(flows[name]), work_tmp(flows[name])) for name in ("a", "b", "c")}
 
 

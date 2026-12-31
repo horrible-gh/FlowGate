@@ -9,7 +9,7 @@ from testkit.seed import card_commands, delivery_gate
 
 @pytest.fixture
 def tmp_root(flow, worktree):
-    return delivery_gate.work_folder(flow) / "tmp"
+    return delivery_gate.work_folder(flow) / "runtime"
 
 
 @pytest.mark.parametrize("exit_code, status", [(0, "succeeded"), (3, "failed")])
@@ -46,7 +46,7 @@ def test_a_run_without_a_worktree_makes_no_folder(client, flow, flow_id, card, c
     client.post(f"/api/v1/flows/{flow_id}/nodes/{card}/command-runs")
 
     assert finished_run(card)["results"][0]["output_tail"].startswith("worktree_unavailable")
-    assert not list(storage_root.rglob("work/tmp"))
+    assert not list(storage_root.rglob("work/runtime"))
 
 
 def test_a_cancelled_command_leaves_nothing(client, flow_id, card, worktree, tmp_root, command_controller, put_commands,

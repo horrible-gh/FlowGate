@@ -168,14 +168,14 @@ def test_only_the_emptied_work_folder_of_the_project_goes_and_its_row_is_purged(
     assert db_tokens.get_by_id(token_id) is None
 
 
-def test_only_an_empty_earlier_test_runs_folder_goes(project, storage_root):
+def test_only_an_empty_earlier_test_runs_folder_goes(store, storage_root):
     left = storage_root / "test_runs" / "notes"
     left.mkdir(parents=True)
 
-    run_steps._remove_empty_earlier_test_runs([project["project_id"]])
+    run_steps._remove_empty_earlier_test_runs()
     assert left.is_dir()
     left.rmdir()
-    run_steps._remove_empty_earlier_test_runs([project["project_id"]])
+    run_steps._remove_empty_earlier_test_runs()
 
     assert not (storage_root / "test_runs").exists()
 

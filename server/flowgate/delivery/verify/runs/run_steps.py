@@ -16,6 +16,7 @@ from flowgate.delivery.verify.runs.run_state import (
     _safe_decode, _set_current_control, db_test_runs, document_write_ports, logger, no_mask, output_mask,
     process_runner, resolve_for_run, storage_fs, storage_paths, test_command_service,
 )
+from flowgate.infra.storage import src_layout_migration
 from flowgate.delivery.verify.runs.ts_parser import (
     _evaluate_case_assertion,
 )
@@ -522,10 +523,10 @@ def _earlier_flowless_scratch_dir(doc: dict, run_id: str) -> Path:
     return storage_paths.get_storage_root(doc.get("project_id"), create=True) / "test_runs" / run_id
 
 
-def _remove_empty_earlier_test_runs(project_ids) -> None:
+def _remove_empty_earlier_test_runs() -> None:
     """``rmdir`` the emptied ``test_runs`` folder of the global storage root and of each project's."""
-    for project_id in (None, *project_ids):
-        storage_fs.remove_if_empty(storage_paths.get_storage_root(project_id) / "test_runs")
+    for root in src_layout_migration.storage_roots():
+        storage_fs.remove_if_empty(root / "test_runs")
 
 
 def _execution_env(port: int, scratch: Path) -> dict[str, str]:

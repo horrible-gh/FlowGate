@@ -30,7 +30,6 @@ from flowgate.delivery.verify.runs.run_state import (  # noqa: F401
     resolve_for_run, result_entry_case_ids, storage_fs, storage_paths, terminal_prompt, test_command_service,
     test_spec_service, token_can_run_tests, token_service, ts_contract_version, user_can_run_tests,
 )
-from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.delivery.verify.runs.ts_parser import (  # noqa: F401
     SETUP_SECTION_NAMES, TEARDOWN_SECTION_NAMES, TEST_CASES_SECTION_NAMES, TestCaseParseError, _ASSERT_MODES,
     _DISPLAY_FIELD, _FIELD_ALIASES, _evaluate_case_assertion, _extract_h2_section, _is_json_subset,
@@ -767,7 +766,7 @@ def startup() -> None:
     except Exception:
         logger.warning("failed to recover test runs", exc_info=True)
     try:
-        _remove_empty_earlier_test_runs(project["project_id"] for project in db_projects.list_projects())
+        _remove_empty_earlier_test_runs()
     except Exception:
         logger.warning("failed to remove emptied test run folders", exc_info=True)
     get_worker().start()
