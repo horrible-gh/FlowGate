@@ -150,6 +150,12 @@ def advance(evaluation_id: str, lifecycle: str, **fields) -> bool:
         .values(values)) == 1
 
 
+def active_by_scratch_ref(run_id: str) -> Optional[dict]:
+    """The unfinished evaluation that works in the scratch of ``run_id``, else None."""
+    return get_store()._fetch_one(
+        sa.select(_e.evaluation_id).where(_e.scratch_ref == run_id, _e.lifecycle.in_(ACTIVE)))
+
+
 def max_serial_for_date(date_str: str) -> int:
     """Highest NNNNNN serial an evaluation already used today as its Scratch run id.
 

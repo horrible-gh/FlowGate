@@ -70,7 +70,7 @@ from flowgate.ai.invoke.engine.run_scratch import (  # noqa: F401
     ScratchPathConflict, _create_scratch, _validate_scratch_manifest, _mark_scratch_completed,
     _delete_owned_scratch, _scratch_delete_failure, _scratch_path_key, _scratch_delete_record,
     _check_scratch_record_target, _remove_journaled_scratch, _MANIFEST_INTRODUCED_DATE, _aware_time,
-    _terminal_scratch_run, _legacy_candidate, _delete_legacy_scratch, _recorded_scratch_eligible,
+    _terminal_scratch_run, _recorded_scratch_eligible,
     _resume_pending_scratches, _cleanup_retained_scratches, _run_sweep_lock, _run_sweeping,
     _run_sweep_again, _claim_run_sweep, _run_claimed_sweep, _run_sweep_in_background,
     request_run_scratch_sweep, startup_sweep_run_scratches,

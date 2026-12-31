@@ -24,7 +24,7 @@ def test_the_list_includes_the_settings_that_always_have_a_value_and_their_defau
     assert (rows["attach_upload_max_mb"]["setting_value"], rows["attach_upload_max_mb"]["value_type"]) == ("20", "integer")
     assert (rows["test_image_format"]["setting_value"], rows["test_image_format"]["value_type"]) == ("png256_webp", "string")
     assert "attach_read_max_mb" not in rows
-    assert (rows["scratch_ttl_value"]["setting_value"], rows["scratch_ttl_unit"]["setting_value"]) == ("7", "day")
+    assert (rows["scratch_ttl_value"]["setting_value"], rows["scratch_ttl_unit"]["setting_value"]) == ("1", "day")
 
 
 def test_saved_settings_are_listed_with_their_type_and_who_saved_them(client, admin_user):

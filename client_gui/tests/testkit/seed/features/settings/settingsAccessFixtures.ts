@@ -75,7 +75,7 @@ export async function startSession() {
   apiFake.on('GET /api/v1/system/settings', apiFake.ok({ settings: [
     { setting_key: 'ai_repeat_count_max', setting_value: '3', value_type: 'integer' },
     { setting_key: 'scratch_ttl_unit', setting_value: 'day', value_type: 'string' },
-    { setting_key: 'scratch_ttl_value', setting_value: '7', value_type: 'integer' },
+    { setting_key: 'scratch_ttl_value', setting_value: '1', value_type: 'integer' },
   ] }))
   apiFake.on(STARTUP_ROUTE, apiFake.ok(STARTUP_VIEW))
   apiFake.on('GET /api/v1/system/agents', apiFake.ok({ agents: [] }))

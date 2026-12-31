@@ -37,8 +37,8 @@ _ev = tables.graph_run_events.c
 # an attempt starts from its predecessors' results or the run base
 # (``_start``), never from an earlier attempt of its own node, and an attempt's changes are committed only when its
 # result is integrated -- so what an earlier (invalidated) attempt of the node left uncommitted is not carried into the
-# new one. It is kept (``cleanup``'s preservation check keeps a dirty tree; a user_stop snapshot keeps it under
-# ``refs/flowgate/preserved``) and, from now on, told: the new attempt's preparation records those attempts and their
+# new one. It is kept (in its tree, or in the snapshot ``cleanup`` takes under ``refs/flowgate/preserved`` before it
+# removes the tree) and told: the new attempt's preparation records those attempts and their
 # changed files (``prior_changes_not_carried``) and the card's run read shows the count (``uncarried_wire``). Nothing
 # is carried over automatically.
 UNCARRIED = "prior_changes_not_carried"
@@ -61,7 +61,7 @@ def _porcelain_paths(text):
 
 def _left_over(prior, project_id, group_root):
     """What an earlier attempt of the node left uncommitted, or None (nothing, or no source of it left): its kept tree's
-    uncommitted and untracked files, else (the tree removed after a user_stop snapshot) the files its latest snapshot
+    uncommitted and untracked files, else (the tree removed after a snapshot) the files its latest snapshot
     changed against the tree's HEAD (``_snapshot_stopped``: snapshot -> index commit -> HEAD). ``changed_files`` None:
     the source is there but could not be read."""
     _directory, root, _name = location(prior, project_id)
@@ -140,15 +140,14 @@ def uncarried_wire(run_id, attempt_id):
 PRESERVED = "cleanup_preserved"
 PRESERVED_REF_PREFIX = "refs/flowgate/preserved/"
 # What a clean-up of every ended attempt logs as a number per reason; any other reason is a fault, logged per attempt.
-_ROUTINE = {("dirty", "status"), ("unpreserved_commits", "rev_list"), ("executing", "execution_active"),
+_ROUTINE = {("unpreserved_commits", "rev_list"), ("executing", "execution_active"),
             ("unverifiable", "repository_missing")}
 
 
 class _Preserved(Exception):
-    """The attempt's tree and branch stay, told by ``reason`` -- ``dirty`` (an uncommitted or
-    untracked change), ``unpreserved_commits`` (a commit no other lasting ref reaches), ``executing`` (a requested /
-    running execution) or ``unverifiable`` (the check could not be made: a Git error, a broken worktree link, an
-    owner mismatch)."""
+    """The attempt's tree and branch stay, told by ``reason`` -- ``unpreserved_commits`` (a commit no other lasting
+    ref reaches), ``executing`` (a requested / running execution) or ``unverifiable`` (the check or the snapshot
+    could not be made: a Git error, a broken worktree link, an owner mismatch, an unmerged index, a submodule)."""
 
     def __init__(self, reason, detail):
         super().__init__(reason, detail)
@@ -189,58 +188,85 @@ def _unkept_commit(repo, tips):
     return bool(result.stdout.strip())
 
 
+def _checked(cwd, args, *, env=None):
+    result = git._run_git(args, cwd=cwd, extra_env=env)
+    if result.returncode:
+        raise _Preserved("unverifiable", "stop_snapshot_" + args[0])
+    return result.stdout.strip()
+
+
+def _commit_tree(cwd, tree, parents, message):
+    args = ["-c", "user.name=FlowGate", "-c", "user.email=flowgate@localhost", "commit-tree", tree]
+    for parent in dict.fromkeys(p for p in parents if p):
+        args.extend(["-p", parent])
+    return _checked(cwd, [*args, "-m", message])
+
+
+def _preserved_refs(row):
+    return PRESERVED_REF_PREFIX + merge_target.workspace_key(row["attempt_id"])
+
+
+def _preserve_snapshot(row, cwd, repo, tree, indexed):
+    """Commit ``tree`` on the index commit ``indexed`` and keep it under a new ref, verified in ``repo``."""
+    snapshot = _commit_tree(cwd, tree, [indexed], "Preserve attempt files " + row["attempt_id"])
+    ref = _preserved_refs(row) + "/" + snapshot
+    _checked(cwd, ["update-ref", ref, snapshot])
+    if git._rev_parse(repo, ref + "^{tree}") != tree:
+        raise _Preserved("unverifiable", "stop_snapshot_verify")
+    return ref
+
+
+def _preserve_tip(row, repo, tip):
+    """The tree is gone but the attempt's ref still holds a commit of its own: keep it, as a snapshot of no change."""
+    tree = _checked(repo, ["rev-parse", tip + "^{tree}"])
+    indexed = _commit_tree(repo, tree, [tip], "Preserve attempt index " + row["attempt_id"])
+    return _preserve_snapshot(row, repo, repo, tree, indexed)
+
+
 def _snapshot_stopped(row, root, repo, tips):
     """keep HEAD, the index and non-ignored working files without changing any of them.
 
-    Called only for user_stop, after ownership and process checks, under G/W/M. A private index and
-    commit-tree avoid hooks, signing and mutations of the real index/HEAD. Content-addressed refs never
-    overwrite an earlier backup. Unmerged indexes and submodules fail closed (their files need more than
+    Called for every attempt about to be removed, after ownership and process checks, under G/W/M. A private index
+    and commit-tree avoid hooks, signing and mutations of the real index/HEAD. Content-addressed refs never
+    overwrite an earlier backup, and the latest one is reused while it still holds the same state, so a removal
+    that keeps failing adds nothing. Unmerged indexes and submodules fail closed (their files need more than
     a superproject commit). A failed check leaves the original workspace for a later cleanup.
     """
     from flowgate.delivery.gate import run_folders
 
-    def checked(args, *, env=None):
-        result = git._run_git(args, cwd=root, extra_env=env)
-        if result.returncode:
-            raise _Preserved("unverifiable", "stop_snapshot_" + args[0])
-        return result.stdout.strip()
-
-    def commit(tree, parents, message):
-        args = ["-c", "user.name=FlowGate", "-c", "user.email=flowgate@localhost",
-                "commit-tree", tree]
-        for parent in dict.fromkeys(p for p in parents if p):
-            args.extend(["-p", parent])
-        return checked([*args, "-m", message])
-
-    own_head = checked(["rev-parse", "HEAD^{commit}"])
-    index_tree = checked(["write-tree"])
-    indexed = commit(index_tree, [own_head, *tips], "Preserve stopped attempt index " + row["attempt_id"])
+    own_head = _checked(root, ["rev-parse", "HEAD^{commit}"])
+    index_tree = _checked(root, ["write-tree"])
     with run_folders.temporary(_project(row), row["group_id"], "stopped") as scratch:
         env = {"GIT_INDEX_FILE": str(scratch / "index")}
-        checked(["read-tree", index_tree], env=env)
-        checked(["add", "--all", "--", "."], env=env)
-        if any(line.startswith("160000 ") for line in checked(["ls-files", "--stage"], env=env).splitlines()):
+        _checked(root, ["read-tree", index_tree], env=env)
+        _checked(root, ["add", "--all", "--", "."], env=env)
+        if any(line.startswith("160000 ") for line in _checked(root, ["ls-files", "--stage"], env=env).splitlines()):
             raise _Preserved("unverifiable", "stop_snapshot_submodule")
-        tree = checked(["write-tree"], env=env)
-        snapshot = commit(tree, [indexed], "Preserve stopped attempt files " + row["attempt_id"])
-        ref = PRESERVED_REF_PREFIX + merge_target.workspace_key(row["attempt_id"]) + "/" + snapshot
-        checked(["update-ref", ref, snapshot])
-        if git._rev_parse(repo, ref + "^{tree}") != tree:
-            raise _Preserved("unverifiable", "stop_snapshot_verify")
+        tree = _checked(root, ["write-tree"], env=env)
+        ref = _checked(root, ["for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(refname)",
+                              _preserved_refs(row)])
+        if not (ref and git._rev_parse(repo, ref + "^{tree}") == tree
+                and git._rev_parse(repo, ref + "^1^{tree}") == index_tree
+                and git._rev_parse(repo, ref + "^1^1") == own_head
+                and not _unkept_commit(repo, tips)):
+            indexed = _commit_tree(root, index_tree, [own_head, *tips],
+                                   "Preserve attempt index " + row["attempt_id"])
+            ref = _preserve_snapshot(row, root, repo, tree, indexed)
         # Check again before removal; an unexpected writer must not lose a change made during the snapshot.
-        checked(["add", "--all", "--", "."], env=env)
-        if (checked(["write-tree"], env=env) != tree or checked(["write-tree"]) != index_tree
-                or checked(["rev-parse", "HEAD^{commit}"]) != own_head):
+        _checked(root, ["add", "--all", "--", "."], env=env)
+        if (_checked(root, ["write-tree"], env=env) != tree or _checked(root, ["write-tree"]) != index_tree
+                or _checked(root, ["rev-parse", "HEAD^{commit}"]) != own_head):
             raise _Preserved("unverifiable", "stop_snapshot_changed")
     return ref
 
 
-def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
+def _kept_elsewhere(row, project_id):
     """Under the Git locks, before anything is removed: the owner marker, repository, registration
-    and branch still match (else ``unverifiable``); the tree has no uncommitted or untracked change (``status
-    --porcelain --untracked-files=all`` prints nothing; ignored files are not judged and go with the tree) and the
-    branch no commit only it holds. a ref-layout attempt the same way -- its registered tree detached (no branch),
-    its ref and its tree's HEAD the tips judged. Returns what the removal needs; raises ``_Preserved`` otherwise."""
+    and branch still match (else ``unverifiable``). An uncommitted or untracked change (``status --porcelain
+    --untracked-files=all``; ignored files are not judged and go with the tree) or a commit only the attempt's branch
+    holds is snapshotted under ``refs/flowgate/preserved`` first. A ref-layout attempt the same way -- its registered
+    tree detached (no branch), its ref and its tree's HEAD the tips judged. Returns what the removal needs; raises
+    ``_Preserved`` otherwise."""
     try:
         directory, root, branch, marker = _marker(row, project_id)
         detached = _layout(marker) == REF_LAYOUT
@@ -267,8 +293,6 @@ def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
             if status.returncode:
                 raise _Preserved("unverifiable", "status_failed")
             dirty = bool(status.stdout.strip())
-            if dirty and not snapshot_stop:
-                raise _Preserved("dirty", "status")
             if detached:
                 own_head = git._rev_parse(root, "HEAD")
                 if not own_head:
@@ -278,8 +302,11 @@ def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
             raise _Preserved("unverifiable", "worktree_unregistered")
         tip = _tip(repo, head)
         unkept = _unkept_commit(repo, [tip, own_head])
-        if snapshot_stop and (dirty or unkept) and owned:
+        if owned and (dirty or unkept):
             _snapshot_stopped(row, root, repo, [tip, own_head])
+            unkept = _unkept_commit(repo, [tip, own_head])
+        elif unkept:
+            _preserve_tip(row, repo, tip)
             unkept = _unkept_commit(repo, [tip, own_head])
         if unkept:
             raise _Preserved("unpreserved_commits", "rev_list")
@@ -288,16 +315,29 @@ def _kept_elsewhere(row, project_id, *, snapshot_stop=False):
         raise _unverifiable(exc) from None
 
 
+def _recorded(row, mode, **extra):
+    """Whether the run already holds this clean-up record of the attempt."""
+    for event in run_store._all(
+            sa.select(_ev.payload_json)
+            .where(_ev.run_id == row["run_id"], _ev.event_type == "graph_run_status_changed", _ev.cause == CAUSE,
+                   _ev.reason == mode)):
+        data = json.loads(event["payload_json"] or "{}")
+        if data.get("attempt_id") == row["attempt_id"] and all(data.get(k) == v for k, v in extra.items()):
+            return True
+    return False
+
+
 def _note_preserved(row, kept):
-    """Outside the Git locks: an attempt kept by the source-preservation check is a run event ``cleanup_preserved`` with its reason. Only the
-    same check again (the next cleanup call, the next server start) removes it."""
+    """Outside the Git locks: an attempt kept by the source-preservation check is a run event ``cleanup_preserved`` with
+    its reason, recorded once per reason. Only the same check again (the next cleanup call, the next server start or
+    periodic sweep) removes it."""
     why = (kept.reason, kept.detail)
     if why not in _ROUTINE or not log_counts.counted(PRESERVED, why):
         log.warning("Graph attempt workspace preserved: %s reason=%s detail=%s", row["attempt_id"], *why)
 
     def note():
         current = attempt(row["attempt_id"])
-        if _removable(current):
+        if _removable(current) and not _recorded(current, PRESERVED, reason=kept.reason, detail=kept.detail):
             _event(current, PRESERVED, reason=kept.reason, detail=kept.detail)
     try:
         with_flow_guard(row["group_id"], note)

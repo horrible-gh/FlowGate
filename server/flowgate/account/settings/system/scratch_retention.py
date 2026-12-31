@@ -12,7 +12,7 @@ from flowgate.account.settings.repository import system_settings as db_settings
 
 VALUE_KEY = "scratch_ttl_value"
 UNIT_KEY = "scratch_ttl_unit"
-DEFAULT_VALUE = "7"
+DEFAULT_VALUE = "1"
 DEFAULT_UNIT = "day"
 MINUTES_PER_UNIT = {"minute": 1, "hour": 60, "day": 1440}
 
@@ -30,7 +30,7 @@ def parse(value: str, unit: str) -> timedelta:
 
 def effective_pair() -> tuple[str, str]:
     # One SELECT observes a consistent pair when a settings PATCH writes both
-    # keys in one transaction. A legacy DB with neither key uses seven days.
+    # keys in one transaction. A legacy DB with neither key uses one day.
     rows = {row["setting_key"]: row["setting_value"] for row in db_settings.list_settings()}
     value = rows.get(VALUE_KEY)
     unit = rows.get(UNIT_KEY)

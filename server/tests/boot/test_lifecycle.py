@@ -241,6 +241,18 @@ def test_left_temp_folders_of_the_storage_are_removed_on_their_own_daemon_thread
     assert not thread.is_alive() and not owner.exists() and list(owner.parent.iterdir()) == []
 
 
+def test_start_does_not_wait_for_the_attempt_cleanup_of_the_graph_recovery(store, storage_root,
+                                                                           held_attempt_cleanup):
+    thread = lifecycle.recover_graph_runs()
+
+    assert held_attempt_cleanup.entered.wait(30)
+    assert thread is not None and thread.daemon and thread.is_alive() and thread.name == "graph-recovery-cleanup"
+
+    held_attempt_cleanup.release.set()
+    thread.join(60)
+    assert not thread.is_alive()
+
+
 def test_start_opens_the_write_gate_before_any_step_that_deletes_folders():
     steps = ["register_document_write_gate", "start_left_temp_folder_cleanup", "preload_singletons",
              "start_scratch_sweeps", "recover_git_sessions", "start_left_run_folder_cleanup"]
