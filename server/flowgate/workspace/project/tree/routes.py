@@ -21,7 +21,7 @@ import anyio.to_thread
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.account.identity.rbac.permission import has_permission
@@ -512,6 +512,8 @@ async def group_dispose(request: Request, group_id: str):
     """Process group disposal."""
     try:
         body = await request.json()
+    except ClientDisconnect:
+        raise  # a request that was cut off must not dispose of the Flow
     except Exception:
         body = {}
     reason_option = str(body.get("reason_option", "")).strip()

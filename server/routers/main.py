@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from flowgate.app.routers import include_routers
 from flowgate.app.http.request_scope_middleware import RequestScopeMiddleware
-from flowgate.infra.observability import RequestIdMiddleware, install_access_log_redaction
+from flowgate.infra.observability import ClientDisconnectMiddleware, RequestIdMiddleware, install_access_log_redaction
 from flowgate.delivery.gate.merge.review import GitServiceError
 from flowgate.infra.git.credentials import git_error_envelope
 from flowgate.flow.workflow.pipeline.service import WorkflowSlotConflictError
@@ -183,6 +183,9 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Content-Disposition", "X-Request-ID"],
 )
+# outside every layer that reads a request body, inside the request id: a client that goes away
+# in the middle of its body leaves one debug line instead of "Exception in ASGI application".
+app.add_middleware(ClientDisconnectMiddleware)
 # added last, so it is the outermost layer -- every response
 # (CORS preflight, rate-limit rejections, errors) carries X-Request-ID, and handlers such as
 # /auth/refresh can put the same id in their log lines.

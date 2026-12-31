@@ -1,11 +1,12 @@
 // Environment Settings API adapter. Reuses the `@shared/api` transport.
 // The routes answer {"detail": {"code"}}; a known code is shown as gui.settings.errors.<code>.
 
-import { deleteRequest, extractApiErrorMessage, getRequest, patchRequest, postRequest, putRequest } from '@shared/api'
+import { deleteRequest, downloadBlobRequest, extractApiErrorMessage, getRequest, patchRequest, postRequest, putRequest } from '@shared/api'
 import { normalizeApiError } from '@shared/apiErrors'
 import i18n from '@shared/i18n'
 import type {
   AgentEnrollment,
+  AgentProgram,
   AiMode,
   ChangeAnswer,
   ChangeMode,
@@ -465,6 +466,12 @@ export const issuePersonalAgentEnrollment = (id: string) =>
   call(() => postRequest<AgentEnrollment>(`${personalAgent(id)}/enrollments`, {}), 'action_failed')
 export const deletePersonalAgent = (id: string) =>
   call(() => deleteRequest<unknown>(personalAgent(id)), 'action_failed')
+
+// ── Agent program files (any signed-in person) ─────────────────────────────────────────────
+export const listAgentPrograms = async () =>
+  (await call(() => getRequest<{ programs?: AgentProgram[] }>(`${API}/me/agent-programs`), 'load_failed')).programs
+export const downloadAgentProgram = async (target: string) =>
+  (await downloadBlobRequest(`${API}/me/agent-programs/${encodeURIComponent(target)}`)).data
 
 // ── Project lookup · project selection and its all-projects table (D §2.3/§2.4/§2.8) ──────
 // Three existing GETs and nothing else: the project list (status=all; the "활성" filter is the

@@ -68,7 +68,9 @@
       <!-- Execution method takes the full row; a remote CLI / remote API splits it with the target Agent. -->
       <div class="form-row">
         <div class="form-group" :class="{ 'span-all': !isRemote }">
-          <label class="form-label" for="provider-exec">{{ t('gui.ai.providers.field_exec_type') }}</label>
+          <div class="label-row">
+            <label class="form-label" for="provider-exec">{{ t('gui.ai.providers.field_exec_type') }}</label>
+          </div>
           <Select
             id="provider-exec"
             :model-value="execValue"
@@ -83,7 +85,13 @@
           :class="{ ghost: !isRemote }"
           :aria-hidden="isRemote ? undefined : 'true'"
         >
-          <label class="form-label" for="provider-agent">{{ t('gui.ai.providers.field_target_agent') }} *</label>
+          <div class="label-row">
+            <label class="form-label" for="provider-agent">{{ t('gui.ai.providers.field_target_agent') }} *</label>
+            <span class="label-spacer" />
+            <button v-if="isRemote" type="button" class="link-btn" :disabled="saving" data-testid="provider-agent-register" @click="registerOpen = true">
+              {{ t('gui.agent_screen.register') }}
+            </button>
+          </div>
           <Select
             id="provider-agent"
             v-model="form.target_agent_id"
@@ -280,6 +288,9 @@
       </template>
     </div>
 
+    <!-- Registering in place: the Agent screen's own dialog opens above this one. -->
+    <AgentRegistration v-if="registerOpen" register-only :personal="effectiveOwner !== 'system'" @closed="onRegistrationClosed" />
+
     <template #footer>
       <div class="dialog-actions">
         <Button variant="secondary" :disabled="saving" @click="onClose">
@@ -294,7 +305,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import Combobox from '@/components/ui/Combobox.vue'
@@ -334,6 +345,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const AgentRegistration = defineAsyncComponent(() => import('@/features/settings/views/SystemAgentSettingsView.vue'))
 
 const CUSTOM = 'custom'
 const nameTouched = ref(false)
@@ -740,11 +752,12 @@ const agents = ref<SystemAgent[]>([])
 const agentsState = ref<'idle' | 'loading' | 'ready' | 'failed'>('idle')
 let agentsRequest = 0
 
-async function loadAgents() {
+/** `keepPick`: a re-read of the same owner's list, so the picked Agent stays while the list still has it. */
+async function loadAgents(keepPick = false) {
   const request = ++agentsRequest
   agentsState.value = 'loading'
   // A new connection never keeps the previous owner's list or pick while the current owner's list is pending.
-  if (!isEdit.value) {
+  if (!isEdit.value && !keepPick) {
     agents.value = []
     form.value.target_agent_id = ''
   }
@@ -758,7 +771,7 @@ async function loadAgents() {
     }
   } catch {
     if (request !== agentsRequest) return
-    agents.value = []
+    if (!keepPick) agents.value = [] // a failed re-read must not leave a kept pick showing as an empty box
     agentsState.value = 'failed'
   }
 }
@@ -786,6 +799,14 @@ watch(() => form.value.exec_type, (execType) => {
 watch(effectiveOwner, () => {
   if (form.value.exec_type === 'api' && !canPick(form.value.exec_location, 'api')) void onExecChange('local_cli')
 })
+
+// The registration dialog is gone: everything typed here stays, only the Agent list is read again.
+const registerOpen = ref(false)
+function onRegistrationClosed() {
+  registerOpen.value = false
+  if (props.open && isRemote.value) void loadAgents(true)
+}
+watch(() => props.open, () => { registerOpen.value = false })
 
 // Name only; online/offline is the dot in front of it.
 const agentOptions = computed(() => agents.value.map((agent) => {

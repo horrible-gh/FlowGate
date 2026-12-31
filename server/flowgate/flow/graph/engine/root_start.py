@@ -16,7 +16,8 @@ confirmed with nothing but cards of source changes gets its start card bound and
 (``run.source_card.late_root``). Nothing
 happens for a Flow owned by v0.1 or already confirmed with its root bound, with no or several live roots, with a card
 of the root's type already there (also one with an input edge: the structure stays the person's), or whose project
-does not register the root's type. The card takes the place the root's document node had on the Canvas.
+does not register the root's type. The card takes the place the root's document node had on the Canvas; in front of
+cards of source changes only when nothing else is drawn there (``run.source_card.layout.save_start``).
 """
 from __future__ import annotations
 
@@ -77,7 +78,7 @@ def ensure_start_card(group: dict, user_id: Optional[str], locale: Optional[str]
     ``graph_service.write_draft``: version, card lines, Canvas event). Its node key, else None (nothing to do)."""
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine import graph_service
-    from flowgate.flow.graph.run.source_card import late_root
+    from flowgate.flow.graph.run.source_card import late_root, layout
     flow_id = group["group_id"]
     root = start_root(flow_id)
     late = late_root.missing_root(flow_id) if root is None else None
@@ -87,10 +88,10 @@ def ensure_start_card(group: dict, user_id: Optional[str], locale: Optional[str]
     if (root or late)["doc_type"] not in registered:
         return None
     if late is not None:
-        doc_type, at = late["doc_type"], layout_store.positions(flow_id).get(doc_key(late["doc_id"]))
+        doc_type, document_key, drawn = late["doc_type"], doc_key(late["doc_id"]), layout.read(flow_id)
         key = late_root.put_in_front(group, late, ROOT_PALETTE_IDS[doc_type],
                                      default_title("root", _locale(locale), doc_type=doc_type), user_id, _locale(locale))
-        _take_place(flow_id, at, key)
+        layout.save_start(flow_id, user_id, drawn, key, document_key, drawn.saved.get(document_key))
         return key
     draft = definition_store.draft(flow_id)
     record = draft or {"nodes": [], "edges": []}

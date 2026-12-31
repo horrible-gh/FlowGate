@@ -197,6 +197,21 @@ def settings_locked(flow_id: str, node_key: str) -> bool:
     return False
 
 
+def _put_before(key: str, was: dict, now: dict, edges: list, placed) -> bool:
+    """The only change of the arrows into ``key`` (``was`` -> ``now``, those out of placed cards left out) is that one
+    card of ``placed``, new to the run, took one of them over: ``a -> key`` became ``a -> card -> key``, the condition
+    of the arrow kept on the way into the card."""
+    lost = [edge for edge_id, edge in was.items() if now.get(edge_id) != edge]
+    if len(lost) != 1 or any(was.get(edge_id) != edge for edge_id, edge in now.items()):
+        return False
+    out = [e for e in edges if e["target"] == key and e["source"] in placed]
+    if len(out) != 1 or out[0].get("condition") is not None:
+        return False
+    into = [e for e in edges if e["target"] == out[0]["source"]]
+    return len(into) == 1 and (into[0]["source"], into[0].get("condition")) == (
+        lost[0]["source"], lost[0].get("condition"))
+
+
 def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False,
                        ignore=frozenset(), placed=frozenset()) -> None:
     """Compare against the execution revision, never the mutable draft/latest revision.
@@ -205,7 +220,8 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     Retired identities cannot reappear; retained pending nodes may freely change.
     ``ignore``: started cards the caller puts back to pending before the definition is used
     (``revision.protect_run_definition``); they are judged as pending cards. An unresolved gate is never ignored.
-    ``placed``: cards the server itself puts in (``run.source_card``); an arrow out of one changes no card's input.
+    ``placed``: cards the server itself puts in (``run.source_card``); an arrow out of one changes no card's input, nor
+    does it when such a card took over an arrow into one (``_put_before``).
     """
     run = run if run is not None else run_store.current_run(flow_id)
     if not run:
@@ -247,7 +263,10 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     def incoming(items, key, skip=frozenset()):
         return {e["edge_id"]: e for e in items
                 if e["target"] == key and e["source"] not in skip and e["edge_id"] not in joined}
-    changed.update(k for k in protected if incoming(before["edges"], k, gone) != incoming(edges, k, placed))
+    for k in protected - changed:
+        was, now = incoming(before["edges"], k, gone), incoming(edges, k, placed)
+        if was != now and not _put_before(k, was, now, edges, set(placed) - set(old)):
+            changed.add(k)
     if changed:
         raise GraphApiError(409, "graph_node_protected", {"flow_id": flow_id,
                             "run_id": run["run_id"], "node_keys": sorted(changed)})
