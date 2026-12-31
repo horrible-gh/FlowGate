@@ -1,21 +1,22 @@
 """Cards of source changes that are still to be made, as the Flow's run and their own jobs ask about them.
 
-The next card opens only when none is left (``holds``): an AI must not start on a source whose changes have no card yet,
+The next card opens only when none is left (``held``): an AI must not start on a source whose changes have no card yet,
 and the card must not come behind it. What is left is read from what is stored: an unfinished ``source_card_create``
 job, or an edit-mode chat run whose start is kept but whose end never asked for its cards (``unasked``).
 
-A job that waits for the card of the first line an AI works on (``wait_behind``) holds nothing meanwhile: the cards
-after that card wait for it anyway, and cards of other lines, or inside a subflow, are what it may be waiting for.
+A job that waits for a card of the first line an AI works on (``wait_behind``) holds only the card the new one will
+stand in front of: cards of other lines, or inside a subflow, are what it may be waiting for.
 """
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from dataclasses import dataclass
+from typing import Iterable, Optional
 
 from flowgate.delivery.gate.jobs import store
 from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import COMMAND_NODE_TYPE
-from flowgate.flow.graph.store import definition_store, run_store
+from flowgate.flow.graph.store import assignment_store, definition_store, run_store
 from flowgate.infra.db import operation_job as db
 from flowgate.infra.db.connection import now_iso
 
@@ -47,17 +48,56 @@ def unasked(flow_id: str) -> list[dict]:
     return [run for run in started if run["run_id"] not in asked and run["run_id"] != live]
 
 
-def holds(flow_id: str) -> bool:
-    """No next card may open now. What cannot be read holds too: the next settlement reads it again."""
+@dataclass(frozen=True)
+class Held:
+    """The cards that may not open now: every one, or only ``cards``."""
+    every: bool = False
+    cards: frozenset = frozenset()
+
+    def free(self, keys: Iterable[str]) -> list[str]:
+        return [] if self.every else [key for key in keys if key not in self.cards]
+
+
+def held(flow_id: str) -> Held:
+    """What may not open now. What cannot be read holds every card: the next settlement reads it again."""
     try:
-        for job in db.jobs_of_group(flow_id, KIND, UNFINISHED):
+        jobs = db.jobs_of_group(flow_id, KIND, UNFINISHED)
+        for job in jobs:
             card = waits_behind(job)
             if card is None or not card_working(flow_id, card):
-                return True
-        return bool(unasked(flow_id))
+                return Held(every=True)
+        if unasked(flow_id):
+            return Held(every=True)
+        return Held(cards=_behind_the_new_card(flow_id)) if jobs else Held()
     except Exception:
         _log.warning("source cards left in %s unreadable: no next card opens", flow_id, exc_info=True)
-        return True
+        return Held(every=True)
+
+
+def _behind_the_new_card(flow_id: str) -> frozenset:
+    """The card the waiting card will stand in front of, as the run opens it: behind discarded cards the next ones that
+    are not, for a subflow its start card. Read from the latest confirmed definition each time, for a person may confirm
+    another one meanwhile."""
+    from flowgate.flow.graph.run import discard
+    from flowgate.flow.graph.run.source_card import write
+
+    record = definition_store.revision(flow_id, definition_store.latest_revision_no(flow_id))
+    bound = (assignment_store.root_binding(flow_id) or {}).get("node_key")
+    following = write.place_of(flow_id, record, bound, run_store.current_run(flow_id)).following
+    if following is None:
+        return frozenset()
+    gone, found, seen, todo = discard.discarded(flow_id), set(), {following}, [following]
+    while todo:
+        key = todo.pop()
+        if key not in gone:
+            found.add(key)
+            continue
+        for edge in record["edges"]:
+            if edge["source"] == key and edge["target"] not in seen:
+                seen.add(edge["target"])
+                todo.append(edge["target"])
+    frames = subflow.frames(record["nodes"])
+    return frozenset(frames[key].start if key in frames and frames[key].whole else key for key in found)
 
 
 def given_up(flow_id: str) -> bool:
@@ -74,7 +114,7 @@ def reopen_given_up(flow_id: str) -> None:
 # ── waiting for a card of the first line ─────────────────────────────────────
 
 def wait_behind(node_key: str) -> dict:
-    """What a job writes of itself when its card goes behind ``node_key`` once nobody works on that card."""
+    """What a job writes of itself when its card is put in once nobody works on ``node_key``."""
     return {"last_error_code": LINE_CARD_WORKING, "evidence": {"behind": node_key}}
 
 

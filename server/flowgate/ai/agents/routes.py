@@ -6,6 +6,7 @@ from pydantic import BaseModel,ConfigDict,Field,StrictBool,StrictInt,model_valid
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.ai.agents.registry import AgentService,AgentError
+from flowgate.ai.agents.programs import list_programs,read_program
 
 router=APIRouter()
 class Strict(BaseModel): model_config=ConfigDict(extra="forbid")
@@ -97,6 +98,17 @@ def personal_revoke(aid:str,b:Empty,user=Depends(get_current_user)):
 def personal_delete(aid:str,user=Depends(get_current_user)):
  r=guard(lambda:personal_svc(user).delete(aid))
  return Response(status_code=204) if r is None else r
+
+# Agent program downloads: any signed-in person, the same authentication as /me/agents.
+@router.get("/me/agent-programs")
+def program_listing(user=Depends(get_current_user)):
+ return no_store({"programs":list_programs()})
+@router.get("/me/agent-programs/{target}")
+def program_download(target:str,user=Depends(get_current_user)):
+ program=read_program(target)
+ if program is None:return err(AgentError(404,"not_found","Agent program not found"))
+ filename,content=program
+ return Response(content,media_type="application/octet-stream",headers={"Cache-Control":"no-store","Content-Disposition":f'attachment; filename="{filename}"'})
 
 @router.post("/agent/enrollments")
 def enroll(b:Enroll): return guard(lambda:no_store(svc().enroll(b.model_dump()),201))

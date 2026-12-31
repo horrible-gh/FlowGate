@@ -2,8 +2,9 @@
 run, its finished attempt and its ledger row, together or not at all.
 
 A person may be editing the draft. That draft is never confirmed here: the revision is made from the latest confirmed
-one with only this card put in, and the same card is put into the draft, whose own changes stay unconfirmed. The run
-adopts the revision and the card is done in the same guard, so no next card opens and no AI starts.
+one with only this card put in, and the same card is put into the draft, whose own changes stay unconfirmed. Where the
+card is drawn is stored with it (``layout``). The run adopts the revision and the card is done in the same guard, so no
+next card opens and no AI starts.
 """
 from __future__ import annotations
 
@@ -23,14 +24,15 @@ from flowgate.flow.graph.engine.root_start import ensure_start_card
 from flowgate.flow.graph.engine.run import policy_snapshot
 from flowgate.flow.graph.engine.run import service as run_service
 from flowgate.flow.graph.engine.run.apply import emit_node_state, emit_run_status, load_context, read_run_state
+from flowgate.flow.graph.model import subflow
 from flowgate.flow.graph.model.graph_model import CHAT_WORK_PALETTE_ID, EDGE_ID_PREFIX, NODE_KEY_PREFIX
 from flowgate.flow.graph.model.root_binding import bindable_starts, doc_key, resolve_root
 from flowgate.flow.graph.model.run_policies import policies_of
 from flowgate.flow.graph.ports import card_document_ports, card_settings_ports
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot, registered_doc_types
-from flowgate.flow.graph.run import editing, revision
+from flowgate.flow.graph.run import discard, editing, revision
 from flowgate.flow.graph.run.execution import settle
-from flowgate.flow.graph.run.source_card import pending, placement
+from flowgate.flow.graph.run.source_card import layout, pending, placement
 from flowgate.flow.graph.store import assignment_store, definition_store, layout_store, line_store, run_store
 from flowgate.flow.graph.time_machine.operation import require_no_operation
 
@@ -62,7 +64,8 @@ class Written:
 
 
 class LineCardWorking(RuntimeError):
-    """The card goes behind ``node_key``, which is being worked on now: it is put in once that has ended."""
+    """``node_key`` of the first line is being worked on now: the card is put in once that has ended, behind it when it
+    is done then, else in front of it."""
 
     def __init__(self, node_key: str) -> None:
         super().__init__(node_key)
@@ -86,13 +89,37 @@ def node_key_of(job_id: str) -> str:
 
 def put_in(group: dict, card: Card) -> Optional[Written]:
     """The card put into the Flow of ``group``, or its commits gathered into the chat card before it. None: the Flow
-    keeps no cards (an earlier sequence owns it). Anything in the way raises and leaves nothing behind, as a card right
-    before it that is being worked on does (``LineCardWorking``)."""
+    keeps no cards (an earlier sequence owns it). Anything in the way raises and leaves nothing behind, as a card of the
+    first line that is being worked on does (``LineCardWorking``)."""
     jobs: list = []
     written = with_flow_guard(group["group_id"], lambda: _put_in(group, card, jobs))
     for job in jobs:
         job()
     return written
+
+
+def place_of(flow_id: str, record: dict, bound: Optional[str], run: Optional[dict]) -> placement.Place:
+    """Where a card of source changes goes in ``record`` now."""
+    lines = line_service.lines_of(flow_id, record)
+    started = editing.cards_in(flow_id, editing.STARTED, run)
+
+    def only_approval_left(key: str) -> bool:
+        return (key in started and not pending.card_working(flow_id, key)
+                and card_settings_ports.test_results_in(flow_id, key))
+
+    return placement.find(record, lines.edges, lines.mainlines, bound, editing.cards_in(flow_id, ("done",), run),
+                          discard.discarded(flow_id), only_approval_left)
+
+
+def _working_card(flow_id: str, record: dict, bound: Optional[str], run: Optional[dict]) -> Optional[str]:
+    """The first card of the first line that has started, is not done and is being worked on now. A subflow the run did
+    not go into yet has not started."""
+    lines = line_service.lines_of(flow_id, record)
+    started = editing.cards_in(flow_id, editing.STARTED, run)
+    begun = started | subflow.entered(record["nodes"], started)
+    ended = placement.with_subflows(record, editing.cards_in(flow_id, ("done",), run))
+    return next((key for key in placement.first_line(record, lines.edges, lines.mainlines, bound)
+                 if key in begun and key not in ended and pending.card_working(flow_id, key)), None)
 
 
 def _put_in(group: dict, card: Card, jobs: list) -> Optional[Written]:
@@ -113,10 +140,10 @@ def _put_in(group: dict, card: Card, jobs: list) -> Optional[Written]:
     if run is not None and run["status"] not in (run_store.RUNNING, run_store.PAUSED, run_store.IDLE):
         raise GraphApiError(409, "graph_run_locked", {"flow_id": flow_id, "run_id": run["run_id"],
                                                       "status": run["status"]})
-    lines = line_service.lines_of(flow_id, record)
-    place = placement.find(record, lines.edges, lines.mainlines, bound, editing.cards_in(flow_id, editing.STARTED, run))
-    if place.anchor is not None and pending.card_working(flow_id, place.anchor):
-        raise LineCardWorking(place.anchor)
+    working = _working_card(flow_id, record, bound, run)
+    if working is not None:
+        raise LineCardWorking(working)
+    place = place_of(flow_id, record, bound, run)
     gathered = _gather(group, card, run, record, place.anchor)
     if gathered is not None:
         return gathered
@@ -124,9 +151,12 @@ def _put_in(group: dict, card: Card, jobs: list) -> Optional[Written]:
     node = {"node_key": key, "node_type": "document", "doc_type": "T", "palette_item_id": card.kind, "label": card.label,
             "assignee_kind": None, "assignee_user_id": None, "assignee_provider_id": None}
     ids = (EDGE_ID_PREFIX + _digest(card.job_id, "in"), EDGE_ID_PREFIX + _digest(card.job_id, "out"))
+    drawn = layout.read(flow_id)
     number = store_definition(group, record, latest, lambda nodes, edges, known: placement.splice(
         nodes, edges, place, node, *ids, known=known), card.actor)
     _follow_mainline(flow_id, place, key, card.actor)
+    ended = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] == "done"} if run else set()
+    layout.save_card(flow_id, card.actor, drawn, place, key, bound, placement.with_subflows(record, ended))
     if own.state == "unassigned":
         _take_ownership(group, number, root, card.actor)
     card_numbers.assign(flow_id, ([root.node["node_key"]] if root else []) + [key])

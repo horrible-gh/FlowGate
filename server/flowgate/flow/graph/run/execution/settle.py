@@ -43,7 +43,8 @@ without that card (as an instruction stage that ended on its own and waits for i
 by its question mark (``run_service.question_nodes``).
 
 While a card of source changes no card made (an edit-mode chat's work, a pull) is still to be made, no next card opens
-(``source_card.pending``): the run stays running, a worker takes the card up, and its end judges the run again. A card
+(``source_card.pending``): the run stays running, a worker takes the card up, and its end judges the run again. While it
+waits for a card of the first line someone works on, only the card it will stand in front of is held. A card
 that could not be made in many tries ends the wait: the run is idle with ``error``, and the next command tries again.
 
 (0084, idle reason only, no new value): that question wait hid the card's stop as
@@ -543,9 +544,11 @@ def settle_plan(ctx) -> Optional[tuple[str, object]]:
         more = _candidates(ctx, state)
         if more and scheduling.can_open(ctx):
             from flowgate.flow.graph.run.source_card import pending
-            if not pending.holds(ctx.flow_id):
-                return ("open", more)
-            if not pending.given_up(ctx.flow_id):
+            held = pending.held(ctx.flow_id)
+            free = held.free(more)                           # as the final veto (``scheduling.opening``) leaves them
+            if free:
+                return ("open", free)
+            if held.every and not pending.given_up(ctx.flow_id):
                 return ("source_cards", None)
         if working(ctx, rows):
             return None

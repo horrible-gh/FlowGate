@@ -82,6 +82,9 @@ named ports the Graph calls and the composition root (``startup.py``) registers 
                      card's code Cases for it -- the run is about to admit them, they are queued or run, or the run's
                      end is handing the card on (``ts_code_first.working``); no handler: False. A failed read
                      answers what the caller names (``unreadable``)
+    test_results_in  where a card of source changes goes (``source_card.write.place_of``), inside the Flow guard: every
+                     case of the test card is done or skipped on the source now and none failed or is broken, so only
+                     its approval is left; no handler, or cases that cannot be read: False
 
 * With no handler registered ``run_settings`` answers ``{}``, ``result_type`` None,
   ``ai_working`` False, ``instruction_document`` ``{}``, ``approve_instruction`` False and ``node_running``
@@ -124,12 +127,13 @@ COMMAND_REVIEW = "command_review"                                # (Q #544)
 ACTION_REQUIRED = "action_required"                              # 
 UPSTREAM_NOTICE = "upstream_notice"
 CODE_RUN_WORKING = "code_run_working"                            # a TEST card's code run keeps its run working
+TEST_RESULTS_IN = "test_results_in"
 INTERVENTION_NEEDED = "needs_intervention"                       # the default kind (no handler, an unknown answer)
 PORT_NAMES = (USES_AI, RUN_SETTINGS, RESULT_TYPE, AI_WORKING, INSTRUCTION_DOCUMENT, APPROVE_INSTRUCTION, REVIEW_INSTRUCTION, NODE_RUNNING, NODE_RUNNING_CAUSE,
               PERSON_RESULT, APPROVAL_WAIT_REASON, RECONCILE_STAGE, CARDS_CREATED, STAGE_DISPATCH, STAGE_RESULT_START,
               STAGE_NEEDS_DISPATCH, STAGE_RETRY, STAGE_VIEW, STAGE_WAITS, INSTRUCTION_SAVED, STAGE_FAILED,
               RESULT_REVIEW_PENDING, INTERVENTION, COMMAND_REVIEW, ACTION_REQUIRED, UPSTREAM_NOTICE,
-              CODE_RUN_WORKING)
+              CODE_RUN_WORKING, TEST_RESULTS_IN)
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -341,6 +345,19 @@ def code_run_working(run_id: str, unreadable: bool = False) -> bool:
     """The server runs a TEST card's code Cases for the run (no handler: False; a failed read: ``unreadable``)."""
     handler = _handler(CODE_RUN_WORKING)
     return bool(handler(run_id, unreadable)) if handler else False
+
+
+def test_results_in(flow_id: str, node_key: str) -> bool:
+    """Only the approval of the test card is left (no handler, or its cases cannot be read: False)."""
+    handler = _handler(TEST_RESULTS_IN)
+    if handler is None:
+        return False
+    try:
+        return bool(handler(flow_id, node_key))
+    except Exception:  # noqa: BLE001 -- not known to have its results: it is taken as a card not done
+        import logging  # noqa: PLC0415
+        logging.getLogger(__name__).warning("test results of %s in %s unreadable", node_key, flow_id, exc_info=True)
+        return False
 
 
 def stage_failed(job: dict) -> Optional[str]:

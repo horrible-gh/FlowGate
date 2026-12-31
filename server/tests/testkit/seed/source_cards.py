@@ -107,6 +107,17 @@ def make_waiting(flow: dict) -> None:
     raise AssertionError(f"cards still waiting: {waiting}")
 
 
+def make_again(flow: dict) -> None:
+    """The server went away once the cards were made and before their jobs were ended: a worker takes them all up again."""
+    from flowgate.infra.db.connection import get_store, now_iso
+
+    reopened = get_store()._execute_affected(
+        "UPDATE operation_job SET status = 'pending', result = NULL, finished_at = NULL, available_at = ? "
+        "WHERE group_id = ? AND kind = 'source_card_create' AND status = 'succeeded'", [now_iso(), flow["group_id"]])
+    assert reopened and unfinished(flow) == reopened
+    make_waiting(flow)
+
+
 def give_up(flow: dict) -> None:
     """The cards that are not made yet failed as often as a job may in a row."""
     from flowgate.infra.db.connection import get_store, now_iso
