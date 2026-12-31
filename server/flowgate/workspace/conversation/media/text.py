@@ -13,12 +13,12 @@ import uuid
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.infra.db.connection import after_commit, get_store, now_iso
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.infra.storage import records
+from flowgate.workspace.conversation.media import folders
 from flowgate.workspace.conversation.media import image as images
 from flowgate.workspace.document.attachments.locator import within_storage_jail
-from flowgate.workspace.document.attachments.naming import sanitize_path_component
 from flowgate.workspace.document.attachments.requests import service as attachments
 
 # The size limit of one text, defined only here: the screen has no number of its own and shows a chip as too large when
@@ -61,8 +61,7 @@ def _locations(project_id, flow_id, text_id):
     if not _TEXT_ID.fullmatch(text_id):
         raise MessageTextError(404, "message_text_not_found")
     root = storage_paths.get_storage_root(project_id)
-    return root, records.locations(root, records.MESSAGE_TEXTS, sanitize_path_component(project_id),
-                                   sanitize_path_component(flow_id), text_id)
+    return root, folders.locations(root, folders.TEXTS, project_id, flow_id, text_id)
 
 
 def _allowed(path, root, project_id):
@@ -114,6 +113,11 @@ def worker_url(api_base, conversation_id, text_id):
             f"{quote(text_id, safe='')}")
 
 
+def _flow_write(flow_id, body, before=None):
+    return folders.flow_write(flow_id, body, gone=MessageTextError(404, "message_text_flow_not_found"),
+                              busy=MessageTextError(409, "message_text_flow_busy"), before=before)
+
+
 def upload(flow_id, part, user):
     group = _context(flow_id, user, write=True)
     owner = attachments._user_id(user)
@@ -129,24 +133,31 @@ def upload(flow_id, part, user):
     except UnicodeDecodeError:
         raise MessageTextError(422, "message_text_not_utf8") from None
     text_id = "txt_" + uuid.uuid4().hex
-    path = _path(group["project_id"], flow_id, text_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path = _path(group["project_id"], flow_id, text_id)
     row = dict(text_id=text_id, flow_id=flow_id, project_id=group["project_id"], uploaded_by=owner,
                sha256=hashlib.sha256(data).hexdigest(), size=len(data), **measure(text),
-               file_path=storage_paths.to_storage_relative(path, group["project_id"]),
                state="temp", created_at=now_iso(), linked_at=None)
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
+    staged = folders.stage(group["project_id"], text_id, data,
+                           MessageTextError(403, "message_text_storage_outside_root"))
+
+    def place():
+        _context(flow_id, user, write=True)
+        path = _path(group["project_id"], flow_id, text_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path = _path(group["project_id"], flow_id, text_id)
+        row["file_path"] = storage_paths.to_storage_relative(path, group["project_id"])
+        os.replace(staged, path)
+        return lambda: path.unlink(missing_ok=True)
+
+    def record():
+        _context(flow_id, user, write=True)
         columns = list(row)
         get_store()._execute("INSERT INTO message_texts (" + ", ".join(columns)
                              + ") VALUES (" + ", ".join("?" for _ in columns) + ")", list(row.values()))
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
+
+    try:
+        _flow_write(flow_id, record, before=place)
+    finally:
+        staged.unlink(missing_ok=True)
     return {"ok": True, "text": metadata(row)}
 
 
@@ -166,14 +177,17 @@ def content(flow_id, text_id, user):
 def remove(flow_id, text_id, user):
     _context(flow_id, user, write=True)
     store = get_store()
-    with store.transaction():
+
+    def body():
         row = store._fetch_one("SELECT * FROM message_texts WHERE flow_id = ? AND text_id = ?", [flow_id, text_id])
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
             raise MessageTextError(403, "message_text_forbidden")
         file_path(row)
         if store._execute_affected("DELETE FROM message_texts WHERE text_id = ? AND state = 'temp'", [text_id]) != 1:
             raise MessageTextError(403, "message_text_forbidden")
-        _discard(row)
+        after_commit(lambda: _discard(row))      # a failed commit keeps the row and its file
+
+    _flow_write(flow_id, body)
     return {"ok": True}
 
 
@@ -233,20 +247,20 @@ def unlink_turn(conversation_id, seq):
 
 
 def sweep_expired(now=None):
-    cutoff = ((now or datetime.fromisoformat(now_iso())) - timedelta(hours=TEMP_RETENTION_HOURS)).isoformat(timespec="seconds")
+    cutoff_at = (now or datetime.fromisoformat(now_iso())) - timedelta(hours=TEMP_RETENTION_HOURS)
+    cutoff = cutoff_at.isoformat(timespec="seconds")
+    folders.sweep_staged("txt_", cutoff_at)
     store = get_store()
     logger = logging.getLogger(__name__)
     removed = 0
     for row in store._fetch_all("SELECT * FROM message_texts WHERE state = 'temp' AND created_at <= ?", [cutoff]):
         try:
             file_path(row)
-            with store.transaction():
-                changed = store._execute_affected(
-                    "DELETE FROM message_texts WHERE text_id = ? AND state = 'temp' AND created_at <= ?",
-                    [row["text_id"], cutoff])
-            # The file goes only after its row did, so a failed commit leaves both.
-            if changed == 1:
-                _discard(row)
+            # A row renamed meanwhile is left to the next sweep.
+            if folders.expire(row["flow_id"], lambda: store._execute_affected(
+                    "DELETE FROM message_texts WHERE text_id = ? AND flow_id = ? AND state = 'temp' "
+                    "AND created_at <= ?", [row["text_id"], row["flow_id"], cutoff]),
+                    lambda: _discard(row)):
                 removed += 1
         except Exception:
             logger.exception("message text sweep failed text_id=%s", row["text_id"])

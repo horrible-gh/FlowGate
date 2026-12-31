@@ -56,6 +56,7 @@ def register_ai_run_ports() -> None:
     ai_run_ports.register(ai_run_ports.SOURCE_CHANGES, _source_changes)
     ai_run_ports.register(ai_run_ports.BASE_PULLED, _base_pulled)
     ai_run_ports.register(ai_run_ports.CARD_QUESTIONS, _card_questions)
+    ai_run_ports.register(ai_run_ports.FLOW_WRITE, _flow_write)
 
 
 def _run_record(run_id):
@@ -141,6 +142,17 @@ def _base_pulled(group_id):
 def _card_questions(flow_id, waiting):
     from flowgate.flow.graph.canvas import question_marks
     return question_marks.shown_items(flow_id, waiting)
+
+
+def _flow_write(flow_id, body, *, gone, busy, before=None):
+    from flowgate.flow.graph.canvas import flow_guard
+    from flowgate.flow.graph.engine.errors import FlowLockTimeout, FlowNotFound
+    try:
+        return flow_guard.with_flow_write(flow_id, body, before)
+    except FlowNotFound:
+        raise gone from None
+    except FlowLockTimeout:
+        raise busy from None
 
 
 def unregister() -> None:

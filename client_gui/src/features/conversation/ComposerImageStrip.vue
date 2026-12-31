@@ -22,6 +22,7 @@
         :class="`is-${image.status}`"
         data-test="conv-image"
         :data-status="image.status"
+        :title="image.status === 'failed' ? errorText(image) : undefined"
       >
         <button
           v-if="image.previewUrl"
@@ -40,10 +41,13 @@
         <span v-else-if="image.status === 'checking'" class="conv-img-state" role="status" data-test="conv-image-checking">
           <span class="conv-img-ring" aria-hidden="true"></span>{{ t('gui.conversation.image.checking') }}
         </span>
-        <span v-else-if="image.status === 'failed'" class="conv-img-state conv-img-state--bad" role="alert" data-test="conv-image-error">
-          {{ t(`gui.conversation.image.error.${image.error ?? 'failed'}`) }}
-          <button type="button" class="conv-img-retry" data-test="conv-image-retry" @click="emit('retry', image.localId)">{{ t('gui.conversation.retry') }}</button>
-        </span>
+        <template v-else-if="image.status === 'failed'">
+          <!-- The reason is the thumbnail's tooltip; this copy is for screen readers only. -->
+          <span class="conv-img-reason" role="alert" data-test="conv-image-error">{{ errorText(image) }}</span>
+          <button type="button" class="conv-img-again" data-test="conv-image-retry" :aria-label="t('gui.conversation.retry')" @click="emit('retry', image.localId)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3" /><path d="M20 4v7h-7" /></svg>
+          </button>
+        </template>
         <span v-else-if="image.status === 'missing'" class="conv-img-state conv-img-state--bad" role="alert" data-test="conv-image-missing">
           {{ t('gui.conversation.image.missing') }}
         </span>
@@ -98,6 +102,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+const errorText = (image: ComposerImage) => t(`gui.conversation.image.error.${image.error ?? 'failed'}`)
 
 // Only an image with a preview can be opened; the viewer steps between those.
 const openId = ref<string | null>(null)
@@ -187,6 +193,42 @@ watch(openIndex, (index) => {
   opacity: 0.35;
 }
 
+.conv-img.is-failed .conv-img-pic {
+  height: 70px;
+  filter: brightness(0.5);
+}
+
+.conv-img-reason {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.conv-img-again {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--fg2-status-danger-border);
+  border-radius: 50%;
+  background: var(--fg2-panel);
+  color: var(--fg2-status-danger-fg);
+  cursor: pointer;
+}
+
+.conv-img-again svg {
+  width: 16px;
+  height: 16px;
+}
+
 .conv-img-state {
   display: flex;
   flex-wrap: wrap;
@@ -242,6 +284,7 @@ watch(openIndex, (index) => {
 }
 
 .conv-img-remove:focus-visible,
+.conv-img-again:focus-visible,
 .conv-img-retry:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;

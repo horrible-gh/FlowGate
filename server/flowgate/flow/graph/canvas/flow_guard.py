@@ -32,6 +32,7 @@ from contextlib import contextmanager
 from typing import Callable, Iterator, Optional, TypeVar
 
 from flowgate.infra.db import dialect as db_dialect
+from flowgate.infra.db import request_cache
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db.connection import after_commit, get_store, in_transaction, is_transient_failure
@@ -183,6 +184,47 @@ def with_flow_guard(flow_id: str, body: Callable[[], T]) -> T:
             document_write_released()
         finally:
             _run_released()
+
+
+def with_flow_write(flow_id: str, body: Callable[[], T],
+                    before: Optional[Callable[[], Callable[[], object]]] = None) -> T:
+    """One transaction under the Flow guard for rows and files that are no Flow state (message media).
+
+    Unlike ``with_flow_guard`` the guard row is looked up and made inside the transaction: a Flow renamed meanwhile
+    never gets a row again under its old id (SQLite applies the foreign key on that connection only).
+
+    ``before`` does the file work under the Flow lock ahead of the transaction, so that work holds no database write
+    lock (SQLite has one for the whole database, and an identifier change request writes before it asks for the Flow
+    lock). It answers how to take the work back, which is called under the lock when anything after it fails."""
+    assert not in_transaction(), "with_flow_write must not run inside an open transaction"
+    lock = _flow_lock(flow_id)
+    if not lock.acquire(timeout=FLOW_LOCK_WAIT_SEC):
+        raise lock_timeout(flow_id, FLOW_LOCK_WAIT_SEC, "flow", "with_flow_write")
+    ensuring = False
+    undo = None
+    try:
+        if before is not None:
+            request_cache.invalidate()                      # the Flow may have been renamed since it was read
+            if db_groups.get_by_id(flow_id) is None:
+                raise FlowNotFound(flow_id)
+            undo = before()
+        with get_store().transaction():
+            if layout_store.bump_guard(flow_id) == 0:       # the first statement
+                if db_groups.get_by_id(flow_id) is None:
+                    raise FlowNotFound(flow_id)
+                ensuring = True
+                layout_store.ensure_guard_row(flow_id)
+                ensuring = False
+                layout_store.bump_guard(flow_id)
+            return body()
+    except BaseException as exc:
+        if undo is not None:
+            undo()
+        if isinstance(exc, Exception) and ensuring and db_groups.get_by_id(flow_id) is None:
+            raise FlowNotFound(flow_id) from None
+        raise
+    finally:
+        lock.release()
 
 
 # The first statement of a read unit, by dialect: it makes the unit's reads one snapshot. SQLite: the driver opens no

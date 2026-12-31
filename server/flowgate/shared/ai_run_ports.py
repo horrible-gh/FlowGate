@@ -46,6 +46,8 @@ CHAT_EXECUTE_MODE_VIEW = "chat_execute_mode_view"
 PROJECT_COMMIT_STYLE = "project_commit_style"
 # the waiting questions the cards of a Flow show by their [Q] mark (flow/graph/canvas/question_marks)
 CARD_QUESTIONS = "card_questions"
+# a write beside the Flow guard, for the files a Flow's messages carry (workspace/conversation/media/folders)
+FLOW_WRITE = "flow_write"
 PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GROUP, CARD_QUESTIONS, COMMAND_ACCESS,
               NOTE_TEST_RECORD, NOTE_REVIEW_SUBMISSION, SCENARIO_ONLY, CASE_REVIEW_END,
               ON_TEST_CARD, API_ONLY_REFUSAL, NEW_SCENARIO_REFUSAL, SOURCE_CHANGES, BASE_PULLED,
@@ -54,7 +56,7 @@ PORT_NAMES = (RUN_RECORD, STORED_RUN, ACTIVE_LEASE, START_RUN, API_BASE_URL, GRO
               CHAT_EDGE_AI_BODY, CHAT_EDGE_SOURCE_REFUSAL, CHAT_EDGE_SOURCE_CHANGED, CHAT_EDGE_EDIT_ONCE_COMMITTED,
               CHAT_EDGE_HANDED_OVER, CHAT_EDGE_ALLOWANCE_CHECK, CHAT_EDGE_ALLOWANCE_CARRIES,
               CHAT_EDGE_ALLOWANCE_HOLD, CHAT_EDGE_ALLOWANCE_START_FAILED, CHAT_EXECUTE_MODE_VIEW,
-              PROJECT_COMMIT_STYLE)
+              PROJECT_COMMIT_STYLE, FLOW_WRITE)
 
 # the level of a chat that has none
 CHAT_EDGE_BASE = "base"
@@ -300,6 +302,14 @@ def chat_answering_mode(user_id: str, project_id: str, group_id: str, chat_doc_i
     """The mode the user's call that answers in the conversation has now (None: none answers). A copied mention is
     capped to it, so with no handler registered this raises instead of telling that none answers."""
     return _call(CHAT_ANSWERING_MODE, user_id, project_id, group_id, chat_doc_id)
+
+
+def flow_write(flow_id: str, body: Callable[[], Any], *, gone: Exception, busy: Exception,
+               before: Optional[Callable[[], Callable[[], object]]] = None) -> Any:
+    """``body`` in one transaction under the Flow's write guard; raises ``gone`` for a Flow that is no longer there and
+    ``busy`` for a lock that was not had. With no handler registered this raises: nothing is written unguarded.
+    ``before``: file work under the lock ahead of the transaction; it answers how to take that work back."""
+    return _call(FLOW_WRITE, flow_id, body, gone=gone, busy=busy, before=before)
 
 
 def chat_execute_mode_view() -> dict:
