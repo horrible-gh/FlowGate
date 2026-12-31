@@ -261,14 +261,17 @@ describe('upload state and the send', () => {
     expect(sentWith(onSend)[1].images).toEqual([imageIdOf(1)])
   })
 
-  it('a failed upload shows the reason and a retry; the send waits for the retry or the remove button', async () => {
+  it('a failed upload shows only a retry button, with the reason as the tooltip; the send waits for the retry or the remove button', async () => {
     const { upload } = serveMessageImages({ uploads: [httpError(413, { ok: false, error: { code: 'message_image_too_large' } })] })
     const w = await mountComposer()
     await type(w, 'x')
     paste(w, [file()])
     await settle()
     expect(thumbs(w)[0].attributes('data-status')).toBe('failed')
-    expect(w.get('[data-test="conv-image-error"]').text()).toContain('5MB를 넘습니다')
+    expect(thumbs(w)[0].attributes('title')).toContain('5MB를 넘습니다')
+    expect(w.get('[data-test="conv-image-error"]').classes()).toContain('conv-img-reason')
+    expect(w.get('[data-test="conv-image-retry"]').text()).toBe('')
+    expect(w.get('[data-test="conv-image-retry"]').attributes('aria-label')).toBe('다시 시도')
     expect(send(w).attributes('disabled')).toBeDefined()
     await w.get('[data-test="conv-image-retry"]').trigger('click')
     await settle()

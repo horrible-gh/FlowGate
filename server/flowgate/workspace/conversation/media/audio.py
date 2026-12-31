@@ -2,6 +2,7 @@
 from __future__ import annotations
 from datetime import datetime, timedelta
 import hashlib
+import logging
 import os
 import re
 from urllib.parse import quote
@@ -10,13 +11,13 @@ import uuid
 import sqlalchemy as sa
 
 from flowgate.infra.db import tables
-from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.infra.db.connection import after_commit, get_store, now_iso
 from flowgate.delivery.gate import run_folders
 from flowgate.workspace.document.attachments.requests import service as attachments
 from flowgate.workspace.document.attachments.locator import within_storage_jail
-from flowgate.workspace.document.attachments.naming import sanitize_path_component
 from flowgate.infra.storage import paths
 from flowgate.infra.storage import records
+from flowgate.workspace.conversation.media import folders
 from flowgate.workspace.conversation.media import image as images
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES, convert
@@ -37,8 +38,7 @@ def _locations(row):
     if not re.fullmatch(r"aud_[0-9a-f]{32}", row["audio_id"]):
         raise VoiceError("message_audio_invalid", "Invalid audio identifier", 422)
     root = paths.get_storage_root(row["project_id"])
-    return root, records.locations(root, records.MESSAGE_AUDIO, sanitize_path_component(row["project_id"]),
-                                   sanitize_path_component(row["flow_id"]), row["audio_id"] + ".m4a")
+    return root, folders.locations(root, folders.AUDIO, row["project_id"], row["flow_id"], row["audio_id"] + ".m4a")
 
 
 def _allowed(path, root, project_id):
@@ -68,6 +68,13 @@ def metadata(row):
             "url": f"{prefix}/api/v1/flows/{quote(row['flow_id'], safe='')}/message-audio/{row['audio_id']}/content"}
 
 
+def _flow_write(flow_id, body, before=None):
+    return folders.flow_write(
+        flow_id, body, gone=VoiceError("message_audio_forbidden", "Flow unavailable or access denied", 404),
+        busy=VoiceError("message_audio_flow_busy", "The Flow is being changed. Try again in a moment.", 409),
+        before=before)
+
+
 def upload(flow_id, part, user, service=None, model=None):
     group = context(flow_id, user, True)
     owner = attachments._user_id(user)
@@ -83,18 +90,25 @@ def upload(flow_id, part, user, service=None, model=None):
     row = dict(audio_id="aud_" + uuid.uuid4().hex, flow_id=flow_id, project_id=group["project_id"],
                uploaded_by=owner, sha256=hashlib.sha256(encoded).hexdigest(), size=len(encoded),
                transcript=result["text"], state="temp", created_at=now_iso(), conversation_id=None, seq=None)
-    target = file_path(row)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target = file_path(row)
-    try:
-        no_follow = os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow, 0o600)
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(encoded)
+    staged = folders.stage(group["project_id"], row["audio_id"], encoded,
+                           VoiceError("message_audio_forbidden", "Invalid storage path", 403))
+
+    def place():
+        context(flow_id, user, True)
+        target = file_path(row)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target = file_path(row)
+        os.replace(staged, target)
+        return lambda: target.unlink(missing_ok=True)
+
+    def record():
+        context(flow_id, user, True)
         get_store()._execute(sa.insert(tables.message_audio).values(row))
-    except BaseException:
-        target.unlink(missing_ok=True)
-        raise
+
+    try:
+        _flow_write(flow_id, record, before=place)
+    finally:
+        staged.unlink(missing_ok=True)
     return {"ok": True, "audio": metadata(row), "elapsed_ms": result["elapsed_ms"]}
 
 
@@ -121,7 +135,8 @@ def content(flow_id, audio_id, user):
 def remove(flow_id, audio_id, user):
     context(flow_id, user, True)
     store = get_store()
-    with store.transaction():
+
+    def body():
         row = store._fetch_one(
             sa.select(tables.message_audio).where(_a.flow_id == flow_id, _a.audio_id == audio_id))
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
@@ -130,7 +145,9 @@ def remove(flow_id, audio_id, user):
         if store._execute_affected(
                 sa.delete(tables.message_audio).where(_a.audio_id == audio_id, _a.state == 'temp')) != 1:
             raise VoiceError("message_audio_conflict", "Audio was linked concurrently", 409)
-        _discard(row)
+        after_commit(lambda: _discard(row))      # a failed commit keeps the row and its file
+
+    _flow_write(flow_id, body)
     return {"ok": True}
 
 
@@ -173,12 +190,18 @@ def for_turn(row):
 
 
 def sweep_expired():
-    cutoff = (datetime.now().astimezone() - timedelta(hours=24)).isoformat(timespec="seconds")
+    cutoff_at = datetime.now().astimezone() - timedelta(hours=24)
+    cutoff = cutoff_at.isoformat(timespec="seconds")
+    folders.sweep_staged("aud_", cutoff_at)
     store = get_store()
     for row in store._fetch_all(
             sa.select(tables.message_audio).where(_a.state == 'temp', _a.created_at < cutoff)):
-        with store.transaction():
-            if store._execute_affected(
-                    sa.delete(tables.message_audio).where(_a.audio_id == row["audio_id"], _a.state == 'temp')) == 1:
-                file_path(row)
-                _discard(row)
+        try:
+            file_path(row)
+            # A row renamed meanwhile is left to the next sweep.
+            folders.expire(row["flow_id"], lambda: store._execute_affected(
+                sa.delete(tables.message_audio)
+                .where(_a.audio_id == row["audio_id"], _a.flow_id == row["flow_id"], _a.state == 'temp')),
+                lambda: _discard(row))
+        except Exception:
+            logging.getLogger(__name__).exception("message audio sweep failed audio_id=%s", row["audio_id"])

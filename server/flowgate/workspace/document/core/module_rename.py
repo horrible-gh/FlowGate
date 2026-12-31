@@ -7,7 +7,8 @@ the identifier changes. Every group of the module ``old`` becomes a group of ``n
   and document ids, ``module`` columns, ``id_counter``, ``project_modules``, storage paths, branch
   names, ids inside JSON and text;
 - files: the module directories under ``documents/{project}/{branch}/``, revision snapshots named
-  after the doc id, front matter and the ids inside bodies, the legacy per-doc-id stores;
+  after the doc id, front matter and the ids inside bodies, the legacy per-doc-id stores, the Flow folders
+  of the files of messages (copied byte for byte; only what was copied is removed from the old ones);
 - Git: each group worktree is moved and its branch renamed in its own shape (``fg/flow/old/0012`` ->
   ``fg/flow/new/0012``, an older ``flowgate_old_0012`` -> ``flowgate_new_0012``), its line branches and
   worktrees with it (``fg/line/old/0012/02`` -> ``fg/line/new/0012/02``, ``flowgate_old_0012_02`` -> ...).
@@ -47,7 +48,7 @@ import logging
 import os
 import shutil
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -156,6 +157,9 @@ class _TreeMove:
     old: Path
     new: Path
     rewrite_content: bool  # document bodies/revisions yes; attachments (user uploads) never
+    # Message media: uploads can put files there that were not copied, so only the copied ones are removed.
+    keep_uncopied: bool = False
+    copied: list[Path] = field(default_factory=list)
 
 
 def _is_document_text(rel: Path) -> bool:
@@ -200,6 +204,29 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
                 renamed = rw.text(child.name)
                 if child.is_file() and renamed != child.name:
                     moves.append(_TreeMove(child, Path(base) / renamed, True))
+    moves.extend(_media_moves(project_id, rw, group_ids, root))
+    return moves
+
+
+def _media_moves(project_id: str, rw: KeyRewriter, group_ids: list[str], root: Path) -> list[_TreeMove]:
+    """The image / audio / pasted text folders of each Flow (``records/message_*/{project}/{flow}`` and the
+    older ``work/_message_*``); a folder stays in the place it is in."""
+    from flowgate.workspace.conversation.media import folders
+    from flowgate.workspace.document.attachments.locator import within_storage_jail
+    from flowgate.workspace.document.attachments.requests import service as attachments
+
+    moves: list[_TreeMove] = []
+    for group_id in group_ids:
+        for kind in folders.MEDIA_KINDS:
+            places = zip(folders.locations(root, kind, project_id, group_id),
+                         folders.locations(root, kind, project_id, rw.text(group_id)))
+            for old, new in places:
+                if not old.is_dir() and not old.is_symlink():
+                    continue
+                if not within_storage_jail(old, project_id) or not attachments._no_links(old, root):
+                    _log.warning("module rename: %s is a link or outside the storage root; left as it is", old)
+                    continue
+                moves.append(_TreeMove(old, new, False, keep_uncopied=True))
     return moves
 
 
@@ -259,8 +286,7 @@ def _moved_repository(repository, plans: list) -> Optional[str]:
     if not isinstance(repository, str) or not repository:
         return None
     for plan in plans:
-        if (plan.old_path is not None and (plan.old_path / ".git").exists()
-                and os.path.realpath(repository) == os.path.realpath(plan.old_path)):
+        if _has_worktree(plan) and os.path.realpath(repository) == os.path.realpath(plan.old_path):
             return os.path.realpath(plan.new_path)
     return None
 
@@ -271,9 +297,13 @@ def _rewrite_attempt_markers(attempts: list[_Attempt], rw: KeyRewriter, plans: l
     ``changed`` before its file is written."""
     for attempt in attempts:
         new_text = rw.text(attempt.text)
-        repository = _moved_repository(attempt.owner.get("repository"), plans)
+        repository = attempt.owner.get("repository")
         if repository:
-            new_text = json.dumps({**json.loads(new_text), "repository": repository}, ensure_ascii=False)
+            # A path, not an identifier: only the worktree moved here changes it, never the text rewrite.
+            updated = json.loads(new_text)
+            kept = _moved_repository(repository, plans) or repository
+            if updated.get("repository") != kept:
+                new_text = json.dumps({**updated, "repository": kept}, ensure_ascii=False)
         if new_text != attempt.text:
             marker = attempt.directory / "owner.json"
             changed.append((marker, attempt.text))
@@ -322,8 +352,13 @@ def _copy_rewritten(move: _TreeMove, rw: KeyRewriter) -> None:
         target_dir.mkdir(parents=True, exist_ok=True)
         for name in files:
             rel = rel_dir / name
-            _copy_file(current_path / name, target_dir / rw.text(name), rw,
+            source = current_path / name
+            if move.keep_uncopied and (source.is_symlink() or not source.is_file()):
+                continue  # copy2 would follow a link out of the storage root
+            _copy_file(source, target_dir / rw.text(name), rw,
                        move.rewrite_content and _is_document_text(rel))
+            if move.keep_uncopied:
+                move.copied.append(source)
 
 
 def _copy_file(src: Path, dst: Path, rw: KeyRewriter, rewrite: bool) -> None:
@@ -354,6 +389,24 @@ def _remove_tree(path: Path) -> None:
         _log.warning("module rename: could not remove %s", path, exc_info=True)
 
 
+def _remove_old(move: _TreeMove) -> None:
+    """The old tree of a committed rename; of a ``keep_uncopied`` one the copied files and the folders left empty."""
+    if not move.keep_uncopied:
+        _remove_tree(move.old)
+        return
+    for path in move.copied:
+        _remove_tree(path)
+    for current, _dirs, _files in os.walk(move.old, topdown=False):
+        try:
+            os.rmdir(current)
+        except OSError:
+            pass  # not empty
+    if move.old.exists():
+        left = sorted(str(p) for p in move.old.rglob("*") if p.is_symlink() or not p.is_dir())
+        _log.warning("module rename: files that were not copied are left in place: %s",
+                     ", ".join(left) or move.old)
+
+
 # ── git ────────────────────────────────────────────────────────────────────────────────────────
 
 @dataclass
@@ -365,6 +418,11 @@ class _BranchMove:
     new_path: Optional[Path]
     moved_worktree: bool = False
     renamed_branch: bool = False
+
+
+def _has_worktree(plan: _BranchMove) -> bool:
+    """A worktree stands at the old place: ``_apply_git`` moves it."""
+    return plan.old_path is not None and plan.old_path.is_dir() and (plan.old_path / ".git").exists()
 
 
 def _git_plan(project_id: str, rw: KeyRewriter, groups: list[dict]) -> tuple[Optional[Path], list[_BranchMove]]:
@@ -478,7 +536,7 @@ def _apply_git(base: Optional[Path], plans: list[_BranchMove]) -> None:
     # Read once: each plan renames only its own old branch, so the listing stays valid for the rest.
     refs = _Refs(base)
     for plan in plans:
-        if plan.old_path is not None and plan.old_path.is_dir() and (plan.old_path / ".git").exists():
+        if _has_worktree(plan):
             plan.new_path.parent.mkdir(parents=True, exist_ok=True)
             proc = _git(base, ["worktree", "move", str(plan.old_path), str(plan.new_path)])
             if proc.returncode != 0:
@@ -696,7 +754,7 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
         connection.after_rollback(lambda: [m.revert() for m in reversed(attempt_moves)])
         _move_attempts(attempt_moves)
         connection.after_commit(lambda: [m.drop_emptied() for m in attempt_moves])
-        connection.after_commit(lambda: [_remove_tree(m.old) for m in moves])
+        connection.after_commit(lambda: [_remove_old(m) for m in moves])
         connection.after_commit(lambda: _forget_caches(project_id, group_ids))
         return {"groups": renamed, "tables": result["tables"], "files": len(moves),
                 "branches": [{"from": p.old_branch, "to": p.new_branch} for p in branch_plans]}

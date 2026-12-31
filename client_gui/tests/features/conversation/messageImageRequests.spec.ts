@@ -50,6 +50,7 @@ describe('message image requests', () => {
     [415, 'message_image_unsupported_type', 'unsupported'],
     [422, 'message_image_too_large_dimension', 'dimension'],
     [409, 'message_image_flow_disposed', 'disposed'],
+    [409, 'message_image_flow_busy', 'failed'],
     [403, 'message_image_forbidden', 'forbidden'],
     [null, null, 'failed'],
     [500, null, 'failed'],
