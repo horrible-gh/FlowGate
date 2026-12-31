@@ -149,6 +149,29 @@ describe('system general screen', () => {
       expect(select(SCRATCH_UNIT).value).toBe('hour')
     })
 
+    it('a unit chosen while the amount is still being saved is sent after it: 6 hour is stored and shown, no error', async () => {
+      const w = await open(GENERAL)
+      await typeInto(w, SCRATCH, '6')
+      const first = server.holdNextPatch()
+      // Both events come before the line is drawn as disabled.
+      void w.get(SCRATCH).trigger('blur')
+      void w.get(SCRATCH_UNIT).setValue('hour')
+      await settle(5)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'day' } }])
+      first.release()
+      await settle(10)
+      expect(patches()).toEqual([
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'day' } },
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } },
+      ])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
+      expect(input(SCRATCH).disabled).toBe(false)
+      expect(w.find(PROBLEM).exists()).toBe(false)
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
+    })
+
     it('the value and the unit chosen are sent as they are (120 minute, not 2 hour) and the line keeps showing them', async () => {
       const w = await open(GENERAL)
       await w.get(SCRATCH_UNIT).setValue('minute')

@@ -377,20 +377,38 @@ const scratchModel = computed<number | string>(() => {
   return Number(pair.value) * MINUTES_PER_UNIT[pair.unit as ScratchUnit]
 })
 
-/** The line commits minutes and the unit chosen; the pair sent is the typed value in that unit, unchanged. */
+/** The pair committed last and not sent yet. */
+let scratchNext: { value: string; unit: ScratchUnit } | null = null
+
+/** The line commits minutes and the unit chosen; the pair sent is the typed value in that unit, unchanged.
+ *  Leaving the amount and choosing a unit right after it commit twice: the second pair waits for the first save, so
+ *  the pair committed last is the one stored. Only the last pair's result is reported. */
 async function saveScratch(minutes: number, chosen: string) {
   if (!(SCRATCH_UNITS as readonly string[]).includes(chosen)) return // the line refuses such a unit before committing
   const unit = chosen as ScratchUnit
-  const value = String(minutes / MINUTES_PER_UNIT[unit])
+  scratchNext = { value: String(minutes / MINUTES_PER_UNIT[unit]), unit }
+  if (saving.value[SCRATCH_LINE]) return // the save that is out sends it next
   await saveLine(SCRATCH_LINE, async () => {
-    const answered = scratchIn(await saveScratchRetention(value, unit))
-    if (!answered || answered.value !== value || answered.unit !== unit) {
-      await rereadScratch()
-      throw failed('unconfirmed')
+    while (scratchNext) {
+      const pair = scratchNext
+      scratchNext = null
+      try {
+        await sendScratch(pair.value, pair.unit)
+      } catch (err) {
+        if (!scratchNext) throw err
+      }
     }
-    const reread = await rereadScratch()
-    if (!reread || reread.value !== value || reread.unit !== unit) throw failed('reread_mismatch')
   })
+}
+
+async function sendScratch(value: string, unit: ScratchUnit) {
+  const answered = scratchIn(await saveScratchRetention(value, unit))
+  if (!answered || answered.value !== value || answered.unit !== unit) {
+    await rereadScratch()
+    throw failed('unconfirmed')
+  }
+  const reread = await rereadScratch()
+  if (!reread || reread.value !== value || reread.unit !== unit) throw failed('reread_mismatch')
 }
 
 /** Re-read after a save; the stored pair becomes the line's value (shown only once the save is confirmed). */
