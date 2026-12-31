@@ -45,6 +45,7 @@ class _Owner(NamedTuple):
 
 _guard = threading.Lock()
 _owners: dict[Path, _Owner] = {}  # by run folder
+_UPLOADS = f"upload-{uuid.uuid4().hex}"  # one folder of this process for the unnamed files of uploads
 
 
 def make_in(root: Path, kind: str, run_id: str) -> Path:
@@ -84,6 +85,16 @@ def run_root() -> Path:
             owner = _owners[base] = _claim(base)
         folder = base / owner.name
         folder.mkdir(exist_ok=True)  # only after the lock is held
+    return folder
+
+
+def upload_folder() -> Path:
+    """The folder this process keeps the unnamed files of uploads in, made when it is missing.
+
+    It stays between requests: ``release`` removes it at a normal stop, ``remove_left`` after any other one.
+    """
+    folder = run_root() / _UPLOADS
+    folder.mkdir(exist_ok=True)
     return folder
 
 
@@ -210,6 +221,10 @@ def release() -> None:
         for base, owner in list(_owners.items()):
             if owner.pid != os.getpid():
                 continue
+            try:
+                (base / owner.name / _UPLOADS).rmdir()
+            except OSError:
+                pass  # never made, or a file is still in it: the owner folder below then stays too
             try:
                 (base / owner.name).rmdir()
             except FileNotFoundError:

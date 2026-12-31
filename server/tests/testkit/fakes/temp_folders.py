@@ -1,11 +1,13 @@
-"""Where temp files go: a default temp folder that cannot be written, the Flow run folders a test made, a Flow whose
-work folder cannot be told, a file system without locks and another folder of the git credential helper."""
+"""Where temp files go: a default temp folder that cannot be written, the Flow run folders a test made, the upload
+files that moved to disk, a Flow whose work folder cannot be told, a file system without locks and another folder of
+the git credential helper."""
 from __future__ import annotations
 
 import errno
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +33,37 @@ def made_run_folders(monkeypatch):
 
     monkeypatch.setattr(run_folders, "make_in", recording)
     return made
+
+
+@pytest.fixture
+def upload_spools(monkeypatch):
+    """Every file the default multipart parser moved to disk during the test: ``spools`` are the files, ``folders``
+    the folders they are in. Callables added to ``while_reading`` run right after a file has moved."""
+    from flowgate.app.http import upload_temp
+
+    real = upload_temp.UploadSpool.rollover
+    kept = SimpleNamespace(spools=[], folders=[], while_reading=[])
+
+    def recording(spool):
+        in_memory = not spool._rolled
+        real(spool)
+        if in_memory and spool._rolled:
+            kept.spools.append(spool)
+            kept.folders.append(_folder_of(spool))
+            for act in kept.while_reading:
+                act()
+
+    monkeypatch.setattr(upload_temp.UploadSpool, "rollover", recording)
+    return kept
+
+
+def _folder_of(spool) -> Path:
+    """Where the unnamed file of ``spool`` is; on a host without ``/proc`` the folder it was told to use."""
+    link = f"/proc/self/fd/{spool._file.fileno()}"
+    if os.path.exists("/proc/self/fd"):
+        return Path(os.readlink(link)).parent
+    from flowgate.infra.storage import temp_root
+    return temp_root.upload_folder()
 
 
 @pytest.fixture
