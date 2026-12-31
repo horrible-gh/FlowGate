@@ -220,7 +220,8 @@ def start_left_run_folder_cleanup(folders):
 
 
 def start_left_temp_folder_cleanup():
-    """Delete what stopped server processes left in ``{storage}/tmp/run`` on its own daemon thread, off the lifespan.
+    """Delete what stopped server processes left in ``{storage}/runtime/server`` on its own daemon thread, off the
+    lifespan.
 
     Only the folders of an owner whose OS file lock can be taken are deleted (``temp_root.remove_left``). The
     document write gate must be registered first: a tree delete is refused without it."""

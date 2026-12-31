@@ -68,7 +68,7 @@ def test_a_large_zip_of_the_base_checkout_is_kept_in_the_temp_folders_of_the_sto
 
     assert_zip_of_big_file(response, data)
     owner = temp_root.run_root()
-    assert owner.parent == storage_root / "tmp" / "run" and list(owner.iterdir()) == []
+    assert owner.parent == storage_root / "runtime" / "server" and list(owner.iterdir()) == []
 
 
 def test_a_large_zip_of_a_flow_is_kept_in_its_work_folder(client, project, flow, git_remote, storage_root,
@@ -81,13 +81,13 @@ def test_a_large_zip_of_a_flow_is_kept_in_its_work_folder(client, project, flow,
                           params={"path": "large", "group_id": flow["group_id"]})
 
     assert_zip_of_big_file(response, data)
-    assert list((delivery_gate.work_folder(flow) / "tmp").iterdir()) == []
+    assert list((delivery_gate.work_folder(flow) / "runtime").iterdir()) == []
 
 
 def test_a_zip_without_a_temp_folder_is_answered_as_an_error(client, project, storage_root):
     pid = project["project_id"]
     assert upload_hello(client, pid).status_code == 200
-    (storage_root / "tmp").write_text("a file in the way")
+    (storage_root / "runtime").write_text("a file in the way")
 
     response = client.get(f"/api/v1/projects/{pid}/files/download-zip", params={"path": "docs"})
 

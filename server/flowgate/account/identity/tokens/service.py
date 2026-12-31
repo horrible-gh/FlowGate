@@ -9,7 +9,6 @@ import hashlib
 import hmac
 import logging
 import os
-import re
 import secrets
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -17,14 +16,12 @@ from typing import Optional
 
 from fastapi import HTTPException
 
-from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.flow.workflow.repository import workflow_events as db_events
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.account.identity.tokens import chat_mode, scratch as token_scratch
 from flowgate.shared import ai_run_ports
 from flowgate.infra.storage.paths import (
-    get_storage_root,
     to_storage_relative,
     resolve_storage_dir,
 )
@@ -109,21 +106,9 @@ def _next_token_id() -> str:
     return f"tok_{date_str}_{secrets.token_hex(16)}"
 
 
-def _sanitize_project_name(name: str) -> str:
-    """Normalize project_name to a filesystem-safe form (allows only alphanumerics, underscores, and hyphens)."""
-    return re.sub(r"[^A-Za-z0-9_\-]", "_", name) or "_"
-
-
 def _scratch_dir(project_id: str, token_id: str) -> Path:
-    """Return the per-token scratch directory path.
-
-    Uses project_name instead of project_id in the path for readability.
-    Falls back to project_id if the project lookup fails.
-    """
-    project = db_projects.get_by_id(project_id)
-    project_name = project["project_name"] if project else project_id
-    safe_name = _sanitize_project_name(project_name)
-    return (get_storage_root() / "work" / safe_name / token_id).resolve()
+    """Return the per-token scratch directory path."""
+    return token_scratch.scratch_path(project_id, token_id).resolve()
 
 
 def scratch_dir_path(project_id: str, token_id: str) -> str:
@@ -414,7 +399,7 @@ def issue(
         "issued_to": issued_to,
         "created_at": created_at_str,
         "expires_at": expires_at_str,
-        # Persist relative: scratch_dir lives under storage_root/work,
+        # Persist relative: scratch_dir lives under the storage root,
         # so it stays host/OS-invariant. verify() resolves it back to absolute.
         "scratch_dir": stored_scratch,
         "continuation_target_seq": continuation_target_seq,

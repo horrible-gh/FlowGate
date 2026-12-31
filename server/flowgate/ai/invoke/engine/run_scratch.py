@@ -34,10 +34,38 @@ def _sanitize_project_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_\-]", "_", name) or "_"
 
 
-def _project_scratch_root(project_id: str) -> Path:
+# Where run scratch lives under the storage root. Runs are made in the first layout only; the second is where
+# earlier runs made theirs, so it is still validated and swept until it is empty.
+_SCRATCH_LAYOUTS = (("runtime", "ai", "run"), ("scratch",))
+# Folders in the earlier ``scratch`` folder that belong to no project.
+_EARLIER_SHARED_FOLDERS = ("_manual_git", "_ai_evaluation")
+
+
+def _scratch_chains(project_id: str) -> list[tuple[Path, ...]]:
+    """Per layout, every folder from the storage root down to the project's scratch root."""
     project = db_projects.get_by_id(project_id)
     project_name = project["project_name"] if project else project_id
-    return storage_paths.get_storage_root(project_id, create=True) / "scratch" / _sanitize_project_name(project_name)
+    storage = storage_paths.get_storage_root(project_id, create=True)
+    chains = []
+    for layout in _SCRATCH_LAYOUTS:
+        chain = [storage]
+        for part in (*layout, _sanitize_project_name(project_name)):
+            chain.append(chain[-1] / part)
+        chains.append(tuple(chain))
+    return chains
+
+
+def _scratch_chain_of(project_id: str, root: Path) -> tuple[Path, ...]:
+    """The chain whose scratch root is ``root`` (the parent of a run's folder), else the one of new runs."""
+    chains = _scratch_chains(project_id)
+    wanted = _scratch_path_key(Path(root).resolve(strict=False))
+    return next((chain for chain in chains if _scratch_path_key(chain[-1].resolve(strict=False)) == wanted),
+                chains[0])
+
+
+def _project_scratch_root(project_id: str) -> Path:
+    """The folder new runs of the project make their scratch in."""
+    return _scratch_chains(project_id)[0][-1]
 
 
 SCRATCH_MANIFEST_NAME = ".flowgate-ai-scratch.json"
@@ -51,7 +79,7 @@ _RUN_ID_RE = re.compile(r"\Aaiv2?_[0-9]{8}_[0-9]{6}\Z")
 def _safe_scratch_log(project_id: str, run_id: str, scratch: Path, action: str, reason: str) -> None:
     """Emit one escaped event without prompts, commands, credentials, or raw paths."""
     try:
-        root = _project_scratch_root(project_id).resolve(strict=False)
+        root = _scratch_chain_of(project_id, scratch.parent)[-1].resolve(strict=False)
         relative = scratch.resolve(strict=False).relative_to(root).as_posix()
     except Exception:
         relative = "<outside-managed-root>"
@@ -177,7 +205,7 @@ def _validate_scratch_manifest(project_id: str, run_id: str, scratch: Path,
     if not _RUN_ID_RE.fullmatch(str(run_id)):
         return None, "invalid_run_id"
     try:
-        root = _project_scratch_root(project_id).resolve(strict=True)
+        root = _scratch_chain_of(project_id, scratch.parent)[-1].resolve(strict=True)
         if _svc()._is_reparse_or_symlink(scratch):
             return None, "reparse_or_symlink"
         resolved = scratch.resolve(strict=True)
@@ -270,8 +298,9 @@ def _scratch_path_key(path) -> str:
 def _scratch_delete_record(project_id: str, run_id: str, scratch: Path, *,
                            kind="delete", manifest=None, planned=None, reason: str,
                            eligibility: dict, target_identity=None) -> dict:
-    root = _project_scratch_root(project_id)
-    eligibility = {**eligibility, "project_storage_root": os.path.abspath(root.parent.parent)}
+    chain = _scratch_chain_of(project_id, scratch.parent)
+    root = chain[-1]
+    eligibility = {**eligibility, "project_storage_root": os.path.abspath(chain[0])}
     record = storage_fs.new_journal_record("ai-run", kind, project_id, run_id,
         managed_root=root, target=scratch, manifest=manifest, planned=planned,
         completed_at=manifest.get("completed_at") if manifest else eligibility.get("finished_at"),
@@ -279,20 +308,20 @@ def _scratch_delete_record(project_id: str, run_id: str, scratch: Path, *,
     if not _check_scratch_record_target(project_id, run_id, record):
         raise storage_fs.DeleteJournalError("target_missing")
     return storage_fs.write_journal(record, extra_roots=(
-        storage_paths.get_storage_root() / "src", root.parent.parent / "src"))
+        storage_paths.get_storage_root() / "src", chain[0] / "src"))
 
 
 def _check_scratch_record_target(project_id: str, run_id: str, record: dict) -> bool:
     """Validate the recorded Sp-to-target chain before treating a target as absent."""
-    root = _project_scratch_root(project_id)
     target, managed_root = Path(record["target"]), Path(record["managed_root"])
+    chain = _scratch_chain_of(project_id, managed_root)
+    root = chain[-1]
     if (not _RUN_ID_RE.fullmatch(run_id) or target.name != run_id
             or _scratch_path_key(target.parent) != _scratch_path_key(managed_root)
             or _scratch_path_key(managed_root) != _scratch_path_key(root)
-            or record["eligibility"].get("project_storage_root") != os.path.abspath(root.parent.parent)):
+            or record["eligibility"].get("project_storage_root") != os.path.abspath(chain[0])):
         raise storage_fs.DeleteJournalError("record_target_mismatch")
-    project_storage = Path(record["eligibility"]["project_storage_root"])
-    for part in (project_storage, project_storage / "scratch", root, target):
+    for part in (*chain, target):
         if not storage_fs.path_present(part):
             return False
         if _svc()._is_reparse_or_symlink(part) or not part.is_dir():
@@ -365,10 +394,9 @@ def _legacy_candidate(project_id: str, run_id: str, child: Path, now: datetime) 
         run_date = datetime.strptime(run_id[4:12], "%Y%m%d").date()
         if run_date >= _MANIFEST_INTRODUCED_DATE:
             return False, "not_pre_manifest"
-        root = _project_scratch_root(project_id)
-        if (_svc()._is_reparse_or_symlink(root.parent)
-                or _svc()._is_reparse_or_symlink(root)
-                or _svc()._is_reparse_or_symlink(child)):
+        chain = _scratch_chain_of(project_id, child.parent)
+        root = chain[-1]
+        if any(_svc()._is_reparse_or_symlink(part) for part in (*chain[1:], child)):
             return False, "reparse_or_symlink"
         root_resolved = root.resolve(strict=True)
         resolved = child.resolve(strict=True)
@@ -500,15 +528,30 @@ def _resume_pending_scratches(project_id: str, now: datetime) -> set[str]:
     return pending
 
 
+def _scratch_children(project_id: str):
+    """What lies in the project's scratch roots, the earlier one included."""
+    for chain in _scratch_chains(project_id):
+        root = chain[-1]
+        if root.is_dir() and not _svc()._is_reparse_or_symlink(root):
+            yield from root.iterdir()
+
+
+def _remove_empty_earlier_scratch(project_id: str) -> None:
+    """``rmdir`` what is left empty of the earlier ``scratch`` folder: the project's root, then the folder itself."""
+    chain = _scratch_chains(project_id)[1]
+    parent = chain[-2]
+    if _svc()._is_reparse_or_symlink(parent):
+        return  # absent, or a link: nothing below it is touched
+    for folder in (chain[-1], *(parent / name for name in _EARLIER_SHARED_FOLDERS), parent):
+        storage_fs.remove_if_empty(folder)
+
+
 def _cleanup_retained_scratches(project_id: str) -> None:
     """Sweep proven retained, crash orphan, and pre-manifest run scratch."""
     try:
-        root = _project_scratch_root(project_id)
         now = datetime.now(timezone.utc)
         pending = _resume_pending_scratches(project_id, now)
-        if not root.is_dir() or _svc()._is_reparse_or_symlink(root):
-            return
-        for child in root.iterdir():
+        for child in _scratch_children(project_id):
             run_id = child.name
             if run_id in pending:
                 continue
@@ -568,6 +611,7 @@ def _cleanup_retained_scratches(project_id: str) -> None:
             deleted, delete_reason = _svc()._delete_owned_scratch(project_id, run_id, child, expected_nonce)
             if not deleted:
                 _safe_scratch_log(project_id, run_id, child, "retained", delete_reason)
+        _remove_empty_earlier_scratch(project_id)
     except Exception as exc:
         _scratch_delete_failure("", "sweep", exc)
 
@@ -647,4 +691,8 @@ def startup_sweep_run_scratches() -> int:
     for project in projects:
         if _claim_run_sweep(project["project_id"]):
             _run_claimed_sweep(project["project_id"], _cleanup_retained_scratches)
+    try:
+        _remove_empty_earlier_scratch("_ai_evaluation")  # the folders of no project, also with no project left
+    except Exception as exc:
+        _scratch_delete_failure("", "sweep", exc)
     return len(projects)

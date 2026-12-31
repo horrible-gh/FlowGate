@@ -36,7 +36,7 @@ BASELINE = ("Reply with one short sentence confirming that you can answer this h
 TIMEOUT_SEC = 60
 # Owner id of work that belongs to no project (AI Evaluation, the discussion ). It stands in for the
 # project id on the run-less execution path: the subject's chain is the global one and the
-# manifest-bound Scratch lives under <storage>/scratch/_ai_evaluation/.
+# manifest-bound Scratch lives under <storage>/runtime/ai/run/_ai_evaluation/.
 EVALUATION_SCOPE = "_ai_evaluation"
 _RUNS: dict[str, dict] = {}
 _RUNS_LOCK = threading.RLock()

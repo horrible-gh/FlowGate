@@ -46,7 +46,7 @@ def upload(client, project, group_id, name, query=None):
 
 def assert_only_the_storage_temp_folder_was_used(kept, made, storage_root, count):
     [folder] = set(kept.folders)
-    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "tmp" / "run"
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
     assert len(kept.spools) == count and all(spool.closed for spool in kept.spools)
     assert list(folder.iterdir()) == [] and made == []
 

@@ -169,6 +169,17 @@ _FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x
 _WINERROR_IN_USE = (32, 33)  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
 
 
+def remove_if_empty(path) -> bool:
+    """``rmdir`` of a real, empty directory. A missing path, a link and a directory with anything in it stay."""
+    try:
+        if _is_link_or_reparse(os.lstat(path)):
+            return False
+        os.rmdir(path)
+    except OSError:
+        return False
+    return True
+
+
 class TreeDeleteRefused(OSError):
     """The delete was refused before anything was removed; ``code`` says why."""
 

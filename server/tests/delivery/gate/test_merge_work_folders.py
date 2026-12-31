@@ -71,7 +71,7 @@ def test_a_merge_of_no_flow_keeps_its_files_in_the_temp_folders_of_the_storage(w
 
     owner = temp_root.run_root()
     assert outcome["eol_only"] == [name] and made_run_folders == []
-    assert owner.parent == storage_root / "tmp" / "run" and list(owner.iterdir()) == []
+    assert owner.parent == storage_root / "runtime" / "server" and list(owner.iterdir()) == []
 
 
 def test_the_working_tree_saved_before_an_abort_uses_the_work_folder(worktree_flow, no_default_temp, made_run_folders):
