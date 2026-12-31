@@ -3,3 +3,5 @@
 # 0608 T0005: a Windows text-mode conflict write turned these LF files CRLF (6132cf58)
 # and every later merge touching them became one whole-file conflict. Pin them to LF.
 client_gui/src/shared/i18n/*.ts text eol=lf
+# Bundled Agent builds (base64): keep the bytes and leave them out of diffs.
+server/flowgate/ai/agents/program_files/*.b64 -text -diff
