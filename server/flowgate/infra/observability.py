@@ -10,6 +10,7 @@ the SSE stream (``/api/v1/events/stream?token=<access JWT>``) means the access t
   code through ``current_request_id()`` (a contextvar; pure ASGI so it stays in the same task,
   see request_scope_middleware.py for why). An exception that escapes the request is tagged with the id
   (``request_id_of_exception``) so the server's later "Exception in ASGI application" record can be tied to it.
+* ``ClientDisconnectMiddleware`` ends a request whose client went away before its body was read with one debug line.
 * ``install_access_log_redaction()`` attaches a filter to the ``uvicorn.access`` logger that
   replaces the VALUE of ``token`` / ``access_token`` / ``refresh_token`` query parameters with
   ``[redacted]`` before the line is formatted. It is installed at app import, after uvicorn has
@@ -28,7 +29,7 @@ import threading
 import time
 import uuid
 
-from flowgate.infra.process.route_logging import write_to_file_log
+from flowgate.infra.process.route_logging import get_logger, write_to_file_log
 
 REQUEST_ID_HEADER = "x-request-id"
 _INCOMING_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
@@ -162,6 +163,43 @@ class RequestIdMiddleware:
             raise
         finally:
             _request_id.reset(token)
+
+
+class ClientDisconnectMiddleware:
+    """End a request whose client went away before its body was read, without an error record.
+
+    The body may be read first by a middleware, an app-wide dependency or a route, so the exception is handled once,
+    outside all of them. Only ``ClientDisconnect`` is handled; every other exception stays an error.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from starlette.requests import ClientDisconnect
+        from starlette.responses import Response
+
+        started = False
+
+        async def tracked_send(message):
+            nonlocal started
+            if message.get("type") == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except ClientDisconnect:
+            if started:
+                raise
+            # A closed tab or a dropped network is ordinary. The query stays out of the line: it may hold a token.
+            get_logger(__name__).debug("client disconnected while the request body was read: route=%s %r request_id=%s",
+                                       scope.get("method"), scope.get("path"), current_request_id())
+            # Nobody receives this answer; the server expects one.
+            await Response(status_code=400)(scope, receive, send)
 
 
 # ``token=`` (SSE), ``access_token=`` / ``refresh_token=`` (defensive): keep the name, drop the value.
