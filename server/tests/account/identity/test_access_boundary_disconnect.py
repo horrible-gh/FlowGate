@@ -85,12 +85,13 @@ def test_the_route_runs_only_for_a_request_whose_body_was_read(client, messages,
     assert calls == reached
 
 
-@pytest.mark.parametrize("path,content_type", [
-    ("/auth/login", "application/json"),
-    ("/api/v1/projects/{project_id}/files/upload", "multipart/form-data; boundary=cut"),
+# FastAPI reads the JSON body of the public route itself and answers 400, so nothing reaches the middleware there.
+@pytest.mark.parametrize("path,content_type,recorded", [
+    ("/auth/login", "application/json", False),
+    ("/api/v1/projects/{project_id}/files/upload", "multipart/form-data; boundary=cut", True),
 ], ids=["public-route", "upload"])
 def test_a_body_the_access_boundary_does_not_read_is_cut_off_quietly_too(
-        app, client, project, caplog, path, content_type):
+        app, client, project, caplog, path, content_type, recorded):
     caplog.set_level(logging.INFO)
     caplog.set_level(logging.DEBUG, logger=OUTER_LOGGER)
     path = path.format(project_id=project["project_id"])
@@ -99,9 +100,9 @@ def test_a_body_the_access_boundary_does_not_read_is_cut_off_quietly_too(
 
     assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [400]
     records = [record for record in caplog.records if record.name == OUTER_LOGGER]
-    assert [(record.levelno, record.exc_info, record.getMessage()) for record in records] == [
-        (logging.DEBUG, None, "client disconnected while the request body was read: "
-                              f"route=POST {CONTEXT + path!r} request_id=disconnect-1")]
+    line = (logging.DEBUG, None, "client disconnected while the request body was read: "
+                                 f"route=POST {CONTEXT + path!r} request_id=disconnect-1")
+    assert [(record.levelno, record.exc_info, record.getMessage()) for record in records] == [line] * recorded
     assert [record for record in caplog.records if record.levelno >= logging.ERROR] == []
     assert client.token not in caplog.text and FRAGMENT.decode() not in caplog.text
 
