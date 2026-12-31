@@ -16,6 +16,7 @@ from flowgate.workspace.document.attachments.requests import service as attachme
 from flowgate.workspace.document.attachments.locator import within_storage_jail
 from flowgate.workspace.document.attachments.naming import sanitize_path_component
 from flowgate.infra.storage import paths
+from flowgate.infra.storage import records
 from flowgate.workspace.conversation.media import image as images
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES, convert
@@ -32,15 +33,31 @@ def context(flow_id, user, write=False):
         raise VoiceError("message_audio_forbidden", "Flow unavailable or access denied", exc.status) from exc
 
 
-def file_path(row):
+def _locations(row):
     if not re.fullmatch(r"aud_[0-9a-f]{32}", row["audio_id"]):
         raise VoiceError("message_audio_invalid", "Invalid audio identifier", 422)
     root = paths.get_storage_root(row["project_id"])
-    target = (root / "work" / "_message_audio" / sanitize_path_component(row["project_id"])
-              / sanitize_path_component(row["flow_id"]) / (row["audio_id"] + ".m4a"))
-    if not within_storage_jail(target, row["project_id"]) or not attachments._no_links(target, root):
+    return root, records.locations(root, records.MESSAGE_AUDIO, sanitize_path_component(row["project_id"]),
+                                   sanitize_path_component(row["flow_id"]), row["audio_id"] + ".m4a")
+
+
+def _allowed(path, root, project_id):
+    return within_storage_jail(path, project_id) and attachments._no_links(path, root)
+
+
+def file_path(row):
+    root, copies = _locations(row)
+    target = records.pick(*copies)
+    if not _allowed(target, root, row["project_id"]):
         raise VoiceError("message_audio_forbidden", "Invalid storage path", 403)
     return target
+
+
+def _discard(row):
+    root, copies = _locations(row)
+    for target in reversed(copies):
+        if _allowed(target, root, row["project_id"]):
+            target.unlink(missing_ok=True)
 
 
 def metadata(row):
@@ -109,11 +126,11 @@ def remove(flow_id, audio_id, user):
             sa.select(tables.message_audio).where(_a.flow_id == flow_id, _a.audio_id == audio_id))
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
             raise VoiceError("message_audio_forbidden", "Only your unsent audio can be removed", 403)
-        target = file_path(row)
+        file_path(row)
         if store._execute_affected(
                 sa.delete(tables.message_audio).where(_a.audio_id == audio_id, _a.state == 'temp')) != 1:
             raise VoiceError("message_audio_conflict", "Audio was linked concurrently", 409)
-        target.unlink(missing_ok=True)
+        _discard(row)
     return {"ok": True}
 
 
@@ -163,4 +180,5 @@ def sweep_expired():
         with store.transaction():
             if store._execute_affected(
                     sa.delete(tables.message_audio).where(_a.audio_id == row["audio_id"], _a.state == 'temp')) == 1:
-                file_path(row).unlink(missing_ok=True)
+                file_path(row)
+                _discard(row)

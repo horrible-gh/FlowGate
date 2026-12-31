@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from flowgate.infra.storage import records
 from flowgate.workspace.document.attachments.constants import (
     ATTACH_COPY_CHUNK_BYTES,
 )
@@ -24,7 +25,6 @@ from flowgate.workspace.document.attachments.naming import (
 logger = logging.getLogger("flow_gate.attachment_requests")
 
 ID_PREFIX = "aur_"
-STAGING_DIR = "_attachment_requests"
 BLOB_NAME = "blob"
 BACKUP_NAME = "previous"
 EVENT = "attachment_request_updated"
@@ -121,22 +121,44 @@ def _user_id(user: Optional[dict]) -> Optional[str]:
 
 # ── staging area (server-owned, outside every token scratch) ────────────────
 
-def staging_root(project_id: str) -> Path:
+def staging_roots(project_id: str) -> tuple[Path, Path]:
+    """The project's folder under ``records/`` and the older one."""
     from flowgate.infra.storage import paths as storage_paths
 
-    return storage_paths.get_storage_root(project_id) / "work" / STAGING_DIR / sanitize_path_component(project_id)
+    return records.locations(storage_paths.get_storage_root(project_id), records.ATTACHMENT_REQUESTS,
+                             sanitize_path_component(project_id))
 
 
-def staging_dir(project_id: str, request_id: str) -> Path:
-    if not _valid_id(request_id):
-        raise RequestError(422, "attachment_request_invalid", "invalid request id")
-    path = staging_root(project_id) / request_id
+def staging_root(project_id: str) -> Path:
+    return staging_roots(project_id)[0]
+
+
+def _inside_jail(path: Path, project_id: str) -> Path:
     from flowgate.workspace.document.attachments.locator import within_storage_jail
 
     if not within_storage_jail(path, project_id):
         raise RequestError(403, "attachment_request_storage_outside_root",
                            "the staging location resolves outside the storage root")
     return path
+
+
+def staging_copies(project_id: str, request_id: str) -> tuple[Path, Path]:
+    """The request's folder under ``records/`` and the older one."""
+    if not _valid_id(request_id):
+        raise RequestError(422, "attachment_request_invalid", "invalid request id")
+    current, older = staging_roots(project_id)
+    return current / request_id, older / request_id
+
+
+def staging_dir(project_id: str, request_id: str) -> Path:
+    """Where the request's new files are written."""
+    return _inside_jail(staging_copies(project_id, request_id)[0], project_id)
+
+
+def staged_path(project_id: str, request_id: str, name: str) -> Path:
+    """Where a file of the request is read."""
+    current, older = staging_copies(project_id, request_id)
+    return _inside_jail(records.pick(current / name, older / name), project_id)
 
 
 def _no_links(path: Path, stop: Path) -> bool:
@@ -152,16 +174,24 @@ def _no_links(path: Path, stop: Path) -> bool:
 
 def staged_file(row: dict) -> Path:
     """The staged blob of a row, recomputed from its id (the stored path is only cross-checked)."""
-    path = staging_dir(row["project_id"], row["request_id"]) / BLOB_NAME
-    root = staging_root(row["project_id"])
-    if not _no_links(path, root.parent):
+    path = staged_path(row["project_id"], row["request_id"], BLOB_NAME)
+    if not _no_links(path, path.parents[2]):
         raise RequestError(403, "attachment_request_storage_outside_root", "the staged file path is a link")
     return path
 
 
 def _remove_staging(project_id: str, request_id: str, *, keep_backup: bool = False) -> None:
     try:
-        directory = staging_dir(project_id, request_id)
+        copies = staging_copies(project_id, request_id)
+    except RequestError:
+        return
+    for directory in reversed(copies):
+        _remove_folder(directory, project_id, keep_backup)
+
+
+def _remove_folder(directory: Path, project_id: str, keep_backup: bool) -> None:
+    try:
+        _inside_jail(directory, project_id)
     except RequestError:
         return
     if not directory.exists() or directory.is_symlink():
