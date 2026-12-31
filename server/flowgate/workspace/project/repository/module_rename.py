@@ -351,6 +351,10 @@ def rewrite_database(store, rw: KeyRewriter) -> dict:
                            [rw.new, rw.project_id, rw.old])
         # (2) every text column: exact value -> rewritten value.
         cols = [c for c in text_columns if not (c.name in ("module", "module_key") and project_col)]
+        # graph_runs CHECK (active_group_id IS NULL OR active_group_id = group_id) is judged per statement: the
+        # two columns are written together.
+        mirrors = {"group_id": "active_group_id"} if table == "graph_runs" and "active_group_id" in colset else {}
+        cols = [c for c in cols if c.name not in mirrors.values()]
         if not cols:
             continue  # (1) did the bare module columns; a bare name needs the project filter
         exprs = [f"CAST({q(c.name)} AS TEXT)" if c.json_type else q(c.name) for c in cols]
@@ -403,6 +407,12 @@ def rewrite_database(store, rw: KeyRewriter) -> dict:
                                 + f" WHEN ? THEN {target}" * len(chunk) + f" ELSE {q(col.name)} END")
                     for old_value, new_value in chunk:
                         params += [old_value, new_value]
+                    mirror = mirrors.get(col.name)
+                    if mirror:
+                        sets.append(f"{q(mirror)} = CASE {binary}{q(mirror)}" + " WHEN ? THEN ?" * len(chunk)
+                                    + f" ELSE {q(mirror)} END")
+                        for old_value, new_value in chunk:
+                            params += [old_value, new_value]
                     params += [old_value for old_value, _ in chunk]
                     count = store._execute_affected(
                         f"UPDATE {q(table)} SET {', '.join(sets)}"
