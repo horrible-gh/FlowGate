@@ -405,7 +405,7 @@ def _no_output_detail(run: dict) -> Optional[str]:
     """The sentence that finally reaches a human.
 
     In the incident this text existed, was precise, and even named its own fix — and lived only
-    in a scratch file the server deletes after seven days.
+    in a scratch file the server deletes after the retention period.
 
     API providers branch to diagnosis by category (exit_code / register_errors /
     tool_call_misses / turn_limit_exhausted) instead of generic "worker exited"; CLI providers

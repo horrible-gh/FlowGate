@@ -10,6 +10,7 @@ Only this module swaps server attributes for these tests. The fixtures are impor
 - ``startup_env_file``: points ``startup_env`` at a file of this test (the module decides its path once per process).
 - ``held_scratch_sweep``: the start-up scratch sweep reports when it starts and then waits until the test releases it.
 - ``held_run_folder_cleanup``: the same for the start-up cleanup of left run folders, which then really deletes.
+- ``held_attempt_cleanup``: the same for the cleanup of card attempt worktrees.
 """
 from __future__ import annotations
 
@@ -148,6 +149,22 @@ def held_scratch_sweep(monkeypatch) -> HeldSweep:
         return 0
 
     monkeypatch.setattr(ai_invoke_service, "startup_sweep_run_scratches", blocked)
+    yield held
+    held.release.set()
+
+
+@pytest.fixture
+def held_attempt_cleanup(monkeypatch) -> HeldSweep:
+    """The attempt worktree cleanup reports and waits like the scratch sweep."""
+    from flowgate.flow.graph.run.execution import workspace
+
+    held = HeldSweep()
+
+    def blocked(*args, **kwargs):
+        held.entered.set()
+        held.release.wait(60)
+
+    monkeypatch.setattr(workspace, "cleanup_finished", blocked)
     yield held
     held.release.set()
 

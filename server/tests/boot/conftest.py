@@ -12,8 +12,8 @@ import pytest
 
 from testkit import seed
 from testkit.fakes.boot import (  # noqa: F401  (fixtures)
-    client_dist, empty_client_dist, held_run_folder_cleanup, held_scratch_sweep, missing_client_dist, report_queue,
-    startup_env_file)
+    client_dist, empty_client_dist, held_attempt_cleanup, held_run_folder_cleanup, held_scratch_sweep,
+    missing_client_dist, report_queue, startup_env_file)
 
 SERVER = Path(__file__).resolve().parents[2]
 LEFT_OUT = shutil.ignore_patterns("tests", "tools", "_tools", "docs", "logs", "__pycache__", ".env*", "*.db*", ".venv",

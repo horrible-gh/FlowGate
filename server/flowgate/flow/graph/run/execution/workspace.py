@@ -25,13 +25,15 @@ Every predecessor attempt in the input is recorded, also those
 sharing a commit; the merge uses each commit once. A Join whose results conflict starts from the group branch HEAD,
 which holds them all (``integration_head``, recorded by a run event). An ended attempt whose integration ended
 (``integrated``) loses its tree and branch (``cleanup_ended``; its result stays a parent on the group branch), as an
-invalidated one does; the server start removes both (``cleanup_finished``). An active attempt's tree is never removed.
+invalidated one does; the server start and the periodic sweep remove both (``cleanup_finished``). An active attempt's
+tree is never removed.
 An ended test card attempt done with no merge (integration ``none``, ``_merge_skipped``) is cleaned up
 in the same way, through the same check; as an input it hands on its predecessors' results (``_inputs``).
 
 Every removal (``cleanup``, which ``cleanup_ended`` and ``cleanup_finished`` go through) first
-proves, under the Git locks, that the attempt's source is kept elsewhere; an attempt it cannot prove that for keeps its
-tree and branch and is a run event ``cleanup_preserved`` (``dirty`` / ``unpreserved_commits`` / ``unverifiable`` /
+makes sure, under the Git locks, that the attempt's source is kept elsewhere: uncommitted changes and commits only the
+attempt holds are snapshotted under ``refs/flowgate/preserved``. An attempt it cannot make sure of keeps its
+tree and branch and is a run event ``cleanup_preserved`` (``unpreserved_commits`` / ``unverifiable`` /
 ``executing``).
 
 A newly prepared attempt has no branch. Its commits live on the dedicated ref
@@ -45,7 +47,7 @@ removed as it was: nothing is migrated or renamed.
 
 a new attempt never takes what an earlier attempt of its node left uncommitted (its
 input is its predecessors' results or the run base). Its owner marker pins those earlier attempts and their changed
-files (``uncarried``, read under the Git locks from the kept tree or the user_stop snapshot), its preparation records
+files (``uncarried``, read under the Git locks from the kept tree or its snapshot), its preparation records
 them (``prior_changes_not_carried``) and the card's run read counts them (``uncarried_wire``); nothing is carried over.
 
 (lines): an attempt whose card is on a line N >= 2 of its run's revision first pins the line's number with the
@@ -99,7 +101,7 @@ from flowgate.flow.graph.run.execution.workspace_input import (
 )
 from flowgate.flow.graph.run.execution.workspace_preserve import (
     PRESERVED, PRESERVED_REF_PREFIX, UNCARRIED, UNCARRIED_PATHS, _Preserved, _kept_elsewhere, _left_over,
-    _note_preserved, _porcelain_paths, _snapshot_stopped, _tip, _uncarried, _unkept_commit, _unverifiable,
+    _note_preserved, _porcelain_paths, _recorded, _snapshot_stopped, _tip, _uncarried, _unkept_commit, _unverifiable,
     uncarried_wire,
 )
 
@@ -467,9 +469,7 @@ def _cleanup(attempt_id):
             if run_store._one(sa.select(_e.exec_id).where(
                     _e.attempt_id == attempt_id, _e.status.in_(["requested", "running"]))):
                 raise _Preserved("executing", "execution_active")
-            directory, root, branch, repo, owned, head, tip = _kept_elsewhere(
-                current, project_id, snapshot_stop=current["status"] == "invalidated"
-                and current.get("invalidated_reason") == "user_stop")
+            directory, root, branch, repo, owned, head, tip = _kept_elsewhere(current, project_id)
             removing = True
             if owned:
                 result = git._run_git(["worktree", "remove", "--force", str(root)], cwd=repo)
@@ -504,12 +504,10 @@ def _cleanup(attempt_id):
 
 def cleanup(attempt_id):
     """Only owned attempts that are invalidated or ended with their integration done; an active attempt's
-    tree is never removed. Remove them only once their source is kept elsewhere -- no uncommitted or
-    untracked change, no commit only the attempt branch holds, no requested / running execution, the owner marker,
-    repository, registered worktree and branch matching, all judged under the Git locks. Anything else keeps the tree
-    and branch (False) and records ``cleanup_preserved``. user_stop-invalidated attempts alone
-    may automatically snapshot their source under refs/flowgate/preserved before removal; a failed snapshot
-    keeps the original tree. Other invalidation and integrated cleanup retain the original source-preservation rule."""
+    tree is never removed. Remove them only once their source is kept elsewhere: no requested / running execution,
+    the owner marker, repository, registered worktree and branch matching, and every uncommitted or untracked change
+    and every commit only the attempt holds snapshotted under refs/flowgate/preserved, all under the Git locks.
+    Anything else, a failed snapshot included, keeps the tree and branch (False) and records ``cleanup_preserved``."""
     return _cleanup(attempt_id) == "removed"
 
 
@@ -517,7 +515,7 @@ def cleanup_for_stop(attempt_id):
     """Stop waits for processes, not resource disposal. Failed snapshots keep their originals.
 
     Only user_stop-invalidated attempts qualify; a requested/running execution still blocks Stop.
-    Startup cleanup can retry retained workspaces, independently of the next run's fresh attempts.
+    The server start and periodic sweeps retry retained workspaces, independently of the next run's fresh attempts.
     """
     row = attempt(attempt_id)
     if not row or row["status"] != "invalidated" or row.get("invalidated_reason") != "user_stop":
@@ -539,7 +537,8 @@ def cleanup_invalidated():
 def cleanup_ended(attempt_id):
     """outside every Flow guard, DB transaction and Git lock: an ended attempt whose integration ended (merged,
     or no source change) loses its worktree and branch — its result commit stays a parent on the group branch. A
-    failure is a run event (``cleanup_failed``); the node keeps its state and the server start tries again.
+    failure is a run event (``cleanup_failed``, recorded once); the node keeps its state and the server start or the
+    periodic sweep tries again.
     The same check as ``cleanup``; a kept attempt is ``cleanup_preserved``, not a failure. So does an ended
     test card attempt done with no merge (``_merge_skipped``), after its approval's commit."""
     row = attempt(attempt_id)
@@ -557,7 +556,7 @@ def cleanup_ended(attempt_id):
 
     def note():
         current = attempt(attempt_id)
-        if _finished(current):
+        if _finished(current) and not _recorded(current, "cleanup_failed"):
             _event(current, "cleanup_failed")
     try:
         with_flow_guard(row["group_id"], note)
@@ -571,11 +570,12 @@ def _log_preserved(why, count):
                 *why)
 
 
-def cleanup_finished():
-    """server start, outside every guard: each attempt tree whose owner marker names an attempt that is
-    invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
-    kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is.
-    An ended test card attempt done with no merge goes the same way (``_finished``)."""
+def cleanup_finished(pause: float = 0.0):
+    """server start and periodic sweep, outside every guard: each attempt tree whose owner marker names an attempt
+    that is invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
+    kept elsewhere, else kept, with its ``cleanup_preserved`` record). An active attempt's tree is left as it is.
+    An ended test card attempt done with no merge goes the same way (``_finished``). ``pause``: seconds waited after
+    each such tree, so a backlog cleared while the server serves leaves the Git locks free in between."""
     with log_counts.counting(PRESERVED, _log_preserved):
         for directory in sorted(attempt_dirs.all_directories()):
             try:
@@ -587,6 +587,10 @@ def cleanup_finished():
                     cleanup(row["attempt_id"])
                 elif _finished(row):
                     cleanup_ended(row["attempt_id"])
-            except Exception:  # noqa: BLE001 — the next start tries again
+                else:
+                    continue
+                if pause:
+                    time.sleep(pause)
+            except Exception:  # noqa: BLE001 — the next pass tries again
                 log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)
     attempt_dirs.prune_empty()

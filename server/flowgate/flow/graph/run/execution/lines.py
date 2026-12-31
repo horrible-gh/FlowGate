@@ -582,7 +582,8 @@ def recover() -> list[str]:
             for row in rows:
                 flow_id = row["group_id"]
                 project_id = (db_groups.get_by_id(flow_id) or {}).get("project_id")
-                if project_id:
+                # asked again per Flow: this may run beside the serving server, where a new run can have started
+                if project_id and _run_completed(flow_id):
                     end_of_run(project_id, flow_id)
                     taken.append(flow_id)
     except Exception:  # noqa: BLE001 -- the server start goes on

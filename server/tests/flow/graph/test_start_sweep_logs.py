@@ -91,16 +91,16 @@ def test_a_missing_worktree_folder_keeps_its_own_line_in_the_sweep(released_flow
     assert any("base tree for 1 completed Flow(s)" in line for line in logged)
 
 
-def test_the_workspace_sweep_counts_dirty_trees_and_records_each(world, warnings):  # noqa: F811
+def test_the_workspace_sweep_counts_kept_trees_and_records_each(world, warnings):  # noqa: F811
     for attempt_id in ("att_one", "att_two"):
-        _directory, root, _ref = world.prepare(attempt_id, "ts")
-        (root / "scenario.log").write_text("left\n", encoding="utf-8")
+        world.prepare(attempt_id, "ts")
+        world.start_execution(attempt_id)
 
     workspace.cleanup_finished()
 
     assert warnings("preserved") == ["Graph attempt workspaces preserved by the clean-up of ended attempts: "
-                                     "2 reason=dirty detail=status"]
-    assert world.preserved("att_one") == world.preserved("att_two") == ["dirty"]
+                                     "2 reason=executing detail=execution_active"]
+    assert world.preserved("att_one") == world.preserved("att_two") == ["executing"]
 
 
 def test_a_workspace_that_cannot_be_checked_keeps_its_own_line(world, warnings):  # noqa: F811
@@ -116,9 +116,10 @@ def test_a_workspace_that_cannot_be_checked_keeps_its_own_line(world, warnings):
 
 
 def test_a_single_cleanup_names_its_attempt(world, warnings):  # noqa: F811
-    _directory, root, _ref = world.prepare("att_one", "ts")
-    (root / "scenario.log").write_text("left\n", encoding="utf-8")
+    world.prepare("att_one", "ts")
+    world.start_execution("att_one")
 
     workspace.cleanup_ended("att_one")
 
-    assert warnings("preserved") == ["Graph attempt workspace preserved: att_one reason=dirty detail=status"]
+    assert warnings("preserved") == ["Graph attempt workspace preserved: att_one "
+                                     "reason=executing detail=execution_active"]

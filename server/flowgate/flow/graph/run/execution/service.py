@@ -562,8 +562,30 @@ def _close_unowned_requests(*, started_before=None, exec_id=None,
         log.warning("Graph %s closed %d unowned request(s)", reason, count)
 
 
-def recover():
-    """Once after orphan AI cleanup and Graph port registration. Never infer death from TTL alone."""
+# Seconds between two attempt trees of the start-up cleanup that runs beside the serving server.
+DEFERRED_CLEANUP_PAUSE = 1.0
+
+
+def _cleanup_after_recovery(pause=0.0):
+    """Outside all Flow guards and DB transactions: invalidated and integrated (ended) attempts' trees, then lines."""
+    from flowgate.flow.graph.run.execution import lines
+    workspace.cleanup_finished(pause=pause)
+    # A run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
+    lines.recover()
+
+
+def _deferred_cleanup():
+    try:
+        _cleanup_after_recovery(DEFERRED_CLEANUP_PAUSE)
+    except Exception:
+        log.warning("Graph cleanup after the recovery failed", exc_info=True)
+
+
+def recover(*, defer_cleanup=False):
+    """Once after orphan AI cleanup and Graph port registration. Never infer death from TTL alone.
+
+    ``defer_cleanup`` (server start): the folder cleanup, which may have a backlog of trees to snapshot, runs on a
+    daemon thread after everything else is recovered; the thread is returned."""
     from flowgate.ai.invoke import service as ai_invoke_service
     from flowgate.flow.graph.engine.run import apply as run_apply
     if not get_store().table_exists("graph_attempt_runs"):
@@ -576,11 +598,12 @@ def recover():
 
     _close_unowned_requests(started_before=ai_invoke_service.startup_recovery_started_at())
 
-    # Outside all Flow guards and DB transactions. Invalidated and integrated (ended) attempts' trees.
-    workspace.cleanup_finished()
-    # A run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
-    from flowgate.flow.graph.run.execution import lines
-    lines.recover()
+    if not defer_cleanup:
+        _cleanup_after_recovery()
+        return None
+    thread = threading.Thread(target=_deferred_cleanup, name="graph-recovery-cleanup", daemon=True)
+    thread.start()
+    return thread
 
 
 def recover_execution(exec_id):

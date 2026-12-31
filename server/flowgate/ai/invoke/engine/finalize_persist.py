@@ -44,7 +44,7 @@ def _persist_run_record(run: dict) -> bool:
     At finalize — while a run is alive, memory is the truth. the review: before this, a run
     that ended while the browser happened to be looking at another project left nothing behind
     at all; the only copy of the worker's explanation was a scratch file the server deletes
-    after seven days.
+    after the retention period.
 
     and once more from _resettle_stop_after_park when a post-finalize review
     gate overrules the stop this row was written with. The upsert is keyed on run_id, so the
