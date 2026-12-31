@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from flowgate.infra.storage.attempt_dirs import holds_attempts
 from flowgate.infra.storage.paths import get_storage_root
 from flowgate.infra.storage.readonly_dirs import allow_owner_in_tree
 
@@ -173,7 +174,9 @@ def flow_work_collision(work: Path, worktree: Path, base_root: Optional[Path]) -
     """The kept path that deleting ``work`` would take in whole or in part; None when there is none. Never raises.
 
     The storage root, the Flow's worktree and the base checkout may not be ``work`` or lie inside it, and ``work`` may
-    not lie inside the worktree or the base checkout. Both sides are compared as spelled and where they are on disk,
+    not lie inside the worktree or the base checkout. Nor may it be, or lie inside, an attempt folder
+    (``attempt_dirs.holds_attempts``); a folder above a Flow's ``attempts`` also holds its worktree, so it is
+    covered already. Both sides are compared as spelled and where they are on disk,
     so a symlink on the way (say ``work``'s parent pointing at the base checkout's parent) cannot hide a kept path.
     A filesystem root, or a path that cannot be resolved, counts as a collision."""
     try:
@@ -182,7 +185,7 @@ def flow_work_collision(work: Path, worktree: Path, base_root: Optional[Path]) -
 
         inner = [worktree] + ([base_root] if base_root else [])
         for spot in {Path(os.path.normpath(Path(work).absolute())), _on_disk(work, keep_name=True)}:
-            if spot == Path(spot.anchor):
+            if spot == Path(spot.anchor) or holds_attempts(spot):
                 return spot
             for kept in [get_storage_root()] + inner:
                 for k in forms(kept):

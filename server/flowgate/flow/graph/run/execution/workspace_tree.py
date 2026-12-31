@@ -8,6 +8,7 @@ finished (``_finished``, ``_removable``). ``workspace`` re-exports every name he
 from __future__ import annotations
 
 import json
+import logging
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -20,7 +21,12 @@ from flowgate.delivery.gate.merge import review as git
 from flowgate.flow.graph.ports import graph_source_hooks as port
 from flowgate.infra.git.locks import manager as locks
 from flowgate.delivery.gate.merge.finalize import target as merge_target
-from flowgate.infra.storage.paths import project_dir_name
+from flowgate.infra.git.worktree.branch_names import worktree_branch_name
+from flowgate.infra.storage import attempt_dirs
+from flowgate.infra.storage.paths import flow_of_branch
+
+# The logger of ``workspace.py``, where this code lived.
+log = logging.getLogger("flowgate.flow.graph.run.execution.workspace")
 
 _a = tables.graph_node_attempts.c
 _r = tables.graph_runs.c
@@ -35,7 +41,7 @@ CAUSE = "attempt_workspace"
 ATTEMPT_REF_PREFIX = "refs/flowgate/attempts/"
 REF_LAYOUT, BRANCH_LAYOUT = "ref", "branch"
 NEW_LAYOUT = REF_LAYOUT
-# an attempt's worktree folder inside its ``graph_attempts`` directory (next to its owner marker).
+# an attempt's worktree folder inside its attempt directory (next to its owner marker).
 ATTEMPT_TREE = "tree"
 
 
@@ -46,13 +52,44 @@ def attempt(attempt_id):
         .join(tables.graph_runs, _r.run_id == _a.run_id).where(named))
 
 
+def _new_directory(row, project_id, key):
+    """Where an attempt not on disk yet goes: ``attempts/<key>`` of its Flow. The Flow folder is that of the Flow
+    branch in the Group's Git state; with none, that of the branch a new Flow of this module and number gets."""
+    project_name = git._project_name(project_id)
+    if not project_name:
+        raise port.GraphSourceError("graph_worktree_unavailable", reason="project_name_missing")
+    group_id = row["group_id"]
+    branch = str((git.db_git.get_state(group_id) or {}).get("branch") or "").strip()
+    flow = flow_of_branch(branch) if branch else None
+    if flow is None:
+        from flowgate.delivery.gate.merge import review_common
+        flow = flow_of_branch(worktree_branch_name(project_id, review_common._module_of(group_id), group_id))
+    return attempt_dirs.flow_attempts(project_name, *flow) / key
+
+
+def _safe(directory, key):
+    if attempt_dirs.is_legacy(directory):
+        return attempt_dirs.legacy_root().resolve() in directory.resolve().parents
+    # no link between the Flow's number folder and the attempt may lead elsewhere.
+    number = directory.parent.parent
+    return not number.is_symlink() and directory.resolve() == number.resolve() / attempt_dirs.ATTEMPTS_DIR / key
+
+
 def location(row, project_id):
     """(directory, tree, name): ``name`` is the attempt's W key in either layout and the branch of a branch-layout
-    attempt only (``attempt_head`` is the ref its commits are on)."""
+    attempt only (``attempt_head`` is the ref its commits are on).
+
+    The directory on disk (legacy ``graph_attempts`` or a Flow's ``attempts``), else the one a new preparation makes.
+    Two directories for one attempt are refused and both stay."""
     key = merge_target.workspace_key(row["attempt_id"])
-    base = git.get_storage_root() / "graph_attempts"
-    directory = base / project_dir_name(project_id) / key
-    if base.resolve() not in directory.resolve().parents:
+    number = str(row["group_id"]).rsplit(".", 1)[-1]
+    there = attempt_dirs.found(project_id, number, key)
+    if len(there) > 1:
+        log.error("attempt %s has more than one directory: %s", row["attempt_id"],
+                  ", ".join(str(path) for path in there))
+        raise port.GraphSourceError("graph_worktree_unavailable", reason="duplicate_location")
+    directory = there[0] if there else _new_directory(row, project_id, key)
+    if not _safe(directory, key):
         raise port.GraphSourceError("graph_worktree_unavailable", reason="unsafe_path")
     root = directory / ATTEMPT_TREE
     if root.resolve().parent != directory.resolve():
