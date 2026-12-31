@@ -5,7 +5,6 @@ Split out of ``documents``, which re-exports every name here on first use.
 from __future__ import annotations
 import json
 import os
-import re
 from datetime import datetime
 from typing import Any, Optional
 
@@ -52,37 +51,6 @@ def _normalize_document_row(row) -> Optional[dict]:
     if doc.get("next") is None and doc.get("next_action") is not None:
         doc["next"] = doc["next_action"]
     return doc
-
-
-def _read_target_id_from_memo_file(memo_file: str) -> Optional[str]:
-    """Extract target_id from a processed memo file."""
-    if not memo_file:
-        return None
-    from flowgate.infra.storage.paths import get_storage_root
-    storage_root = str(get_storage_root())
-    memo_path = os.path.join(storage_root, "processed", memo_file)
-    if not os.path.exists(memo_path):
-        return None
-    try:
-        with open(memo_path, "r", encoding="utf-8") as f:
-            content = f.read()
-        content = content.strip()
-        if not content.startswith("---"):
-            return None
-        end_idx = content.find("---", 3)
-        if end_idx == -1:
-            return None
-        yaml_block = content[3:end_idx].strip()
-        for line in yaml_block.split("\n"):
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            match = re.match(r"^target_id\s*:\s*(.+)$", line)
-            if match:
-                return match.group(1).strip()
-        return None
-    except Exception:
-        return None
 
 
 def _equals(column, value: Any):

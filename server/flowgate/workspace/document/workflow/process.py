@@ -30,9 +30,8 @@ from flowgate.workspace.document.workflow.process_constants import (  # noqa: F4
     WORKFLOW_ROOT_TYPES,
 )
 from flowgate.workspace.document.workflow.process_helpers import (  # noqa: F401 - re-exported
-    _build_group_action_note, _can_close_group, _find_file_in_any_bucket, _find_file_location_in_any_bucket,
-    _normalize_group_reason_option, _parse_questions, _read_file_from_any_bucket, _slugify, _split_header_and_body,
-    document_write_ports,
+    _build_group_action_note, _can_close_group, _normalize_group_reason_option, _parse_questions, _slugify,
+    _split_header_and_body, document_write_ports,
 )
 from flowgate.workspace.document.workflow.process_views import get_answer_form_data  # noqa: F401 - re-exported
 from flowgate.workspace.document.workflow.process_groups import (  # noqa: F401 - re-exported
@@ -50,7 +49,7 @@ from flowgate.workspace.document.workflow.process_group_tree import (  # noqa: F
 logger = logging.getLogger(__name__)
 
 
-# ── OutBox service ────────────────────────────────────────────────────────────
+# ── Workflow root service ─────────────────────────────────────────────────────
 
 def create_workflow_root(
     project: str, module: str, title: str,
@@ -241,14 +240,6 @@ def create_workflow_root(
     ]
     content = "\n".join(header_lines)
 
-    # Write the file to OutBox (AI worker communication channel — planned to switch
-    # to an API in M016)
-    outbox = db.outbox_dir(project)
-    os.makedirs(outbox, exist_ok=True)
-    filepath = os.path.join(outbox, filename)
-    with document_write_ports.write_paths([filepath]), open(filepath, "w", encoding="utf-8") as f:
-        f.write(content)
-
     # Write the body file into the storage documents tree
     # (the actual document base users see in Explorer)
     storage_filepath = storage_paths.document_path(
@@ -258,13 +249,8 @@ def create_workflow_root(
         filename=f"{filename_slug}.md",
         module=module or "none",
     )
-    try:
-        storage_filepath.parent.mkdir(parents=True, exist_ok=True)
-        document_write_ports.write_gate("paths", [storage_filepath], lambda: storage_filepath.write_text(content, encoding="utf-8"))
-    except Exception:
-        if os.path.exists(filepath):
-            document_write_ports.write_gate("paths", [filepath], lambda: os.remove(filepath))
-        raise
+    storage_filepath.parent.mkdir(parents=True, exist_ok=True)
+    document_write_ports.write_gate("paths", [storage_filepath], lambda: storage_filepath.write_text(content, encoding="utf-8"))
 
     # Register in the DB
     doc_id = f"{final_group_id}.{doc_code}"
@@ -282,8 +268,6 @@ def create_workflow_root(
             file_path=str(storage_filepath),
         )
     except Exception:
-        if os.path.exists(filepath):
-            document_write_ports.write_gate("paths", [filepath], lambda: os.remove(filepath))
         if storage_filepath.exists():
             document_write_ports.write_gate("paths", [storage_filepath], lambda: storage_filepath.unlink())
         raise
@@ -301,7 +285,6 @@ def create_workflow_root(
         "doc_id": doc_id,
         "doc_number": doc_number,
         "group_id": final_group_id,
-        "created_file": os.path.abspath(filepath),
         "message": TYPE_ACTION_MESSAGES[doc_type],
     }
 

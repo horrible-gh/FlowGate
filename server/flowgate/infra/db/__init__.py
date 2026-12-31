@@ -10,12 +10,10 @@ removed by migration on 2026-06-09.
 from __future__ import annotations
 
 import os
-from contextlib import contextmanager
 from pathlib import Path
 
 import sqlite3
 
-from flowgate.infra.db import connection as _conn_mod
 from flowgate.workspace.project.repository import projects as _db_projects
 from flowgate.flow.workflow.repository import events as _db_events
 from flowgate.workspace.project.repository import group_events as _db_group_events
@@ -25,91 +23,6 @@ from flowgate.infra.db.connection import FlowGateStore, get_store, now_iso  # no
 from flowgate.infra.storage.paths import get_storage_root
 
 
-# ── Migration bridge for retiring store.py ─────────────────────────────────────
-# During migration, keep the legacy shim (_store/store.py) and the new db
-# submodules (get_store()/connection.FlowGateStore) on the same database.
-# Production is untouched because config.get_db_instance() populates connection.STORE.
-# This bridge runs only with TESTING=1 and injects a SQLite backend connected
-# directly to DB_PATH, which tests may monkeypatch.
-class _SqliteDbAdapter:
-    """Minimal single-file SQLite implementation of the _db interface expected by connection.FlowGateStore.
-
-    Implements execute, fetch_one, fetch_all, and begin_transaction.
-    """
-
-    def __init__(self, db_path: str):
-        self.db_path = db_path
-
-    def _c(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        return conn
-
-    def execute(self, sql: str, params=None) -> None:
-        conn = self._c()
-        try:
-            conn.execute(sql, params or [])
-            conn.commit()
-        finally:
-            conn.close()
-
-    def fetch_one(self, sql: str, params=None):
-        conn = self._c()
-        try:
-            row = conn.execute(sql, params or []).fetchone()
-            return dict(row) if row is not None else None
-        finally:
-            conn.close()
-
-    def fetch_all(self, sql: str, params=None):
-        conn = self._c()
-        try:
-            return [dict(r) for r in conn.execute(sql, params or []).fetchall()]
-        finally:
-            conn.close()
-
-    @contextmanager
-    def begin_transaction(self):
-        conn = self._c()
-        try:
-            yield _SqliteTxnAdapter(conn)
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-
-class _SqliteTxnAdapter:
-    """Cursor wrapper used inside the begin_transaction() context."""
-
-    def __init__(self, conn: sqlite3.Connection):
-        self._conn = conn
-        self._cur = None
-
-    def execute(self, sql: str, params=None) -> None:
-        self._cur = self._conn.execute(sql, params or [])
-
-    def fetchone(self):
-        return self._cur.fetchone() if self._cur is not None else None
-
-    def fetchall(self):
-        return self._cur.fetchall() if self._cur is not None else []
-
-
-def _bridge_connection_store() -> None:
-    """Inject a current-DB_PATH adapter into connection.STORE when TESTING=1.
-
-    Do nothing in production when TESTING != 1.
-    """
-    if os.environ.get("TESTING") != "1":
-        return
-    store = _conn_mod.FlowGateStore()
-    store._db = _SqliteDbAdapter(os.path.normpath(DB_PATH))
-    _conn_mod.STORE = store
-
 # ── Path calculation ──────────────────────────────────────────────────────────
 # db/__init__.py is at server/flowgate/infra/db/__init__.py
 # 4 levels up → server/
@@ -118,15 +31,6 @@ _BASE_DIR = str(Path(__file__).resolve().parent.parent.parent.parent.parent)  # 
 
 STORAGE_DIR: str = os.path.normpath(str(get_storage_root()))
 DB_PATH: str = os.path.normpath(os.path.join(_SERVER_DIR, "flowgate.db"))
-INBOX_DIR: str = os.path.join(STORAGE_DIR, "inbox")
-PROCESSED_DIR: str = os.path.join(STORAGE_DIR, "processed")
-ERROR_DIR: str = os.path.join(STORAGE_DIR, "error")
-CONFLICT_DIR: str = os.path.join(STORAGE_DIR, "conflict")
-OUTBOX_DIR: str = os.path.join(STORAGE_DIR, "outbox")
-ACCEPT_DIR: str = os.path.join(STORAGE_DIR, "accept")
-REJECT_DIR: str = os.path.join(STORAGE_DIR, "reject")
-CANCELLED_DIR: str = os.path.join(STORAGE_DIR, "cancelled")
-
 DESIGN_REOPEN_DIR: str = os.environ.get("FLOWGATE_DESIGN_REOPEN_DIR") or os.path.join(
     _BASE_DIR, "_documents", "FlowGate", "10_requirements"
 )
@@ -142,98 +46,20 @@ VALID_GROUP_STATUSES = {"OPEN", "CLOSED", "DISCARDED"}
 OUTBOX_TYPES = {"R", "B", "AC", "RJ"}
 INBOX_PROCESS_TYPES = {"AR", "DS", "D", "DB", "P", "L", "DC", "N", "NR", "T", "TR", "TV", "TVR", "VR", "M", "CH"}
 
-# ── Schema ────────────────────────────────────────────────────────────────────
-_SCHEMA_SQL = Path(_SERVER_DIR) / "sql" / "migrations" / "sqlite" / "001_flowgate_schema.sql"
-
-
-def _reset_legacy_store() -> None:
-    """After retiring store.py, only reinject the connection.STORE bridge for tests."""
-    _bridge_connection_store()
-
-
-def _legacy_schema_sql() -> str:
-    schema_sql = _SCHEMA_SQL.read_text(encoding="utf-8")
-    return schema_sql.replace(
-        "'draft','open','in_review','approved','rejected',\n                         'cancelled','closed','archived','answered'",
-        "'draft','open','in_review','approved','accepted','rejected',\n                         'cancelled','closed','archived','answered','monitoring','done'",
-    )
-
-
-def _ensure_legacy_schema() -> None:
-    conn = sqlite3.connect(os.path.normpath(DB_PATH))
-    try:
-        row = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'groups'"
-        ).fetchone()
-        if row is None and _SCHEMA_SQL.is_file():
-            conn.executescript(_legacy_schema_sql())
-            conn.commit()
-    finally:
-        conn.close()
-
 
 # ── Storage path helpers ──────────────────────────────────────────────────────
-
-def _sub_dir(project_id: str | None, name: str) -> str:
-    root = os.path.normpath(str(get_storage_root(project_id)))
-    return os.path.join(root, name)
-
 
 def storage_dir(project_id: str | None = None) -> str:
     return os.path.normpath(str(get_storage_root(project_id)))
 
 
-def inbox_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "inbox")
-
-
-def outbox_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "outbox")
-
-
-def processed_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "processed")
-
-
-def error_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "error")
-
-
-def conflict_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "conflict")
-
-
-def accept_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "accept")
-
-
-def reject_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "reject")
-
-
-def cancelled_dir(project_id: str | None = None) -> str:
-    return _sub_dir(project_id, "cancelled")
-
-
-# ── Connection / initialization ───────────────────────────────────────────────
+# ── Connection ────────────────────────────────────────────────────────────────
 
 def get_connection():
     """Return the main DB connection (raw sqlite3 on DB_PATH)."""
     conn = sqlite3.connect(os.path.normpath(DB_PATH))
     conn.row_factory = sqlite3.Row
     return conn
-
-
-def init_db() -> None:
-    """Initialize the storage directories and the legacy sqlite store."""
-    _reset_legacy_store()
-    for d in [
-        STORAGE_DIR, INBOX_DIR, PROCESSED_DIR, ERROR_DIR,
-        CONFLICT_DIR, OUTBOX_DIR, ACCEPT_DIR, REJECT_DIR, CANCELLED_DIR,
-    ]:
-        os.makedirs(d, exist_ok=True)
-    _ensure_legacy_schema()
-    _bridge_connection_store()
 
 
 # ── Numbering ─────────────────────────────────────────────────────────────────
@@ -385,23 +211,9 @@ def get_latest_t_number_in_group(group_id):
     return _db_documents.get_latest_t_number_in_group(group_id)
 
 
-def get_linked_result_documents(target_id):
-    return _db_documents.get_linked_result_documents(target_id)
-
-
-def get_linked_result_documents_map():
-    """Group all NR/TR documents by referenced target_id in one scan."""
-    return _db_documents.get_linked_result_documents_map()
-
-
 def get_followup_type_map(types):
     """Map target_id -> set of follow-up type_codes, for the given types."""
     return _db_documents.get_followup_type_map(types)
-
-
-def has_open_result_for_target(target_id):
-    return _db_documents.has_open_result_for_target(target_id)
-
 
 def update_document_status(doc_id: str, new_status: str) -> tuple[bool, str]:
     """Change the document status. Returns (success, message)."""
@@ -526,17 +338,14 @@ def __getattr__(name: str):
 __all__ = [
     "FlowGateStore", "get_store", "now_iso",
     # Path constants
-    "STORAGE_DIR", "DB_PATH", "INBOX_DIR", "PROCESSED_DIR", "ERROR_DIR",
-    "CONFLICT_DIR", "OUTBOX_DIR", "ACCEPT_DIR", "REJECT_DIR", "CANCELLED_DIR",
-    "DESIGN_REOPEN_DIR",
+    "STORAGE_DIR", "DB_PATH", "DESIGN_REOPEN_DIR",
     # Non-path constants
     "VALID_STATUS_TRANSITIONS", "VALID_GROUP_STATUSES",
     "OUTBOX_TYPES", "INBOX_PROCESS_TYPES",
     # Storage path helpers
-    "storage_dir", "inbox_dir", "outbox_dir", "processed_dir", "error_dir",
-    "conflict_dir", "accept_dir", "reject_dir", "cancelled_dir",
+    "storage_dir",
     # Functions
-    "get_connection", "init_db",
+    "get_connection",
     "add_allowed_project", "remove_allowed_project",
     "insert_document", "insert_event", "insert_group",
     "get_document_by_pk",
@@ -547,7 +356,7 @@ __all__ = [
     "get_allowed_projects", "get_allowed_project_names",
     "get_document_by_id",
     "get_documents_by_target_id", "get_documents_by_ids",
-    "get_linked_result_documents_map", "get_followup_type_map",
+    "get_followup_type_map",
     "get_events_by_doc_id",
     "update_document_status", "update_document_metadata",
     "get_all_documents", "get_documents_filtered",

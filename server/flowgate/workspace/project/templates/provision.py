@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # ── Parameters (single source of truth) ───────────────────────────
 SUPPORTED_LOCALES: tuple[str, ...] = ("ko", "ja", "en")
 FALLBACK_LOCALE = "ko"
-MAX_CONTENT_BYTES = 512_000          # 500KB, mirrors settings _MAX_TEMPLATE_SIZE
+MAX_CONTENT_BYTES = 512_000          # 500KB
 MIN_CONTENT_BYTES = 1                # trimmed length must be > 0
 DESIGN_TYPES: frozenset[str] = frozenset({"D", "P", "L", "DB"})  # design-time mirror (runtime gate = is_design_type)
 

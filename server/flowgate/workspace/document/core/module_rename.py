@@ -190,7 +190,7 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
                 if renamed != child.name:
                     moves.append(_TreeMove(child, parent / renamed, False))
     # Legacy single-file stores whose file names carry the full doc id (process_service).
-    single_file_stores = [fg_db.DESIGN_REOPEN_DIR, fg_db.OUTBOX_DIR]
+    single_file_stores = [fg_db.DESIGN_REOPEN_DIR]
     for base in (*storage_paths.report_original_dirs(), *single_file_stores):
         if base and Path(base).is_dir():
             for child in sorted(Path(base).iterdir()):
