@@ -295,6 +295,13 @@ export interface SystemAgentCreate {
 export type SystemAgentChanges = Partial<Pick<SystemAgent, 'name' | 'enabled' | 'local_executable_path' | 'remote_workdir'
   | 'workspace_cleanup_enabled' | 'workspace_cleanup_retention_hours' | 'max_concurrent_jobs' | 'configured_capabilities'>>
 
+/** GET /me/agent-programs: only the targets whose file the server has. */
+export interface AgentProgram {
+  target: string
+  filename: string
+  size: number
+}
+
 /** POST /system/agents/{aid}/enrollments (201): the token exists only in this answer. */
 export interface AgentEnrollment {
   agent_id: string

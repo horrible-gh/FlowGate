@@ -1,5 +1,8 @@
 .agent-page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .agent-page-head h2 { margin: 0; font-size: 22px; }
+.agent-page-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* Only teleported dialogs: the holder takes no room in the screen that opened them. */
+.agent-register-only { display: contents; }
 .fgs-phead { padding: 19px 23px; }
 .fgs-phead h3 { margin: 0; font-size: 16px; }
 .fgs-panel-body { padding: 22px 23px; }

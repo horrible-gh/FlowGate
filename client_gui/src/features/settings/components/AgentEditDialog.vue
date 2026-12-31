@@ -1,5 +1,5 @@
 <template>
-  <ModalShell :open="true" tab-only phone-full surface-class="agent-settings-dialog" :aria-label="title" @close="emit('close')">
+  <ModalShell :open="true" tab-only phone-full :surface-class="folded ? 'agent-settings-dialog agent-connect-dialog' : 'agent-settings-dialog'" :aria-label="title" @close="emit('close')">
     <template #header="{ titleId }">
       <header class="agent-dialog-head">
         <span class="agent-dialog-symbol" aria-hidden="true"><SettingsIcon name="bot" /></span>
@@ -17,9 +17,12 @@
         <Button variant="ghost" class="agent-dialog-close" :disabled="closeBusy" :aria-label="t('gui.common.close')" data-testid="agent-editor-close" @click="emit('close')"><SettingsIcon name="x" /></Button>
       </header>
     </template>
-    <form class="agent-dialog-form" :data-testid="creating ? 'agent-create-form' : 'agent-detail'" :data-agent="agent?.agent_id" @submit.prevent="emit('submit')">
-      <section v-if="agent && !creating && connecting" class="agent-sec" data-testid="agent-enrollment">
-        <h3 class="agent-sec-h">{{ t('gui.agent_capacity.connect') }}</h3>
+    <form class="agent-dialog-form" :class="{ folded }" :data-testid="creating ? 'agent-create-form' : 'agent-detail'" :data-agent="agent?.agent_id" @submit.prevent="emit('submit')">
+      <section v-if="agent && folded" class="agent-sec agent-enroll" data-testid="agent-enrollment">
+        <div class="agent-row">
+          <span class="agent-row-t">{{ t('gui.agent_programs.program') }}</span>
+          <button type="button" class="agent-link" data-testid="agent-program-link" @click="downloadOpen = true">{{ t('gui.agent_programs.download') }}</button>
+        </div>
         <p v-if="enrollmentError" class="agent-help is-error" role="alert" data-testid="enrollment-error">{{ enrollmentError }}</p>
         <p v-if="refreshError" class="agent-help is-error agent-inline-action" role="alert">{{ t('gui.settings.agents.errors.refresh_failed') }} <Button variant="secondary" size="sm" :disabled="busy" data-testid="enrollment-refresh" @click="emit('refresh')">{{ t('gui.common.retry') }}</Button></p>
         <template v-if="agent.enabled">
@@ -51,10 +54,13 @@
         <p class="agent-note warn" data-testid="agent-cli-missing">{{ t('gui.agent_capacity.cli_missing_detail') }}</p>
       </div>
 
+      <component :is="folded ? 'details' : 'div'" class="agent-settings" :class="{ folded }" :open="folded ? settingsOpen : undefined" data-testid="agent-settings" @toggle="onSettingsToggle">
+      <summary v-if="folded" data-testid="agent-settings-summary" @click="keepSettingsOpen">{{ t('gui.agent_programs.settings') }}</summary>
+      <div class="agent-settings-body">
       <section class="agent-sec">
         <div class="agent-field">
           <label for="agent-dialog-name">{{ t('gui.settings.agents.fields.name') }}<span class="agent-req" aria-hidden="true">*</span></label>
-          <Input id="agent-dialog-name" :model-value="name" :maxlength="100" :disabled="busy" :invalid="showNameProblem" autocomplete="off" data-modal-autofocus :data-testid="creating ? 'agent-name' : 'edit-name'" @update:model-value="emit('update:name', $event)" />
+          <Input id="agent-dialog-name" :model-value="name" :maxlength="100" :disabled="busy" :invalid="showNameProblem" autocomplete="off" :data-modal-autofocus="folded ? undefined : ''" :data-testid="creating ? 'agent-name' : 'edit-name'" @update:model-value="emit('update:name', $event)" />
           <p v-if="showNameProblem" class="agent-help is-error" data-testid="agent-name-invalid">{{ nameProblem }}</p>
         </div>
         <div v-if="agent && !creating" class="agent-row">
@@ -101,6 +107,8 @@
           <Toggle :model-value="!!cleanupEnabled" :disabled="busy" aria-labelledby="agent-dialog-cleanup" data-testid="edit-cleanup-enabled" @update:model-value="emit('update:cleanupEnabled', $event)" />
         </div>
       </section>
+      </div>
+      </component>
       <p v-if="error" class="fgs-error agent-dialog-error" role="alert" :data-testid="creating ? 'agent-form-error' : 'agent-action-error'">{{ error }}</p>
     </form>
     <template #footer><footer class="agent-dialog-foot">
@@ -113,11 +121,12 @@
       <Button variant="secondary" :disabled="closeBusy" :data-testid="creating ? 'agent-create-cancel' : 'edit-cancel'" @click="emit('close')">{{ t(creating ? 'gui.common.cancel' : 'gui.common.close') }}</Button>
       <Button variant="primary" :disabled="!canSave" :data-testid="creating ? 'agent-create-submit' : 'edit-save'" @click="emit('submit')">{{ busy ? t('gui.settings.saving') : t(creating ? 'gui.agent_screen.register' : 'gui.agent_screen.save') }}</Button>
     </footer></template>
+    <AgentDownloadDialog v-if="downloadOpen" @close="downloadOpen = false" />
   </ModalShell>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { copyToClipboard } from '@/core/interaction/clipboard'
 import { useI18n } from 'vue-i18n'
 import ModalShell from '@/components/ui/ModalShell.vue'
@@ -125,6 +134,7 @@ import Input from '@/components/ui/Input.vue'
 import Button from '@/components/ui/Button.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import SettingsIcon from '../SettingsIcon.vue'
+import AgentDownloadDialog from './AgentDownloadDialog.vue'
 import { AGENT_STATE_TONE, agentState } from '../agentState'
 import { AGENT_JOB_VAR, jobFolderPreview } from '../agentWorkdir'
 import { relativeTime } from '../format'
@@ -162,6 +172,20 @@ const title = computed(() => props.creating ? t('gui.agent_screen.create_title')
 const tone = computed(() => props.agent ? AGENT_STATE_TONE[agentState(props.agent)] : 'off')
 const remote = computed(() => props.creating || props.agent?.location === 'remote')
 const connecting = computed(() => props.agent?.location === 'remote' && props.agent.credential_status !== 'active')
+/** Waiting for the machine to connect with its token: the program link and the token lead, the rest folds. */
+const folded = computed(() => !props.creating && !!props.agent && connecting.value)
+const downloadOpen = ref(false)
+const settingsOpen = ref(false)
+/** An empty working folder or an input problem keeps the settings open. */
+const settingsForced = computed(() => folded.value
+  && (!props.workdir.trim() || !!props.nameProblem || !!props.maxJobsProblem || !!props.cleanupHoursProblem))
+watch(settingsForced, (forced) => { if (forced) settingsOpen.value = true }, { immediate: true })
+function keepSettingsOpen(event: Event) {
+  if (settingsForced.value) event.preventDefault()
+}
+function onSettingsToggle(event: Event) {
+  if (folded.value) settingsOpen.value = (event.target as HTMLDetailsElement).open || settingsForced.value
+}
 const online = computed(() => !props.creating && !!props.agent && agentState(props.agent) === 'online')
 const platform = computed(() => [props.agent?.os, props.agent?.architecture].filter(Boolean).join(' / ') || '—')
 const seen = computed(() => props.agent?.last_seen_at ? relativeTime(props.agent.last_seen_at, locale.value) : t('gui.agent_screen.before_connection'))
@@ -221,7 +245,6 @@ async function copy() {
 .agent-settings-dialog .agent-sec + .agent-sec { border-top: 1px solid var(--fg2-line); }
 .agent-settings-dialog .agent-sec.agent-sec-note { padding-bottom: 0; }
 .agent-settings-dialog .agent-sec-note + .agent-sec { border-top: 0; }
-.agent-settings-dialog .agent-sec-h { margin: 0; font-size: 11px; font-weight: 700; color: var(--fg2-muted-2); letter-spacing: 0.04em; }
 .agent-settings-dialog .agent-field { display: grid; gap: 7px; min-width: 0; }
 .agent-settings-dialog .agent-field > label, .agent-settings-dialog .agent-row-t { display: block; font-size: var(--fg2-theme-fs-body, 12.5px); font-weight: 650; color: var(--fg2-theme-text, #dbe7f5); }
 .agent-settings-dialog .agent-tip { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 6px; border: 1px solid var(--fg2-line-strong); border-radius: 50%; font-size: var(--fg2-theme-fs-xs, 10px); font-weight: 700; color: var(--fg2-muted); vertical-align: 1px; cursor: help; }
@@ -246,7 +269,24 @@ async function copy() {
 .agent-settings-dialog .agent-bar i { display: block; height: 100%; border-radius: 5px; background: var(--fg2-cyan); }
 .agent-settings-dialog .agent-bar.full i { background: var(--fg2-theme-warn, #ffc072); }
 
-.agent-settings-dialog .agent-conn { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--fg2-theme-info-line, rgba(75, 163, 255, 0.28)); border-radius: var(--fg2-theme-r-box, 10px); background: var(--fg2-theme-info-bg, rgba(75, 163, 255, 0.06)); }
+.agent-settings-dialog .agent-conn { display: grid; gap: 7px; min-width: 0; }
+.agent-settings-dialog .agent-link { padding: 0; border: 0; background: none; color: var(--fg2-focus); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.agent-settings-dialog .agent-link:hover { text-decoration: underline; }
+/* Not waiting for a connection, the settings holder is not there for layout. */
+.agent-settings-dialog .agent-settings:not(.folded), .agent-settings-dialog .agent-settings:not(.folded) > .agent-settings-body { display: contents; }
+.agent-settings-dialog .agent-dialog-form.folded { gap: 18px; padding: 14px 0 20px; }
+.agent-settings-dialog .agent-dialog-form.folded .agent-sec { gap: 14px; padding: 0; border: 0; }
+.agent-settings-dialog .agent-dialog-form.folded .agent-sec.agent-enroll { gap: 18px; }
+.agent-settings-dialog .agent-settings.folded { border-top: 1px solid var(--fg2-line); padding-top: 14px; }
+.agent-settings-dialog .agent-settings.folded > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; font-size: var(--fg2-theme-fs-body, 12.5px); font-weight: 650; color: var(--fg2-theme-text-2, #c3d2e3); }
+.agent-settings-dialog .agent-settings.folded > summary::-webkit-details-marker { display: none; }
+.agent-settings-dialog .agent-settings.folded > summary::after { content: ''; width: 7px; height: 7px; margin-right: 4px; border: solid var(--fg2-muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.agent-settings-dialog .agent-settings.folded[open] > summary::after { transform: rotate(225deg); }
+.agent-settings-dialog .agent-settings.folded > .agent-settings-body { display: grid; gap: 14px; padding-top: 14px; }
+/* The connection dialog is at most 640px high; past that only its body scrolls (a phone takes the whole screen). */
+.ui-modal-overlay:not(.is-phone-full) .agent-connect-dialog { max-height: min(640px, 100%) !important; overflow: hidden; }
+.agent-connect-dialog > .agent-dialog-head, .agent-connect-dialog > .agent-dialog-foot { flex: none; }
+.agent-connect-dialog > .ui-modal-body { flex: 1 1 auto; min-height: 0; }
 .agent-settings-dialog .agent-conn-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .agent-settings-dialog .agent-conn-top strong { font-size: var(--fg2-theme-fs-body, 12.5px); }
 .agent-settings-dialog .agent-token { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; border: 1px solid var(--fg2-line-strong); border-radius: 8px; background: var(--fg2-field, rgba(5, 12, 21, 0.55)); }
