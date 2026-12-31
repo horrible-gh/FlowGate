@@ -267,6 +267,10 @@ export default {
     empty: '받을 수 있는 파일이 없습니다.',
     load_failed: '파일 목록을 불러오지 못했습니다.',
     download_failed: '다운로드하지 못했습니다.',
+    run_note: {
+      windows: '보안 경고가 나오면 「추가 정보」 → 「실행」을 누르세요.',
+      darwin: '터미널에서 chmod +x flowgate-agent를 먼저 실행하세요. 차단되면 「시스템 설정」 → 「개인정보 보호 및 보안」에서 「그래도 열기」를 누르세요.',
+    },
   },
   agent_screen: {
     system_list_title: '등록된 시스템 에이전트',

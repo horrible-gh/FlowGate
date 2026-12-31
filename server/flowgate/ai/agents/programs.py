@@ -1,40 +1,30 @@
 """Agent program files a signed-in person may download.
 
-The six targets are fixed. A file is served from
-``<storage root>/agent-programs/<target>/<file>`` (the folder layout of the Agent
-build bundle), and a path is built only from this table, never from a request value.
-The build files are put there by the operator; they are not part of the source.
+The builds ship with the server in ``program_files``: ``manifest.json`` names the offered
+targets, and ``<target>.gz.b64`` holds each program, gzip-compressed and base64-encoded.
+A path is built only from the manifest, never from a request value.
 """
 from __future__ import annotations
 
+import base64
+import gzip
+import json
 from pathlib import Path
 
-from flowgate.infra.storage.paths import get_storage_root
-
-PROGRAMS = {
-    "windows-amd64": "flowgate-agent.exe",
-    "windows-arm64": "flowgate-agent.exe",
-    "darwin-arm64": "flowgate-agent",
-    "darwin-amd64": "flowgate-agent",
-    "linux-amd64": "flowgate-agent",
-    "linux-arm64": "flowgate-agent",
-}
-
-
-def program_file(target: str) -> Path | None:
-    """The file of ``target``, or None for an unknown target or a file that is not there."""
-    filename = PROGRAMS.get(target)
-    if filename is None:
-        return None
-    path = get_storage_root() / "agent-programs" / target / filename
-    return path if path.is_file() else None
+FOLDER = Path(__file__).with_name("program_files")
+PROGRAMS = {entry["target"]: entry
+            for entry in json.loads((FOLDER / "manifest.json").read_text(encoding="utf-8"))["programs"]}
 
 
 def list_programs() -> list[dict]:
-    """The targets whose file exists, with the size read from the file."""
-    found = []
-    for target, filename in PROGRAMS.items():
-        path = program_file(target)
-        if path is not None:
-            found.append({"target": target, "filename": filename, "size": path.stat().st_size})
-    return found
+    """The offered targets with the file name and the size of the program as downloaded."""
+    return [{key: entry[key] for key in ("target", "filename", "size")} for entry in PROGRAMS.values()]
+
+
+def read_program(target: str) -> tuple[str, bytes] | None:
+    """The file name and the unpacked program of ``target``, or None for an unknown target."""
+    entry = PROGRAMS.get(target)
+    if entry is None:
+        return None
+    packed = base64.b64decode((FOLDER / f"{entry['target']}.gz.b64").read_bytes())
+    return entry["filename"], gzip.decompress(packed)

@@ -1,13 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import AiProviderEditDialog from '@/features/ai/providers/AiProviderEditDialog.vue'
+import AgentDownloadDialog from '@/features/settings/components/AgentDownloadDialog.vue'
 import { detectDevice, preferredTarget, programSize } from '@/features/settings/agentPrograms'
 import type { ProviderItem } from '@/features/ai/types'
 import { mountApp } from '@testkit/mount/mountApp'
 import { apiFake } from '@testkit/network/apiFake'
 import { serverError } from '@testkit/network/httpErrors'
+import { signedIn } from '@testkit/network/signedIn'
 import { cliPresetAnswers } from '@testkit/seed/features/ai/cliPresetAnswers'
 import { serveSeededUserRefresh, setCurrentUserWithCaps } from '@testkit/seed/shared/permissions/capabilities'
 import { settle } from '@testkit/time/settle'
+import { waitUntil } from '@testkit/time/waitUntil'
 
 const provider: ProviderItem = { id: 'r1', name: 'Typed name', exec_type: 'cli', exec_location: 'remote', kind: 'custom', enabled: true, cli_command: 'fake-cli', target_agent_id: 'a' }
 const agent = (id: string, over: Record<string, unknown> = {}) => ({
@@ -34,7 +37,7 @@ const device = (userAgent: string, maxTouchPoints = 0, architecture?: string) =>
 /** My Agents (only `a` at first) plus what registering one more reads and writes. */
 function serveRegistration() {
   setCurrentUserWithCaps({ username: 'admin', email: null, isAdmin: true })
-  window.__accessToken__ = 'test-token'
+  signedIn()
   const agents = [agent('a')]
   const created = agent('new', { name: 'Office', credential_status: 'none', registration_status: 'pending', enrollment_status: 'pending', online_status: 'offline', remote_workdir: null })
   apiFake.on('GET /api/v1/me/agents', () => apiFake.ok({ agents: [...agents] }))
@@ -48,10 +51,13 @@ function serveRegistration() {
 
 async function registerOffice() {
   await press('[data-testid="provider-agent-register"]')
-  await vi.waitFor(() => expect(at('[data-testid="agent-name"]')).not.toBeNull())
+  await waitUntil(() => expect(at('[data-testid="agent-name"]')).not.toBeNull())
   await enter('[data-testid="agent-name"]', 'Office')
   await press('[data-testid="agent-create-submit"]')
 }
+
+// The dialog loads this screen on demand: loaded here, it opens without waiting for the file.
+beforeAll(async () => { await import('@/features/settings/views/SystemAgentSettingsView.vue') })
 
 beforeEach(() => {
   serveSeededUserRefresh()
@@ -75,6 +81,23 @@ describe('agent program preselection', () => {
   })
 
   it('shows the size in MB', () => expect(programSize(8 * 1024 * 1024)).toBe('8.0MB'))
+})
+
+describe('the download dialog', () => {
+  it('tells how to run an unsigned program on Windows and macOS only', async () => {
+    const programs = ['windows-amd64', 'darwin-arm64', 'linux-amd64'].map((target) => ({ target, filename: 'flowgate-agent', size: 1 }))
+    apiFake.on('GET /api/v1/me/agent-programs', apiFake.ok({ programs }))
+    await mountApp(AgentDownloadDialog, { route: '/' })
+    await settle(5)
+    const noteFor = async (target: string) => {
+      await enter('select[data-testid="agent-download-target"]', target, 'change')
+      return at('[data-testid="agent-download-run-note"]')?.textContent ?? null
+    }
+
+    expect(await noteFor('windows-amd64')).toContain('추가 정보')
+    expect(await noteFor('darwin-arm64')).toContain('chmod +x')
+    expect(await noteFor('linux-amd64')).toBeNull()
+  })
 })
 
 describe('registering an Agent from the AI dialog', () => {

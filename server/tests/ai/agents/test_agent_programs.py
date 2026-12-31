@@ -1,42 +1,39 @@
-"""Agent program downloads: six fixed targets, only files that exist, signed-in users only."""
+"""Agent program downloads: the six bundled targets, byte for byte the recorded builds, signed-in users only."""
+import hashlib
+
 import pytest
 
 from flowgate.ai.agents.programs import PROGRAMS
 
-
-@pytest.fixture
-def programs_root(tmp_path, monkeypatch):
-    monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
-    for target, content in (("linux-amd64", b"linux-build"), ("windows-amd64", b"win")):
-        folder = tmp_path / "agent-programs" / target
-        folder.mkdir(parents=True)
-        (folder / PROGRAMS[target]).write_bytes(content)
-    return tmp_path
+TARGETS = ["windows-amd64", "windows-arm64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"]
 
 
-def test_list_holds_only_the_targets_with_a_file(worker_client, programs_root):
+def test_list_holds_the_six_bundled_targets(worker_client):
     response = worker_client.get("/api/v1/me/agent-programs")
 
     assert response.status_code == 200
-    assert response.json() == {"programs": [
-        {"target": "windows-amd64", "filename": "flowgate-agent.exe", "size": 3},
-        {"target": "linux-amd64", "filename": "flowgate-agent", "size": 11},
-    ]}
+    programs = response.json()["programs"]
+    assert [program["target"] for program in programs] == TARGETS
+    assert all(set(program) == {"target", "filename", "size"} for program in programs)
 
 
-def test_download_answers_the_file_as_an_attachment(worker_client, programs_root):
-    response = worker_client.get("/api/v1/me/agent-programs/linux-amd64")
+@pytest.mark.parametrize("target", TARGETS)
+def test_download_answers_the_recorded_build_as_an_attachment(worker_client, target):
+    response = worker_client.get(f"/api/v1/me/agent-programs/{target}")
 
+    entry = PROGRAMS[target]
     assert response.status_code == 200
-    assert response.content == b"linux-build"
-    assert response.headers["Content-Disposition"] == 'attachment; filename="flowgate-agent"'
+    assert len(response.content) == entry["size"]
+    assert hashlib.sha256(response.content).hexdigest() == entry["sha256"]
+    filename = "flowgate-agent.exe" if target.startswith("windows") else "flowgate-agent"
+    assert response.headers["Content-Disposition"] == f'attachment; filename="{filename}"'
 
 
-@pytest.mark.parametrize("target", ["linux-arm64", "linux-386", "..", "%2E%2E%2Fsecret"])
-def test_a_missing_file_or_an_unlisted_name_is_not_found(worker_client, programs_root, target):
+@pytest.mark.parametrize("target", ["linux-386", "manifest.json", "..", "%2E%2E%2Fsecret"])
+def test_an_unlisted_name_is_not_found(worker_client, target):
     assert worker_client.get(f"/api/v1/me/agent-programs/{target}").status_code == 404
 
 
 @pytest.mark.parametrize("path", ["/api/v1/me/agent-programs", "/api/v1/me/agent-programs/linux-amd64"])
-def test_an_anonymous_request_is_refused(anonymous_client, programs_root, path):
+def test_an_anonymous_request_is_refused(anonymous_client, path):
     assert anonymous_client.get(path).status_code == 401

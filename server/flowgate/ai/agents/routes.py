@@ -1,12 +1,12 @@
 from __future__ import annotations
 from typing import Literal
 from fastapi import APIRouter,Depends,Header,Request
-from fastapi.responses import FileResponse,JSONResponse,Response
+from fastapi.responses import JSONResponse,Response
 from pydantic import BaseModel,ConfigDict,Field,StrictBool,StrictInt,model_validator
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.ai.agents.registry import AgentService,AgentError
-from flowgate.ai.agents.programs import list_programs,program_file
+from flowgate.ai.agents.programs import list_programs,read_program
 
 router=APIRouter()
 class Strict(BaseModel): model_config=ConfigDict(extra="forbid")
@@ -105,9 +105,10 @@ def program_listing(user=Depends(get_current_user)):
  return no_store({"programs":list_programs()})
 @router.get("/me/agent-programs/{target}")
 def program_download(target:str,user=Depends(get_current_user)):
- path=program_file(target)
- if path is None:return err(AgentError(404,"not_found","Agent program not found"))
- return FileResponse(path,media_type="application/octet-stream",filename=path.name,headers={"Cache-Control":"no-store"})
+ program=read_program(target)
+ if program is None:return err(AgentError(404,"not_found","Agent program not found"))
+ filename,content=program
+ return Response(content,media_type="application/octet-stream",headers={"Cache-Control":"no-store","Content-Disposition":f'attachment; filename="{filename}"'})
 
 @router.post("/agent/enrollments")
 def enroll(b:Enroll): return guard(lambda:no_store(svc().enroll(b.model_dump()),201))

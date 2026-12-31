@@ -5,8 +5,6 @@
 /server/flowgate.db
 /storage/
 /server/storage/
-# Agent build files served for download (<storage root>/agent-programs); never committed.
-agent-programs/
 /tests/
 .claude
 /work

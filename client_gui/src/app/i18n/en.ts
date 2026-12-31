@@ -264,6 +264,10 @@ export default {
     empty: 'No files are available to download.',
     load_failed: 'Could not load the file list.',
     download_failed: 'Could not download the file.',
+    run_note: {
+      windows: 'If a security warning appears, choose “More info” → “Run anyway”.',
+      darwin: 'First run chmod +x flowgate-agent in Terminal. If it is blocked, choose “Open Anyway” in System Settings → Privacy & Security.',
+    },
   },
   agent_screen: {
     system_list_title: 'Registered system Agents',

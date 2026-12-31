@@ -15,6 +15,7 @@
       </div>
       <p v-if="listFailed" class="agent-download-note is-error" role="alert" data-testid="agent-download-load-failed">{{ t('gui.agent_programs.load_failed') }}</p>
       <p v-else-if="programs && !programs.length" class="agent-download-note" data-testid="agent-download-empty">{{ t('gui.agent_programs.empty') }}</p>
+      <p v-if="runNote" class="agent-download-note" data-testid="agent-download-run-note">{{ runNote }}</p>
       <p v-if="downloadFailed" class="agent-download-note is-error" role="alert" data-testid="agent-download-failed">{{ t('gui.agent_programs.download_failed') }}</p>
     </div>
   </ModalShell>
@@ -46,6 +47,10 @@ const options = computed(() => (programs.value ?? []).map((program) => ({
   value: program.target,
   label: `${t(`gui.agent_programs.platform.${program.target.replace('-', '_')}`)} · ${programSize(program.size)}`,
 })))
+
+// The builds are not code-signed: how to get past the warning of the chosen system.
+const runNote = computed(() => target.value.startsWith('windows-') ? t('gui.agent_programs.run_note.windows')
+  : target.value.startsWith('darwin-') ? t('gui.agent_programs.run_note.darwin') : '')
 
 watch(target, () => { downloadFailed.value = false })
 
