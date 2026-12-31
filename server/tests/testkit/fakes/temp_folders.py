@@ -1,8 +1,12 @@
-"""Where temp files go: a default temp folder that cannot be written, the Flow run folders a test made, and a Flow whose
-work folder cannot be told."""
+"""Where temp files go: a default temp folder that cannot be written, the Flow run folders a test made, a Flow whose
+work folder cannot be told, a file system without locks and another folder of the git credential helper."""
 from __future__ import annotations
 
+import errno
+import os
+import subprocess
 import tempfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -39,5 +43,49 @@ def failing_work_folder(monkeypatch):
             raise error
 
         monkeypatch.setattr(run_folders, "_project_name", project_name)
+
+    return arm
+
+
+@pytest.fixture
+def failing_file_lock(monkeypatch):
+    """``failing_file_lock()``: from now on the storage's OS file lock fails as on a file system without locks."""
+    from flowgate.infra.storage import filesystem
+
+    def arm() -> None:
+        def lock(fd):
+            raise OSError(errno.ENOLCK, "no locks")
+
+        monkeypatch.setattr(filesystem, "lock_exclusive", lock)
+
+    return arm
+
+
+@pytest.fixture
+def askpass_folder(monkeypatch):
+    """``askpass_folder(folder)``: from now on git's credential helper files are looked up in ``folder``."""
+    from flowgate.infra.git import command
+
+    def use(folder) -> None:
+        monkeypatch.setattr(command, "_ASKPASS_DIR", folder)
+
+    return use
+
+
+@pytest.fixture
+def failing_sherpa_launch(monkeypatch):
+    """``failing_sherpa_launch(step)``: from now on the sherpa runtime fails to make its diagnostics file
+    (``"diagnostics"``) or to start its worker process (``"process"``)."""
+    from flowgate.workspace.voice import sherpa_runtime
+
+    def arm(step: str) -> None:
+        def fail(*_args, **_kwargs):
+            raise OSError(errno.ENOSPC if step == "diagnostics" else errno.EAGAIN, "refused")
+
+        if step == "diagnostics":
+            monkeypatch.setattr(sherpa_runtime, "tempfile", SimpleNamespace(TemporaryFile=fail))
+        else:
+            monkeypatch.setattr(sherpa_runtime, "subprocess",
+                                SimpleNamespace(Popen=fail, DEVNULL=subprocess.DEVNULL))
 
     return arm

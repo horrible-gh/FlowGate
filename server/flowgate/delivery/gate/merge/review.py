@@ -155,7 +155,6 @@ from flowgate.infra.git.locks.instance_registry import current_instance_id
 from flowgate.infra.git.command import (
     GIT_LOCAL_TIMEOUT_SEC,
     _run_git,
-    _write_askpass,
     git_available,
 )
 

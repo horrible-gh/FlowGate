@@ -12,7 +12,6 @@ import logging
 import os
 import re
 import subprocess
-import tempfile
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -25,6 +24,7 @@ from flowgate.delivery.gate.repository.git_integration import (
 )
 
 from flowgate.delivery.gate import run_folders
+from flowgate.infra.storage import temp_root
 from flowgate.delivery.gate.merge import conflict_companions
 from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.merge.finalize import target as merge_target
@@ -126,12 +126,12 @@ def _write_resolved_file(root: Path, path: str, target: Path, content: str) -> N
 
 
 def _merge_folder(session: Optional[dict]):
-    """A folder for one merge's input files, removed after the block: the Flow's (``run_folders``), or the host's
-    temp folder for a session of no Flow (a branch merge of the project)."""
+    """A folder for one merge's input files, removed after the block: the Flow's (``run_folders``), or one in the
+    storage's temp folders (``temp_root``) for a session of no Flow (a branch merge of the project)."""
     group_id = (session or {}).get("group_id")
     if group_id:
         return run_folders.temporary(_session_project_id(session), group_id, "merge")
-    return tempfile.TemporaryDirectory(prefix="fg-merge-")
+    return temp_root.temporary("merge")
 
 
 def _eol_normalized_merge(root: Path, path: str, session: Optional[dict]) -> Optional[tuple[int, bytes]]:

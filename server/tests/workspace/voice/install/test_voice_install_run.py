@@ -1,6 +1,9 @@
 """Voice installs: POST /voice/installs runs an install and a reinstall to the end."""
 import pytest
 
+from flowgate.infra.storage import temp_root
+from testkit.fakes.temp_folders import no_default_temp  # noqa: F401 -- fixture
+
 BASE = {"service": "fake-whisper", "model": "base"}
 
 
@@ -37,13 +40,14 @@ def test_installing_a_model_that_cannot_be_default_leaves_voice_off(client, voic
     assert voice.starts == []
 
 
-def test_installing_an_archive_model_runs_its_own_self_test(client, voice):
+def test_installing_an_archive_model_runs_its_own_self_test(client, voice, no_default_temp):
     job = voice.install(client, "sherpa-onnx", "stream-ko")
 
     model = voice.model_file("sherpa-onnx", "stream-ko")
     assert job["step"] == "complete" and (model / "check.wav").is_file() and (model / "weights.bin").is_file()
     assert voice.transcriptions == ["decoded.wav"]
     assert voice.config()["default"] == {"service": "sherpa-onnx", "model": "stream-ko"}
+    assert list(temp_root.run_root().iterdir()) == []
 
 
 def test_installing_a_load_only_model_checks_that_the_engine_loads(client, voice):

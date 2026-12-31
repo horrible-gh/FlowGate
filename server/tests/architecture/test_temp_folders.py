@@ -1,7 +1,8 @@
 """Temp files of the server's own code: a ``tempfile`` call without ``dir`` lands in the host's temp folder.
 
 ``ALLOWED`` lists the calls that exist today, by file. A call it does not cover fails, and so does an entry the code
-no longer has: a new place passes ``dir``, and a run takes its folder from ``delivery/gate/run_folders.py``.
+no longer has: a new place passes ``dir``, and a run takes its folder from ``delivery/gate/run_folders.py`` (a run of a Flow) or
+``infra/storage/temp_root.py`` (a run of no Flow).
 """
 import ast
 from collections import Counter
@@ -11,15 +12,7 @@ import pytest
 # {function: how many positional arguments a call has when the last of them is ``dir``}
 DIR_ARGUMENT = {"mkdtemp": 3, "mkstemp": 3, "TemporaryDirectory": 3, "NamedTemporaryFile": 7, "TemporaryFile": 7,
                 "SpooledTemporaryFile": 8}
-ALLOWED = {
-    "flowgate/ai/providers/provider_probe.py": 1,
-    "flowgate/delivery/gate/merge/conflict.py": 1,
-    "flowgate/infra/git/command.py": 1,
-    "flowgate/infra/git/status.py": 1,
-    "flowgate/workspace/project/tree/routes.py": 1,
-    "flowgate/workspace/voice/service.py": 3,
-    "flowgate/workspace/voice/sherpa_runtime.py": 1,
-}
+ALLOWED = {}
 
 
 def calls_without_dir(tree: ast.AST) -> list[int]:

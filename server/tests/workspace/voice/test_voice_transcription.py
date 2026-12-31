@@ -1,12 +1,16 @@
 """Transcription: POST /voice/transcriptions, POST /voice/test and the audio conversion step."""
+from pathlib import Path
+
 import pytest
 
 from flowgate.workspace.voice import preferences
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES, convert
+from flowgate.workspace.voice.sherpa_runtime import SherpaRuntime, library_name
 from flowgate.delivery.gate import run_folders
+from flowgate.infra.storage import temp_root
 from testkit import seed
-from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
+from testkit.fakes.temp_folders import failing_sherpa_launch, made_run_folders, no_default_temp  # noqa: F401 -- fixtures
 from testkit.fakes.workspace_voice import WAV, wav_bytes
 
 FILE = {"file": ("voice.wav", WAV, "audio/wav")}
@@ -170,12 +174,18 @@ def test_transcription_for_a_flow_keeps_the_audio_in_its_work_folder(client, voi
     assert voice.commands[0][-1] == str(made_run_folders[1] / "decoded.wav") and list(root.iterdir()) == []
 
 
-def test_transcription_without_a_flow_makes_no_run_folder(client, voice, made_run_folders):
+def test_transcription_without_a_flow_keeps_the_audio_in_the_temp_folders_of_the_storage(client, voice, storage_root,
+                                                                                        no_default_temp,
+                                                                                        made_run_folders):
     voice.ready("fake-whisper", "base")
 
-    response = client.post("/api/v1/voice/transcriptions", files={"file": ("voice.wav", wav_bytes(40), "audio/wav")})
+    response = client.post("/api/v1/voice/transcriptions", files=FILE)
 
+    owner = temp_root.run_root()
     assert response.status_code == 200 and made_run_folders == []
+    decoded = Path(voice.commands[0][-1])
+    assert decoded.parent.parent == owner and owner.parent == storage_root / "tmp" / "run"
+    assert decoded.parent.name.startswith("voice-") and list(owner.iterdir()) == []
 
 
 def test_transcription_for_a_flow_is_refused_as_its_audio_upload_is(client, api_client, voice, flow):
@@ -191,7 +201,7 @@ def test_transcription_for_a_flow_is_refused_as_its_audio_upload_is(client, api_
 
 # ── POST /voice/test ────────────────────────────────────────────────────────
 
-def test_the_administrator_can_test_a_model_while_voice_is_off(client, voice):
+def test_the_administrator_can_test_a_model_while_voice_is_off(client, voice, no_default_temp):
     voice.mark_installed("fake-whisper", "base")
     voice.configure(default=("fake-whisper", "base"))
 
@@ -217,6 +227,41 @@ def test_testing_a_model_that_is_not_installed_is_refused(client, voice):
     response = client.post("/api/v1/voice/test", files=FILE, data={"service": "fake-whisper", "model": "tiny"})
 
     assert response.status_code == 409 and code(response) == "voice_not_installed"
+
+
+# ── sherpa worker diagnostics ───────────────────────────────────────────────
+
+@pytest.mark.parametrize("blocked", [False, True], ids=["worker-fails", "no-temp-folder"])
+def test_the_sherpa_diagnostics_file_never_uses_the_default_temp_folder(store, storage_root, tmp_path, blocked,
+                                                                        no_default_temp):
+    service = tmp_path / "service"
+    service.mkdir()
+    (service / library_name("sherpa-onnx")).write_bytes(b"not a library")
+    if blocked:
+        (storage_root / "tmp").write_text("a file in the way")
+    runtime = SherpaRuntime()
+
+    with pytest.raises(VoiceError) as caught:
+        runtime.start(service, tmp_path / "model")
+
+    assert caught.value.code == "voice_module_unavailable" and runtime.diagnostics is None
+    assert blocked or list(temp_root.run_root().iterdir()) == []
+
+
+@pytest.mark.parametrize("step, error", [("diagnostics", VoiceError), ("process", OSError)])
+def test_a_sherpa_start_that_cannot_launch_leaves_nothing_behind(store, storage_root, tmp_path, step, error,
+                                                                 failing_sherpa_launch):
+    service = tmp_path / "service"
+    service.mkdir()
+    (service / library_name("sherpa-onnx")).write_bytes(b"not a library")
+    failing_sherpa_launch(step)
+    runtime = SherpaRuntime()
+
+    with pytest.raises(error):
+        runtime.start(service, tmp_path / "model")
+
+    assert runtime.diagnostics is None and runtime.diagnostics_folder is None and runtime.process is None
+    assert list(temp_root.run_root().iterdir()) == []
 
 
 # ── convert ─────────────────────────────────────────────────────────────────

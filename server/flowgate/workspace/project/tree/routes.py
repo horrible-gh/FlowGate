@@ -11,8 +11,8 @@ New endpoints:
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
 
+import logging
 import shutil
-import tempfile
 import threading
 import zipfile
 from urllib.parse import quote
@@ -26,8 +26,11 @@ from starlette.requests import Request
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.ai.source.auth_outbound import chat_edge_refusal, is_chat_token, verify_bearer
+from flowgate.delivery.gate import run_folders
+from flowgate.infra.storage import temp_root
 from flowgate.shared import ai_run_ports
 
+_log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["Tree"])
 
 
@@ -698,7 +701,8 @@ def download_zip(
 ):
     """Directory ZIP streaming download.
 
-    - Reads the ZIP from SpooledTemporaryFile in chunks and sends via StreamingResponse.
+    - Reads the ZIP in chunks and sends via StreamingResponse. Past 16 MB it is kept in a temp folder of the
+      storage: the Flow's work folder with group_id, else ``temp_root``.
     - Preserves directory structure; empty folders are not included.
     - Content-Disposition RFC 5987 UTF-8 encoding.
     - Auth: verify_bearer() + project.document.read.
@@ -718,9 +722,17 @@ def download_zip(
     dir_name = full_path.name
     zip_filename = f"{dir_name}.zip"
 
+    # Settled before the response starts, so a place that cannot be made is answered as an error.
+    try:
+        spool_root = run_folders.tmp_root(project_id, group_id) if group_id else temp_root.run_root()
+        spool_root.mkdir(parents=True, exist_ok=True)
+    except (OSError, run_folders.NoWorkFolder):
+        _log.warning("ZIP temp folder could not be made: project=%s group=%s", project_id, group_id, exc_info=True)
+        return _err(500, "TEMP_FOLDER_UNAVAILABLE", "the temporary folder could not be made")
+
     def _generate_zip():
-        # SpooledTemporaryFile: kept in memory if below max_size, spooled to disk if exceeded.
-        buf = tempfile.SpooledTemporaryFile(max_size=16 * 1024 * 1024)
+        # Kept in memory if below max_size, spooled to a folder of its own in spool_root if exceeded.
+        buf = run_folders.Spool(spool_root, "zip", 16 * 1024 * 1024)
         try:
             with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
                 for file_path in sorted(full_path.rglob("*")):

@@ -7,6 +7,7 @@ from flowgate.delivery.gate.merge.conflict_tr_session import separate_eol_confli
 from flowgate.delivery.gate.merge.finalize import recovery
 from flowgate.delivery.report.commit import commit
 from flowgate.flow.graph.run.execution import workspace
+from flowgate.infra.storage import temp_root
 from testkit import git
 from testkit.fakes.temp_folders import made_run_folders, no_default_temp  # noqa: F401 -- fixtures
 
@@ -62,12 +63,15 @@ def test_the_conflict_window_of_a_time_machine_conflict_uses_the_work_folder(wor
     assert_used_and_gone(made_run_folders, worktree_flow, "merge")
 
 
-def test_a_merge_of_no_flow_keeps_the_default_temp_folder(worktree_flow, conflicted, made_run_folders):
+def test_a_merge_of_no_flow_keeps_its_files_in_the_temp_folders_of_the_storage(worktree_flow, conflicted, storage_root,
+                                                                              no_default_temp, made_run_folders):
     root, name = conflicted
 
     outcome = separate_eol_conflicts(root, [name], {"merge_id": 1, "group_id": None})
 
+    owner = temp_root.run_root()
     assert outcome["eol_only"] == [name] and made_run_folders == []
+    assert owner.parent == storage_root / "tmp" / "run" and list(owner.iterdir()) == []
 
 
 def test_the_working_tree_saved_before_an_abort_uses_the_work_folder(worktree_flow, no_default_temp, made_run_folders):

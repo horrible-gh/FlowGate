@@ -11,6 +11,8 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
+from flowgate.infra.storage import temp_root
 from flowgate.workspace.voice.errors import VoiceError
 
 # Loopback worker script per engine, tried in this order for a service directory.
@@ -44,6 +46,7 @@ class SherpaRuntime:
         self.model = None
         self.port = None
         self.diagnostics = None
+        self.diagnostics_folder = None
         self.cancel_event = None
         self.secret = secrets.token_hex(32)
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -79,16 +82,29 @@ class SherpaRuntime:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
         environment = {**os.environ, "FLOWGATE_VOICE_WORKER_SECRET": self.secret}
-        self.diagnostics = tempfile.TemporaryFile()
-        self.process = subprocess.Popen([sys.executable, str(Path(__file__).with_name(worker)),
-                                         "--library", str(libraries[0]), "--model", str(model), "--port", str(self.port)],
-                                        cwd=str(directory), env=environment, stdin=subprocess.DEVNULL,
+        command = [sys.executable, str(Path(__file__).with_name(worker)),
+                   "--library", str(libraries[0]), "--model", str(model), "--port", str(self.port)]
+        try:
+            self._launch(command, directory, environment, model)
+        except BaseException:
+            self.stop()  # a start that fails leaves no process, open file or folder behind
+            raise
+
+    def _launch(self, command, directory, environment, model):
+        """Start the worker and wait until it answers; ``start`` cleans up whatever this leaves when it raises."""
+        try:
+            # An unnamed file in a folder of its own; ``stop`` closes the one and removes the other.
+            self.diagnostics_folder = temp_root.make_in(temp_root.run_root(), "diag", uuid.uuid4().hex)
+            self.diagnostics = tempfile.TemporaryFile(dir=self.diagnostics_folder)
+        except OSError as exc:
+            logging.getLogger(__name__).error("Sherpa startup: the temporary folder could not be made", exc_info=True)
+            raise VoiceError("voice_module_unavailable", "Sherpa worker did not become ready", 503) from exc
+        self.process = subprocess.Popen(command, cwd=str(directory), env=environment, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=self.diagnostics)
         self.model = model
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             if self.cancel_event is not None and self.cancel_event.is_set():
-                self.stop()
                 raise VoiceError("voice_install_cancelled", "Installation cancelled", 409)
             if self.healthy():
                 return
@@ -97,7 +113,6 @@ class SherpaRuntime:
             time.sleep(0.25)
         self.diagnostics.seek(0)
         logging.getLogger(__name__).error("Sherpa startup: %s", self.diagnostics.read(4096).decode("utf-8", "replace"))
-        self.stop()
         raise VoiceError("voice_module_unavailable", "Sherpa worker did not become ready", 503)
 
     def transcribe(self, wav):
@@ -117,5 +132,8 @@ class SherpaRuntime:
         if self.diagnostics is not None:
             self.diagnostics.close()
             self.diagnostics = None
+        if self.diagnostics_folder is not None:
+            temp_root.remove(self.diagnostics_folder)
+            self.diagnostics_folder = None
         self.process = None
         self.model = None

@@ -219,6 +219,22 @@ def start_left_run_folder_cleanup(folders):
     return thread
 
 
+def start_left_temp_folder_cleanup():
+    """Delete what stopped server processes left in ``{storage}/tmp/run`` on its own daemon thread, off the lifespan.
+
+    Only the folders of an owner whose OS file lock can be taken are deleted (``temp_root.remove_left``). The
+    document write gate must be registered first: a tree delete is refused without it."""
+    try:
+        from flowgate.infra.storage import temp_root
+
+        thread = threading.Thread(target=temp_root.remove_left, name="startup-temp-folder-cleanup", daemon=True)
+        thread.start()
+    except Exception as exc:
+        logger.warning(f"[startup] left temp folder cleanup thread could not start: {exc}")
+        return None
+    return thread
+
+
 def register_server_instance():
     """1a (L 2.26 steps 1~2): register this process before any lock recovery.
 
@@ -671,6 +687,7 @@ def run_all():
     src_layout_migration.run()
     left_run_folders = list_left_run_folders()    # before the test-run worker and the command queue start
     register_document_write_gate()   # before the workers, sweeps and recoveries below that delete through it
+    start_left_temp_folder_cleanup()
     preload_singletons()
     migrate_rbac_0090()
     start_ai_run_ports()             # before any recovery that can start the resolver continuation loop
