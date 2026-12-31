@@ -265,8 +265,8 @@ export default {
     load_failed: 'ファイル一覧を読み込めませんでした。',
     download_failed: 'ダウンロードできませんでした。',
     run_note: {
-      windows: 'セキュリティ警告が出たら「詳細情報」→「実行」を選択してください。',
-      darwin: '先にターミナルで chmod +x flowgate-agent を実行してください。ブロックされたら「システム設定」→「プライバシーとセキュリティ」で「このまま開く」を選択してください。',
+      windows: '警告時は「詳細情報」→「実行」',
+      darwin: 'chmod +x 後に「このまま開く」',
     },
   },
   agent_screen: {

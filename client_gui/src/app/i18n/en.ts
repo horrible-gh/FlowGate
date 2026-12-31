@@ -265,8 +265,8 @@ export default {
     load_failed: 'Could not load the file list.',
     download_failed: 'Could not download the file.',
     run_note: {
-      windows: 'If a security warning appears, choose “More info” → “Run anyway”.',
-      darwin: 'First run chmod +x flowgate-agent in Terminal. If it is blocked, choose “Open Anyway” in System Settings → Privacy & Security.',
+      windows: 'If warned: “More info” → “Run anyway”',
+      darwin: 'chmod +x, then “Open Anyway”',
     },
   },
   agent_screen: {
