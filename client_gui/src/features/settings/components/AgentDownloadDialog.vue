@@ -95,4 +95,7 @@ onMounted(() => { void load() })
 .agent-download-pick button { flex: none; }
 .agent-download-note { margin: 0; font-size: 12px; color: var(--fg2-muted); }
 .agent-download-note.is-error { color: var(--fg2-status-danger-fg); }
+@media (max-width: 480px) {
+  .agent-download-pick { display: grid; }
+}
 </style>
