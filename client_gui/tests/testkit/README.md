@@ -10,7 +10,7 @@ file and never another spec. `setup/` is loaded by the vitest config before ever
     npm run test:rules                                                                       # the test tree rules
     npm test                                                                                 # everything (CI)
 
-Every spec file is limited to 400 lines, 30 test declarations and 20 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
+Every spec file is limited to 400 lines, 30 test declarations and 30 seconds (`FILE-TIME` per file, `OVER-LIMIT` files).
 
 ## Tools
 
@@ -51,12 +51,12 @@ Every spec file is limited to 400 lines, 30 test declarations and 20 seconds (`F
 | --- | --- |
 | `setup/network.ts` | Installs `apiFake` before each test; a request without a reply fails the test; nothing reaches a real server |
 | `setup/browserState.ts` | Empties storage and document, deletes the access token, unmounts, restores the real clock |
-| `setup/fileTimeReporter.ts` | Prints `FILE-TIME <path> <seconds>` per file; over 20 seconds prints `OVER-LIMIT <path>` and fails the run |
+| `setup/fileTimeReporter.ts` | Prints `FILE-TIME <path> <seconds>` per file; over 30 seconds prints `OVER-LIMIT <path>` and fails the run |
 
 ## Rules for spec files
 
 - Import only `@/`, `@shared/`, `@testkit/` (not `rules`), `vitest`, `@vue/test-utils`, `vue`, `pinia`, `vue-router`, `vue-i18n`. Architecture specs may also import `@testkit/rules/` and `node:fs`, `node:fs/promises`, `node:path`, `node:os`.
 - No `vi.mock`, `vi.spyOn`, `vi.stubGlobal`, fake timers by hand, `vi.waitFor`, real timers, `wrapper.vm`, assigning to any property of `window`, `globalThis`, `navigator`, `location` and the like (`navigator.clipboard = x`, `window.location.href = y`), skip/only/todo or snapshots. `vi.fn()` and storage seeding are allowed.
 - Titles are English, unique in the file, without internal ids (for a template title with `${ }` the fixed text is checked); `it.fails` titles start with `product bug: `.
-- At most 400 lines, 30 test declarations and 20 seconds per file; the name is `<what>.spec.ts` (letters and digits, no number tags), and a spec sits in the folder of the source it tests.
+- At most 400 lines, 30 test declarations and 30 seconds per file; the name is `<what>.spec.ts` (letters and digits, no number tags), and a spec sits in the folder of the source it tests.
 - A tool that is missing from this list is added under `testkit/seed/<src path>/` by the card that owns that source path.

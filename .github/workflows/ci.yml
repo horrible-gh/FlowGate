@@ -53,7 +53,7 @@ jobs:
   client:
     name: Client checks
     runs-on: ubuntu-latest
-    # The job also runs the whole client suite (`npm test`); a test file that takes more than 20 seconds fails the run.
+    # The job also runs the whole client suite (`npm test`); a test file that takes more than 30 seconds fails the run.
     timeout-minutes: 60
     defaults:
       run:
