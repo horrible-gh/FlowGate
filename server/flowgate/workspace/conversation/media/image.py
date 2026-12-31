@@ -15,10 +15,10 @@ import sqlalchemy as sa
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.workspace.project.repository import groups
 from flowgate.infra.db import tables
-from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.infra.db.connection import after_commit, get_store, now_iso
+from flowgate.workspace.conversation.media import folders
 from flowgate.workspace.document.attachments.requests import service as attachments
 from flowgate.workspace.document.attachments.locator import within_storage_jail
-from flowgate.workspace.document.attachments.naming import sanitize_path_component
 from flowgate.infra.storage import paths as storage_paths
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -121,8 +121,7 @@ def _path(project_id, flow_id, image_id):
     if not re.fullmatch(r"img_[0-9a-f]{32}", image_id):
         raise MessageImageError(404, "message_image_not_found")
     root = storage_paths.get_storage_root(project_id)
-    path = (root / "work" / "_message_images" / sanitize_path_component(project_id)
-            / sanitize_path_component(flow_id) / image_id)
+    path = folders.flow_folder(root, folders.IMAGES, project_id, flow_id) / image_id
     if not within_storage_jail(path, project_id) or not attachments._no_links(path, root):
         raise MessageImageError(403, "message_image_storage_outside_root")
     return path
@@ -147,6 +146,11 @@ def metadata(row):
             "url": f"{prefix}/api/v1/flows/{quote(row['flow_id'], safe='')}/message-images/{row['image_id']}/content"}
 
 
+def _flow_write(flow_id, body, before=None):
+    return folders.flow_write(flow_id, body, gone=MessageImageError(404, "message_image_flow_not_found"),
+                              busy=MessageImageError(409, "message_image_flow_busy"), before=before)
+
+
 def upload(flow_id, part, user):
     group = context(flow_id, user, write=True)
     owner = attachments._user_id(user)
@@ -162,23 +166,30 @@ def upload(flow_id, part, user):
     if max(width, height) > MAX_IMAGE_DIMENSION:
         raise MessageImageError(422, "message_image_too_large_dimension")
     image_id = "img_" + uuid.uuid4().hex
-    path = _path(group["project_id"], flow_id, image_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path = _path(group["project_id"], flow_id, image_id)
     row = dict(image_id=image_id, flow_id=flow_id, project_id=group["project_id"],
                uploaded_by=owner, sha256=hashlib.sha256(data).hexdigest(), media_type=media,
                size=len(data), width=width, height=height,
-               file_path=storage_paths.to_storage_relative(path, group["project_id"]),
                state="temp", created_at=now_iso(), linked_at=None)
-    try:
-        no_follow = os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow, 0o600)
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
+    staged = folders.stage(group["project_id"], image_id, data,
+                           MessageImageError(403, "message_image_storage_outside_root"))
+
+    def place():
+        context(flow_id, user, write=True)
+        path = _path(group["project_id"], flow_id, image_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path = _path(group["project_id"], flow_id, image_id)
+        row["file_path"] = storage_paths.to_storage_relative(path, group["project_id"])
+        os.replace(staged, path)
+        return lambda: path.unlink(missing_ok=True)
+
+    def record():
+        context(flow_id, user, write=True)
         get_store()._execute(sa.insert(tables.message_images).values(row))
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
+
+    try:
+        _flow_write(flow_id, record, before=place)
+    finally:
+        staged.unlink(missing_ok=True)
     return {"ok": True, "image": metadata(row)}
 
 
@@ -199,7 +210,8 @@ def content(flow_id, image_id, user):
 def remove(flow_id, image_id, user):
     context(flow_id, user, write=True)
     store = get_store()
-    with store.transaction():
+
+    def body():
         row = store._fetch_one(
             sa.select(tables.message_images).where(_i.flow_id == flow_id, _i.image_id == image_id))
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
@@ -208,7 +220,9 @@ def remove(flow_id, image_id, user):
         if store._execute_affected(
                 sa.delete(tables.message_images).where(_i.image_id == image_id, _i.state == 'temp')) != 1:
             raise MessageImageError(403, "message_image_forbidden")
-        path.unlink(missing_ok=True)
+        after_commit(lambda: path.unlink(missing_ok=True))      # a failed commit keeps the row and its file
+
+    _flow_write(flow_id, body)
     return {"ok": True}
 
 
@@ -285,7 +299,9 @@ def linked_rows(conversation_id, image_ids):
 
 
 def sweep_expired(now=None):
-    cutoff = ((now or datetime.fromisoformat(now_iso())) - timedelta(hours=TEMP_RETENTION_HOURS)).isoformat(timespec="seconds")
+    cutoff_at = (now or datetime.fromisoformat(now_iso())) - timedelta(hours=TEMP_RETENTION_HOURS)
+    cutoff = cutoff_at.isoformat(timespec="seconds")
+    folders.sweep_staged("img_", cutoff_at)
     store = get_store()
     rows = store._fetch_all(
         sa.select(tables.message_images).where(_i.state == 'temp', _i.created_at <= cutoff))
@@ -294,14 +310,12 @@ def sweep_expired(now=None):
     for row in rows:
         try:
             path = file_path(row)
-            with store.transaction():
-                changed = store._execute_affected(
+            # A successful CAS prevents any later link from claiming this image; a row renamed meanwhile is left
+            # to the next sweep.
+            if folders.expire(row["flow_id"], lambda: store._execute_affected(
                     sa.delete(tables.message_images)
-                    .where(_i.image_id == row["image_id"], _i.state == 'temp', _i.created_at <= cutoff))
-            # A failed commit must leave the file available with its restored row.
-            # A successful CAS prevents any later link from claiming this image.
-            if changed == 1:
-                path.unlink(missing_ok=True)
+                    .where(_i.image_id == row["image_id"], _i.flow_id == row["flow_id"], _i.state == 'temp',
+                           _i.created_at <= cutoff)), path):
                 removed += 1
         except Exception:
             failed += 1
