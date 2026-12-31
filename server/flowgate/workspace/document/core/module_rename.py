@@ -12,6 +12,8 @@ the identifier changes. Every group of the module ``old`` becomes a group of ``n
 - Git: each group worktree is moved and its branch renamed in its own shape (``fg/flow/old/0012`` ->
   ``fg/flow/new/0012``, an older ``flowgate_old_0012`` -> ``flowgate_new_0012``), its line branches and
   worktrees with it (``fg/line/old/0012/02`` -> ``fg/line/new/0012/02``, ``flowgate_old_0012_02`` -> ...).
+  Graph attempt worktrees in a Flow folder's ``attempts/`` move to the renamed folder (``git worktree move``);
+  those in ``graph_attempts`` stay. Both get their owner marker rewritten.
 
 One transaction. While it is open every Flow of the module is guarded (no run, card work or
 document save can start) and the database's path namespace is held. The new file trees are written
@@ -54,6 +56,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import connection, tables
 from flowgate.infra.db.connection import get_store
+from flowgate.infra.git.worktree.attempt_move import AttemptMove, AttemptMoveError
 from flowgate.workspace.project.repository.module_rename import (
     KeyRewriter, ModuleRenameRefused, defer_foreign_keys, module_in_use, reset_foreign_keys, restore_foreign_keys,
     rewrite_database,
@@ -194,7 +197,7 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
                 if renamed != child.name:
                     moves.append(_TreeMove(child, parent / renamed, False))
     # Legacy single-file stores whose file names carry the full doc id (process_service).
-    single_file_stores = [fg_db.DESIGN_REOPEN_DIR, fg_db.OUTBOX_DIR]
+    single_file_stores = [fg_db.DESIGN_REOPEN_DIR]
     for base in (*storage_paths.report_original_dirs(), *single_file_stores):
         if base and Path(base).is_dir():
             for child in sorted(Path(base).iterdir()):
@@ -206,42 +209,50 @@ def _plan_trees(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[
 
 
 def _media_moves(project_id: str, rw: KeyRewriter, group_ids: list[str], root: Path) -> list[_TreeMove]:
-    """The image / audio / pasted text folders of each Flow (``work/_message_*/{project}/{flow}``)."""
+    """The image / audio / pasted text folders of each Flow (``records/message_*/{project}/{flow}`` and the
+    older ``work/_message_*``); a folder stays in the place it is in."""
     from flowgate.workspace.conversation.media import folders
     from flowgate.workspace.document.attachments.locator import within_storage_jail
     from flowgate.workspace.document.attachments.requests import service as attachments
 
     moves: list[_TreeMove] = []
     for group_id in group_ids:
-        for kind in folders.MEDIA_FOLDERS:
-            old = folders.flow_folder(root, kind, project_id, group_id)
-            if not old.is_dir() and not old.is_symlink():
-                continue
-            if not within_storage_jail(old, project_id) or not attachments._no_links(old, root):
-                _log.warning("module rename: %s is a link or outside the storage root; left as it is", old)
-                continue
-            new = folders.flow_folder(root, kind, project_id, rw.text(group_id))
-            moves.append(_TreeMove(old, new, False, keep_uncopied=True))
+        for kind in folders.MEDIA_KINDS:
+            places = zip(folders.locations(root, kind, project_id, group_id),
+                         folders.locations(root, kind, project_id, rw.text(group_id)))
+            for old, new in places:
+                if not old.is_dir() and not old.is_symlink():
+                    continue
+                if not within_storage_jail(old, project_id) or not attachments._no_links(old, root):
+                    _log.warning("module rename: %s is a link or outside the storage root; left as it is", old)
+                    continue
+                moves.append(_TreeMove(old, new, False, keep_uncopied=True))
     return moves
 
 
-def _rewrite_attempt_markers(project_id: str, rw: KeyRewriter, group_ids: list[str],
-                             changed: list[tuple[Path, str]], branch_plans: list["_BranchMove"]) -> None:
-    """Rewrite the ``owner.json`` of each Graph attempt workspace of these groups in place; returns (path, old text).
+# ── Graph attempt workspaces ───────────────────────────────────────────────────────────────────
+# An attempt records its owner's ``group_id`` in ``owner.json``, and graph_run.workspace refuses a workspace
+# whose marker disagrees with the run row (``owner_mismatch``).
 
-    An attempt workspace (``graph_attempts/{project}/{key}``, not keyed by module) records its owner's ``group_id``,
-    and graph_run.workspace refuses a workspace whose marker disagrees with the run row (``owner_mismatch``). Its
-    ``repository`` follows the Group worktree ``_apply_git`` moves. The caller restores the old texts on rollback;
-    each one is recorded in ``changed`` before its file is written."""
-    from flowgate.infra.storage import paths as storage_paths
 
-    # The default storage, where graph_run.workspace keeps them: a project's own storage folder holds none.
-    base = storage_paths.get_storage_root() / "graph_attempts" / storage_paths.project_dir_name(project_id)
-    moved = {p.old_path.resolve(): p.new_path.resolve() for p in branch_plans if _has_worktree(p)}
+@dataclass
+class _Attempt:
+    directory: Path
+    text: str                   # the owner marker as it was
+    owner: dict
+    target: Optional[Path]      # where the directory moves; None when it stays
+
+
+def _plan_attempts(project_id: str, rw: KeyRewriter, group_ids: list[str]) -> list[_Attempt]:
+    """The attempt workspaces of these groups. One in the ``attempts/`` of a Flow folder named after the old key
+    moves to the renamed folder; a ``graph_attempts`` one is never moved."""
+    from flowgate.infra.git.worktree.service import legacy_worktree_branch_name, worktree_branch_name
+    from flowgate.infra.storage import attempt_dirs
+    from flowgate.infra.storage.paths import flow_of_branch
+
     wanted = set(group_ids)
-    if not base.is_dir():
-        return
-    for directory in sorted(p for p in base.iterdir() if p.is_dir()):
+    attempts: list[_Attempt] = []
+    for directory in sorted(attempt_dirs.all_directories()):
         marker = directory / "owner.json"
         if not marker.is_file():
             continue
@@ -252,17 +263,73 @@ def _rewrite_attempt_markers(project_id: str, rw: KeyRewriter, group_ids: list[s
             continue
         if not isinstance(owner, dict) or owner.get("group_id") not in wanted:
             continue
-        new_text = rw.text(text)
-        repository = owner.get("repository")
+        target = None
+        if not attempt_dirs.is_legacy(directory):
+            number = directory.parent.parent
+            group_id = owner["group_id"]
+            for derive in (worktree_branch_name, legacy_worktree_branch_name):
+                try:
+                    old = flow_of_branch(derive(project_id, rw.old, group_id))
+                    new = flow_of_branch(derive(project_id, rw.new, rw.text(group_id)))
+                except Exception:  # noqa: BLE001 -- an underivable name names no folder
+                    continue
+                if old and new and old[0] == number.parent.name and new[0] != old[0]:
+                    target = (number.parent.parent / new[0] / number.name / attempt_dirs.ATTEMPTS_DIR
+                              / directory.name)
+                    break
+        attempts.append(_Attempt(directory, text, owner, target))
+    return attempts
+
+
+def _moved_repository(repository, plans: list) -> Optional[str]:
+    """The new path of the Flow / line worktree a marker names as its ``repository``, when that worktree moves."""
+    if not isinstance(repository, str) or not repository:
+        return None
+    for plan in plans:
+        if _has_worktree(plan) and os.path.realpath(repository) == os.path.realpath(plan.old_path):
+            return os.path.realpath(plan.new_path)
+    return None
+
+
+def _rewrite_attempt_markers(attempts: list[_Attempt], rw: KeyRewriter, plans: list,
+                             changed: list[tuple[Path, str]]) -> None:
+    """Rewrite each ``owner.json`` in place. The caller restores the old texts on rollback; each one is recorded in
+    ``changed`` before its file is written."""
+    for attempt in attempts:
+        new_text = rw.text(attempt.text)
+        repository = attempt.owner.get("repository")
         if repository:
             # A path, not an identifier: only the worktree moved here changes it, never the text rewrite.
             updated = json.loads(new_text)
-            kept = str(moved.get(Path(repository).resolve(), repository))
+            kept = _moved_repository(repository, plans) or repository
             if updated.get("repository") != kept:
                 new_text = json.dumps({**updated, "repository": kept}, ensure_ascii=False)
-        if new_text != text:
-            changed.append((marker, text))
+        if new_text != attempt.text:
+            marker = attempt.directory / "owner.json"
+            changed.append((marker, attempt.text))
             marker.write_text(new_text, encoding="utf-8")
+
+
+def _attempt_moves(base: Optional[Path], attempts: list[_Attempt]) -> list[AttemptMove]:
+    moves = []
+    for attempt in attempts:
+        if attempt.target is None:
+            continue
+        common = Path(str(attempt.owner.get("common_dir") or ""))
+        repo = common if common.is_absolute() and common.is_dir() else base
+        moves.append(AttemptMove(attempt.directory, attempt.target, repo))
+    return moves
+
+
+def _move_attempts(moves: list[AttemptMove]) -> None:
+    """Move each planned attempt directory, its worktree through git. Raises on failure."""
+    for move in moves:
+        try:
+            move.apply()
+        except AttemptMoveError as exc:
+            raise ModuleRenameRefused(
+                "module_rename_git_failed", f"git worktree move failed for {move.directory.name}: {exc}",
+                status=500, details={"attempt": move.directory.name}) from exc
 
 
 def _restore_texts(items: list[tuple[Path, str]]) -> None:
@@ -658,7 +725,9 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
         _refuse_busy(busy_reasons(project_id, group_ids))
         _check_git(base, branch_plans)
         moves = _plan_trees(project_id, rw, group_ids)
+        attempts = _plan_attempts(project_id, rw, group_ids)
         occupied = [str(m.new) for m in moves if m.new.exists() or m.new.is_symlink()]
+        occupied += [str(a.target) for a in attempts if a.target is not None and os.path.lexists(a.target)]
         if occupied:
             raise ModuleRenameRefused(
                 "module_rename_path_exists",
@@ -671,7 +740,7 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
             _copy_rewritten(move, rw)
         markers: list[tuple[Path, str]] = []
         connection.after_rollback(lambda: _restore_texts(markers))
-        _rewrite_attempt_markers(project_id, rw, group_ids, markers, branch_plans)
+        _rewrite_attempt_markers(attempts, rw, branch_plans if base is not None and base.is_dir() else [], markers)
         changed_keys = defer_foreign_keys(store)
         try:
             result = rewrite_database(store, rw)
@@ -680,6 +749,11 @@ def _rename_module(project_id: str, old: str, new: str, actor: Optional[str], st
         reset_foreign_keys(store, changed_keys)
         connection.after_rollback(lambda: _revert_git(base, branch_plans))
         _apply_git(base, branch_plans)
+        attempt_moves = _attempt_moves(base, attempts)
+        # after the Git revert's registration, so a rollback moves the attempts back first.
+        connection.after_rollback(lambda: [m.revert() for m in reversed(attempt_moves)])
+        _move_attempts(attempt_moves)
+        connection.after_commit(lambda: [m.drop_emptied() for m in attempt_moves])
         connection.after_commit(lambda: [_remove_old(m) for m in moves])
         connection.after_commit(lambda: _forget_caches(project_id, group_ids))
         return {"groups": renamed, "tables": result["tables"], "files": len(moves),

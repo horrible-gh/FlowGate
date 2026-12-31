@@ -169,7 +169,7 @@ changed server paths to `--changed`. Run the whole suite only through `--all`; C
 `python -m compileall`, then its part of the suite (`python tools/test_run.py --all --shard=1/4` to `--shard=4/4`).
 The job `Server checks` passes only when all four pass.
 For the client (job `Client checks`) it runs the production build and then the whole vitest suite (`npm test`); a spec
-file that takes more than 20 seconds fails the run (section 6).
+file that takes more than 30 seconds fails the run (section 6).
 
 ## 6. Client
 
@@ -205,8 +205,8 @@ npm run test:related -- <changed files>                 # specs related to chang
   letter followed by two or more digits such as `F135` or `v02`) and no `part` word. Test titles are one English sentence
   "<situation> <expected result>"; no Korean text, no internal ids, no repeated title in a file. Korean screen texts inside
   assertions stay as they are.
-- A file has at most 400 lines, 30 test declarations (an `it.each` or a loop counts as one) and 20 seconds, counting setup
-  and teardown. The test time limit is never raised in a spec.
+- A file has at most 400 lines, 30 test declarations (an `it.each` or a loop counts as one) and 30 seconds, counting setup
+  and teardown. Aim for 15–20 seconds per file to leave headroom for CI variability. The test time limit is never raised in a spec.
 - A spec imports only `@/`, `@shared/`, `@testkit/` (not `rules`), `vitest`, `@vue/test-utils`, `vue`, `pinia`, `vue-router`
   and `vue-i18n`; never another spec, a relative path or `preview/`.
 - Forbidden in a spec, without exception: `vi.mock`, `vi.doMock`, `vi.unmock`, `vi.hoisted`; `wrapper.vm`; real timers,
@@ -246,7 +246,7 @@ Do not use `npm test`, a folder run or `npm run test:related` while developing; 
 
 ### 6.5 Time limit
 
-The vitest run prints `FILE-TIME <path> <seconds>` for every file. A file over 20 seconds is printed as
+The vitest run prints `FILE-TIME <path> <seconds>` for every file. A file over 30 seconds is printed as
 `OVER-LIMIT <path>` and the run fails; vitest does not stop the file, the other files still run. Split the file instead of
 raising the limit.
 

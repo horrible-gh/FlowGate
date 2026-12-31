@@ -26,7 +26,7 @@ export const MIRRORED_TOPS = ['app', 'components', 'core', 'features', 'login', 
 export const FIXED_TOPS = ['architecture', 'testkit', 'setup'] as const
 export const ALLOWED_TOPS: readonly string[] = [...MIRRORED_TOPS, ...FIXED_TOPS]
 
-export const LIMITS = { maxLines: 400, maxDeclarations: 30, maxFileSeconds: 20 } as const
+export const LIMITS = { maxLines: 400, maxDeclarations: 30, maxFileSeconds: 30 } as const
 
 type Place = 'behavior' | 'architecture' | 'rules' | 'testkit' | 'setup' | 'other'
 

@@ -1,5 +1,6 @@
-"""Ownership and retention for token-owned work/<project>/tok_* directories.
+"""Ownership and retention for token-owned runtime/ai/token/<project>/tok_* directories.
 
+Directories of earlier tokens stay where they were made, work/<project>/tok_*, under the same rules.
 Only a manifest written by this module can authorize a recursive delete.  A
 legacy directory without a manifest is deliberately left for manual review.
 """
@@ -69,11 +70,36 @@ _last_sweep: dict[str, float] = {}
 _sweeping: set[str] = set()
 
 
-def _root(project_id: str) -> Path:
+# Where token directories live under the storage root: new ones in the first layout only.
+_LAYOUTS = (("runtime", "ai", "token"), ("work",))
+
+
+def _chains(project_id: str) -> list[tuple[Path, ...]]:
+    """Per layout, every folder from the storage root down to the project's token root."""
     project = db_projects.get_by_id(project_id)
     name = project["project_name"] if project else project_id
     safe = re.sub(r"[^A-Za-z0-9_\-]", "_", name) or "_"
-    return storage_paths.get_storage_root() / "work" / safe
+    storage = storage_paths.get_storage_root()
+    chains = []
+    for layout in _LAYOUTS:
+        chain = [storage]
+        for part in (*layout, safe):
+            chain.append(chain[-1] / part)
+        chains.append(tuple(chain))
+    return chains
+
+
+def _chain_of(project_id: str, root: Path) -> tuple[Path, ...]:
+    """The chain whose token root is ``root`` (the parent of a token's directory), else the one of new tokens."""
+    chains = _chains(project_id)
+    wanted = Path(root).resolve(strict=False)
+    return next((chain for chain in chains if _same_path(chain[-1].resolve(strict=False), wanted)), chains[0])
+
+
+def scratch_path(project_id: str, token_id: str) -> Path:
+    """The token's directory; the earlier place only while a directory made there is still the one that exists."""
+    current, earlier = (chain[-1] / token_id for chain in _chains(project_id))
+    return earlier if not current.is_dir() and earlier.is_dir() else current
 
 
 def _same_path(left: Path, right: Path) -> bool:
@@ -81,14 +107,14 @@ def _same_path(left: Path, right: Path) -> bool:
 
 
 def _checked_child(project_id: str, token_id: str, candidate: Path,
-                   root: Path | None = None) -> Path | None:
+                   chain: tuple[Path, ...] | None = None) -> Path | None:
     if not _TOKEN_ID.fullmatch(token_id):
         return None
     try:
-        # sweep() passes the root it computed once; every other caller looks it up.
-        root = _root(project_id) if root is None else root
-        if (_unsafe_link(root.parent.parent) or _unsafe_link(root.parent)
-                or _unsafe_link(root) or _unsafe_link(candidate)):
+        # sweep() passes the chain it computed once; every other caller looks it up.
+        chain = _chain_of(project_id, candidate.parent) if chain is None else chain
+        root = chain[-1]
+        if any(_unsafe_link(part) for part in (*chain, candidate)):
             return None
         resolved_root = root.resolve(strict=True)
         resolved = candidate.resolve(strict=True)
@@ -105,13 +131,13 @@ def create(project_id: str, token_id: str, scratch: Path) -> None:
     """Create a fresh direct child and atomically record its owner."""
     if not _TOKEN_ID.fullmatch(token_id):
         raise ValueError("invalid token scratch id")
-    root = _root(project_id)
-    storage_root = root.parent.parent
+    chain = _chains(project_id)[0]
+    storage_root, root = chain[0], chain[-1]
     if storage_root.exists() and _unsafe_link(storage_root):
         _reject_unsafe(storage_root, _unsafe_reason(storage_root) or "unsafe_path")
     storage_root.mkdir(parents=True, exist_ok=True)
     root.mkdir(parents=True, exist_ok=True)
-    if (_unsafe_link(storage_root) or _unsafe_link(root.parent) or _unsafe_link(root)
+    if (any(_unsafe_link(part) for part in chain)
             or not _same_path(scratch, (root / token_id).resolve(strict=False))):
         _reject_unsafe(storage_root, "unsafe_scratch_root_or_path")
     # mkdir(exist_ok=False) already excludes other processes; the in-process
@@ -143,11 +169,11 @@ def create(project_id: str, token_id: str, scratch: Path) -> None:
                 handle.flush()
             tmp.replace(resolved / MANIFEST_NAME)
         except Exception:
-            _rollback_created(project_id, token_id, scratch, root, identity, created_at)
+            _rollback_created(project_id, token_id, scratch, chain, identity, created_at)
             raise
 
 
-def _rollback_created(project_id: str, token_id: str, scratch: Path, root: Path,
+def _rollback_created(project_id: str, token_id: str, scratch: Path, chain: tuple[Path, ...],
                       identity: dict | None, created_at: str) -> None:
     """Journal, then remove, the child this create() call made; never raises.
 
@@ -155,7 +181,7 @@ def _rollback_created(project_id: str, token_id: str, scratch: Path, root: Path,
     this call created the child, so the rollback record needs no manifest.
     """
     try:
-        resolved = _checked_child(project_id, token_id, scratch, root)
+        resolved = _checked_child(project_id, token_id, scratch, chain)
         if resolved is None or identity is None or not storage_fs.same_identity(resolved, identity):
             raise storage_fs.DeleteJournalError("not_created_child")
         record = storage_fs.new_journal_record(
@@ -172,8 +198,8 @@ def _rollback_created(project_id: str, token_id: str, scratch: Path, root: Path,
 
 
 def _manifest(project_id: str, token_id: str, scratch: Path,
-              root: Path | None = None) -> dict | None:
-    resolved = _checked_child(project_id, token_id, scratch, root)
+              chain: tuple[Path, ...] | None = None) -> dict | None:
+    resolved = _checked_child(project_id, token_id, scratch, chain)
     if resolved is None:
         return None
     path = resolved / MANIFEST_NAME
@@ -225,9 +251,9 @@ def _referenced(project_id: str, token_id: str, scratch: Path) -> bool:
 
 
 def _eligible(project_id: str, token_id: str, scratch: Path, now: datetime,
-              root: Path | None = None) -> dict | None:
+              chain: tuple[Path, ...] | None = None) -> dict | None:
     """The retention basis (truthy) when the scratch may go, else None."""
-    manifest = _manifest(project_id, token_id, scratch, root)
+    manifest = _manifest(project_id, token_id, scratch, chain)
     if manifest is None:
         return None
     basis = _retention_basis(project_id, token_id, scratch, manifest, now)
@@ -266,7 +292,7 @@ def _retention_basis(project_id: str, token_id: str, scratch: Path, manifest: di
 
 
 def delete_owned(project_id: str, token_id: str, scratch: Path, *, rollback: bool = False,
-                 root: Path | None = None) -> bool:
+                 chain: tuple[Path, ...] | None = None) -> bool:
     """Revalidate immediately before deletion; rollback is for this call's mkdir.
 
     The owner evidence is journaled outside the scratch before the first file
@@ -274,19 +300,19 @@ def delete_owned(project_id: str, token_id: str, scratch: Path, *, rollback: boo
     """
     try:
         with storage_fs.journal_lock(JOURNAL_OWNER, project_id, token_id, interprocess=False):
-            if _manifest(project_id, token_id, scratch, root) is None:
+            if _manifest(project_id, token_id, scratch, chain) is None:
                 return False
             basis = None
             if not rollback:
                 basis = _eligible(project_id, token_id, scratch,
-                                  datetime.now(timezone.utc), root)
+                                  datetime.now(timezone.utc), chain)
                 if not basis:
                     return False
             if not rollback and _referenced(project_id, token_id, scratch):
                 return False
             with storage_fs.journal_file_lock(JOURNAL_OWNER, project_id, token_id):
-                manifest = _manifest(project_id, token_id, scratch, root)
-                resolved = _checked_child(project_id, token_id, scratch, root)
+                manifest = _manifest(project_id, token_id, scratch, chain)
+                resolved = _checked_child(project_id, token_id, scratch, chain)
                 if manifest is None or resolved is None:
                     return False
                 record = storage_fs.new_journal_record(
@@ -349,7 +375,7 @@ def _safe_relative(filename: object) -> str:
     return "<outside-storage>"
 
 
-def _resume_pending(project_id: str, root: Path) -> int:
+def _resume_pending(project_id: str, chains: list[tuple[Path, ...]]) -> int:
     """Continue journaled deletes before the ordinary candidate scan."""
     try:
         entries = storage_fs.list_journals(JOURNAL_OWNER, project_id)
@@ -364,23 +390,24 @@ def _resume_pending(project_id: str, root: Path) -> int:
             continue
         try:
             with storage_fs.journal_lock(JOURNAL_OWNER, project_id, entry.record_id):
-                if _resume_one(project_id, entry.record_id, root):
+                if _resume_one(project_id, entry.record_id, chains):
                     deleted += 1
         except Exception as exc:
             _log_failure("resume", entry.record_id, exc)
     return deleted
 
 
-def _resume_one(project_id: str, token_id: str, root: Path) -> bool:
+def _resume_one(project_id: str, token_id: str, chains: list[tuple[Path, ...]]) -> bool:
     record = storage_fs.read_journal(JOURNAL_OWNER, project_id, token_id)  # reread under lock
     target, managed_root = Path(record["target"]), Path(record["managed_root"])
+    chain = next((chain for chain in chains
+                  if _same_path(managed_root, chain[-1].resolve(strict=False))), None)
     if (not _TOKEN_ID.fullmatch(token_id) or target.name != token_id
-            or not _same_path(target.parent, managed_root)
-            or not _same_path(managed_root, root.resolve(strict=False))):
+            or not _same_path(target.parent, managed_root) or chain is None):
         raise storage_fs.DeleteJournalError("record_target_mismatch")
     # Ancestors first, then the target.  Only a real ENOENT means "already
     # gone"; any other lstat failure raises PresenceUnknown and keeps the record.
-    for part in (root.parent.parent, root.parent, root, target):
+    for part in (*chain, target):
         if not storage_fs.path_present(part):
             # Already gone: only the record is left to drop.
             storage_fs.remove_journal(JOURNAL_OWNER, project_id, token_id)
@@ -431,22 +458,42 @@ def _resume_eligible(project_id: str, token_id: str, target: Path, record: dict)
 
 
 def sweep(project_id: str) -> int:
-    root = _root(project_id)
+    chains = _chains(project_id)
     # Pending records first: a partial delete may already have removed the
     # manifest the ordinary candidate check below depends on.
-    deleted = _resume_pending(project_id, root)
-    if (not root.is_dir() or _unsafe_link(root.parent.parent)
-            or _unsafe_link(root.parent) or _unsafe_link(root)):
-        return deleted
-    try:
-        for child in root.iterdir():
-            if (_TOKEN_ID.fullmatch(child.name)
-                    and not storage_fs.journal_exists(JOURNAL_OWNER, project_id, child.name)
-                    and delete_owned(project_id, child.name, child, root=root)):
-                deleted += 1
-    except Exception:
-        _log.warning("token scratch sweep failed for project %s", project_id, exc_info=True)
+    deleted = _resume_pending(project_id, chains)
+    for chain in chains:
+        root = chain[-1]
+        if not root.is_dir() or any(_unsafe_link(part) for part in chain):
+            continue
+        try:
+            for child in root.iterdir():
+                if (_TOKEN_ID.fullmatch(child.name)
+                        and not storage_fs.journal_exists(JOURNAL_OWNER, project_id, child.name)
+                        and delete_owned(project_id, child.name, child, chain=chain)):
+                    deleted += 1
+        except Exception:
+            _log.warning("token scratch sweep failed for project %s", project_id, exc_info=True)
+    _remove_empty_earlier_root(chains[1])
     return deleted
+
+
+def _remove_empty_earlier_root(chain: tuple[Path, ...]) -> None:
+    """``rmdir`` the project's emptied ``work`` folder. ``work`` itself and its ``_*`` folders, which hold kept
+    records, are never removed."""
+    if not chain[-1].name.startswith("_") and not any(_unsafe_link(part) for part in chain):
+        storage_fs.remove_if_empty(chain[-1])
+
+
+def _can_tell_absence(chain: tuple[Path, ...], *, earlier: bool) -> bool:
+    """True when a token directory missing under ``chain`` really is gone. The earlier root is removed once it is
+    empty, so there a missing folder below the storage root says so; anything unsafe says nothing."""
+    for depth, part in enumerate(chain):
+        if earlier and depth and not storage_fs.path_present(part):
+            return True
+        if not part.is_dir() or _unsafe_link(part):
+            return False
+    return True
 
 
 def _sweep_in_background(project_id: str) -> None:
@@ -671,13 +718,13 @@ def purge_expired_rows() -> int:
             project_id, token_id = row["project"], row["token_id"]
             if not _TOKEN_ID.fullmatch(token_id) or not row.get("scratch_dir"):
                 continue
-            root = _root(project_id)
-            if (not root.is_dir() or _unsafe_link(root.parent.parent)
-                    or _unsafe_link(root.parent) or _unsafe_link(root)):
-                continue
-            candidate = root / token_id
             stored = storage_paths.resolve_storage_dir(row["scratch_dir"], project_id)
-            if (stored is None or not _same_path(stored, candidate)
+            if stored is None:
+                continue
+            chain = _chain_of(project_id, stored.parent)
+            candidate = chain[-1] / token_id
+            if (not _can_tell_absence(chain, earlier=chain == _chains(project_id)[1])
+                    or not _same_path(stored, candidate)
                     or storage_fs.path_present(candidate)
                     or _referenced(project_id, token_id, candidate)
                     or _delete_records_pending(project_id, token_id)):

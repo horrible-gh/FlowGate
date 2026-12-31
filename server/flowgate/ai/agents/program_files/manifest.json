@@ -1,0 +1,11 @@
+{
+  "source_commit": "61fca3f4cc5bd1a61ee6195e873dc5a21af68ee2",
+  "programs": [
+    {"target": "windows-amd64", "filename": "flowgate-agent.exe", "size": 7967232, "sha256": "7a46583f37b930cc529075c9ebb1b8787990284b88f6fe70921d1717c44ca524"},
+    {"target": "windows-arm64", "filename": "flowgate-agent.exe", "size": 7216128, "sha256": "92317e114c07683608d51534c3161ed6d62e2e289867bd76f5befe19817a8221"},
+    {"target": "darwin-arm64", "filename": "flowgate-agent", "size": 7152226, "sha256": "47007b21dbe3c10c3b53b326b6a4690392136c52f313910d956f5b28120e8900"},
+    {"target": "darwin-amd64", "filename": "flowgate-agent", "size": 7736112, "sha256": "aa1ba5dca580e1d14334d1cde9e8730afd7368574e10123eb20ad704cd6706f7"},
+    {"target": "linux-amd64", "filename": "flowgate-agent", "size": 7651490, "sha256": "79db796e142d38fb709231efd862620eabf12cf53bf4847e6328decaa1c89c8c"},
+    {"target": "linux-arm64", "filename": "flowgate-agent", "size": 7078050, "sha256": "fe61f8d91046480b3264bb88d20a405b86598820c54151d9476a269ea7445cee"}
+  ]
+}

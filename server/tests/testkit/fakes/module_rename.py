@@ -124,7 +124,7 @@ def hold_upload_inside_the_guard(monkeypatch):
     real = os.replace
 
     def held(src, dst, *args, **kwargs):
-        if "_message_upload_tmp" in str(src):
+        if "message_uploads" in str(src):
             inside.set()
             assert go_on.wait(10)
         return real(src, dst, *args, **kwargs)

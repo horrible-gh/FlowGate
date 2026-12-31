@@ -69,7 +69,8 @@ from flowgate.delivery.verify.runs.run_steps import (  # noqa: F401
     _execute_step_command, _execute_teardown, _execute_wait_step, _execution_env, _finalize_cancelled,
     _finalize_services, _mark_step_timeout, _mark_unknown_variable, _popen_kwargs, _read_tail, _record_source_root,
     _remove_scratch, _replace_placeholders, _resolve_test_command, _run_case_command, _run_shell_command,
-    _flowless_scratch_dir, _scratch_dir, _start_service_step, _test_request,
+    _earlier_flowless_scratch_dir, _flowless_scratch_dir, _remove_empty_earlier_test_runs, _scratch_dir,
+    _start_service_step, _test_request,
 )
 from flowgate.delivery.verify.runs.failure_origin import (  # noqa: F401
     _auto_reopen_failed_scenario, _handle_setup_stage_failure, _handle_terminal_case_failure,
@@ -757,9 +758,15 @@ def startup() -> None:
             doc = db_docs.get_by_id(row["doc_id"])
             if run is not None and doc is not None:
                 _settle_execution_tsr(doc, run)
-                # the disposable run copy a restart left behind.
-                _remove_scratch(_flowless_scratch_dir(doc, run["run_id"]))
+                # the disposable run copy a restart left behind; each place is removed on its own.
+                for left in (_flowless_scratch_dir(doc, run["run_id"]),
+                             _earlier_flowless_scratch_dir(doc, run["run_id"])):
+                    _remove_scratch(left)
         _resume_failure_origin_after_restart()
     except Exception:
         logger.warning("failed to recover test runs", exc_info=True)
+    try:
+        _remove_empty_earlier_test_runs()
+    except Exception:
+        logger.warning("failed to remove emptied test run folders", exc_info=True)
     get_worker().start()

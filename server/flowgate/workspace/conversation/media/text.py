@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from flowgate.infra.db.connection import after_commit, get_store, now_iso
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.infra.storage import records
 from flowgate.workspace.conversation.media import folders
 from flowgate.workspace.conversation.media import image as images
 from flowgate.workspace.document.attachments.locator import within_storage_jail
@@ -56,21 +57,38 @@ def measure(text: str) -> dict:
             "head": re.sub(r"[\x00-\x1f\x7f]", " ", first).strip()[:HEAD_CHARS]}
 
 
-def _path(project_id, flow_id, text_id):
+def _locations(project_id, flow_id, text_id):
     if not _TEXT_ID.fullmatch(text_id):
         raise MessageTextError(404, "message_text_not_found")
     root = storage_paths.get_storage_root(project_id)
-    path = folders.flow_folder(root, folders.TEXTS, project_id, flow_id) / text_id
-    if not within_storage_jail(path, project_id) or not attachments._no_links(path, root):
+    return root, folders.locations(root, folders.TEXTS, project_id, flow_id, text_id)
+
+
+def _allowed(path, root, project_id):
+    return within_storage_jail(path, project_id) and attachments._no_links(path, root)
+
+
+def _path(project_id, flow_id, text_id):
+    root, copies = _locations(project_id, flow_id, text_id)
+    path = records.pick(*copies)
+    if not _allowed(path, root, project_id):
         raise MessageTextError(403, "message_text_storage_outside_root")
     return path
 
 
 def file_path(row):
-    path = _path(row["project_id"], row["flow_id"], row["text_id"])
-    if storage_paths.to_storage_relative(path, row["project_id"]) != row["file_path"]:
+    """The stored row must name one of the two places of this text."""
+    _root, copies = _locations(row["project_id"], row["flow_id"], row["text_id"])
+    if row["file_path"] not in {storage_paths.to_storage_relative(p, row["project_id"]) for p in copies}:
         raise MessageTextError(403, "message_text_storage_outside_root")
-    return path
+    return _path(row["project_id"], row["flow_id"], row["text_id"])
+
+
+def _discard(row):
+    root, copies = _locations(row["project_id"], row["flow_id"], row["text_id"])
+    for path in reversed(copies):
+        if _allowed(path, root, row["project_id"]):
+            path.unlink(missing_ok=True)
 
 
 def load(row) -> str:
@@ -164,10 +182,10 @@ def remove(flow_id, text_id, user):
         row = store._fetch_one("SELECT * FROM message_texts WHERE flow_id = ? AND text_id = ?", [flow_id, text_id])
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
             raise MessageTextError(403, "message_text_forbidden")
-        path = file_path(row)
+        file_path(row)
         if store._execute_affected("DELETE FROM message_texts WHERE text_id = ? AND state = 'temp'", [text_id]) != 1:
             raise MessageTextError(403, "message_text_forbidden")
-        after_commit(lambda: path.unlink(missing_ok=True))      # a failed commit keeps the row and its file
+        after_commit(lambda: _discard(row))      # a failed commit keeps the row and its file
 
     _flow_write(flow_id, body)
     return {"ok": True}
@@ -237,11 +255,12 @@ def sweep_expired(now=None):
     removed = 0
     for row in store._fetch_all("SELECT * FROM message_texts WHERE state = 'temp' AND created_at <= ?", [cutoff]):
         try:
-            path = file_path(row)
+            file_path(row)
             # A row renamed meanwhile is left to the next sweep.
             if folders.expire(row["flow_id"], lambda: store._execute_affected(
                     "DELETE FROM message_texts WHERE text_id = ? AND flow_id = ? AND state = 'temp' "
-                    "AND created_at <= ?", [row["text_id"], row["flow_id"], cutoff]), path):
+                    "AND created_at <= ?", [row["text_id"], row["flow_id"], cutoff]),
+                    lambda: _discard(row)):
                 removed += 1
         except Exception:
             logger.exception("message text sweep failed text_id=%s", row["text_id"])

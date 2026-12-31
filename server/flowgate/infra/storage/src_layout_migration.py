@@ -23,6 +23,8 @@ only when no project of that storage root failed, and never a folder git still k
 
 A project without ``.git`` moves each folder right under ``src/<project>`` as a branch folder;
 the first folders of the new layout (``layout_dirs``) are not branch folders.
+A Flow's ``attempts`` folder (card attempt worktrees) is not moved or counted, also when a tree
+in it has a branch checked out; its links are still repaired when the base clone moves.
 Detached worktrees and folders git does not know stay where they are (logged). A project that
 fails stops at that point with an error log; the other projects and the server start go on.
 Everything is decided from the folders as they are, so a second run (or a run after an
@@ -248,7 +250,10 @@ def _remove_empty_parents(start: Path, stop: Path, result: ProjectResult) -> Non
 
 
 def _scan(project_dir: Path) -> tuple:
-    """(clones, linked): folders under ``project_dir`` whose ``.git`` is a directory / a file."""
+    """(clones, linked): folders under ``project_dir`` whose ``.git`` is a directory / a file.
+    A Flow's ``attempts`` folder is not looked into."""
+    from flowgate.infra.storage.attempt_dirs import in_flow_attempts
+
     clones, linked = [], []
     stack = [(project_dir, 0)]
     while stack:
@@ -260,7 +265,7 @@ def _scan(project_dir: Path) -> tuple:
         except OSError:
             continue
         for child in children:
-            if not child.is_dir() or child.is_symlink():
+            if not child.is_dir() or child.is_symlink() or in_flow_attempts(project_dir, child):
                 continue
             git = child / ".git"
             if git.is_dir():
@@ -414,6 +419,8 @@ def _check_plan(moves: list, finals: list) -> None:
 def _migrate_git_project(storage: Path, project: str, project_dir: Path, base: Path,
                          remove_merge: bool, result: ProjectResult, rule: Optional[Rule],
                          journal: Journal) -> None:
+    from flowgate.infra.storage.attempt_dirs import in_flow_attempts
+
     worktrees = _worktrees(base)                                   # 1
     main, linked = worktrees[0], worktrees[1:]
     if not main.branch:
@@ -429,8 +436,8 @@ def _migrate_git_project(storage: Path, project: str, project_dir: Path, base: P
     old_folders = [old_path(storage, project, main.branch)]
     for wt in linked:
         registered.add(_norm(wt.path))
-        if not _inside(wt.path, project_dir):
-            continue
+        if not _inside(wt.path, project_dir) or in_flow_attempts(project_dir, wt.path):
+            continue                        # an attempt stays where it was made, whatever it has checked out
         if not wt.branch:
             result.left.append(wt.path)
             _log.warning("src layout migration: %s is a detached worktree, left in place", wt.path)

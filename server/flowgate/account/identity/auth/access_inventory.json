@@ -228,6 +228,8 @@
   "GET /api/v1/list/projects": "authenticated",
   "GET /api/v1/list/projects/{p}/groups": "project:project.document.read",
   "GET /api/v1/list/projects/{p}/modules": "project:project.document.read",
+  "GET /api/v1/me/agent-programs": "authenticated",
+  "GET /api/v1/me/agent-programs/{target}": "authenticated",
   "GET /api/v1/me/agents": "authenticated",
   "GET /api/v1/me/agents/{aid}": "authenticated",
   "GET /api/v1/me/ai-order": "authenticated",

@@ -2,22 +2,27 @@
 import pytest
 
 from testkit.fakes import module_rename as faults
+from testkit.seed import records as made_records
 from testkit.seed import workspace_conversation as chats
 from testkit.seed.module_rename import (
     MEDIA, OLD, assert_served, chat_flow, flow_media, media_url, rename, renamed, send_all_three,
     worktree_git_cannot_move)
 
 
-def test_images_texts_and_audio_open_under_the_new_identifier(client, admin_user, project, storage_root):
+@pytest.mark.parametrize("place", ["records", "work"])
+def test_images_texts_and_audio_open_under_the_new_identifier(client, admin_user, project, storage_root, place):
     flow, conversation = chat_flow(project, admin_user)
     sent = send_all_three(conversation, admin_user)
+    if place == "work":
+        made_records.make_older(storage_root)
 
     response = rename(client, project)
 
     assert response.status_code == 200, response.text
     assert_served(client, renamed(flow), sent)
     for kind in MEDIA:
-        assert not flow_media(storage_root, project, kind, flow["group_id"]).exists(), kind
+        assert not flow_media(storage_root, project, kind, flow["group_id"], place).exists(), kind
+        assert flow_media(storage_root, project, kind, renamed(flow), place).is_dir(), kind
 
 
 def test_a_pasted_text_that_names_the_old_flow_is_not_changed(client, admin_user, project, storage_root):

@@ -8,20 +8,22 @@ from pathlib import Path
 
 from flowgate.infra.db.connection import after_commit, get_store, is_transient_failure
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.infra.storage import records
 from flowgate.shared import ai_run_ports
 from flowgate.workspace.document.attachments.naming import sanitize_path_component
 
-MEDIA_FOLDERS = ("_message_images", "_message_audio", "_message_texts")
-IMAGES, AUDIO, TEXTS = MEDIA_FOLDERS
-STAGING_FOLDER = "_message_upload_tmp"      # no Flow in its path: an identifier change neither moves nor removes it
+MEDIA_KINDS = (records.MESSAGE_IMAGES, records.MESSAGE_AUDIO, records.MESSAGE_TEXTS)
+IMAGES, AUDIO, TEXTS = MEDIA_KINDS
+STAGING_FOLDER = "message_uploads"      # no Flow in its path: an identifier change neither moves nor removes it
 
 
-def flow_folder(root: Path, kind: str, project_id: str, flow_id: str) -> Path:
-    return root / "work" / kind / sanitize_path_component(project_id) / sanitize_path_component(flow_id)
+def locations(root: Path, kind: str, project_id: str, flow_id: str, *name: str) -> tuple[Path, Path]:
+    """``(records path, older path)`` of a Flow's folder of ``kind``, or of the file ``name`` in it."""
+    return records.locations(root, kind, sanitize_path_component(project_id), sanitize_path_component(flow_id), *name)
 
 
 def _staging_folder(root: Path, project_id: str) -> Path:
-    return root / "work" / STAGING_FOLDER / sanitize_path_component(project_id)
+    return root / "runtime" / STAGING_FOLDER / sanitize_path_component(project_id)
 
 
 def _safe(path: Path, root: Path, project_id: str) -> bool:
@@ -84,17 +86,17 @@ class _FlowGone(Exception):
     """The Flow of an expired upload is no longer there."""
 
 
-def expire(flow_id: str, delete, path: Path) -> bool:
-    """Remove one expired upload: ``delete()`` answers how many rows it deleted.
+def expire(flow_id: str, delete, discard) -> bool:
+    """Remove one expired upload: ``delete()`` answers how many rows it deleted, ``discard()`` removes its files.
 
-    The file goes after the commit (a failed one leaves it with its row) and before the Flow guard is let go. A Flow
+    The files go after the commit (a failed one leaves them with their row) and before the Flow guard is let go. A Flow
     that is gone has nothing to be serialized with: a plain transaction."""
     removed, failed = [], []
 
     def drop():
         try:
-            path.unlink(missing_ok=True)
-            removed.append(path)
+            discard()
+            removed.append(flow_id)
         except OSError as exc:
             failed.append(exc)
 

@@ -1,4 +1,4 @@
-"""Document rows: legacy tree reads, linked results and per-group numbering.
+"""Document rows: legacy tree reads, follow-up lookups and per-group numbering.
 
 Split out of ``documents``, which re-exports every name here on first use.
 """
@@ -13,7 +13,6 @@ from flowgate.infra.db.connection import get_store
 from flowgate.workspace.document.repository.documents_legacy import (
     _equals,
     _normalize_document_row,
-    _read_target_id_from_memo_file,
     get_document_by_id,
     get_documents_by_target_id,
     get_pending_nr_tr_documents,
@@ -103,49 +102,6 @@ def get_tree_summary_rows(project_id: str) -> list[dict]:
     return get_store()._fetch_all(
         sa.select(_d.doc_id, _d.group_id, _d.module, _d.type_code).where(_d.project_id == project_id)
     )
-
-
-def get_linked_result_documents_map() -> dict[str, list[dict]]:
-    """Group every NR/TR document by the target_id it references.
-
-    Batch counterpart of get_linked_result_documents (the review: the
-    brief/queue path called the single-target version once per open document —
-    N+1 ①②③ — and *each* call already scanned all NR/TR rows and re-read the
-    memo file of every row with an empty target_id). Building the whole map costs
-    exactly one such scan, so one request goes from N scans to one.
-
-    Row selection, ordering (d.id DESC within each bucket) and the memo-file
-    fallback are unchanged; only the grouping is new.
-    """
-    rows = get_store()._fetch_all(
-        "SELECT d.doc_id, d.type, d.status, d.title, d.created_at, d.target_id, e.memo_file"
-        " FROM documents d"
-        " LEFT JOIN events e ON e.doc_id = d.doc_id AND e.event_type = 'created'"
-        " WHERE d.type IN ('NR', 'TR')"
-        " ORDER BY d.id DESC"
-    )
-    linked_map: dict[str, list[dict]] = {}
-    for row_dict in rows:
-        stored_target_id = (row_dict.get("target_id") or "").strip()
-        resolved_target_id = stored_target_id or _read_target_id_from_memo_file(
-            row_dict.get("memo_file") or ""
-        )
-        if not resolved_target_id:
-            continue
-        linked_map.setdefault(resolved_target_id, []).append({
-            "doc_id": row_dict["doc_id"],
-            "type": row_dict["type"],
-            "status": row_dict["status"],
-            "title": row_dict["title"],
-            "created_at": row_dict["created_at"],
-            "target_id": resolved_target_id,
-        })
-    return linked_map
-
-
-def get_linked_result_documents(target_id: str) -> list[dict]:
-    """List NR/TR documents referencing target_id, preferring the DB value and falling back to file parsing."""
-    return get_linked_result_documents_map().get(target_id, [])
 
 
 def get_followup_type_map(types: tuple) -> dict[str, set]:
@@ -243,12 +199,6 @@ def groups_root_wf_done(group_ids: list) -> set:
     if not group_ids:
         return set()
     return _groups_with_done_root(_d.group_id.in_(list(group_ids)))
-
-
-def has_open_result_for_target(target_id: str) -> tuple:
-    linked = get_linked_result_documents(target_id)
-    open_doc_ids = [d["doc_id"] for d in linked if d.get("status") == "open"]
-    return len(open_doc_ids) > 0, open_doc_ids
 
 
 # ── Numbering (DEPRECATED: non-atomic LIKE max+1; new code uses numbering_service) ────

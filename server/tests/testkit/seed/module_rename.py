@@ -7,7 +7,7 @@ from testkit.seed import workspace_project as workflows
 
 OLD, NEW = "old", "fresh"
 MEDIA = ["images", "texts", "audio"]
-MEDIA_FOLDER = {"images": "_message_images", "texts": "_message_texts", "audio": "_message_audio"}
+MEDIA_FOLDER = {"images": "message_images", "texts": "message_texts", "audio": "message_audio"}
 
 
 def rename(client, project, new=NEW, module=OLD):
@@ -27,8 +27,9 @@ def chat_flow(project, admin_user):
     return flow, seed.conversations.create_conversation(flow, admin_user, title="Planning chat")
 
 
-def flow_media(storage_root, project, kind, flow_id):
-    return storage_root / "work" / MEDIA_FOLDER[kind] / project["project_id"] / flow_id
+def flow_media(storage_root, project, kind, flow_id, place="records"):
+    folder = {"records": MEDIA_FOLDER[kind], "work": f"_{MEDIA_FOLDER[kind]}"}[place]
+    return storage_root / place / folder / project["project_id"] / flow_id
 
 
 def media_url(kind, flow_id, media_id):

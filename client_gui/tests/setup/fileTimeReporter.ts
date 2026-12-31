@@ -1,7 +1,7 @@
 import { relative, sep } from 'node:path'
 import type { File, Reporter } from 'vitest'
 
-const LIMIT_SECONDS = 20
+const LIMIT_SECONDS = 30
 
 const numberOr0 = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 

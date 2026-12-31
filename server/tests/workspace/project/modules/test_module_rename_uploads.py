@@ -34,7 +34,8 @@ def refusal(outcome):
 
 def left_over(storage_root, store, flow):
     """The files under the message folders and the rows of the Flow, old and new id."""
-    files = [str(p) for p in (storage_root / "work").glob("_message_*/**/*") if p.is_file()]
+    files = [str(p) for place in ("records/message_*", "work/_message_*", "runtime/message_uploads")
+             for p in storage_root.glob(f"{place}/**/*") if p.is_file()]
     rows = [row for table in ("message_images", "message_texts", "message_audio")
             for row in store._fetch_all(f"SELECT flow_id FROM {table} WHERE flow_id IN (?, ?)",
                                         [flow["group_id"], renamed(flow)])]
@@ -49,7 +50,7 @@ def test_u1_rename_while_an_upload_writes_its_temporary_file(client, admin_user,
     size = len(upload_of.data[kind])
     thread, outcome = in_thread(lambda: upload_of(kind, conversation, admin_user))
     assert half_written.wait(10), outcome
-    staged = [p.stat().st_size for p in (storage_root / "work" / "_message_upload_tmp").rglob("*") if p.is_file()]
+    staged = [p.stat().st_size for p in (storage_root / "runtime" / "message_uploads").rglob("*") if p.is_file()]
     response = rename(client, project)
     still_writing = thread.is_alive()
     go_on.set()

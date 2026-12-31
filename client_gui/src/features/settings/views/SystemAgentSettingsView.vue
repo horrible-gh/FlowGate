@@ -1,12 +1,15 @@
 <template>
-  <component :is="embedded ? 'div' : SettingsShell" :scope="embedded ? undefined : personal ? 'me' : 'system'" :class="{ 'agent-embedded': embedded }">
+  <component :is="embedded || registerOnly ? 'div' : SettingsShell" :scope="embedded || registerOnly ? undefined : personal ? 'me' : 'system'" :class="{ 'agent-embedded': embedded, 'agent-register-only': registerOnly }">
     <template #nav><SettingsSubnav :items="personal ? meNav : systemNav" active="agents" /></template>
-    <section :data-panel="personal ? 'personal-agents' : 'system-agents'">
+    <section v-if="!registerOnly" :data-panel="personal ? 'personal-agents' : 'system-agents'">
       <header class="agent-page-head">
         <h2>{{ t(personal ? 'gui.agent_screen.title' : 'gui.settings.system_nav.agents') }}</h2>
-        <Button variant="primary" :disabled="busy || !agents" data-testid="agent-new" @click="startCreate">
-          <SettingsIcon name="plus" size="sm" />{{ t('gui.agent_screen.register') }}
-        </Button>
+        <div class="agent-page-acts">
+          <Button variant="secondary" data-testid="agent-program-download" @click="downloadOpen = true">{{ t('gui.agent_programs.open') }}</Button>
+          <Button variant="primary" :disabled="busy || !agents" data-testid="agent-new" @click="startCreate">
+            <SettingsIcon name="plus" size="sm" />{{ t('gui.agent_screen.register') }}
+          </Button>
+        </div>
       </header>
       <section class="fgs-panel">
         <div class="fgs-phead"><h3>{{ t(personal ? 'gui.agent_screen.list_title' : 'gui.agent_screen.system_list_title') }}</h3></div>
@@ -59,6 +62,7 @@
       @update:max-jobs="mode === 'create' ? form.maxJobs = $event : edit.maxJobs = $event" @update:enabled="edit.enabled = $event"
       @retry="retryEnrollment" @refresh="load" @copied="onCopied"
       @submit="mode === 'create' ? submitCreate() : saveEdit()" @close="closeEditor" />
+    <AgentDownloadDialog v-if="downloadOpen" @close="downloadOpen = false" />
     <ModalShell :open="!!pending" size="sm" :aria-label="pending?.title" @close="closePending">
       <div v-if="pending" class="confirm" data-testid="agent-confirm" :data-action="pending.kind">
         <div class="conf-ico" :class="pending.tone"><SettingsIcon :name="pending.icon" size="xl" /></div>
@@ -113,6 +117,7 @@ import { composeWorkdir, workdirParent } from '../agentWorkdir'
 import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
+import AgentDownloadDialog from '../components/AgentDownloadDialog.vue'
 import AgentEditDialog from '../components/AgentEditDialog.vue'
 import { useSettingsToasts } from '../components/useSettingsToasts'
 import { useMeNav } from '../components/meNav'
@@ -123,7 +128,11 @@ import { createSystemAgent, deleteSystemAgent, issueAgentEnrollment, listSystemA
 import type { AgentCapabilities, AgentCapability, AgentEnrollment, SystemAgent, SystemAgentChanges } from '../types'
 
 // `embedded`: the same list without the settings page frame, for the Designer menu window.
-const props = defineProps<{ personal?: boolean; embedded?: boolean }>()
+// `registerOnly`: no list at all, only the registration dialog, for a screen that registers an Agent
+// in place (the AI dialog). `closed` says that dialog is gone.
+const props = defineProps<{ personal?: boolean; embedded?: boolean; registerOnly?: boolean }>()
+const emit = defineEmits<{ closed: [] }>()
+const downloadOpen = ref(false)
 const listAgents = props.personal ? listPersonalAgents : listSystemAgents
 const createAgent = props.personal ? createPersonalAgent : createSystemAgent
 const updateAgent = props.personal ? updatePersonalAgent : updateSystemAgent
@@ -758,7 +767,7 @@ const { open: leaveOpen, answer: answerLeave, ask } = useUnsavedLeaveGuard(() =>
 /** Overview › Confirmation required opens one Agent here with ?agent=<id>; the query is dropped once it is read. */
 function openFromQuery() {
   // Inside a window the route belongs to the page underneath; its query is not ours to read or drop.
-  if (props.embedded) return
+  if (props.embedded || props.registerOnly) return
   const id = route.query.agent
   if (typeof id !== 'string' || !id) return
   void router.replace({ query: {} })
@@ -774,7 +783,16 @@ onMounted(() => {
   window.addEventListener('focus', onFocus)
   document.addEventListener('visibilitychange', onVisibility)
   void load().then((ok) => { if (ok) openFromQuery() })
+  if (props.registerOnly) openRegistration()
 })
+
+/** Register-only: open the dialog at once and report when it is no longer shown, however it closed. */
+function openRegistration() {
+  const shown = () => mode.value === 'create' || !!selected.value
+  void startCreate()
+  if (!shown()) { emit('closed'); return }
+  watch(shown, (open) => { if (!open) emit('closed') })
+}
 onBeforeUnmount(() => {
   window.removeEventListener('focus', onFocus)
   document.removeEventListener('visibilitychange', onVisibility)

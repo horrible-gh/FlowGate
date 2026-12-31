@@ -10,13 +10,13 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import tempfile
 import threading
 import time
 import uuid
 
 from flowgate.account.settings.repository import system_settings
 from flowgate.delivery.gate import run_folders
+from flowgate.infra.storage import temp_root
 from flowgate.infra.storage.paths import get_storage_root
 from flowgate.workspace.voice.errors import VoiceError
 from flowgate.workspace.voice import download
@@ -387,7 +387,7 @@ class Manager:
                         from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES
                         with offline_sample.open("rb") as stream:
                             sample_data = stream.read(MAX_AUDIO_BYTES + 1)
-                        with tempfile.TemporaryDirectory(prefix="flowgate-voice-test-") as temporary:
+                        with temp_root.temporary("voice") as temporary:
                             wav = convert(staging, sample_data, Path(temporary))
                             transcript = trial.transcribe(wav)
                         passed = bool(transcript.strip())
@@ -399,7 +399,7 @@ class Manager:
                                        for p in sorted(base.rglob(test["sample"]))), None)
                         if sample is None:
                             raise VoiceError("voice_self_test_failed", "Self-test sample is missing", 422)
-                        with tempfile.TemporaryDirectory(prefix="flowgate-voice-test-") as temporary:
+                        with temp_root.temporary("voice") as temporary:
                             transcript = trial.transcribe(convert(staging, sample.read_bytes(), Path(temporary)))
                         # Spacing differs between engines; compare without whitespace.
                         passed = "".join(test["expect"].split()) in "".join(transcript.split())
@@ -588,7 +588,8 @@ class Manager:
         return selected
 
     def transcribe(self, data, service=None, model=None, user_id=None, testing=False, flow=None):
-        """``flow``: the (project_id, group_id) whose work folder holds the audio files; else the host's temp folder."""
+        """``flow``: the (project_id, group_id) whose work folder holds the audio files; else they are in a folder
+        of the storage's temp folders."""
         started = time.monotonic()
         with self.inference:
             if not testing and not configuration()["enabled"]:
@@ -596,7 +597,7 @@ class Manager:
             selected = self.select(service, model, user_id)
             directory = self.service_dir(selected["service"])
             with (run_folders.temporary(*flow, "voice") if flow
-                  else tempfile.TemporaryDirectory(prefix="flowgate-voice-")) as temporary:
+                  else temp_root.temporary("voice")) as temporary:
                 wav = convert(directory, data, Path(temporary))
                 self.runtime.start(directory, self.model_path(**selected))
                 text = self.runtime.transcribe(wav)

@@ -6,9 +6,8 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
-import tempfile
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -91,10 +90,25 @@ def test_connection(project_id: str, override: Optional[dict] = None) -> dict:
     # That cwd is FlowGate's own deployment/session concern, not this probe's, and
     # its .git metadata can be transiently broken (a linked worktree's gitdir
     # pointer copied over a plain directory by unrelated preview tooling) without
-    # the probe having any way to know. A throwaway temp directory has
-    # no .git of its own, so git's repository discovery can only ever reach the
-    # remote, never fail on unrelated local state first.
-    probe_dir = Path(tempfile.mkdtemp(prefix="fg-gitprobe-"))
+    # the probe having any way to know. A throwaway folder of the storage has no
+    # .git of its own, and GIT_CEILING_DIRECTORIES keeps git's repository discovery
+    # from climbing out of the temp folders (the storage may sit inside a checkout),
+    # so it can only ever reach the remote, never fail on unrelated local state first.
+    from flowgate.infra.storage import temp_root  # function-level: infra.storage.paths imports infra.git
+
+    try:
+        probe_dir = temp_root.make_in(temp_root.run_root(), "gitprobe", uuid.uuid4().hex)
+    except OSError:
+        _log.warning("connection test folder could not be made", exc_info=True)
+        return {
+            "reachable": False,
+            "authenticated": None,
+            "remote_default_branch": None,
+            "base_branch_exists": None,
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "failure": {"code": "temp_folder_failed",
+                        "message": "The server could not make its temporary folder."},
+        }
     try:
         proc = _gs._run_git(
             ["ls-remote", "--symref", repo_url, "HEAD", f"refs/heads/{base_branch}"],
@@ -102,9 +116,10 @@ def test_connection(project_id: str, override: Optional[dict] = None) -> dict:
             timeout=_gs.GIT_TEST_TIMEOUT_SEC,
             username=cfg.get("username"),
             secret=secret if secret is not None else "",
+            extra_env={"GIT_CEILING_DIRECTORIES": str(temp_root.run_dir())},
         )
     finally:
-        shutil.rmtree(probe_dir, ignore_errors=True)
+        temp_root.remove(probe_dir)
     elapsed_ms = int((time.monotonic() - t0) * 1000)
 
     if proc.returncode == 0:

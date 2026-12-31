@@ -61,11 +61,13 @@ def test_a_card_workspace_is_still_used_after_the_rename_of_a_project_with_its_o
     response = rename(client, project)
 
     assert response.status_code == 200, response.text
-    owner = json.loads(card_workspace.marker.read_text(encoding="utf-8"))
+    folder = storage_root / "src" / project["project_name"] / "flows" / NEW / group_number(flow)
+    directory = folder / "attempts" / card_workspace.marker.parent.name     # an attempt moves with its Flow folder
+    owner = json.loads((directory / "owner.json").read_text(encoding="utf-8"))
     assert owner["group_id"] == renamed(flow)
-    tree = storage_root / "src" / project["project_name"] / "flows" / NEW / group_number(flow) / "flow"
-    assert Path(owner["repository"]) == tree.resolve() and tree.is_dir()
-    assert workspace.source_root(card_workspace.attempt_id) == card_workspace.root
+    assert Path(owner["repository"]) == (folder / "flow").resolve() and (folder / "flow").is_dir()
+    root = workspace.source_root(card_workspace.attempt_id)
+    assert root.is_dir() and root.resolve() == (directory / card_workspace.root.name).resolve()
 
 
 def test_a_failed_rename_puts_the_owner_marker_back(project, card_workspace, monkeypatch):
@@ -97,6 +99,7 @@ def test_an_owner_marker_keeps_a_repository_that_did_not_move(project, storage_r
     marker.parent.mkdir(parents=True)
     marker.write_text(json.dumps({"group_id": flow["group_id"], "repository": elsewhere}), encoding="utf-8")
 
-    module_rename._rewrite_attempt_markers(project["project_id"], rw, [flow["group_id"]], [], [])
+    attempts = module_rename._plan_attempts(project["project_id"], rw, [flow["group_id"]])
+    module_rename._rewrite_attempt_markers(attempts, rw, [], [])
 
     assert json.loads(marker.read_text(encoding="utf-8")) == {"group_id": renamed(flow), "repository": elsewhere}
