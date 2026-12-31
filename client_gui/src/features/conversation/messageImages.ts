@@ -17,7 +17,7 @@ export function imageErrorKey(error: unknown): ImageErrorKey {
   if (code === 'message_image_too_large' || status === 413) return 'too_large'
   if (code === 'message_image_unsupported_type' || status === 415) return 'unsupported'
   if (code === 'message_image_too_large_dimension' || code === 'message_image_invalid_dimensions') return 'dimension'
-  if (code === 'message_image_flow_disposed' || status === 409) return 'disposed'
+  if (code === 'message_image_flow_disposed') return 'disposed'
   if (status === 403) return 'forbidden'
   return 'failed'
 }
