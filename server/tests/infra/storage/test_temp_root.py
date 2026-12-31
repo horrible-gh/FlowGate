@@ -68,6 +68,19 @@ def test_a_temporary_folder_is_under_the_storage_and_goes_with_its_block(storage
     assert not folder.exists() and list(owner.iterdir()) == [] and temp_root.run_root() == owner
 
 
+def test_the_upload_folder_is_one_per_process_and_goes_at_a_normal_stop(storage_root):
+    folder = temp_root.upload_folder()
+    owner = folder.parent
+    assert owner == temp_root.run_root() and folder.name.startswith("upload-")
+    assert temp_root.upload_folder() == folder
+    folder.rmdir()
+    assert temp_root.upload_folder() == folder and folder.is_dir()
+
+    temp_root.release()
+
+    assert not owner.exists() and not lock_of(owner).exists()
+
+
 def test_a_folder_that_cannot_be_made_fails_and_no_other_place_is_used(storage_root, no_default_temp):
     (storage_root / "tmp").write_text("a file in the way")
 

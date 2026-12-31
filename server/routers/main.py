@@ -89,9 +89,11 @@ async def lifespan(app: FastAPI):
 
 
 from flowgate.app.http.input_validation import reject_nul_input
+from flowgate.app.http.upload_temp import install as install_upload_parser
 from flowgate.infra.observability import unhandled_error_response
 
 app = FastAPI(lifespan=lifespan, dependencies=[Depends(reject_nul_input)])
+install_upload_parser(app)  # large files of every multipart request stay in the storage
 app.add_exception_handler(Exception, unhandled_error_response)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
