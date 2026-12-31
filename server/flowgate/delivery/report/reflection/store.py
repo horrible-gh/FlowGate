@@ -29,6 +29,7 @@ import sqlalchemy as sa
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.infra.storage import records
 
 COMMIT_KINDS = ("work", "merge", "conflict_resolution", "revert")
 STATUSES = ("recorded", "unrecorded")
@@ -61,13 +62,24 @@ def _safe(part: str) -> str:
 
 
 def _reflections_root(project_id: Optional[str]) -> Path:
-    return storage_paths.get_storage_root(project_id) / "work" / "_commit_reflections"
+    """Where new contents and journal entries are written."""
+    return records.folder(storage_paths.get_storage_root(project_id), records.COMMIT_REFLECTIONS)
+
+
+def _older_reflections_root(project_id: Optional[str]) -> Path:
+    return records.older_folder(storage_paths.get_storage_root(project_id), records.COMMIT_REFLECTIONS)
+
+
+def _blob_copies(project_id: str, sha256: str) -> tuple[Path, Path]:
+    if len(sha256 or "") != _SHA256_LEN or any(c not in "0123456789abcdef" for c in sha256):
+        raise ValueError("invalid content hash")
+    name = Path(_safe(project_id), "objects", sha256[:2], sha256)
+    return _reflections_root(project_id) / name, _older_reflections_root(project_id) / name
 
 
 def blob_path(project_id: str, sha256: str) -> Path:
-    if len(sha256 or "") != _SHA256_LEN or any(c not in "0123456789abcdef" for c in sha256):
-        raise ValueError("invalid content hash")
-    return _reflections_root(project_id) / _safe(project_id) / "objects" / sha256[:2] / sha256
+    """Where the content is read."""
+    return records.pick(*_blob_copies(project_id, sha256))
 
 
 def put_blob_stream(project_id: str, stream: BinaryIO, size: int) -> tuple[str, bytes]:
@@ -94,7 +106,7 @@ def put_blob_stream(project_id: str, stream: BinaryIO, size: int) -> tuple[str, 
             out.flush()
             os.fsync(out.fileno())
         name = digest.hexdigest()
-        target = blob_path(project_id, name)
+        target = _blob_copies(project_id, name)[0]
         if target.is_file():
             temp.unlink(missing_ok=True)
         else:
@@ -147,19 +159,25 @@ def read_blob(project_id: str, sha256: Optional[str]) -> Optional[bytes]:
 
 # ── unrecorded journal ──────────────────────────────────────────────────────
 
-def _journal_roots(project_id: Optional[str]) -> list[Path]:
+def _journal_roots(project_id: Optional[str], *, older: bool = False) -> list[Path]:
+    of_project = _older_reflections_root if older else _reflections_root
+    of_root = records.older_folder if older else records.folder
     roots: list[Path] = []
     for candidate in (project_id, None):
         try:
-            root = _reflections_root(candidate) / _JOURNAL_DIR
+            root = of_project(candidate) / _JOURNAL_DIR
         except Exception:
             continue
         if root not in roots:
             roots.append(root)
-    fallback = storage_paths.default_storage_root() / "work" / "_commit_reflections" / _JOURNAL_DIR
+    fallback = of_root(storage_paths.default_storage_root(), records.COMMIT_REFLECTIONS) / _JOURNAL_DIR
     if fallback not in roots:
         roots.append(fallback)
     return roots
+
+
+def _read_journal_roots(project_id: Optional[str]) -> list[Path]:
+    return _journal_roots(project_id) + _journal_roots(project_id, older=True)
 
 
 def journal_unrecorded(*, project_id: Optional[str], group_id: str, node_key: str, commit_sha: str,
@@ -170,8 +188,15 @@ def journal_unrecorded(*, project_id: Optional[str], group_id: str, node_key: st
              "commit_kind": commit_kind, "doc_id": doc_id, "attempt_id": attempt_id, "error_code": error_code,
              "line_no": line_no, "source_node_key": source_node_key, "created_at": now_iso()}
     last: Optional[BaseException] = None
+    name = Path(_safe(group_id), _safe(node_key or ""), f"{_safe(commit_sha)}.json")
+    for root in _read_journal_roots(project_id):
+        try:
+            if (root / name).is_file():
+                return root / name
+        except OSError as exc:
+            last = exc
     for root in _journal_roots(project_id):
-        target = root / _safe(group_id) / _safe(node_key or "") / f"{_safe(commit_sha)}.json"
+        target = root / name
         try:
             if target.is_file():
                 return target
@@ -192,7 +217,7 @@ def journal_unrecorded(*, project_id: Optional[str], group_id: str, node_key: st
 def journal_entries(project_id: Optional[str], group_id: str, node_key: str) -> list[dict]:
     """The card's journaled unrecorded commits (every storage root that may hold them)."""
     out: dict[str, dict] = {}
-    for root in _journal_roots(project_id):
+    for root in _read_journal_roots(project_id):
         folder = root / _safe(group_id) / _safe(node_key or "")
         if not folder.is_dir():
             continue

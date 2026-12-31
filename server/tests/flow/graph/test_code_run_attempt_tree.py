@@ -75,7 +75,7 @@ def test_an_ended_attempt_is_judged_on_the_commit_it_left_and_still_never_writte
 
     judged = workspace.judged_source(ts)          # no result commit: the input it started from
     assert isinstance(judged, source_fingerprint.CommitTree) and judged.commit == base
-    assert judged.tmp_root == delivery_gate.work_folder(graph_cards.flow) / "tmp"
+    assert judged.tmp_root == delivery_gate.work_folder(graph_cards.flow) / "runtime"
     assert source_fingerprint.measure_commit(judged)["source_revision"] == base   # its repository holds it
     assert list(judged.tmp_root.iterdir()) == []  # its tree was unpacked there and is gone
 

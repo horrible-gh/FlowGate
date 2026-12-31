@@ -57,7 +57,8 @@ from flowgate.workspace.document.attachments.requests.staging import (  # noqa: 
     _emit, _hash_file, _IMAGE_MAGIC, _JST, _later, _new_id, _no_links, _O_BINARY, _remove_staging, _user_id,
     _valid_id, BACKUP_NAME, BLOB_NAME, CARD_SCOPES, CONFLICT_MODES, DECISIONS, EVENT, has_permission, ID_PREFIX,
     logger, NOTE_MAX_CHARS, ORPHAN_GRACE_SEC, REQUEST_KINDS, RequestError, require_permission, RESERVED_PREFIX,
-    staged_file, STAGING_DIR, staging_dir, staging_root, SWEEP_INTERVAL_SEC,
+    _inside_jail, _remove_folder, staged_file, staged_path, staging_copies, staging_dir, staging_root, staging_roots,
+    SWEEP_INTERVAL_SEC,
 )
 from flowgate.workspace.document.attachments.requests.intake import (  # noqa: F401 - re-exported
     _assert_flow_open, _card_requester, _chat_requester, _check_quotas, _checked_name, _graph_error,

@@ -27,7 +27,7 @@ def test_folders_of_a_flow_with_a_branch_are_in_the_work_folder_of_that_branch(w
 
     assert run_folders.branch_work(*ids(worktree_flow)) == run_folders.flow_work(*ids(worktree_flow)) == work
     assert run_folders.test_card_dir(*ids(worktree_flow), CARD_RUN) == work / "test" / "card" / CARD_RUN
-    assert run_folders.make(*ids(worktree_flow), "chat", "ccr_1") == work / "tmp" / "chat-ccr_1"
+    assert run_folders.make(*ids(worktree_flow), "chat", "ccr_1") == work / "runtime" / "chat-ccr_1"
 
 
 def test_a_flow_without_a_branch_uses_its_module_and_number(project, storage_root):
@@ -114,12 +114,12 @@ def test_a_spool_used_as_a_block_removes_its_folder(flow, storage_root):
 def test_only_folders_of_the_made_form_are_listed_and_removed(worktree_flow):
     work = delivery_gate.work_folder(worktree_flow)
     left = [filled(work / "test" / "card" / CARD_RUN),
-            *(filled(work / "tmp" / name) for name in ("card-cmdrun_1", "changes-0c", "chat-ccr_1", "commit-0a", "merge-0d",
+            *(filled(work / "runtime" / name) for name in ("card-cmdrun_1", "changes-0c", "chat-ccr_1", "commit-0a", "merge-0d",
                                                        "stopped-0e", "tr2-0b", "upload-0f", "voice-1a", "zip-1b"))]
     kept = [filled(work / "test" / name / CARD_RUN) for name in ("flow", "line", "req", "run", "state")]
-    kept += [filled(work / "test" / "card" / "notes"), filled(work / "tmp" / "notes"),
-             filled(work / "tmp" / "other-1"), filled(work / CARD_RUN)]
-    a_file = work / "tmp" / "chat-file"
+    kept += [filled(work / "test" / "card" / "notes"), filled(work / "runtime" / "notes"),
+             filled(work / "runtime" / "other-1"), filled(work / CARD_RUN)]
+    a_file = work / "runtime" / "chat-file"
     a_file.write_text("x", encoding="utf-8")
 
     listed = run_folders.left_folders([ids(worktree_flow)])
@@ -135,9 +135,9 @@ def test_only_folders_of_the_made_form_are_listed_and_removed(worktree_flow):
 @pytest.mark.parametrize("mode", [0o000, 0o200], ids=oct)
 def test_folders_a_failed_flow_cleanup_left_without_access_are_listed_and_removed(worktree_flow, caplog, mode):
     work = delivery_gate.work_folder(worktree_flow)
-    left = [filled(work / "test" / "card" / CARD_RUN), filled(work / "tmp" / "chat-ccr_1")]
+    left = [filled(work / "test" / "card" / CARD_RUN), filled(work / "runtime" / "chat-ccr_1")]
     above = work.parent.stat().st_mode
-    for folder in (*left, work / "test" / "card", work / "test", work / "tmp", work):
+    for folder in (*left, work / "test" / "card", work / "test", work / "runtime", work):
         folder.chmod(mode)
 
     listed = run_folders.left_folders([ids(worktree_flow)])
@@ -154,6 +154,20 @@ def test_a_locked_work_folder_without_run_folders_lists_nothing(worktree_flow, c
     work.chmod(0o200)
 
     assert run_folders.left_folders([ids(worktree_flow)]) == [] and "could not be listed" not in caplog.text
+
+
+def test_run_folders_in_the_earlier_tmp_folder_are_still_removed_and_only_an_empty_tmp_goes(worktree_flow):
+    work = delivery_gate.work_folder(worktree_flow)
+    left = filled(work / "tmp" / "chat-ccr_1")
+
+    listed = run_folders.left_folders([ids(worktree_flow)])
+    assert listed == [left] and run_folders.remove_left(listed) == 1
+    assert not (work / "tmp").exists()
+
+    (work / "tmp").mkdir()
+    assert run_folders.left_folders([ids(worktree_flow)]) == [] and not (work / "tmp").exists()
+    notes = filled(work / "tmp" / "notes")
+    assert run_folders.left_folders([ids(worktree_flow)]) == [] and notes.is_dir()
 
 
 def test_flows_that_share_a_work_folder_list_it_once(project, tmp_path):

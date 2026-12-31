@@ -1,10 +1,15 @@
 """The project file explorer (tree, upload, download, delete) and the Flow tree with Flow disposal."""
 import io
+import os
 import zipfile
 
 import pytest
 
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.infra.storage import temp_root
 from testkit import seed
+from testkit.fakes.temp_folders import no_default_temp  # noqa: F401 -- fixture
+from testkit.seed import delivery_gate
 
 # File explorer requests read and write the project source folder: keep it inside the test storage root.
 pytestmark = pytest.mark.usefixtures("storage_root")
@@ -39,6 +44,54 @@ def test_download_zip_packs_a_folder_with_its_structure(client, project):
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
     assert zipfile.ZipFile(io.BytesIO(response.content)).namelist() == ["deep/hello.txt"]
+
+
+def big_file(folder):
+    """A file that keeps the ZIP of ``folder`` above the 16 MB held in memory (random bytes do not shrink)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    data = os.urandom(17 * 1024 * 1024)
+    (folder / "big.bin").write_bytes(data)
+    return data
+
+
+def assert_zip_of_big_file(response, data):
+    assert response.status_code == 200, response.text
+    assert zipfile.ZipFile(io.BytesIO(response.content)).read("big.bin") == data
+
+
+def test_a_large_zip_of_the_base_checkout_is_kept_in_the_temp_folders_of_the_storage(client, project, storage_root,
+                                                                                    no_default_temp):
+    pid = project["project_id"]
+    data = big_file(git_service.base_src_root(pid, project["project_name"], "main") / "large")
+
+    response = client.get(f"/api/v1/projects/{pid}/files/download-zip", params={"path": "large"})
+
+    assert_zip_of_big_file(response, data)
+    owner = temp_root.run_root()
+    assert owner.parent == storage_root / "runtime" / "server" and list(owner.iterdir()) == []
+
+
+def test_a_large_zip_of_a_flow_is_kept_in_its_work_folder(client, project, flow, git_remote, storage_root,
+                                                          no_default_temp):
+    delivery_gate.connect_git(project, git_remote("main"))
+    state = delivery_gate.open_worktree(flow)
+    data = big_file(delivery_gate.worktree_path(flow, state) / "large")
+
+    response = client.get(f"/api/v1/projects/{project['project_id']}/files/download-zip",
+                          params={"path": "large", "group_id": flow["group_id"]})
+
+    assert_zip_of_big_file(response, data)
+    assert list((delivery_gate.work_folder(flow) / "runtime").iterdir()) == []
+
+
+def test_a_zip_without_a_temp_folder_is_answered_as_an_error(client, project, storage_root):
+    pid = project["project_id"]
+    assert upload_hello(client, pid).status_code == 200
+    (storage_root / "runtime").write_text("a file in the way")
+
+    response = client.get(f"/api/v1/projects/{pid}/files/download-zip", params={"path": "docs"})
+
+    assert response.status_code == 500 and response.json()["error"]["code"] == "TEMP_FOLDER_UNAVAILABLE"
 
 
 def test_delete_removes_an_uploaded_file(client, project):

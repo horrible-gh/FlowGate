@@ -1,10 +1,11 @@
 """Run folders of a Flow: the place a command the server runs keeps its files and its temp folder in.
 
-    {work}/test/card/<run>/      a test card run
-    {work}/tmp/<kind>-<run>/     every other run (``KINDS``)
+    {work}/test/card/<run>/          a test card run
+    {work}/runtime/<kind>-<run>/     every other run (``KINDS``)
 
 ``{work}`` is the Flow's work folder (``flow_work``). A run whose folder cannot be made fails; no other place is
-used instead. What a stopped server left is listed (``left_folders``) and removed (``remove_left``) at the next start.
+used instead. What a stopped server left is listed (``left_folders``) and removed (``remove_left``) at the next start,
+also from ``{work}/tmp``, where earlier runs made theirs; that folder itself goes once it is empty.
 """
 from __future__ import annotations
 
@@ -20,13 +21,14 @@ from typing import Iterable, Iterator, Optional
 from flowgate.infra.storage import filesystem as storage_fs
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.infra.storage.readonly_dirs import allow_owner
+from flowgate.infra.storage.temp_root import KINDS, RUN_ID, make_in, remove
 
 _log = logging.getLogger(__name__)
 
-KINDS = ("card", "chat", "changes", "commit", "merge", "stopped", "tr2", "upload", "voice", "zip")
-_RUN_ID = re.compile(r"[A-Za-z0-9_]+")
+_RUNS = "runtime"
+_EARLIER_RUNS = "tmp"  # no run folder is made there any more
 _CARD_RUN_NAME = re.compile(r"trun_\d{8}_\d+")
-_KIND_RUN_NAME = re.compile("(?:" + "|".join(KINDS) + ")-" + _RUN_ID.pattern)
+_KIND_RUN_NAME = re.compile("(?:" + "|".join(KINDS) + ")-" + RUN_ID.pattern)
 
 
 class NoWorkFolder(RuntimeError):
@@ -78,38 +80,16 @@ def test_card_dir(project_id: str, group_id: str, run_id: str) -> Path:
 
 def tmp_root(project_id: str, group_id: str) -> Path:
     """The folder the Flow's other run folders are made in (``make_in``); nothing is made."""
-    return flow_work(project_id, group_id) / "tmp"
+    return flow_work(project_id, group_id) / _RUNS
 
 
 def _card_root(work: Path) -> Path:
     return work / "test" / "card"
 
 
-def make_in(root: Path, kind: str, run_id: str) -> Path:
-    """Make the empty run folder ``<kind>-<run_id>`` in ``root`` (``tmp_root``)."""
-    if kind not in KINDS or not _RUN_ID.fullmatch(run_id):
-        raise ValueError(f"not a run folder name: {kind}-{run_id}")
-    folder = Path(root) / f"{kind}-{run_id}"
-    storage_fs.remove_managed_tree(folder, folder.parent, missing_ok=True)
-    folder.mkdir(parents=True)
-    return folder
-
-
 def make(project_id: str, group_id: str, kind: str, run_id: str) -> Path:
     """Make the Flow's empty run folder for one run of ``kind``."""
     return make_in(tmp_root(project_id, group_id), kind, run_id)
-
-
-def remove(folder: Path) -> bool:
-    """Remove a run folder with everything in it; a failure is logged and answered False, never raised."""
-    try:
-        storage_fs.remove_managed_tree(folder, folder.parent, missing_ok=True)
-    except Exception as exc:
-        _log.warning("scratch cleanup failed: owner=run-folder code=%s errno=%s winerror=%s path=%s",
-                     getattr(exc, "code", "cleanup_failed"), getattr(exc, "errno", None),
-                     getattr(exc, "winerror", None), folder)
-        return False
-    return True
 
 
 @contextmanager
@@ -191,11 +171,19 @@ def left_folders(flows: Iterable[tuple[str, str]]) -> list[Path]:
                 works[_of_branches(project_name, branches.get(group_id)) or _of_group(project_name, group_id)] = None
         except Exception:
             _log.warning("run folders of project %s could not be listed", project_id, exc_info=True)
-    return [folder for work in works
-            for folder in (*_named(work, _card_root(work), _CARD_RUN_NAME),
-                           *_named(work, work / "tmp", _KIND_RUN_NAME))]
+    left = []
+    for work in works:
+        for root, name in ((_card_root(work), _CARD_RUN_NAME), (work / _RUNS, _KIND_RUN_NAME),
+                           (work / _EARLIER_RUNS, _KIND_RUN_NAME)):
+            left += _named(work, root, name)
+        storage_fs.remove_if_empty(work / _EARLIER_RUNS)
+    return left
 
 
 def remove_left(folders: Iterable[Path]) -> int:
     """Remove the listed run folders; answers how many are gone."""
-    return sum(remove(folder) for folder in folders)
+    folders = list(folders)
+    removed = sum(remove(folder) for folder in folders)
+    for emptied in {folder.parent for folder in folders if folder.parent.name == _EARLIER_RUNS}:
+        storage_fs.remove_if_empty(emptied)
+    return removed

@@ -2,6 +2,8 @@
 ``doc_id`` and the file in ``file``. The per-document upload route is covered by test_document_attachments.py."""
 import pytest
 
+from testkit.fakes.temp_folders import no_default_temp, upload_spools  # noqa: F401 -- fixtures
+
 NOTE = ("notes.txt", b"hello world\n", "text/plain")
 
 
@@ -23,6 +25,19 @@ def test_upload_by_form_stores_the_file_under_the_named_document(client, documen
     assert (item["original_filename"], item["size"], item["content_type"]) == ("notes.txt", len(NOTE[1]), "text/plain")
     listed = client.get(f"/api/v1/documents/{document['doc_id']}/attachments").json()["data"]
     assert listed["count"] == 1
+
+
+def test_a_large_file_by_form_keeps_its_temp_file_in_the_storage(storage_root, client, document, no_default_temp,
+                                                                 upload_spools):
+    data = b"x" * (1024 * 1024 + 1)
+
+    response = upload(client, document["doc_id"], data=data)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["data"]["size"] == len(data)
+    [folder] = upload_spools.folders
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
+    assert upload_spools.spools[0].closed and list(folder.iterdir()) == []
 
 
 def test_upload_without_a_file_is_an_input_error(client, document):

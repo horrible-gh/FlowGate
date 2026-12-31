@@ -18,9 +18,17 @@ from flowgate.workspace.document.attachments.constants import (
     ATTACH_COPY_CHUNK_BYTES,
 )
 from flowgate.workspace.document.attachments.requests.staging import (
-    BACKUP_NAME, ORPHAN_GRACE_SEC, _O_BINARY, _emit, _hash_file, _remove_staging, _valid_id, logger, staging_dir,
-    staging_root,
+    BACKUP_NAME, ORPHAN_GRACE_SEC, _O_BINARY, _emit, _hash_file, _inside_jail, _remove_staging, _valid_id, logger,
+    staged_path, staging_copies, staging_roots,
 )
+
+
+def _remove_backup(project_id: str, request_id: str) -> None:
+    """Delete the kept previous file from both places, the older one first."""
+    for directory in reversed(staging_copies(project_id, request_id)):
+        backup = _inside_jail(directory, project_id) / BACKUP_NAME
+        if backup.exists() and not backup.is_symlink():
+            backup.unlink()
 
 
 def _copy_plain(src: Path, dest: Path) -> tuple[str, int]:
@@ -62,9 +70,7 @@ def expire_due(now: Optional[str] = None) -> int:
         _emit(updated)
     for row in db.list_expired_backups(now):
         try:
-            backup = staging_dir(row["project_id"], row["request_id"]) / BACKUP_NAME
-            if backup.exists() and not backup.is_symlink():
-                backup.unlink()
+            _remove_backup(row["project_id"], row["request_id"])
             db.clear_backup(row["request_id"], row["backup_path"])
             _remove_staging(row["project_id"], row["request_id"])
         except Exception:
@@ -93,7 +99,7 @@ def recover() -> int:
                     if temp.is_file() and not temp.is_symlink():
                         temp.unlink()
                     if row.get("decision") == "overwrite":
-                        backup = staging_dir(row["project_id"], row["request_id"]) / BACKUP_NAME
+                        backup = staged_path(row["project_id"], row["request_id"], BACKUP_NAME)
                         existing = registry_get(doc_id, row["filename"])
                         if existing is not None and backup.is_file():
                             _reg, path = resolve_registered_attachment(doc, row["filename"], require_file=False)
@@ -101,8 +107,7 @@ def recover() -> int:
                             backup_sha = _hash_file(backup)[0]
                             if current_sha != existing.get("content_sha256") and backup_sha == existing.get("content_sha256"):
                                 _restore_backup(backup, path)
-                        if backup.exists():
-                            backup.unlink()
+                        _remove_backup(row["project_id"], row["request_id"])
             reverted = db.transition(row["request_id"], (db.STATUS_APPROVING,), db.STATUS_PENDING,
                                      decided_by=None, decided_at=None, decision=None, final_doc_id=None,
                                      approve_phase=None, approve_temp_name=None,
@@ -119,25 +124,27 @@ def sweep_orphans(project_id: str, now_ts: Optional[float] = None) -> int:
     """Staged directories no open request owns (an intake cut off half-way, a row a Flow
     deletion cascaded away) are removed after a grace period; an approved overwrite's backup
     stays until its own retention ends."""
-    root = staging_root(project_id)
-    if not root.is_dir() or root.is_symlink():
+    roots = [root for root in staging_roots(project_id) if root.is_dir() and not root.is_symlink()]
+    if not roots:
         return 0
     now_ts = now_ts if now_ts is not None else time.time()
     keep = db.known_staging_ids(project_id)
     backups = db.known_backup_paths(project_id)
-    removed = 0
+    removed = set()
     from flowgate.infra.storage import paths as storage_paths
 
-    for entry in list(root.iterdir()):
+    for entry in [child for root in roots for child in root.iterdir()]:
         if entry.is_symlink() or not entry.is_dir() or not _valid_id(entry.name) or entry.name in keep:
             continue
-        backup_rel = storage_paths.to_storage_relative(entry / BACKUP_NAME, project_id)
+        # The row names the backup in either place; a removal reaches both, so either name keeps it.
+        kept = any(storage_paths.to_storage_relative(folder / BACKUP_NAME, project_id) in backups
+                   for folder in staging_copies(project_id, entry.name))
         try:
             age = now_ts - entry.stat().st_mtime
         except OSError:
             continue
         if age < ORPHAN_GRACE_SEC:
             continue
-        _remove_staging(project_id, entry.name, keep_backup=backup_rel in backups)
-        removed += 1
-    return removed
+        _remove_staging(project_id, entry.name, keep_backup=kept)
+        removed.add(entry.name)
+    return len(removed)

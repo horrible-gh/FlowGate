@@ -82,6 +82,7 @@ from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.delivery.gate.merge.branches import catalog as branches
 from flowgate.infra.git.worktree.service import _force_rmtree
 from flowgate.infra.git.base.slot import _record_attempt
+from flowgate.infra.storage import attempt_dirs
 from flowgate.infra.storage.paths import project_dir_name
 from flowgate.flow.graph.run.execution import store as ledger, lines
 
@@ -129,7 +130,7 @@ def _git_error(proc):
 
 
 def _materialize(row, project_id):
-    directory, root, branch = location(row, project_id)
+    branch = merge_target.GRAPH_ATTEMPT_BRANCH_PREFIX + merge_target.workspace_key(row["attempt_id"])
     module = row["group_id"].split(".")[1]
     # Reuse the group provisioning/recovery contract only to obtain the required input.
     group_root = git.effective_src_root(project_id, row["group_id"])
@@ -169,6 +170,8 @@ def _materialize(row, project_id):
                 raise port.GraphSourceError("graph_worktree_unavailable", reason="git_busy")
             raise port.GraphSourceError("graph_worktree_unavailable", reason="group_input_missing")
         group_root = Path(group_root).resolve()
+        # told under the locks, once the Group has its branch: a new attempt goes into that Flow's folder.
+        directory, root, _name = location(row, project_id)
         marker = merge_target.read_owner_marker(directory)
         if marker is None:
             owner = _owner(row, project_id, branch, NEW_LAYOUT)
@@ -482,7 +485,10 @@ def _cleanup(attempt_id):
                 result = git._run_git(["branch", "-D", branch], cwd=repo)
                 if result.returncode:
                     return None
-            return "removed" if merge_target._remove_workspace(directory, repo, tree=root) else None
+            if not merge_target._remove_workspace(directory, repo, tree=root):
+                return None
+            attempt_dirs.prune(directory)
+            return "removed"
     except _Preserved as kept:
         _note_preserved(row, kept)
         return "executing" if kept.reason == "executing" else "preserved"
@@ -570,12 +576,8 @@ def cleanup_finished():
     invalidated or ended with its integration done goes through ``cleanup`` (removed only when its source is
     kept elsewhere, else kept and recorded ``cleanup_preserved`` again). An active attempt's tree is left as it is.
     An ended test card attempt done with no merge goes the same way (``_finished``)."""
-    base = git.get_storage_root() / "graph_attempts"
-    if not base.is_dir():
-        return
     with log_counts.counting(PRESERVED, _log_preserved):
-        for directory in sorted(d for project in base.iterdir() if project.is_dir()
-                                for d in project.iterdir() if d.is_dir()):
+        for directory in sorted(attempt_dirs.all_directories()):
             try:
                 marker = merge_target.read_owner_marker(directory)
                 if not marker or marker.get("owner") != "graph_node_attempt" or not marker.get("attempt_id"):
@@ -587,3 +589,4 @@ def cleanup_finished():
                     cleanup_ended(row["attempt_id"])
             except Exception:  # noqa: BLE001 — the next start tries again
                 log.exception("Graph attempt workspace start-up cleanup failed: %s", directory)
+    attempt_dirs.prune_empty()

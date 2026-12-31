@@ -9,8 +9,10 @@ from flowgate.app import lifecycle
 from flowgate.ai.evaluation.repository.ai_evaluations import AlreadyRunning
 from flowgate.delivery.gate import run_folders
 from flowgate.flow.graph.ports import card_document_ports
+from flowgate.infra.storage import temp_root
 from flowgate.infra.process import command_queue, command_requests
 from testkit import seed
+from testkit.fakes.temp_folders import no_default_temp  # noqa: F401 -- fixture
 from testkit.seed import ai_evaluation as evaluation_seed
 from testkit.seed import infra_process
 
@@ -226,9 +228,22 @@ def test_the_folder_of_a_command_that_is_not_proved_ended_stays(left_command, tm
     assert folder.is_dir() and (row["status"], row["cancel_requested"]) == ("running", True)
 
 
+def test_left_temp_folders_of_the_storage_are_removed_on_their_own_daemon_thread(store, storage_root,
+                                                                                no_default_temp):
+    owner = temp_root.run_dir() / ("own_" + "0" * 32)
+    (owner / "merge-left").mkdir(parents=True)
+    (owner.parent / f"{owner.name}.lock").touch()   # nobody holds it: its process is gone
+
+    thread = lifecycle.start_left_temp_folder_cleanup()
+
+    assert thread.daemon and thread.name == "startup-temp-folder-cleanup"
+    thread.join(60)
+    assert not thread.is_alive() and not owner.exists() and list(owner.parent.iterdir()) == []
+
+
 def test_start_opens_the_write_gate_before_any_step_that_deletes_folders():
-    steps = ["register_document_write_gate", "preload_singletons", "start_scratch_sweeps", "recover_git_sessions",
-             "start_left_run_folder_cleanup"]
+    steps = ["register_document_write_gate", "start_left_temp_folder_cleanup", "preload_singletons",
+             "start_scratch_sweeps", "recover_git_sessions", "start_left_run_folder_cleanup"]
 
     assert [name for name in lifecycle.run_all.__code__.co_names if name in steps] == steps
 

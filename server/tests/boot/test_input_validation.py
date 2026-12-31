@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI, File, Request, UploadFile, WebSocket
 from fastapi.testclient import TestClient
 
 from flowgate.app.http.input_validation import has_nul, reject_nul_input
+from testkit.fakes.temp_folders import no_default_temp, upload_spools  # noqa: F401 -- fixtures
 
 
 @pytest.fixture
@@ -76,6 +77,21 @@ def test_uploaded_bytes_stay_binary_but_the_file_name_is_checked(site):
     response = site.post("/upload", content=body, headers={"Content-Type": "multipart/form-data; boundary=test-boundary"})
 
     assert response.status_code == 422
+
+
+def test_a_large_multipart_for_a_route_without_a_file_stays_in_the_storage(client, storage_root, no_default_temp,
+                                                                           upload_spools):
+    large = {"file": ("a.bin", b"x" * (1024 * 1024 + 1))}
+
+    answered = client.request("GET", "/api/v1/projects", files=large)
+    refused = client.request("GET", "/api/v1/projects", files=large, data={"key": "a\x00b"})
+
+    assert answered.status_code == 200, answered.text
+    assert refused.status_code == 422 and "NUL" in refused.text
+    [folder] = set(upload_spools.folders)
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
+    assert len(upload_spools.spools) == 2 and all(spool.closed for spool in upload_spools.spools)
+    assert list(folder.iterdir()) == []
 
 
 def test_websocket_handshake_checks_path_query_and_headers_only():

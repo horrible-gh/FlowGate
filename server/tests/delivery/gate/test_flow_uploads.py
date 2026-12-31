@@ -4,16 +4,26 @@ from sqlite3 import OperationalError
 
 import anyio
 import pytest
+import starlette.requests
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 
+from flowgate.app.http import upload_temp
 from flowgate.delivery.gate import run_folders
 from flowgate.delivery.gate.flow_uploads import FlowUploadRoute, of_flow
+from flowgate.flow.card.scenario import service as scenarios
 from testkit import seed
-from testkit.fakes.temp_folders import failing_work_folder, made_run_folders, no_default_temp  # noqa: F401 -- fixtures
+from testkit.fakes.command_queue import command_controller  # noqa: F401 -- fixture
+from testkit.fakes.flow_card import card_flow, card_project  # noqa: F401 -- fixtures
+from testkit.fakes.interaction_chat import live_chat  # noqa: F401 -- fixture
+from testkit.fakes.temp_folders import (  # noqa: F401 -- fixtures
+    failing_work_folder, made_run_folders, no_default_temp, upload_spools)
+from testkit.fakes.workspace_voice import voice, wav_bytes  # noqa: F401 -- voice is a fixture
+from testkit.seed import delivery_verify, flow_card
 from testkit.seed import workspace_conversation as chats
 
 LARGE = b"x" * (1024 * 1024 + 1)
 PNG = chats.png_bytes(3, 2)
+AUDIO = wav_bytes(40)  # 40 seconds: more than 1 MiB
 
 
 @pytest.fixture(autouse=True)
@@ -34,8 +44,10 @@ def tmp_root(flow):
     return run_folders.tmp_root(flow["project_id"], flow["group_id"])
 
 
-def assert_used_and_gone(made, flow, count=1):
-    assert [(folder.parent, folder.name.split("-")[0]) for folder in made] == [(tmp_root(flow), "upload")] * count
+def assert_used_and_gone(made, flow, count=1, then=()):
+    """The Flow's work folder held the ``count`` upload folders, then those of ``then``, and holds nothing now."""
+    assert [(folder.parent, folder.name.split("-")[0]) for folder in made] == [
+        (tmp_root(flow), kind) for kind in ["upload"] * count + list(then)]
     assert list(tmp_root(flow).iterdir()) == []
 
 
@@ -98,6 +110,7 @@ def send_upload(find, incoming):
         return {"size": file.size}
 
     app.include_router(router)
+    app.add_middleware(upload_temp.CloseUploads)
     answered = []
 
     async def receive():
@@ -166,3 +179,176 @@ def test_an_unknown_flow_makes_no_folder(client, flow, made_run_folders):
     response = client.post(f"/api/v1/flows/{flow['group_id']}9/attachments", files={"file": ("a.bin", LARGE)})
 
     assert response.status_code == 404 and made_run_folders == []
+
+
+def test_a_large_message_text_of_a_flow_is_kept_in_its_work_folder(client, flow, no_default_temp, made_run_folders,
+                                                                   upload_spools):
+    response = client.post(f"/api/v1/flows/{flow['group_id']}/message-texts",
+                           files={"file": ("long.txt", LARGE, "text/plain")})
+
+    assert response.status_code == 200, response.text
+    assert_used_and_gone(made_run_folders, flow)
+    assert upload_spools.spools == []
+
+
+def test_a_large_message_audio_of_a_flow_is_kept_in_its_work_folder(client, flow, voice, no_default_temp,
+                                                                    made_run_folders, upload_spools):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post(f"/api/v1/flows/{flow['group_id']}/message-audio",
+                           files={"file": ("voice.wav", AUDIO, "audio/wav")})
+
+    assert response.status_code == 200, response.json()
+    assert_used_and_gone(made_run_folders, flow, then=["voice", "voice"])
+    assert upload_spools.spools == []
+
+
+def test_a_large_transcription_for_a_flow_is_kept_in_its_work_folder(client, flow, voice, no_default_temp,
+                                                                     made_run_folders, upload_spools):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", params={"flow_id": flow["group_id"]},
+                           files={"file": ("voice.wav", AUDIO, "audio/wav")})
+
+    assert response.status_code == 200, response.json()
+    assert_used_and_gone(made_run_folders, flow, then=["voice"])
+    assert upload_spools.spools == []
+
+
+@pytest.fixture
+def chat_run(live_chat, worktree_flow, admin_user):
+    chat = seed.conversations.create_conversation(worktree_flow, admin_user)
+    return live_chat(worktree_flow, chat, mode="read_only")
+
+
+def test_a_large_attachment_request_is_kept_in_the_work_folder_of_the_runs_flow(
+        api_client, worktree_flow, chat_run, no_default_temp, made_run_folders, upload_spools):
+    response = api_client(token=chat_run.token).post("/api/v1/attachment-requests", files={"file": ("a.bin", LARGE)})
+
+    assert response.status_code == 201, response.json()
+    assert_used_and_gone(made_run_folders, worktree_flow)
+    assert upload_spools.spools == []
+
+
+@pytest.fixture
+def spec_ts(flow, admin_user):
+    return delivery_verify.create_ts(flow, admin_user, delivery_verify.SPEC_BODY)
+
+
+def test_a_large_test_case_evidence_is_kept_in_the_work_folder_of_the_flow(
+        client, flow, spec_ts, no_default_temp, made_run_folders, upload_spools):
+    response = client.post(f"/api/v1/documents/{spec_ts['doc_id']}/test-spec/cases/TC-001/evidence",
+                           files={"file": ("out.txt", LARGE, "text/plain")}, data={"kind": "output", "attempt": "1"})
+
+    assert response.status_code == 201, response.text
+    assert_used_and_gone(made_run_folders, flow)
+    assert upload_spools.spools == []
+
+
+@pytest.fixture
+def scenario_run(card_flow, admin_user):
+    card = flow_card.test_card(card_flow, admin_user)
+    scenario, _ = scenarios.ensure_scenario(card_flow["group_id"], card["node_key"], by=admin_user["user_id"])
+    case, = scenarios.register_cases(scenario, [{"case_label": "TC-001", "title": "A list", "check_method": "manual",
+                                                 "checker": "ai", "procedure": "open the page",
+                                                 "expected": "a list"}], by="ai")
+    actor = {"kind": "human", "user_id": admin_user["user_id"], "name": "tester", "is_admin": True}
+    run, = scenarios.start_runs(scenario, [case["case_id"]], actor)
+    return run
+
+
+def test_a_large_scenario_evidence_is_kept_in_the_work_folder_of_the_flow(
+        client, card_flow, scenario_run, no_default_temp, made_run_folders, upload_spools):
+    response = client.post(f"/api/v1/test-case-runs/{scenario_run['exec_id']}/evidence", data={"kind": "screenshot"},
+                           files={"file": ("page.bin", LARGE)})
+
+    assert response.status_code == 201, response.text
+    assert_used_and_gone(made_run_folders, card_flow)
+    assert upload_spools.spools == []
+
+
+def assert_kept_in_the_storage(kept, storage_root):
+    [folder] = set(kept.folders)
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
+    assert all(spool.closed for spool in kept.spools) and list(folder.iterdir()) == []
+
+
+def test_the_app_reads_multipart_forms_with_the_upload_parser(app):
+    assert starlette.requests.MultiPartParser is upload_temp.UploadParser
+
+
+# The access boundary refuses a Flow or document it does not know before the form is read.
+@pytest.mark.parametrize("path, fields", [
+    ("/api/v1/documents/no-such/attachments", {}),
+    ("/api/v1/flows/no-such/attachments", {}),
+    ("/api/v1/flows/no-such/message-images", {}),
+    ("/api/v1/flows/no-such/message-texts", {}),
+    ("/api/v1/flows/no-such/message-audio", {}),
+    ("/api/v1/voice/transcriptions?flow_id=no-such", {}),
+    ("/api/v1/documents/no-such/test-spec/cases/TC-001/evidence", {"kind": "output", "attempt": "1"}),
+])
+def test_a_large_file_for_an_unknown_target_is_refused_before_it_is_read(client, no_default_temp, made_run_folders,
+                                                                         upload_spools, path, fields):
+    response = client.post(path, files={"file": ("a.bin", LARGE)}, data=fields)
+
+    assert response.status_code == 404, response.text
+    assert upload_spools.spools == [] and made_run_folders == []
+
+
+# Addresses whose request names no Flow and is still read.
+@pytest.mark.parametrize("path, fields", [
+    ("/api/v1/attachment-requests", {}),
+    ("/api/v1/voice/transcriptions", {}),
+    ("/api/v1/voice/test", {}),
+    ("/api/v1/voice/streams/no-such/chunks?index=0", {}),
+    ("/api/v1/test-case-runs/no-such/evidence", {"kind": "screenshot"}),
+])
+def test_a_large_file_of_no_known_flow_is_kept_in_the_storage(client, storage_root, no_default_temp, made_run_folders,
+                                                              upload_spools, path, fields):
+    response = client.post(path, files={"file": ("a.bin", LARGE)}, data=fields)
+
+    assert "parsing the body" not in response.text and "TEMP_FOLDER" not in response.text, response.text
+    assert len(upload_spools.spools) == 1 and made_run_folders == []
+    assert_kept_in_the_storage(upload_spools, storage_root)
+
+
+@pytest.mark.parametrize("path", ["/api/v1/voice/transcriptions", "/api/v1/voice/test"])
+def test_a_large_audio_of_no_flow_is_transcribed_from_a_file_in_the_storage(
+        client, storage_root, voice, no_default_temp, made_run_folders, upload_spools, path):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post(path, files={"file": ("voice.wav", AUDIO, "audio/wav")})
+
+    assert response.status_code == 200 and response.json()["text"] == voice.transcript, response.json()
+    assert len(upload_spools.spools) == 1 and made_run_folders == []
+    assert_kept_in_the_storage(upload_spools, storage_root)
+
+
+@pytest.mark.parametrize("last, detail", [
+    (UNNAMED_PART, 'The Content-Disposition header field "name" must be provided.'),
+    ({"type": "http.disconnect"}, "There was an error parsing the body"),
+], ids=["malformed", "disconnected"])
+def test_a_broken_form_of_no_known_flow_closes_its_large_file(app, storage_root, no_default_temp, upload_spools, last,
+                                                              detail):
+    assert send_upload(lambda request: None, iter([LARGE_PART, last])) == (400, {"detail": detail})
+    assert len(upload_spools.spools) == 1
+    assert_kept_in_the_storage(upload_spools, storage_root)
+
+
+def test_an_upload_the_lookup_knows_no_flow_for_is_kept_in_the_storage(app, storage_root, no_default_temp,
+                                                                      upload_spools):
+    assert send_upload(lambda request: None, iter([LARGE_PART, END])) == (200, {"size": len(LARGE)})
+    assert len(upload_spools.spools) == 1
+    assert_kept_in_the_storage(upload_spools, storage_root)
+
+
+# A route with a file argument and one without.
+@pytest.mark.parametrize("method, path", [("POST", "/api/v1/voice/test"), ("GET", "/api/v1/projects")])
+def test_an_upload_without_a_temp_folder_fails_and_no_other_place_is_used(client, storage_root, no_default_temp,
+                                                                          upload_spools, method, path):
+    (storage_root / "runtime").write_text("a file in the way")
+
+    response = client.request(method, path, files={"file": ("a.bin", LARGE)})
+
+    assert response.status_code == 500 and response.json() == {"detail": "TEMP_FOLDER_UNAVAILABLE"}
+    assert upload_spools.spools == []

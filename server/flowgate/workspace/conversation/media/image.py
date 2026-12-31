@@ -20,6 +20,7 @@ from flowgate.workspace.document.attachments.requests import service as attachme
 from flowgate.workspace.document.attachments.locator import within_storage_jail
 from flowgate.workspace.document.attachments.naming import sanitize_path_component
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.infra.storage import records
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_DIMENSION = 1568
@@ -117,22 +118,39 @@ def dimensions(data, media):
         raise MessageImageError(422, "message_image_invalid_dimensions") from None
 
 
-def _path(project_id, flow_id, image_id):
+def _locations(project_id, flow_id, image_id):
     if not re.fullmatch(r"img_[0-9a-f]{32}", image_id):
         raise MessageImageError(404, "message_image_not_found")
     root = storage_paths.get_storage_root(project_id)
-    path = (root / "work" / "_message_images" / sanitize_path_component(project_id)
-            / sanitize_path_component(flow_id) / image_id)
-    if not within_storage_jail(path, project_id) or not attachments._no_links(path, root):
+    return root, records.locations(root, records.MESSAGE_IMAGES, sanitize_path_component(project_id),
+                                   sanitize_path_component(flow_id), image_id)
+
+
+def _allowed(path, root, project_id):
+    return within_storage_jail(path, project_id) and attachments._no_links(path, root)
+
+
+def _path(project_id, flow_id, image_id):
+    root, copies = _locations(project_id, flow_id, image_id)
+    path = records.pick(*copies)
+    if not _allowed(path, root, project_id):
         raise MessageImageError(403, "message_image_storage_outside_root")
     return path
 
 
 def file_path(row):
-    path = _path(row["project_id"], row["flow_id"], row["image_id"])
-    if storage_paths.to_storage_relative(path, row["project_id"]) != row["file_path"]:
+    """The stored row must name one of the two places of this image."""
+    _root, copies = _locations(row["project_id"], row["flow_id"], row["image_id"])
+    if row["file_path"] not in {storage_paths.to_storage_relative(p, row["project_id"]) for p in copies}:
         raise MessageImageError(403, "message_image_storage_outside_root")
-    return path
+    return _path(row["project_id"], row["flow_id"], row["image_id"])
+
+
+def _discard(row):
+    root, copies = _locations(row["project_id"], row["flow_id"], row["image_id"])
+    for path in reversed(copies):
+        if _allowed(path, root, row["project_id"]):
+            path.unlink(missing_ok=True)
 
 
 def conversation_image_url(api_base, conversation_id, image_id):
@@ -204,11 +222,11 @@ def remove(flow_id, image_id, user):
             sa.select(tables.message_images).where(_i.flow_id == flow_id, _i.image_id == image_id))
         if not row or row["uploaded_by"] != attachments._user_id(user) or row["state"] != "temp":
             raise MessageImageError(403, "message_image_forbidden")
-        path = file_path(row)
+        file_path(row)
         if store._execute_affected(
                 sa.delete(tables.message_images).where(_i.image_id == image_id, _i.state == 'temp')) != 1:
             raise MessageImageError(403, "message_image_forbidden")
-        path.unlink(missing_ok=True)
+        _discard(row)
     return {"ok": True}
 
 
@@ -293,7 +311,7 @@ def sweep_expired(now=None):
     logger = logging.getLogger(__name__)
     for row in rows:
         try:
-            path = file_path(row)
+            file_path(row)
             with store.transaction():
                 changed = store._execute_affected(
                     sa.delete(tables.message_images)
@@ -301,7 +319,7 @@ def sweep_expired(now=None):
             # A failed commit must leave the file available with its restored row.
             # A successful CAS prevents any later link from claiming this image.
             if changed == 1:
-                path.unlink(missing_ok=True)
+                _discard(row)
                 removed += 1
         except Exception:
             failed += 1

@@ -10,7 +10,7 @@ account/identity -> flow/graph	2
 account/identity -> flow/workflow	3
 account/identity -> interaction/chat	5
 account/identity -> workspace/document	7
-account/identity -> workspace/project	7
+account/identity -> workspace/project	6
 account/settings -> ai/agents	1
 account/settings -> ai/evaluation	2
 account/settings -> ai/providers	17

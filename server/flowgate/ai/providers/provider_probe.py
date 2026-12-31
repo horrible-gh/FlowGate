@@ -40,13 +40,13 @@ from __future__ import annotations
 import logging
 import re
 import secrets
-import shutil
 import subprocess
-import tempfile
 import time
+import uuid
 from pathlib import Path
 
 from flowgate.infra.process import process_runner
+from flowgate.infra.storage import temp_root
 from flowgate.delivery.verify.runs import command as _tcs
 from flowgate.account.settings.ai import service as _ai_settings
 
@@ -156,7 +156,7 @@ def probe_provider(form: dict) -> dict:
 
     # probe the command the invoke path would actually spawn, not the raw
     # stored string. Without this the probe is not just inaccurate but inverted for codex —
-    # the mkdtemp() cwd below is never a git repo, so `codex exec` exits 1 before reading
+    # the temp folder cwd below is never a git repo, so `codex exec` exits 1 before reading
     # stdin and every codex provider, however correct, comes back `command_failed`.
     cli_command = _ai_settings.normalize_cli_command(kind, cli_command)
     permission_rule = _ai_settings.permission_skip_rule(kind)
@@ -174,14 +174,22 @@ def probe_provider(form: dict) -> dict:
     # A throwaway scratch dir as cwd, so a command that writes files does not touch the
     # project tree. The env mirrors the three keys the invoke path injects (with harmless
     # values — this is not an authenticated run) plus FLOWGATE_OS / FLOWGATE_SHELL so the
-    # child can tell which host it is on.
-    root = Path(tempfile.mkdtemp(prefix="flowgate_probe_"))
+    # child can tell which host it is on. GIT_CEILING_DIRECTORIES keeps a git the command
+    # runs from finding a checkout the storage may sit inside.
+    try:
+        root = temp_root.make_in(temp_root.run_root(), "probe", uuid.uuid4().hex)
+    except Exception as exc:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("provider probe folder could not be made", exc_info=True)
+        return {**base, "status": "command_failed", "reason": "command_failed",
+                "message": f"Could not launch the command: {exc}",
+                "stderr_tail": str(exc)[-OUTPUT_TAIL_CHARS:]}
     env = {
         "FLOWGATE_TOKEN": "",
         "FLOWGATE_SCRATCH": str(root),
         "FLOWGATE_API_BASE": (form.get("api_base_url") or "").strip(),
         "FLOWGATE_OS": host_os,
         "FLOWGATE_SHELL": host_shell,
+        "GIT_CEILING_DIRECTORIES": str(temp_root.run_dir()),
     }
 
     started = time.monotonic()
@@ -195,7 +203,7 @@ def probe_provider(form: dict) -> dict:
                 "message": f"Could not launch the command: {exc}",
                 "stderr_tail": str(exc)[-OUTPUT_TAIL_CHARS:]}
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        temp_root.remove(root)
 
     if kind == "gemini" and not timed_out:
         exit_code, stderr = _agy_exit(stdout or "", stderr or "", exit_code)
