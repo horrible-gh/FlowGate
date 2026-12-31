@@ -273,7 +273,7 @@ def get_group_max_seq(group_id: str) -> int:
 # names are re-exported on first use instead.
 _MOVED_NAMES = {
     "documents_legacy": (
-        "_VALID_STATUS_TRANSITIONS", "_normalize_document_row", "_read_target_id_from_memo_file",
+        "_VALID_STATUS_TRANSITIONS", "_normalize_document_row",
         "get_document_by_id", "get_document_by_pk", "get_documents_by_group_id", "get_latest_tr_commit_message",
         "get_documents_by_target_id", "get_all_documents", "get_documents_filtered", "search_documents",
         "list_documents_for_fulltext", "get_documents_by_status_and_types", "get_documents_by_status",
@@ -288,8 +288,8 @@ _MOVED_NAMES = {
         "get_latest_t_number_in_group",
         "get_docs_for_tree_by_group", "TREE_DOC_COLUMNS", "get_docs_for_tree_by_project",
         "get_terminal_group_ids", "get_docs_for_hidden_tree", "get_tree_summary_rows",
-        "get_linked_result_documents_map", "get_linked_result_documents", "get_followup_type_map",
-        "get_documents_by_ids", "current_roots", "list_current_roots", "group_root_wf_done", "groups_root_wf_done", "has_open_result_for_target",
+        "get_followup_type_map",
+        "get_documents_by_ids", "current_roots", "list_current_roots", "group_root_wf_done", "groups_root_wf_done",
         "get_next_number", "get_next_doc_id",
     ),
 }

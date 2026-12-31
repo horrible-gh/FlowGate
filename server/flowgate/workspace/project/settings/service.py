@@ -1,14 +1,13 @@
 """Project settings service.
 
 - Document type CRUD
-- Template upload/management
+- Template management
 - Path (project_settings) read/write
 - Enqueue numbering-digit changes (using numbering_jobs)
 """
 from __future__ import annotations
 
 import os
-import uuid
 from typing import Any
 
 import sqlalchemy as sa
@@ -63,13 +62,6 @@ def delete_document_type(project_id: str, type_id: int) -> bool:
     return True
 
 
-_TEMPLATE_STORE_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "..", "..", "templates", "document_type_templates"
-)
-_MAX_TEMPLATE_SIZE = 500 * 1024
-
-
-
 def list_templates(project_id: str, type_code: str | None = None) -> list[dict]:
     store = get_store()
     conditions = [_equals(_dtt.project_id, project_id)]
@@ -83,43 +75,6 @@ def list_templates(project_id: str, type_code: str | None = None) -> list[dict]:
     for row in rows:
         row["locales"] = _tpl.available_locales(row["id"])
     return rows
-
-
-
-def upload_template(
-    project_id: str,
-    type_code: str,
-    filename: str,
-    content: bytes,
-    uploaded_by: str | None = None,
-) -> dict:
-    if len(content) > _MAX_TEMPLATE_SIZE:
-        raise ValueError("Template file size must not exceed 500KB.")
-
-    safe_filename = os.path.basename(filename or "template.md")
-    if not safe_filename.lower().endswith(".md"):
-        raise ValueError("Template files must use the .md extension.")
-
-    os.makedirs(_TEMPLATE_STORE_DIR, exist_ok=True)
-    safe_name = f"{project_id}_{type_code}_{uuid.uuid4().hex[:8]}_{safe_filename}"
-    dest = os.path.join(_TEMPLATE_STORE_DIR, safe_name)
-    with open(dest, "wb") as file_handle:
-        file_handle.write(content)
-
-    store = get_store()
-    store._execute(
-        "INSERT INTO document_type_templates (project_id, type_code, template_path, is_active, uploaded_by, uploaded_at)"
-        " VALUES (?, ?, ?, ?, ?, datetime('now'))"
-        " ON CONFLICT(project_id, type_code) DO UPDATE SET"
-        " template_path=excluded.template_path, is_active=excluded.is_active,"
-        " uploaded_by=excluded.uploaded_by, uploaded_at=excluded.uploaded_at",
-        [project_id, type_code, dest, 0, uploaded_by],
-    )
-    row = store._fetch_one(
-        "SELECT * FROM document_type_templates WHERE project_id = ? AND type_code = ?",
-        [project_id, type_code],
-    )
-    return row
 
 
 

@@ -194,15 +194,6 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
     project_node_id = f"project:{project_id}"
     module_nodes: dict[str, dict[str, Any]] = {}
 
-    _dir_map = {
-        "outbox": db.OUTBOX_DIR,
-        "inbox": db.INBOX_DIR,
-        "processed": db.PROCESSED_DIR,
-        "accept": db.ACCEPT_DIR,
-        "reject": db.REJECT_DIR,
-        "cancelled": db.CANCELLED_DIR,
-    }
-
     def _module_label(module: str | None) -> str:
         return (module or "").strip() or "none"
 
@@ -252,9 +243,6 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
         title = doc.get("title", "")
         doc_type_label = get_type_name(doc_type)
         memo_file = memo_files.get(doc_id) or doc.get(doc_file_col)
-        direction = doc.get("direction", "")
-        _base_dir = _dir_map.get(direction) if direction else None
-        _md_path = os.path.join(_base_dir, memo_file) if (_base_dir and memo_file) else memo_file
         return {
             "id": doc_id,
             "parent_id": parent_id,
@@ -264,7 +252,7 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
             "filename": memo_file,
             "label": f"[{doc_type_label}]: {title}",
             "has_md": bool(memo_file),
-            "md_path": _md_path,
+            "md_path": memo_file,
             "origin_provider_name": doc.get("origin_provider_name"),
             "origin_ai_run_id": doc.get("origin_ai_run_id"),
         }

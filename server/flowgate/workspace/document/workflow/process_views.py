@@ -5,9 +5,14 @@ Split out of ``process.py``, which re-exports every name defined here.
 from __future__ import annotations
 
 from flowgate.infra import db
-from flowgate.workspace.document.workflow.process_helpers import (
-    _parse_questions, _read_file_from_any_bucket, _split_header_and_body,
-)
+from flowgate.infra.storage import paths as storage_paths
+from flowgate.workspace.document.workflow.process_helpers import _parse_questions, _split_header_and_body
+
+
+def _read_document_file(doc: dict) -> str | None:
+    """Read the body file the document row points at; None when there is none."""
+    path = storage_paths.resolve_storage_path(doc.get("file_path") or "", doc.get("project_id"))
+    return path.read_text(encoding="utf-8") if path else None
 
 
 def get_answer_form_data(doc_pk: int) -> dict | None:
@@ -19,7 +24,7 @@ def get_answer_form_data(doc_pk: int) -> dict | None:
         return None
 
     memo_file = db.get_created_memo_file(doc["doc_id"])
-    content = _read_file_from_any_bucket(memo_file) if memo_file else None
+    content = _read_document_file(doc)
 
     questions: list[dict] = []
     if content:
