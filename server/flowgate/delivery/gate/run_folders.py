@@ -17,16 +17,14 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
-from flowgate.infra.storage import filesystem as storage_fs
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.infra.storage.readonly_dirs import allow_owner
+from flowgate.infra.storage.temp_root import KINDS, RUN_ID, make_in, remove
 
 _log = logging.getLogger(__name__)
 
-KINDS = ("card", "chat", "changes", "commit", "merge", "stopped", "tr2", "upload", "voice", "zip")
-_RUN_ID = re.compile(r"[A-Za-z0-9_]+")
 _CARD_RUN_NAME = re.compile(r"trun_\d{8}_\d+")
-_KIND_RUN_NAME = re.compile("(?:" + "|".join(KINDS) + ")-" + _RUN_ID.pattern)
+_KIND_RUN_NAME = re.compile("(?:" + "|".join(KINDS) + ")-" + RUN_ID.pattern)
 
 
 class NoWorkFolder(RuntimeError):
@@ -85,31 +83,9 @@ def _card_root(work: Path) -> Path:
     return work / "test" / "card"
 
 
-def make_in(root: Path, kind: str, run_id: str) -> Path:
-    """Make the empty run folder ``<kind>-<run_id>`` in ``root`` (``tmp_root``)."""
-    if kind not in KINDS or not _RUN_ID.fullmatch(run_id):
-        raise ValueError(f"not a run folder name: {kind}-{run_id}")
-    folder = Path(root) / f"{kind}-{run_id}"
-    storage_fs.remove_managed_tree(folder, folder.parent, missing_ok=True)
-    folder.mkdir(parents=True)
-    return folder
-
-
 def make(project_id: str, group_id: str, kind: str, run_id: str) -> Path:
     """Make the Flow's empty run folder for one run of ``kind``."""
     return make_in(tmp_root(project_id, group_id), kind, run_id)
-
-
-def remove(folder: Path) -> bool:
-    """Remove a run folder with everything in it; a failure is logged and answered False, never raised."""
-    try:
-        storage_fs.remove_managed_tree(folder, folder.parent, missing_ok=True)
-    except Exception as exc:
-        _log.warning("scratch cleanup failed: owner=run-folder code=%s errno=%s winerror=%s path=%s",
-                     getattr(exc, "code", "cleanup_failed"), getattr(exc, "errno", None),
-                     getattr(exc, "winerror", None), folder)
-        return False
-    return True
 
 
 @contextmanager

@@ -685,18 +685,26 @@ _held_lock = threading.Lock()
 _held: set[tuple[str, str, str]] = set()
 
 
+def lock_exclusive(fd: int) -> None:
+    """Take the exclusive OS lock of the open file ``fd`` without waiting; OSError when it is held or not supported.
+
+    The lock lasts until the descriptor is closed (or the process ends)."""
+    if os.name == "nt":
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def _lock_file(path: Path) -> int:
     try:
         fd = document_write_ports.write_gate("paths", [path], lambda: os.open(path, os.O_RDWR | os.O_CREAT | _O_BINARY, 0o600))
     except OSError:
         raise DeleteJournalError("journal_lock_failed") from None
     try:
-        if os.name == "nt":
-            import msvcrt
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_exclusive(fd)
+        if os.name != "nt":
             held, named = os.fstat(fd), os.lstat(path)
             if (held.st_dev, held.st_ino) != (named.st_dev, named.st_ino):
                 raise OSError("lock file was replaced")

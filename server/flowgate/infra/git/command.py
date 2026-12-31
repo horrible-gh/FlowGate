@@ -1,5 +1,5 @@
 """Raw git subprocess execution: prompt-free auth injection, secret scrubbing,
-and the one-shot ASKPASS helper.
+and the fixed ASKPASS helper (``askpass.sh`` / ``askpass.bat`` beside this module).
 
 Extracted from git_service.py (Appendix A).
 """
@@ -12,7 +12,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,6 +21,7 @@ from flowgate.infra.git import lockfile
 from flowgate.infra.git.credentials import GitServiceError, _scrub
 
 GIT_LOCAL_TIMEOUT_SEC = 30
+_ASKPASS_DIR = Path(__file__).resolve().parent
 
 # Every git command that talks to a remote goes through ``_run_git`` (an
 # architecture test keeps it so), and ``_run_git`` retries such a command itself when it fails on
@@ -152,35 +152,15 @@ def git_available() -> bool:
     return shutil.which("git") is not None
 
 
-def _write_askpass() -> tuple[Path, Path]:
-    """One-shot ASKPASS helper pair (launcher + python echo script).
+def _askpass_launcher() -> Path:
+    """The launcher git runs as ``GIT_ASKPASS``. It is a file of the code tree: nothing is written for a git call.
 
-    The secret itself is NEVER written to disk — the helper echoes the
-    FLOWGATE_GIT_ASK_USER / FLOWGATE_GIT_ASK_PASS env vars of the git child
-    process. Both files are deleted right after the git call.
-    """
-    tmpdir = Path(tempfile.mkdtemp(prefix="fg-askpass-"))
-    helper = tmpdir / "askpass.py"
-    helper.write_text(
-        "import os, sys\n"
-        "prompt = (sys.argv[1] if len(sys.argv) > 1 else '').lower()\n"
-        "key = 'FLOWGATE_GIT_ASK_USER' if 'username' in prompt else 'FLOWGATE_GIT_ASK_PASS'\n"
-        "sys.stdout.write(os.environ.get(key, '') + '\\n')\n",
-        encoding="utf-8",
-    )
-    if os.name == "nt":
-        launcher = tmpdir / "askpass.bat"
-        launcher.write_text(
-            f'@echo off\r\n"{sys.executable}" "{helper}" %*\r\n', encoding="utf-8"
-        )
-    else:
-        launcher = tmpdir / "askpass.sh"
-        launcher.write_text(
-            f'#!/bin/sh\nexec "{sys.executable}" "{helper}" "$@"\n', encoding="utf-8"
-        )
-        os.chmod(launcher, 0o700)
-    return launcher, tmpdir
-
+    The launcher holds no path and no secret; ``askpass.py`` reads the answer from the environment of git."""
+    launcher = _ASKPASS_DIR / ("askpass.bat" if os.name == "nt" else "askpass.sh")
+    if not (launcher.is_file() and (_ASKPASS_DIR / "askpass.py").is_file() and os.access(launcher, os.X_OK)):
+        raise GitServiceError(500, "git_askpass_unavailable",
+                              "git credential helper of the server is missing or not executable")
+    return launcher
 
 
 def git_failure_cause(proc: subprocess.CompletedProcess) -> str:
@@ -418,10 +398,9 @@ def _run_git_once(
     env["GIT_COMMITTER_NAME"] = "FlowGate"
     env["GIT_COMMITTER_EMAIL"] = "flowgate@localhost"
     _suppress_auto_maintenance(env)
-    askpass_dir: Optional[Path] = None
     if secret is not None:
-        launcher, askpass_dir = _write_askpass()
-        env["GIT_ASKPASS"] = str(launcher)
+        env["GIT_ASKPASS"] = str(_askpass_launcher())
+        env["FLOWGATE_ASKPASS_PYTHON"] = sys.executable
         env["FLOWGATE_GIT_ASK_USER"] = username or ""
         env["FLOWGATE_GIT_ASK_PASS"] = secret
     where = lockfile.work_dir(args, cwd)
@@ -431,45 +410,41 @@ def _run_git_once(
     run: Optional[lockfile.Run] = None
     seen: Optional[lockfile.Watch] = None
     try:
-        try:
-            # The registry ``lockfile`` asks before it removes a lock; ``watch`` notes, after this git
-            # is registered and right before it starts, which of its checkout's locks are not there yet.
-            with lockfile.running(where) as run:
-                if local:
-                    seen = lockfile.watch(where, index_file=(extra_env or {}).get("GIT_INDEX_FILE"))
-                proc = subprocess.run(
-                    ["git", *args],
-                    cwd=str(cwd) if cwd else None,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=timeout,
-                    env=env,
-                )
-        except subprocess.TimeoutExpired:
-            if budget is not None and budget.remaining() <= 0:
-                budget.expired = True
-            # ``subprocess.run`` killed git and waited for it. A lock it is shown to have made (not there
-            # at its start, no other git in the repository meanwhile or now) is FlowGate's own and nobody
-            # else would ever remove it; anything not shown stays for rule 2.
+        # The registry ``lockfile`` asks before it removes a lock; ``watch`` notes, after this git
+        # is registered and right before it starts, which of its checkout's locks are not there yet.
+        with lockfile.running(where) as run:
             if local:
-                lockfile.clear_after_kill(seen, run, command=git_subcommand(args))
-            return _git_result(
-                ["git", *args], returncode=-1, stdout="", stderr="timeout_expired", secret=secret
+                seen = lockfile.watch(where, index_file=(extra_env or {}).get("GIT_INDEX_FILE"))
+            proc = subprocess.run(
+                ["git", *args],
+                cwd=str(cwd) if cwd else None,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                env=env,
             )
-        except (FileNotFoundError, NotADirectoryError):
-            # A missing working folder raises the same errors as a missing git program.
-            if cwd and not Path(cwd).is_dir():
-                raise GitServiceError(500, "git_workdir_missing", "git working directory does not exist")
-            raise GitServiceError(
-                500, "git_unavailable",
-                "git binary not found on server (install git in the runtime image)",
-            )
-        proc = _git_result(
-            proc.args, proc.returncode, proc.stdout, proc.stderr, secret,
+    except subprocess.TimeoutExpired:
+        if budget is not None and budget.remaining() <= 0:
+            budget.expired = True
+        # ``subprocess.run`` killed git and waited for it. A lock it is shown to have made (not there
+        # at its start, no other git in the repository meanwhile or now) is FlowGate's own and nobody
+        # else would ever remove it; anything not shown stays for rule 2.
+        if local:
+            lockfile.clear_after_kill(seen, run, command=git_subcommand(args))
+        return _git_result(
+            ["git", *args], returncode=-1, stdout="", stderr="timeout_expired", secret=secret
         )
-        return proc
-    finally:
-        if askpass_dir is not None:
-            shutil.rmtree(askpass_dir, ignore_errors=True)
+    except (FileNotFoundError, NotADirectoryError):
+        # A missing working folder raises the same errors as a missing git program.
+        if cwd and not Path(cwd).is_dir():
+            raise GitServiceError(500, "git_workdir_missing", "git working directory does not exist")
+        raise GitServiceError(
+            500, "git_unavailable",
+            "git binary not found on server (install git in the runtime image)",
+        )
+    proc = _git_result(
+        proc.args, proc.returncode, proc.stdout, proc.stderr, secret,
+    )
+    return proc

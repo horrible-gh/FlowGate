@@ -83,6 +83,9 @@ async def lifespan(app: FastAPI):
         remote_supervisor.stop_supervisor()
     except Exception:
         logger.warning("remote AI Job supervisor shutdown failed", exc_info=True)
+    # this process's empty temp folders in the storage, after everything above that uses one.
+    from flowgate.infra.storage import temp_root
+    temp_root.release()
 
 
 from flowgate.app.http.input_validation import reject_nul_input

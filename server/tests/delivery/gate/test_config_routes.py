@@ -3,6 +3,8 @@ import socket
 
 import pytest
 
+from flowgate.infra.storage import temp_root
+from testkit.fakes.temp_folders import no_default_temp  # noqa: F401 -- fixture
 from testkit.seed import delivery_gate
 
 
@@ -104,7 +106,10 @@ def test_config_routes_refuse_an_anonymous_caller(anonymous_client, project, rem
     assert anonymous_client.delete(f"/api/v1/projects/{project['project_id']}/git/config").status_code == 401
 
 
-def test_connection_test_reaches_the_repository(client, project, remote, storage_root):
+def test_connection_test_reaches_the_repository(client, project, remote, storage_root, no_default_temp):
+    # The storage sits in a broken checkout: git must not climb out of the temp folders and find it.
+    (storage_root / ".git").write_text("gitdir: /no/such/folder\n")
+
     response = client.post(f"/api/v1/projects/{project['project_id']}/git/test-connection",
                            json={"repo_url": delivery_gate.repo_url(remote), "base_branch": "main"})
 
@@ -112,6 +117,19 @@ def test_connection_test_reaches_the_repository(client, project, remote, storage
     result = response.json()["result"]
     assert result["reachable"] is True and result["base_branch_exists"] is True
     assert result["remote_default_branch"] == "main"
+    assert list(temp_root.run_root().iterdir()) == []
+
+
+def test_connection_test_without_a_temp_folder_is_a_failed_connection(client, project, remote, storage_root,
+                                                                      no_default_temp):
+    (storage_root / "tmp").write_text("a file in the way")
+
+    response = client.post(f"/api/v1/projects/{project['project_id']}/git/test-connection",
+                           json={"repo_url": delivery_gate.repo_url(remote), "base_branch": "main"})
+
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["reachable"] is False and result["failure"]["code"] == "temp_folder_failed", result
 
 
 def test_connection_test_of_a_closed_port_is_unreachable_whatever_the_address_holds(client, project, storage_root):

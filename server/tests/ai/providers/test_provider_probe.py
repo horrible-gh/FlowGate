@@ -13,6 +13,7 @@ import pytest
 
 from flowgate.ai.invoke.engine.providers import api as provider_api  # noqa: F401  (loads the invoke engine first)
 from flowgate.ai.providers import provider_probe
+from testkit.fakes.temp_folders import no_default_temp  # noqa: F401 -- fixture
 
 PROBE = "/api/v1/system/ai-settings/test-provider"
 PROJECT_PROBE = "/api/v1/projects/{}/ai-settings/test-provider"
@@ -109,22 +110,36 @@ def test_output_is_cut_to_its_tail(client, tmp_path, store):
     assert len(body["stdout_tail"]) == provider_probe.OUTPUT_TAIL_CHARS and body["stdout_tail"].endswith("END")
 
 
-def test_command_runs_in_a_throwaway_scratch_with_the_flowgate_environment(client, tmp_path, store, monkeypatch):
+def test_command_runs_in_a_throwaway_scratch_with_the_flowgate_environment(client, tmp_path, store, storage_root,
+                                                                        monkeypatch, no_default_temp):
     monkeypatch.setenv("FLOWGATE_TOKEN", "server-secret")
     command = script(tmp_path, (
         "import json, os\n"
         "print(json.dumps({'cwd': os.getcwd(), 'scratch': os.environ.get('FLOWGATE_SCRATCH'),\n"
         "                  'token': os.environ.get('FLOWGATE_TOKEN'), 'os': os.environ.get('FLOWGATE_OS'),\n"
-        "                  'shell': os.environ.get('FLOWGATE_SHELL'), 'api': os.environ.get('FLOWGATE_API_BASE')}))\n"))
+        "                  'shell': os.environ.get('FLOWGATE_SHELL'), 'api': os.environ.get('FLOWGATE_API_BASE'),\n"
+        "                  'ceiling': os.environ.get('GIT_CEILING_DIRECTORIES')}))\n"))
 
     body = probe(client, kind="custom", cli_command=command, api_base_url=" https://flowgate.example.test/api ")
 
     seen = json.loads(body["stdout_tail"])
     assert Path(seen["cwd"]).resolve() == Path(seen["scratch"]).resolve()
-    assert Path(seen["scratch"]).name.startswith("flowgate_probe_") and not Path(seen["scratch"]).exists()
+    scratch = Path(seen["scratch"])
+    assert scratch.name.startswith("probe-") and not scratch.exists()
+    assert scratch.parent.parent == storage_root / "tmp" / "run" and Path(seen["ceiling"]) == scratch.parent.parent
     assert seen["token"] != "server-secret"
     assert (seen["os"], seen["shell"]) == (body["os"], body["shell"])
     assert seen["api"] == "https://flowgate.example.test/api"
+
+
+def test_a_probe_folder_that_cannot_be_made_is_a_failed_command(client, tmp_path, store, storage_root, no_default_temp):
+    (storage_root / "tmp").write_text("a file in the way")
+    marker = tmp_path / "started.txt"
+
+    body = probe(client, kind="custom", cli_command=script(tmp_path, f"open(r'{marker}', 'w')\n"))
+
+    assert (body["status"], body["reason"], body["launched"]) == ("command_failed", "command_failed", False)
+    assert body["stderr_tail"] and not marker.exists()
 
 
 @pytest.mark.parametrize("extra", ["", " --skip-git-repo-check"])

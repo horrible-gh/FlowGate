@@ -86,15 +86,16 @@ def refuse():
 # (CH): internal housekeeping locations under the global storage root S0.
 # The delete journal G (S0/.flowgate-gc, storage/filesystem.py) and the token / AI-run scratch roots
 # (S0/work/<project>/tok_*, S0/scratch/<project>/aiv*_*) hold lock files, journal records and scratch
-# trees, never a document. Yet every file operation of a scratch delete (lock open/unlink, journal
+# trees, never a document. The server's own temp folders (S0/tmp/run, storage/temp_root.py) hold
+# none either. Yet every file operation of a scratch delete (lock open/unlink, journal
 # write/remove, the tree delete: 5-6 per folder) walked every document row twice, the second time under
 # the database-wide path mutex (~6 s a walk on the 9k-row stg store). A 6,593-folder backlog then took
 # days, kept 1-2.6 cores busy after every restart and made chat starts wait on the same mutex.
 # Such a target now skips the walk, but only while no document row can point into those roots.
-INTERNAL_DIRS = ('.flowgate-gc', 'work', 'scratch')
+INTERNAL_DIRS = ('.flowgate-gc', 'work', 'scratch', 'tmp/run')
 # A row whose stored path mentions none of these cannot resolve into an internal root by its string
 # ('..' climbs, '~' is an 8.3 short name); a row that does is resolved in full before it is cleared.
-_INTERNAL_HINTS = ('.flowgate-gc', 'work', 'scratch', '..', '~')
+_INTERNAL_HINTS = ('.flowgate-gc', 'work', 'scratch', 'tmp', '..', '~')
 _log = logging.getLogger(__name__)
 _internal_warned = False
 
