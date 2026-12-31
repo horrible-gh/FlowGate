@@ -264,10 +264,6 @@ export default {
     empty: 'ダウンロードできるファイルがありません。',
     load_failed: 'ファイル一覧を読み込めませんでした。',
     download_failed: 'ダウンロードできませんでした。',
-    run_note: {
-      windows: '警告時は「詳細情報」→「実行」',
-      darwin: 'chmod +x 後に「このまま開く」',
-    },
   },
   agent_screen: {
     system_list_title: '登録済みシステム Agent',

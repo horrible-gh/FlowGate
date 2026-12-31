@@ -84,19 +84,17 @@ describe('agent program preselection', () => {
 })
 
 describe('the download dialog', () => {
-  it('tells how to run an unsigned program on Windows and macOS only', async () => {
+  it('shows no note under the platform list, whichever platform is picked', async () => {
     const programs = ['windows-amd64', 'darwin-arm64', 'linux-amd64'].map((target) => ({ target, filename: 'flowgate-agent', size: 1 }))
     apiFake.on('GET /api/v1/me/agent-programs', apiFake.ok({ programs }))
     await mountApp(AgentDownloadDialog, { route: '/' })
     await settle(5)
-    const noteFor = async (target: string) => {
-      await enter('select[data-testid="agent-download-target"]', target, 'change')
-      return at('[data-testid="agent-download-run-note"]')?.textContent ?? null
-    }
 
-    expect(await noteFor('windows-amd64')).toContain('추가 정보')
-    expect(await noteFor('darwin-arm64')).toContain('chmod +x')
-    expect(await noteFor('linux-amd64')).toBeNull()
+    for (const { target } of programs) {
+      await enter('select[data-testid="agent-download-target"]', target, 'change')
+      expect(at<HTMLSelectElement>('select[data-testid="agent-download-target"]').value).toBe(target)
+      expect(at('[data-testid="agent-download"] p')).toBeNull()
+    }
   })
 })
 

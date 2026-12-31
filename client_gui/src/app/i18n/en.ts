@@ -264,10 +264,6 @@ export default {
     empty: 'No files are available to download.',
     load_failed: 'Could not load the file list.',
     download_failed: 'Could not download the file.',
-    run_note: {
-      windows: 'If warned: “More info” → “Run anyway”',
-      darwin: 'chmod +x, then “Open Anyway”',
-    },
   },
   agent_screen: {
     system_list_title: 'Registered system Agents',
