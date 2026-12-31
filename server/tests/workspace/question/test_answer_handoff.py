@@ -70,8 +70,12 @@ def test_ai_mention_refuses_an_outsider_and_an_anonymous_caller(api_client, docu
     assert api_client(seed.users.create_user()).post(path).status_code == 403
 
 
-def test_ai_mention_for_an_item_of_no_such_document_is_not_found(client, flow, item_id):
-    assert client.post(f"/api/v1/q/{flow['group_id']}.0099-T/items/{item_id}/answers/ai-mention").status_code == 404
+def test_ai_mention_for_an_item_of_no_such_document_is_not_found(client, flow, document, item_id):
+    missing_doc_id = f"{flow['group_id']}.{document['seq'] + 1:04d}-T"
+
+    response = client.post(f"/api/v1/q/{missing_doc_id}/items/{item_id}/answers/ai-mention")
+
+    assert response.status_code == 404
 
 
 def test_ai_mention_for_an_item_of_another_document_is_not_found(client, flow, admin_user, item_id):
