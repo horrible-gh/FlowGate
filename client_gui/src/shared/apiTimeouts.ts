@@ -19,6 +19,8 @@ const LONG_RUNNING_PATHS = [
   /\/git\//,
   /\/files\/upload/,
   /\/files\/download/,
+  // An Agent program is a file of several MB.
+  /\/agent-programs\//,
   /\/search\//,
   // (root cause): the base file-tree and group-tree GETs do a
   // synchronous recursive directory walk of the storage root. On remote/UNC storage
