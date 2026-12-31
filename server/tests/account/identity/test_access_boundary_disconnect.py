@@ -13,8 +13,11 @@ from fastapi import FastAPI
 
 from config import settings
 from flowgate.account.identity.auth.access_boundary import AccessBoundaryMiddleware
+from flowgate.infra.observability import ClientDisconnectMiddleware
+from testkit import seed
 
 LOGGER = "flowgate.account.identity.auth.access_boundary"
+OUTER_LOGGER = "flowgate.infra.observability"
 CONTEXT = settings.CONTEXT.rstrip("/")
 DECIDE = "/api/v1/workflow/decide"
 FRAGMENT = b'{"doc_id": "private-fragment'
@@ -22,7 +25,7 @@ PART = {"type": "http.request", "body": FRAGMENT, "more_body": True}
 WHOLE = {"type": "http.request", "body": json.dumps({"note": "complete"}).encode(), "more_body": False}
 
 
-def send(app, token, method, path, messages, query=""):
+def send(app, token, method, path, messages, query="", content_type="application/json"):
     """Hand ``messages`` and then only ``http.disconnect`` to ``app``; answers the messages the application sent."""
     incoming, answered = iter(messages), []
 
@@ -32,7 +35,8 @@ def send(app, token, method, path, messages, query=""):
     async def answer(message):
         answered.append(message)
 
-    headers = [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"x-request-id", b"disconnect-1"),
+    headers = [(b"host", b"testserver"), (b"content-type", content_type.encode()),
+               (b"x-request-id", b"disconnect-1"),
                (b"authorization", f"Bearer {token}".encode())]
     scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
              "method": method, "scheme": "http", "path": CONTEXT + path, "raw_path": (CONTEXT + path).encode(),
@@ -79,3 +83,44 @@ def test_the_route_runs_only_for_a_request_whose_body_was_read(client, messages,
     send(small, client.token, "POST", DECIDE, messages)
 
     assert calls == reached
+
+
+@pytest.mark.parametrize("path,content_type", [
+    ("/auth/login", "application/json"),
+    ("/api/v1/projects/{project_id}/files/upload", "multipart/form-data; boundary=cut"),
+], ids=["public-route", "upload"])
+def test_a_body_the_access_boundary_does_not_read_is_cut_off_quietly_too(
+        app, client, project, caplog, path, content_type):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.DEBUG, logger=OUTER_LOGGER)
+    path = path.format(project_id=project["project_id"])
+
+    answered = send(app, client.token, "POST", path, [PART], content_type=content_type)
+
+    assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [400]
+    records = [record for record in caplog.records if record.name == OUTER_LOGGER]
+    assert [(record.levelno, record.exc_info, record.getMessage()) for record in records] == [
+        (logging.DEBUG, None, "client disconnected while the request body was read: "
+                              f"route=POST {CONTEXT + path!r} request_id=disconnect-1")]
+    assert [record for record in caplog.records if record.levelno >= logging.ERROR] == []
+    assert client.token not in caplog.text and FRAGMENT.decode() not in caplog.text
+
+
+def test_a_disposal_cut_off_in_its_body_does_not_dispose_of_the_flow(app, client, project):
+    from flowgate.workspace.project.repository import group_events
+
+    flow = seed.flows.create_flow(project)
+
+    answered = send(app, client.token, "POST", f"/api/v1/groups/{flow['group_id']}/dispose", [PART],
+                    content_type="text/plain")
+
+    assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [400]
+    assert group_events.get_group_events(flow["group_id"]) == []
+
+
+def test_another_exception_still_leaves_the_disconnect_middleware():
+    async def failing(scope, receive, answer):
+        raise RuntimeError("broken route")
+
+    with pytest.raises(RuntimeError, match="broken route"):
+        send(ClientDisconnectMiddleware(failing), "none", "POST", DECIDE, [WHOLE])
