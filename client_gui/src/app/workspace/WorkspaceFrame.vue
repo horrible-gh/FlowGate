@@ -42,6 +42,7 @@
           @tab="onTab"
           @close-tab="onCloseTab"
           @view-mobile="emit('view-mobile')"
+          @help="help.open('home')"
         />
       </div>
       <AboutDialog :open="aboutOpen" @close="aboutOpen = false" @failed="help.tellFailed('version_failed')" />
@@ -121,7 +122,7 @@ async function onPin(key: string): Promise<void> {
   if (await toDesigner()) designerTaskbarPort.pin?.(key)
 }
 
-// The Designer's Help menu: two pages of the help site, and the version window.
+// The Designer's Help menu (two pages of the help site, and the version window) and the help line of the taskbar menu.
 const help = useHelpOpener()
 const helpToasts = help.toasts
 const aboutOpen = ref(false)

@@ -1,4 +1,5 @@
-// The Designer's Help menu, as the real App handles it: two pages of the help site in a new tab, and the version window.
+// The Designer's Help menu and the help line of the taskbar menu, as the real App handles them: pages of the help site in a
+// new tab, and the version window.
 import type { VueWrapper } from '@vue/test-utils'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { windowOpenCapture } from '@testkit/browser/windowOpenCapture'
@@ -41,6 +42,16 @@ describe('the Help menu of the Designer', () => {
     await choose(wrapper, 'help.guide')
     await waitUntil(() => opened.windows[1]?.location.href === 'https://example.com/help/en/tutorial/')
     expect(opened.calls).toHaveLength(2)
+  })
+
+  it('opens the home page of the help in a new tab from the taskbar menu', async () => {
+    apiFake.on('GET /api/v1/system/help', apiFake.ok({ base_url: 'https://example.com/help/' }))
+    const wrapper = await openDesigner()
+    const opened = windowOpenCapture()
+    await wrapper.get('[data-test="designer-taskbar"] .menu-trigger').trigger('click')
+    await wrapper.get('[data-test="designer-taskbar"] [data-card="help"]').trigger('click')
+    await waitUntil(() => opened.windows[0]?.location.href === 'https://example.com/help/ko/')
+    expect(opened.calls).toHaveLength(1)
   })
 
   it('closes the empty tab and says so when the address cannot be read', async () => {

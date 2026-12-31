@@ -10,12 +10,12 @@ Where the branch stood is read at once; when it cannot be, the job reads it late
 A card's job holds the Group's Git lock, so the branch does not move while it judges and writes. What it asks for is in
 its payload and never judged again; only whether the card is still to be made is: a card made before a crash is found by
 its key, commits a card has already are left out, and commits the branch no longer has make no card. Unfinished jobs of
-the Flow whose commits come before this one's are made first, so the cards stand in branch order. A card that goes
-behind a card someone's AI works on now waits for that card to end, without using up its tries.
+the Flow whose commits come before this one's are made first, so the cards stand in branch order. While someone's AI
+works on a card of the first line the job waits for that card to end, without using up its tries.
 
 A failure never ends a job. It is tried again, then parked for recovery, and the next chat end, pull or command opens it
 again (``process``). ``process`` also runs a new job right where it was asked for. While a job is left no next card of
-the Flow opens (``pending.holds``), so every change of a job lets the Flow's run be judged again.
+the Flow opens (``pending.held``), so every change of a job lets the Flow's run be judged again.
 """
 from __future__ import annotations
 

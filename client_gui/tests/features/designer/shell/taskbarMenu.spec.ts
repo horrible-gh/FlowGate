@@ -36,20 +36,28 @@ const item = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-card="${ke
 const focused = () => document.activeElement?.getAttribute('data-card')
 
 describe('the taskbar menu', () => {
-  it.each(TASKBAR_STYLES)('%s: lists the same ten items in two groups', async (style) => {
+  it.each(TASKBAR_STYLES)('%s: lists the same ten items in two groups, then the help line', async (style) => {
     const wrapper = await openMenu(style)
     if (style === 'classic') {
-      expect(wrapper.findAll('.classic-group b').map((line) => line.text())).toEqual(['화면', '창'])
+      expect(wrapper.findAll('.classic-group b').map((line) => line.text())).toEqual(['화면', '창', '도움말'])
       for (const [group, keys] of [['screens', SCREEN_KEYS], ['windows', WINDOW_KEYS]] as const) {
         await wrapper.get(`.classic-group[data-group="${group}"]`).trigger('click')
         await settle(2)
-        expect(keysIn(wrapper)).toEqual(keys)
+        // The open sub-menu is drawn after the first-level lines, one of which is the help line.
+        expect(keysIn(wrapper)).toEqual(['help', ...keys])
       }
       return
     }
     expect(wrapper.findAll('[role="menu"] [role="group"]').map((group) => group.attributes('aria-label'))).toEqual(['화면', '창'])
-    expect(keysIn(wrapper)).toEqual([...SCREEN_KEYS, ...WINDOW_KEYS])
-    expect(wrapper.findAll('[data-card]').slice(4).map((row) => row.text())).toEqual(['tab settings', '테마', '내 AI', '에이전트', '내 카드 관리', '환경설정'])
+    expect(keysIn(wrapper)).toEqual([...SCREEN_KEYS, ...WINDOW_KEYS, 'help'])
+    expect(wrapper.findAll('[data-card]').slice(4).map((row) => row.text())).toEqual(['tab settings', '테마', '내 AI', '에이전트', '내 카드 관리', '환경설정', '도움말'])
+  })
+
+  it.each(TASKBAR_STYLES)('%s: asks for the help site and closes the menu', async (style) => {
+    const wrapper = await openMenu(style)
+    await item(wrapper, 'help').trigger('click')
+    expect(wrapper.emitted('help')).toHaveLength(1)
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false)
   })
 
   it('asks for the tab of a screen and marks the open tabs', async () => {
@@ -107,11 +115,11 @@ describe('the taskbar menu', () => {
     await press('ArrowDown')
     expect(focused()).toBe('project')
     await press('End')
-    expect(focused()).toBe('preferences')
+    expect(focused()).toBe('help')
     await press('ArrowDown')
     expect(focused()).toBe('designer')
     await press('ArrowUp')
-    expect(focused()).toBe('preferences')
+    expect(focused()).toBe('help')
     await press('Home')
     expect(focused()).toBe('designer')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
