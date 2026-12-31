@@ -184,7 +184,7 @@ def test_transcription_without_a_flow_keeps_the_audio_in_the_temp_folders_of_the
     owner = temp_root.run_root()
     assert response.status_code == 200 and made_run_folders == []
     decoded = Path(voice.commands[0][-1])
-    assert decoded.parent.parent == owner and owner.parent == storage_root / "tmp" / "run"
+    assert decoded.parent.parent == owner and owner.parent == storage_root / "runtime" / "server"
     assert decoded.parent.name.startswith("voice-") and list(owner.iterdir()) == []
 
 
@@ -238,7 +238,7 @@ def test_the_sherpa_diagnostics_file_never_uses_the_default_temp_folder(store, s
     service.mkdir()
     (service / library_name("sherpa-onnx")).write_bytes(b"not a library")
     if blocked:
-        (storage_root / "tmp").write_text("a file in the way")
+        (storage_root / "runtime").write_text("a file in the way")
     runtime = SherpaRuntime()
 
     with pytest.raises(VoiceError) as caught:

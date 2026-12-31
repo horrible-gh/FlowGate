@@ -61,7 +61,7 @@ def test_a_temporary_folder_is_under_the_storage_and_goes_with_its_block(storage
     with temp_root.temporary("merge") as folder:
         (folder / "ours").write_text("x")
         owner = folder.parent
-        assert owner.parent == storage_root / "tmp" / "run" and owner.name.startswith("own_")
+        assert owner.parent == storage_root / "runtime" / "server" and owner.name.startswith("own_")
         assert folder.name.startswith("merge-") and lock_of(owner).is_file()
         assert write_gate.internal_only(trees=[folder])  # removing it reads no document rows one by one
 
@@ -82,7 +82,7 @@ def test_the_upload_folder_is_one_per_process_and_goes_at_a_normal_stop(storage_
 
 
 def test_a_folder_that_cannot_be_made_fails_and_no_other_place_is_used(storage_root, no_default_temp):
-    (storage_root / "tmp").write_text("a file in the way")
+    (storage_root / "runtime").write_text("a file in the way")
 
     with pytest.raises(OSError):
         with temp_root.temporary("merge"):

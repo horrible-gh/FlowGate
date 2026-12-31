@@ -89,7 +89,7 @@ def test_a_large_multipart_for_a_route_without_a_file_stays_in_the_storage(clien
     assert answered.status_code == 200, answered.text
     assert refused.status_code == 422 and "NUL" in refused.text
     [folder] = set(upload_spools.folders)
-    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "tmp" / "run"
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
     assert len(upload_spools.spools) == 2 and all(spool.closed for spool in upload_spools.spools)
     assert list(folder.iterdir()) == []
 

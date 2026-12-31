@@ -36,7 +36,7 @@ def test_a_large_file_by_form_keeps_its_temp_file_in_the_storage(storage_root, c
     assert response.status_code == 201, response.text
     assert response.json()["data"]["size"] == len(data)
     [folder] = upload_spools.folders
-    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "tmp" / "run"
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
     assert upload_spools.spools[0].closed and list(folder.iterdir()) == []
 
 

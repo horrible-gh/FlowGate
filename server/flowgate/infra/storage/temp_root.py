@@ -1,7 +1,7 @@
-"""Temp folders of the server that belong to no Flow: ``{storage}/tmp/run/<owner>/<kind>-<run>/``.
+"""Temp folders of the server that belong to no Flow: ``{storage}/runtime/server/<owner>/<kind>-<run>/``.
 
 ``{storage}`` is ``get_storage_root()`` without a project, also for a project that has a storage root of its own.
-Each server process names itself ``<owner>`` and holds an OS file lock on ``run/<owner>.lock`` for as long as it
+Each server process names itself ``<owner>`` and holds an OS file lock on ``server/<owner>.lock`` for as long as it
 lives, so ``remove_left`` can tell what a stopped process left from what a living one uses: the folder of an owner
 is deleted only when its lock can be taken, and everything else is kept. The storage is used by one server computer.
 A folder that cannot be made fails; no other place is used instead.
@@ -28,8 +28,8 @@ from flowgate.infra.storage import paths as storage_paths
 
 _log = logging.getLogger(__name__)
 
-KINDS = ("card", "chat", "changes", "commit", "diag", "gitprobe", "merge", "probe", "stopped", "tr2", "upload",
-         "voice", "zip")
+KINDS = ("card", "chat", "changes", "commit", "diag", "gitprobe", "manual", "merge", "probe", "stopped", "tr2",
+         "upload", "voice", "zip")
 RUN_ID = re.compile(r"[A-Za-z0-9_]+")
 _OWNER = re.compile(r"own_[0-9a-f]{32}")
 _LOCK_SUFFIX = ".lock"
@@ -71,8 +71,8 @@ def remove(folder: Path) -> bool:
 
 
 def run_dir() -> Path:
-    """``{storage}/tmp/run``; nothing is made."""
-    return Path(os.path.abspath(str(storage_paths.get_storage_root()))) / "tmp" / "run"
+    """``{storage}/runtime/server``; nothing is made."""
+    return Path(os.path.abspath(str(storage_paths.get_storage_root()))) / "runtime" / "server"
 
 
 def run_root() -> Path:

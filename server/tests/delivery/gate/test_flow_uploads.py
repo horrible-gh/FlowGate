@@ -269,7 +269,7 @@ def test_a_large_scenario_evidence_is_kept_in_the_work_folder_of_the_flow(
 
 def assert_kept_in_the_storage(kept, storage_root):
     [folder] = set(kept.folders)
-    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "tmp" / "run"
+    assert folder.name.startswith("upload-") and folder.parent.parent == storage_root / "runtime" / "server"
     assert all(spool.closed for spool in kept.spools) and list(folder.iterdir()) == []
 
 
@@ -346,7 +346,7 @@ def test_an_upload_the_lookup_knows_no_flow_for_is_kept_in_the_storage(app, stor
 @pytest.mark.parametrize("method, path", [("POST", "/api/v1/voice/test"), ("GET", "/api/v1/projects")])
 def test_an_upload_without_a_temp_folder_fails_and_no_other_place_is_used(client, storage_root, no_default_temp,
                                                                           upload_spools, method, path):
-    (storage_root / "tmp").write_text("a file in the way")
+    (storage_root / "runtime").write_text("a file in the way")
 
     response = client.request(method, path, files={"file": ("a.bin", LARGE)})
 

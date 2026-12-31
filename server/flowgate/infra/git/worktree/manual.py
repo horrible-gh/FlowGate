@@ -12,13 +12,14 @@ import tempfile
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 from flowgate.infra.db import operation_job
 from flowgate.delivery.report.tr2 import service as tr2_service
 from flowgate.delivery.gate.merge import review as gs
 from flowgate.ai.source import path_exclusion_rules
 from flowgate.delivery.report.tr2 import file_policy as tr2
-from flowgate.infra.storage.paths import get_storage_root
+from flowgate.infra.storage import temp_root
 from flowgate.delivery.gate.publish import approval_intent
 from flowgate.delivery.gate.merge.finalize import service as finalize
 from flowgate.infra.git.locks import mutex as lock, manager as lock_manager
@@ -314,16 +315,25 @@ def mutation_context(group_id: str):
         lock_manager.release(ctx, outcome.lock_key)
 
 
+@contextmanager
+def _pathspec_folder() -> Iterator[Path]:
+    """A folder outside every source tree for one pathspec file (tests supply their run scratch)."""
+    given = os.environ.get("FLOWGATE_TEST_SCRATCH")
+    if not given:
+        with temp_root.temporary("manual") as folder:
+            yield folder
+        return
+    Path(given).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="paths-", dir=given) as folder:
+        yield Path(folder)
+
+
 def _git_paths(root: Path, command: list[str], paths: list[str]) -> None:
     if not paths:
         return
     # One Git transaction, with no argv length limit and no pathspec expansion.
-    # Runtime scratch is outside every source tree (tests supply their run scratch).
-    scratch = Path(os.environ["FLOWGATE_TEST_SCRATCH"]) if os.environ.get("FLOWGATE_TEST_SCRATCH") else (
-        get_storage_root(create=True) / "scratch" / "_manual_git")
-    scratch.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="paths-", dir=scratch) as temporary:
-        pathspec = Path(temporary) / "paths"
+    with _pathspec_folder() as folder:
+        pathspec = folder / "paths"
         pathspec.write_bytes(b"\0".join(p.encode("utf-8") for p in paths) + b"\0")
         _git(root, ["--literal-pathspecs", *command, "--pathspec-from-file=" + str(pathspec),
                     "--pathspec-file-nul"])

@@ -14,7 +14,7 @@ from flowgate.delivery.verify.runs.run_state import (
     OUTPUT_TAIL_CHARS, RUN_TIMEOUT_SEC, SETUP_STEP_TIMEOUT_SEC, TEARDOWN_STEP_TIMEOUT_SEC, UnresolvedVariableError,
     WAIT_POLL_SEC, WAIT_TIMEOUT_SEC, _add_service_proc, _clear_current_control, _get_run_lock, _remove_service_proc,
     _safe_decode, _set_current_control, db_test_runs, document_write_ports, logger, no_mask, output_mask,
-    process_runner, resolve_for_run, storage_paths, test_command_service,
+    process_runner, resolve_for_run, storage_fs, storage_paths, test_command_service,
 )
 from flowgate.delivery.verify.runs.ts_parser import (
     _evaluate_case_assertion,
@@ -514,11 +514,18 @@ def _scratch_dir(doc: dict, run_id: str) -> Path:
 
 
 def _flowless_scratch_dir(doc: dict, run_id: str) -> Path:
-    return (
-        storage_paths.get_storage_root(doc.get("project_id"), create=True)
-        / "test_runs"
-        / run_id
-    )
+    return storage_paths.get_storage_root(doc.get("project_id"), create=True) / "runtime" / "test" / run_id
+
+
+def _earlier_flowless_scratch_dir(doc: dict, run_id: str) -> Path:
+    """Where earlier runs without a Flow were; no new run is made there."""
+    return storage_paths.get_storage_root(doc.get("project_id"), create=True) / "test_runs" / run_id
+
+
+def _remove_empty_earlier_test_runs(project_ids) -> None:
+    """``rmdir`` the emptied ``test_runs`` folder of the global storage root and of each project's."""
+    for project_id in (None, *project_ids):
+        storage_fs.remove_if_empty(storage_paths.get_storage_root(project_id) / "test_runs")
 
 
 def _execution_env(port: int, scratch: Path) -> dict[str, str]:

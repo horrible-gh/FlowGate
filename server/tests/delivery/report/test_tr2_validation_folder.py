@@ -26,7 +26,7 @@ def test_a_validation_command_used_its_own_temp_folder_and_left_nothing(  # noqa
 
     answer = approval_service._run_validation(worktree_root, [command], attempt, edit_tr2)
 
-    root = delivery_gate.work_folder(flow) / "tmp"
+    root = delivery_gate.work_folder(flow) / "runtime"
     assert (answer["status"], answer["commands"][0]["exit_code"]) == (status, exit_code), answer
     assert delivery_gate.reported_temp_dirs(worktree_root) == {str(root / f"tr2-{attempt}")}
     assert list(root.iterdir()) == []
@@ -40,7 +40,7 @@ def test_a_cancelled_validation_command_leaves_nothing(flow, edit_tr2, worktree_
         approval_service._run_validation(worktree_root, commands, attempt, edit_tr2)))
     worker.start()
     wait.until((worktree_root / interaction_chat.STARTED_FLAG).exists, timeout=30, message="the command did not start")
-    root = delivery_gate.work_folder(flow) / "tmp"
+    root = delivery_gate.work_folder(flow) / "runtime"
     assert [folder.name for folder in root.iterdir()] == [f"tr2-{attempt}"]
     (request,) = command_runs.by_source(f"tr2:{attempt}")
 

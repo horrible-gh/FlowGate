@@ -122,7 +122,7 @@ def test_connection_test_reaches_the_repository(client, project, remote, storage
 
 def test_connection_test_without_a_temp_folder_is_a_failed_connection(client, project, remote, storage_root,
                                                                       no_default_temp):
-    (storage_root / "tmp").write_text("a file in the way")
+    (storage_root / "runtime").write_text("a file in the way")
 
     response = client.post(f"/api/v1/projects/{project['project_id']}/git/test-connection",
                            json={"repo_url": delivery_gate.repo_url(remote), "base_branch": "main"})

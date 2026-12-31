@@ -103,19 +103,23 @@ def test_a_document_without_a_flow_keeps_the_storage_folder_with_a_temp_folder_i
     scratch = runs._scratch_dir({"project_id": project["project_id"], "group_id": None}, "trun_20260101_000001")
     env = runs._execution_env(1234, scratch)
 
-    assert scratch == paths.get_storage_root(project["project_id"]) / "test_runs" / "trun_20260101_000001"
+    root = paths.get_storage_root(project["project_id"])
+    assert scratch == root / "runtime" / "test" / "trun_20260101_000001" and not (root / "test_runs").exists()
     assert {env[name] for name in ("TMPDIR", "TMP", "TEMP")} == {str(scratch / "tmp")} and (scratch / "tmp").is_dir()
 
 
 def test_start_still_removes_the_old_folder_of_an_interrupted_run(client, project, auto_ts):
     client.post(f"/api/v1/documents/{auto_ts['doc_id']}/test-spec/runs")
     run = ts_runs.pick_next_running()
-    old = paths.get_storage_root(project["project_id"]) / "test_runs" / run["run_id"]
+    root = paths.get_storage_root(project["project_id"])
+    old, new = root / "test_runs" / run["run_id"], root / "runtime" / "test" / run["run_id"]
     (old / "source").mkdir(parents=True)
+    (new / "source").mkdir(parents=True)
 
     try:
         runs.startup()
     finally:
         runs.get_worker().stop()
 
+    assert not new.exists() and not (root / "test_runs").exists()
     assert not old.exists() and ts_runs.get_run(run["run_id"])["status"] != "running"

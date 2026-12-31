@@ -126,14 +126,14 @@ def test_command_runs_in_a_throwaway_scratch_with_the_flowgate_environment(clien
     assert Path(seen["cwd"]).resolve() == Path(seen["scratch"]).resolve()
     scratch = Path(seen["scratch"])
     assert scratch.name.startswith("probe-") and not scratch.exists()
-    assert scratch.parent.parent == storage_root / "tmp" / "run" and Path(seen["ceiling"]) == scratch.parent.parent
+    assert scratch.parent.parent == storage_root / "runtime" / "server" and Path(seen["ceiling"]) == scratch.parent.parent
     assert seen["token"] != "server-secret"
     assert (seen["os"], seen["shell"]) == (body["os"], body["shell"])
     assert seen["api"] == "https://flowgate.example.test/api"
 
 
 def test_a_probe_folder_that_cannot_be_made_is_a_failed_command(client, tmp_path, store, storage_root, no_default_temp):
-    (storage_root / "tmp").write_text("a file in the way")
+    (storage_root / "runtime").write_text("a file in the way")
     marker = tmp_path / "started.txt"
 
     body = probe(client, kind="custom", cli_command=script(tmp_path, f"open(r'{marker}', 'w')\n"))
