@@ -70,8 +70,7 @@ def _attempt_branch_names(project_id: str) -> set[str]:
     valid owner markers cover a Git preparation not yet journaled. No cleanup here.
     """
     from flowgate.flow.graph.store import run_store
-    from flowgate.delivery.gate.merge import review as _gs
-    from flowgate.infra.storage.paths import project_dir_name
+    from flowgate.infra.storage import attempt_dirs
     from flowgate.delivery.gate.merge.finalize import target as merge_target
     names = set()
     store = run_store.get_store()
@@ -80,20 +79,16 @@ def _attempt_branch_names(project_id: str) -> set[str]:
                 "SELECT a.attempt_id FROM graph_node_attempts a JOIN graph_runs r ON r.run_id = a.run_id "
                 "JOIN groups g ON g.group_id = r.group_id WHERE g.project_id = ?", [project_id]):
             names.add(merge_target.GRAPH_ATTEMPT_BRANCH_PREFIX + merge_target.workspace_key(row["attempt_id"]))
-    directory = _gs.get_storage_root() / "graph_attempts" / project_dir_name(project_id)
-    if directory.is_dir():
-        for child in directory.iterdir():
-            if not child.is_dir():
-                continue
-            marker = merge_target.read_owner_marker(child) or {}
-            attempt_id = marker.get("attempt_id")
-            if (marker.get("owner") != "graph_node_attempt" or marker.get("project_id") != project_id
-                    or not isinstance(attempt_id, str) or not attempt_id):
-                continue
-            key = merge_target.workspace_key(attempt_id)
-            expected = merge_target.GRAPH_ATTEMPT_BRANCH_PREFIX + key
-            if child.name == key and marker.get("branch") == expected:
-                names.add(expected)
+    for child in attempt_dirs.project_directories(project_id):
+        marker = merge_target.read_owner_marker(child) or {}
+        attempt_id = marker.get("attempt_id")
+        if (marker.get("owner") != "graph_node_attempt" or marker.get("project_id") != project_id
+                or not isinstance(attempt_id, str) or not attempt_id):
+            continue
+        key = merge_target.workspace_key(attempt_id)
+        expected = merge_target.GRAPH_ATTEMPT_BRANCH_PREFIX + key
+        if child.name == key and marker.get("branch") == expected:
+            names.add(expected)
     return names
 
 
