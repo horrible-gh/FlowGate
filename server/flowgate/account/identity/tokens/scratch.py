@@ -1,8 +1,8 @@
 """Ownership and retention for token-owned runtime/ai/token/<project>/tok_* directories.
 
 Directories of earlier tokens stay where they were made, work/<project>/tok_*, under the same rules.
-Only a manifest written by this module can authorize a recursive delete.  A
-legacy directory without a manifest is deliberately left for manual review.
+A manifest written by this module authorizes the ordinary delete.  A directory it cannot authorize (moved
+storage, no confirmable owner, no project) is judged by ``scratch_leftover``.
 """
 from __future__ import annotations
 
@@ -74,11 +74,15 @@ _sweeping: set[str] = set()
 _LAYOUTS = (("runtime", "ai", "token"), ("work",))
 
 
-def _chains(project_id: str) -> list[tuple[Path, ...]]:
-    """Per layout, every folder from the storage root down to the project's token root."""
+def _folder_name(project_id: str) -> str:
     project = db_projects.get_by_id(project_id)
     name = project["project_name"] if project else project_id
-    safe = re.sub(r"[^A-Za-z0-9_\-]", "_", name) or "_"
+    return re.sub(r"[^A-Za-z0-9_\-]", "_", name) or "_"
+
+
+def _chains(project_id: str) -> list[tuple[Path, ...]]:
+    """Per layout, every folder from the storage root down to the project's token root."""
+    safe = _folder_name(project_id)
     storage = storage_paths.get_storage_root()
     chains = []
     for layout in _LAYOUTS:
@@ -234,15 +238,15 @@ def _timestamp(value: object) -> datetime | None:
         return None
 
 
-def _referenced(project_id: str, token_id: str, scratch: Path) -> bool:
-    """Fail closed if either live AI surface cannot be checked."""
+def _referenced(project_id: str | None, token_id: str, scratch: Path) -> bool:
+    """Fail closed if either live AI surface cannot be checked. ``project_id`` None: the runs of every project."""
     if db_leases.get_by_token_id(token_id) is not None:
         return True
     from flowgate.ai.invoke import service as ai
     with ai._runs_lock:
         runs = list(ai._runs.values())
     for run in runs:
-        if run.get("status") == "finished" or run.get("project_id") != project_id:
+        if run.get("status") == "finished" or (project_id is not None and run.get("project_id") != project_id):
             continue
         stored = run.get("token_scratch_dir")
         if stored and _same_path(Path(stored).resolve(strict=False), scratch):
@@ -262,33 +266,33 @@ def _eligible(project_id: str, token_id: str, scratch: Path, now: datetime,
     return basis
 
 
+def _row_ended_at(row: dict, now: datetime) -> datetime | None:
+    """When the token stopped being usable, or None while it still is (or that cannot be told)."""
+    expires = _timestamp(row.get("expires_at"))
+    terminals = [_timestamp(row.get(key)) for key in ("consumed_at", "revoked_at")]
+    if expires is not None and expires <= now:
+        terminals.append(expires)
+    return min((stamp for stamp in terminals if stamp is not None), default=None)
+
+
 def _retention_basis(project_id: str, token_id: str, scratch: Path, manifest: dict,
                      now: datetime) -> dict | None:
     row = db_tokens.get_by_id(token_id)
     created = _timestamp(manifest["created_at"])
     if created is None or created > now:
         return None
-    if row is not None:
-        if row.get("project") != project_id or not row.get("scratch_dir"):
-            return None
-        stored = storage_paths.resolve_storage_dir(row["scratch_dir"], project_id)
-        if stored is None or not _same_path(stored, scratch):
-            return None
-        expires = _timestamp(row.get("expires_at"))
-        terminals = [_timestamp(row.get(key)) for key in ("consumed_at", "revoked_at")]
-        if expires is not None and expires <= now:
-            terminals.append(expires)
-        terminals = [stamp for stamp in terminals if stamp is not None]
-        if not terminals or any(stamp < created for stamp in terminals):
-            return None
-        terminal, basis = min(terminals), "row_terminal"
-    else:
-        # A complete, path-bound manifest is the only allowed proof for an
-        # orphan whose INSERT never committed (or whose row was purged earlier).
-        terminal, basis = created, "orphan_manifest_created_at"
+    # Without a row the owner cannot be confirmed: ``scratch_leftover`` counts from the folder's last change.
+    if row is None or row.get("project") != project_id or not row.get("scratch_dir"):
+        return None
+    stored = storage_paths.resolve_storage_dir(row["scratch_dir"], project_id)
+    if stored is None or not _same_path(stored, scratch):
+        return None
+    terminal = _row_ended_at(row, now)
+    if terminal is None or terminal < created:
+        return None
     if now - terminal < scratch_retention.effective_retention():
         return None
-    return {"basis": basis, "at": terminal.isoformat()}
+    return {"basis": "row_terminal", "at": terminal.isoformat()}
 
 
 def delete_owned(project_id: str, token_id: str, scratch: Path, *, rollback: bool = False,
@@ -458,6 +462,8 @@ def _resume_eligible(project_id: str, token_id: str, target: Path, record: dict)
 
 
 def sweep(project_id: str) -> int:
+    from flowgate.account.identity.tokens import scratch_leftover  # it builds on this module
+
     chains = _chains(project_id)
     # Pending records first: a partial delete may already have removed the
     # manifest the ordinary candidate check below depends on.
@@ -467,13 +473,25 @@ def sweep(project_id: str) -> int:
         if not root.is_dir() or any(_unsafe_link(part) for part in chain):
             continue
         try:
-            for child in root.iterdir():
-                if (_TOKEN_ID.fullmatch(child.name)
-                        and not storage_fs.journal_exists(JOURNAL_OWNER, project_id, child.name)
+            children = list(root.iterdir())
+        except OSError:
+            _log.warning("token scratch sweep failed for project %s", project_id, exc_info=True)
+            continue
+        # ``work/_*`` holds kept records: nothing there is deleted without its token manifest.
+        keep_rest = chain == chains[1] and root.name.startswith("_")
+        for child in children:
+            if not _TOKEN_ID.fullmatch(child.name):
+                continue
+            try:
+                # A delete record that could not be resumed must not keep its folder for good.
+                if (not storage_fs.journal_exists(JOURNAL_OWNER, project_id, child.name)
                         and delete_owned(project_id, child.name, child, chain=chain)):
                     deleted += 1
-        except Exception:
-            _log.warning("token scratch sweep failed for project %s", project_id, exc_info=True)
+                elif (not keep_rest and child.is_dir()
+                        and scratch_leftover.delete_leftover(project_id, root.name, child, chain)):
+                    deleted += 1
+            except Exception:
+                _log.warning("token scratch sweep failed for project %s", project_id, exc_info=True)
     _remove_empty_earlier_root(chains[1])
     return deleted
 
@@ -677,24 +695,34 @@ def carry_over(project_id: str, *, target_token_id: str, target_scratch: Path, l
 
 
 def startup_sweep() -> int:
-    """Sweep every known project once, under the same per-project claim as sweep_on_issue.
+    """Sweep every known project once, under the same per-project claim as sweep_on_issue, then the folders no
+    project's own sweep visits (``scratch_leftover.sweep_unlisted``). Also the periodic sweep of a running server.
 
     (CH): the boot sweep did not claim ``_sweeping``, so a token issued right
     after a restart started a second sweep of the same project and both walked the same backlog side by
-    side. A project an issue sweep already holds is left to that sweep.
+    side. A project an issue sweep already holds is left to that sweep. A failing project does not stop
+    the others.
     """
+    from flowgate.account.identity.tokens import scratch_leftover  # it builds on this module
+
     projects = db_projects.list_projects()
-    for project in projects:
-        project_id = project["project_id"]
+    project_ids = [project["project_id"] for project in projects]
+    unlisted = ""  # the claim of the folders of no listed project; no project id is empty
+    for claim in (*project_ids, unlisted):
         with _sweep_lock:
-            if project_id in _sweeping:
+            if claim in _sweeping:
                 continue
-            _sweeping.add(project_id)
+            _sweeping.add(claim)
         try:
-            sweep(project_id)
+            if claim == unlisted:
+                scratch_leftover.sweep_unlisted(project_ids)
+            else:
+                sweep(claim)
+        except Exception:
+            _log.warning("token scratch sweep failed for %s", claim or "unlisted folders", exc_info=True)
         finally:
             with _sweep_lock:
-                _sweeping.discard(project_id)
+                _sweeping.discard(claim)
     return len(projects)
 
 

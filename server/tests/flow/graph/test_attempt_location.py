@@ -132,19 +132,21 @@ def test_an_attempts_folder_that_links_elsewhere_is_refused(storage_root, world,
     assert refused.value.details["reason"] == "unsafe_path"
 
 
-@pytest.mark.parametrize("held", ["running", "pending", "dirty"])
+@pytest.mark.parametrize("held", ["running", "pending", "unsaveable"])
 def test_the_flow_clean_up_keeps_an_attempt_that_is_still_needed(storage_root, world, held):
     directory, root, _ref = world.prepare("att_x", "work" if held == "pending" else "ts",
                                           integration_status="pending" if held == "pending" else None)
     if held == "running":
         world.start_execution("att_x")
-    if held == "dirty":
-        (root / "left.txt").write_text("not committed\n", encoding="utf-8")
+    if held == "unsaveable":        # a repository inside the tree cannot be snapshotted
+        (root / "nested").mkdir()
+        git.run(["init", "-q"], root / "nested")
+        git.run(["commit", "-q", "--allow-empty", "-m", "inner"], root / "nested")
     assert workspace.cleanup_ended("att_x") is False
     name, (module, number) = project_name(world.graph), flow_of(world.graph)
     branch = f"fg/flow/{module}/{number}"
     folder = number_folder(storage_root, world.graph)
-    (folder / "work").mkdir()
+    (folder / "work").mkdir(exist_ok=True)      # a snapshot attempt has already made its run folder there
 
     assert folder not in flow_folders.leftovers(name, branch)
     removed = flow_folders.remove(name, branch, world.repo)

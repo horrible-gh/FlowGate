@@ -1,4 +1,4 @@
-"""Test-card workspace cleanup preserves dirty, unmerged and live work using a real repository and database."""
+"""Attempt workspace cleanup keeps what only the attempt holds and live work, using a real repository and database."""
 import json
 
 import pytest
@@ -29,24 +29,89 @@ def test_an_ended_test_card_attempt_done_with_no_merge_loses_its_worktree_and_re
     assert world.events == []
 
 
-def test_an_uncommitted_file_keeps_the_test_card_worktree(world):
+def preserved_refs(repo, attempt_id):
+    prefix = workspace.PRESERVED_REF_PREFIX + merge_target.workspace_key(attempt_id)
+    return git(["for-each-ref", "--format=%(refname)", prefix], repo).split()
+
+
+def nested_repository(root):
+    """A change a snapshot cannot hold."""
+    nested = root / "nested"
+    nested.mkdir()
+    git(["init", "-q"], nested)
+    git(["commit", "-q", "--allow-empty", "-m", "inner"], nested)
+
+
+def test_an_uncommitted_file_is_snapshotted_before_the_test_card_worktree_goes(world):
     directory, root, ref = world.prepare("att_ts", "ts")
     (root / "scenario.log").write_text("left by the test run\n", encoding="utf-8")
 
-    assert workspace.cleanup_ended("att_ts") is False
-    assert (root / "scenario.log").read_text(encoding="utf-8") == "left by the test run\n"
-    assert ref_exists(world.repo, ref)
-    assert world.preserved("att_ts") == ["dirty"]
+    assert workspace.cleanup_ended("att_ts") is True
+    assert not directory.exists() and not ref_exists(world.repo, ref)
+    (kept,) = preserved_refs(world.repo, "att_ts")
+    assert git(["show", kept + ":scenario.log"], world.repo) == "left by the test run"
+    assert world.events == []
 
 
-def test_a_commit_only_the_test_card_holds_keeps_its_worktree(world):
+def test_a_commit_only_the_test_card_holds_is_kept_before_its_worktree_goes(world):
     directory, root, ref = world.prepare("att_ts", "ts")
     (root / "app.txt").write_text("v2\n", encoding="utf-8")
     git(["commit", "-q", "-am", "made in the test card"], root)
+    made = git(["rev-parse", "HEAD"], root)
+
+    assert workspace.cleanup_ended("att_ts") is True
+    assert not root.exists() and not ref_exists(world.repo, ref)
+    (kept,) = preserved_refs(world.repo, "att_ts")
+    assert try_git(["merge-base", "--is-ancestor", made, kept], world.repo).returncode == 0
+
+
+def test_a_commit_left_on_the_ref_of_a_lost_tree_is_kept(world):
+    directory, root, ref = world.prepare("att_ts", "ts")
+    (root / "app.txt").write_text("v2\n", encoding="utf-8")
+    git(["commit", "-q", "-am", "made before the tree was lost"], root)
+    made = git(["rev-parse", "HEAD"], root)
+    git(["update-ref", ref, made], world.repo)
+    git(["worktree", "remove", "--force", str(root)], world.repo)
+
+    assert workspace.cleanup_ended("att_ts") is True
+    assert not directory.exists() and not ref_exists(world.repo, ref)
+    (kept,) = preserved_refs(world.repo, "att_ts")
+    assert try_git(["merge-base", "--is-ancestor", made, kept], world.repo).returncode == 0
+
+
+def test_an_invalidated_attempt_is_snapshotted_and_removed(world):
+    _directory, root, ref = world.prepare("att_old", "work", status="invalidated")
+    (root / "app.txt").write_text("changed\n", encoding="utf-8")
+
+    workspace.cleanup_finished()
+
+    assert not root.exists() and not ref_exists(world.repo, ref)
+    (kept,) = preserved_refs(world.repo, "att_old")
+    assert git(["show", kept + ":app.txt"], world.repo) == "changed"
+
+
+def test_a_change_that_cannot_be_snapshotted_keeps_the_worktree_with_one_record(world):
+    _directory, root, ref = world.prepare("att_ts", "ts")
+    nested_repository(root)
+
+    for _pass in range(3):
+        workspace.cleanup_finished()
+
+    assert (root / "nested").is_dir() and ref_exists(world.repo, ref)
+    assert world.preserved("att_ts") == ["unverifiable"]
+
+
+def test_a_removal_that_keeps_failing_adds_no_snapshot_and_no_record(world):
+    _directory, root, _ref = world.prepare("att_ts", "ts")
+    (root / "scenario.log").write_text("left\n", encoding="utf-8")
+    git(["worktree", "lock", str(root)], world.repo)
 
     assert workspace.cleanup_ended("att_ts") is False
-    assert root.exists() and ref_exists(world.repo, ref)
-    assert world.preserved("att_ts") == ["unpreserved_commits"]
+    first = preserved_refs(world.repo, "att_ts")
+    assert workspace.cleanup_ended("att_ts") is False
+
+    assert root.is_dir() and len(first) == 1 and preserved_refs(world.repo, "att_ts") == first
+    assert [entry["mode"] for entry in world.events] == ["cleanup_failed"]
 
 
 def test_a_live_execution_keeps_the_test_card_worktree(world):

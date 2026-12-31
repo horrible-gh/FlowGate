@@ -49,6 +49,13 @@ def get_active(project_id: str) -> Optional[dict]:
                    .where(_p.project_id == project_id, _p.expires_at <= _utc_now_iso()))
     return store._fetch_one(sa.select(tables.project_ai_leases).where(_p.project_id == project_id))
 
+def get_by_run_id(run_id: str) -> Optional[dict]:
+    """Read a lease by run identity without expiring or changing it during scratch GC."""
+    if _memory_mode():
+        with _lock:
+            return next((dict(row) for row in _memory.values() if row.get("run_id") == run_id), None)
+    return get_store()._fetch_one(sa.select(tables.project_ai_leases).where(_p.run_id == run_id))
+
 def acquire(project_id: str, owner_id: str) -> Optional[dict]:
     stamp, expires = now_iso(), _expiry(ACQUIRING_TTL_SEC)
     if _memory_mode():

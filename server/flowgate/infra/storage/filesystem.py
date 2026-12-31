@@ -180,6 +180,24 @@ def remove_if_empty(path) -> bool:
     return True
 
 
+def newest_mtime(path) -> float:
+    """The latest modification time of *path* and of everything in it; links are not followed.
+
+    A folder that cannot be listed or an entry that cannot be looked up raises ``OSError``: an age that cannot be
+    told in full must not be taken for an old one.
+    """
+    newest = os.lstat(path).st_mtime
+    folders = [os.fspath(path)]
+    while folders:
+        with os.scandir(folders.pop()) as entries:
+            for entry in entries:
+                st = os.lstat(entry.path)
+                newest = max(newest, st.st_mtime)
+                if stat.S_ISDIR(st.st_mode) and not _is_link_or_reparse(st):
+                    folders.append(entry.path)
+    return newest
+
+
 class TreeDeleteRefused(OSError):
     """The delete was refused before anything was removed; ``code`` says why."""
 

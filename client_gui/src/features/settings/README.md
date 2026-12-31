@@ -42,7 +42,7 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     long value whole on hover. `storage_root` handling is unchanged.
   - Work folder, Scratch retention and the attachment upload limit are auto-saving lines (`components/AutoSettingRow.vue`,
     v02test.0186 F186-8): no save button, a value is saved when the field is left or Enter is pressed (the Scratch
-    unit at once), ↺ shows while the value differs from its default (work folder: the default above, Scratch: 7 day,
+    unit at once), ↺ shows while the value differs from its default (work folder: the default above, Scratch: 1 day,
     upload limit: 20), and the Autosave indicator in the title reports the saves.
   - Scratch retention and the attachment upload limit from the rows of GET `/api/v1/system/settings`,
     saved separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`

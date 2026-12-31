@@ -90,14 +90,14 @@ describe('system general screen', () => {
       expect(w.find('[data-testid="root-error"]').exists()).toBe(true)
       expect(w.find('[data-testid="root-effective"]').exists()).toBe(false)
       expect(calls()).toEqual([ROOT_GET, SETTINGS_GET])
-      expect(input(SCRATCH).value).toBe('7')
+      expect(input(SCRATCH).value).toBe('1')
       server.failRoot = 0
       await click(w, '[data-testid="root-error"] button')
       expect(w.get('[data-testid="root-effective"]').text()).toBe('/env/flowgate')
       expect(writes()).toEqual([])
     })
 
-    it.each([403, 500])('a %s on the settings GET shows an error, never default 7 day / 3 lines', async (status) => {
+    it.each([403, 500])('a %s on the settings GET shows an error, never default 1 day / 3 lines', async (status) => {
       server.failSettingsGet = status
       const w = await open(GENERAL)
       expect(w.find('[data-testid="settings-error"]').exists()).toBe(true)
@@ -109,44 +109,67 @@ describe('system general screen', () => {
   })
 
   describe('scratch retention', () => {
-    it('one line, no save button: 7 day; no ↺ at the default', async () => {
+    it('one line, no save button: 1 day; no ↺ at the default', async () => {
       const w = await open(GENERAL)
       const card = w.get('[data-card="scratch"]')
       expect(card.findAll('[data-setting]').length).toBe(1)
       expect(card.find('button.pri, [data-testid="scratch-save"]').exists()).toBe(false)
-      expect(input(SCRATCH).value).toBe('7')
+      expect(input(SCRATCH).value).toBe('1')
       expect(select(SCRATCH_UNIT).value).toBe('day')
       expect(w.findAll(`${SCRATCH_UNIT} option`).map((o) => o.attributes('value'))).toEqual(['minute', 'hour', 'day'])
       expect(w.find(RESET).exists()).toBe(false)
       expect(writes()).toEqual([])
     })
 
-    it('7 day → 6 hour: each step is one PATCH with exactly the two keys as strings; updated and the re-read agree; re-entry shows 6 hour', async () => {
+    it('1 day → 6 hour: each step is one PATCH with exactly the two keys as strings; updated and the re-read agree; re-entry shows 6 hour', async () => {
       serveUsers()
       const w = await open(GENERAL)
       // choosing a unit saves the shown amount in it at once
       await w.get(SCRATCH_UNIT).setValue('hour')
       await settle(5)
-      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'hour' } }])
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '1', scratch_ttl_unit: 'hour' } }])
       // typing alone sends nothing; leaving the field does
       await typeInto(w, SCRATCH, '6')
       expect(patches()).toHaveLength(1)
       await w.get(SCRATCH).trigger('blur')
       await settle(5)
       expect(patches()).toEqual([
-        { updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'hour' } },
+        { updates: { scratch_ttl_value: '1', scratch_ttl_unit: 'hour' } },
         { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } },
       ])
       expect(calls()).toEqual([ROOT_GET, SETTINGS_GET, SETTINGS_PATCH, SETTINGS_GET, SETTINGS_PATCH, SETTINGS_GET])
       expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
       expect(w.find(PROBLEM).exists()).toBe(false)
       expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
-      expect(w.get(RESET).attributes('title')).toBe('기본값(7일)으로 되돌리기')
+      expect(w.get(RESET).attributes('title')).toBe('기본값(1일)으로 되돌리기')
 
       await go('/settings/manage/users')
       await go(GENERAL)
       expect(input(SCRATCH).value).toBe('6')
       expect(select(SCRATCH_UNIT).value).toBe('hour')
+    })
+
+    it('a unit chosen while the amount is still being saved is sent after it: 6 hour is stored and shown, no error', async () => {
+      const w = await open(GENERAL)
+      await typeInto(w, SCRATCH, '6')
+      const first = server.holdNextPatch()
+      // Both events come before the line is drawn as disabled.
+      void w.get(SCRATCH).trigger('blur')
+      void w.get(SCRATCH_UNIT).setValue('hour')
+      await settle(5)
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'day' } }])
+      first.release()
+      await settle(10)
+      expect(patches()).toEqual([
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'day' } },
+        { updates: { scratch_ttl_value: '6', scratch_ttl_unit: 'hour' } },
+      ])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
+      expect(input(SCRATCH).value).toBe('6')
+      expect(select(SCRATCH_UNIT).value).toBe('hour')
+      expect(input(SCRATCH).disabled).toBe(false)
+      expect(w.find(PROBLEM).exists()).toBe(false)
+      expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
     })
 
     it('the value and the unit chosen are sent as they are (120 minute, not 2 hour) and the line keeps showing them', async () => {
@@ -155,7 +178,7 @@ describe('system general screen', () => {
       await settle(5)
       await enter('120')
       expect(patches()).toEqual([
-        { updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'minute' } },
+        { updates: { scratch_ttl_value: '1', scratch_ttl_unit: 'minute' } },
         { updates: { scratch_ttl_value: '120', scratch_ttl_unit: 'minute' } },
       ])
       expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['120', 'minute'])
@@ -179,13 +202,13 @@ describe('system general screen', () => {
       expect(select(SCRATCH_UNIT).value).toBe('hour')
     })
 
-    it('↺ goes back to 7 day in one PATCH', async () => {
+    it('↺ goes back to 1 day in one PATCH', async () => {
       server.rows.scratch_ttl_value = { value: '6', type: 'integer' }
       server.rows.scratch_ttl_unit = { value: 'hour', type: 'string' }
       const w = await open(GENERAL)
       await click(w, RESET)
-      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'day' } }])
-      expect(input(SCRATCH).value).toBe('7')
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '1', scratch_ttl_unit: 'day' } }])
+      expect(input(SCRATCH).value).toBe('1')
       expect(select(SCRATCH_UNIT).value).toBe('day')
       expect(w.find(RESET).exists()).toBe(false)
     })
@@ -201,10 +224,10 @@ describe('system general screen', () => {
       await enter(value)
       expect(w.get(PROBLEM).text()).toBe(message)
       expect(patches()).toEqual([])
-      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'day'])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['1', 'day'])
     })
 
-    it('"06" + Enter over 7 day only shows the rule: no PATCH, the input stays', async () => {
+    it('"06" + Enter over 1 day only shows the rule: no PATCH, the input stays', async () => {
       const w = await open(GENERAL, true)
       const field = w.get(SCRATCH)
       const element = field.element as HTMLInputElement
@@ -215,7 +238,7 @@ describe('system general screen', () => {
       expect(w.get(PROBLEM).text()).toBe('1 이상의 정수를 입력하세요.')
       expect(input(SCRATCH).value).toBe('06')
       expect(writes()).toEqual([])
-      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'day'])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['1', 'day'])
     })
 
     it('unit "week" cannot be chosen: the select only offers minute / hour / day', async () => {
@@ -235,7 +258,7 @@ describe('system general screen', () => {
       await enter('1439999999999')
       expect(w.find(PROBLEM).exists()).toBe(false)
       expect(patches()).toEqual([
-        { updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'minute' } },
+        { updates: { scratch_ttl_value: '1', scratch_ttl_unit: 'minute' } },
         { updates: { scratch_ttl_value: '1439999999999', scratch_ttl_unit: 'minute' } },
       ])
     })
@@ -257,7 +280,7 @@ describe('system general screen', () => {
     it('a stored unit the server would not accept (week) stays on the line with its rule; choosing a unit saves a valid pair', async () => {
       server.rows.scratch_ttl_unit = { value: 'week', type: 'string' }
       const w = await open(GENERAL)
-      expect(input(SCRATCH).value).toBe('7')
+      expect(input(SCRATCH).value).toBe('1')
       expect(select(SCRATCH_UNIT).value).toBe('')
       expect(w.get(PROBLEM).text()).toBe('단위는 분 · 시간 · 일 중에서 고르세요.')
       expect(w.find(RESET).exists()).toBe(true)
@@ -275,7 +298,7 @@ describe('system general screen', () => {
       expect(w.get('[data-testid="autosave"]').classes()).toContain('saved')
     })
 
-    it('a stored value the server would not accept stays on the line with its rule; ↺ saves 7 day over it', async () => {
+    it('a stored value the server would not accept stays on the line with its rule; ↺ saves 1 day over it', async () => {
       server.rows.scratch_ttl_value = { value: '0', type: 'integer' }
       const w = await open(GENERAL)
       expect(input(SCRATCH).value).toBe('0')
@@ -283,9 +306,9 @@ describe('system general screen', () => {
       expect(w.get(PROBLEM).text()).toBe('1 이상의 정수를 입력하세요.')
       expect(w.find('[data-setting="attach_upload_max_mb"] [data-testid="setting-input"]').exists()).toBe(true)
       await click(w, RESET)
-      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '7', scratch_ttl_unit: 'day' } }])
+      expect(patches()).toEqual([{ updates: { scratch_ttl_value: '1', scratch_ttl_unit: 'day' } }])
       expect(w.find(PROBLEM).exists()).toBe(false)
-      expect(input(SCRATCH).value).toBe('7')
+      expect(input(SCRATCH).value).toBe('1')
       expect(w.find(RESET).exists()).toBe(false)
     })
   })
@@ -306,7 +329,7 @@ describe('system general screen', () => {
       expect(w.get('[data-testid="autosave"]').classes()).toContain('error')
       expect(input(SCRATCH).value).toBe('6')
       expect(select(SCRATCH_UNIT).value).toBe('hour')
-      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['7', 'hour'])
+      expect([server.stored('scratch_ttl_value'), server.stored('scratch_ttl_unit')]).toEqual(['1', 'hour'])
       expect(writes()).toEqual([SETTINGS_PATCH])
     })
 
@@ -367,7 +390,7 @@ describe('system general screen', () => {
       delete server.rows.ai_repeat_count_max
       const w = await open(GENERAL)
       expect(w.find('[data-testid="settings-error"]').exists()).toBe(false)
-      expect(input(SCRATCH).value).toBe('7')
+      expect(input(SCRATCH).value).toBe('1')
     })
   })
 })

@@ -23,7 +23,7 @@ from flowgate.workspace.document.core.mutation_policy import (
 )
 from flowgate.app.http.cors import parse_allowed_origins, resolve_allow_credentials
 from config import settings
-from flowgate.app.lifecycle import run_all as _bootstrap
+from flowgate.app.lifecycle import run_all as _bootstrap, stop_periodic_sweeps
 from flowgate.infra import db as _flowgate_db
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -61,6 +61,7 @@ async def lifespan(app: FastAPI):
     app.state.shutdown_event = asyncio.Event()
     yield                  # ← server running
     app.state.shutdown_event.set()
+    stop_periodic_sweeps()  # signal only: shutdown never waits for a sweep
     await asyncio.to_thread(installed_tools.end_logins)  # no login command may outlive the server
     from flowgate.workspace.voice.service import manager as voice_manager
     from flowgate.workspace.voice import streams as voice_streams

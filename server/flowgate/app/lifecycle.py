@@ -112,21 +112,32 @@ def sweep_ai_run_scratches():
         from flowgate.ai.invoke import service as ai_invoke_service
 
         projects = ai_invoke_service.startup_sweep_run_scratches()
-        logger.info(f"[startup] swept AI-run scratch for {projects} project(s)")
+        logger.info(f"[scratch sweep] swept AI-run scratch for {projects} project(s)")
     except Exception as exc:
-        logger.warning(f"[startup] AI-run scratch sweep failed: {exc}")
+        logger.warning(f"[scratch sweep] AI-run scratch sweep failed: {exc}")
 
 
-def sweep_token_scratches():
-    """Sweep manifest-owned token directories after orphan lease recovery."""
+def sweep_token_scratches(purge: bool = True):
+    """Sweep token directories after orphan lease recovery; ``purge`` also drops expired token rows."""
     try:
         from flowgate.account.identity.tokens import scratch as token_scratch
 
         projects = token_scratch.startup_sweep()
-        purged = token_scratch.purge_expired_rows()
-        logger.info(f"[startup] swept token scratch for {projects} project(s); purged {purged} expired token row(s)")
+        purged = token_scratch.purge_expired_rows() if purge else 0
+        logger.info(f"[scratch sweep] swept token scratch for {projects} project(s); "
+                    f"purged {purged} expired token row(s)")
     except Exception as exc:
-        logger.warning(f"[startup] token scratch sweep failed: {exc}")
+        logger.warning(f"[scratch sweep] token scratch sweep failed: {exc}")
+
+
+def sweep_attempt_workspaces():
+    """Remove the worktrees of invalidated and ended card attempts."""
+    try:
+        from flowgate.flow.graph.run.execution import workspace
+
+        workspace.cleanup_finished()
+    except Exception as exc:
+        logger.warning(f"[scratch sweep] attempt workspace sweep failed: {exc}")
 
 
 def _sweep_scratches_in_background():
@@ -158,6 +169,47 @@ def start_scratch_sweeps():
         logger.warning(f"[startup] scratch sweep thread could not start: {exc}")
         return None
     return thread
+
+
+SWEEP_INTERVAL_SEC = 60 * 60
+_periodic_sweeps: tuple[threading.Thread, threading.Event] | None = None
+
+
+def _sweep_periodically(stop: threading.Event, interval: float):
+    """AI-run scratch -> token scratch -> attempt worktrees, every ``interval`` until ``stop`` is set."""
+    while not stop.wait(interval):
+        for step in (sweep_ai_run_scratches, lambda: sweep_token_scratches(purge=False), sweep_attempt_workspaces):
+            if stop.is_set():
+                return
+            try:
+                step()
+            except Exception as exc:
+                logger.warning(f"[scratch sweep] periodic sweep step failed: {exc}")
+
+
+def start_periodic_sweeps(interval: float = SWEEP_INTERVAL_SEC):
+    """Sweep the temporary folders of every project while the server runs; the first pass is one interval away."""
+    global _periodic_sweeps
+    if _periodic_sweeps is not None:
+        thread, stop = _periodic_sweeps
+        if thread.is_alive() and not stop.is_set():
+            return thread
+    stop = threading.Event()
+    try:
+        thread = threading.Thread(target=_sweep_periodically, args=(stop, interval),
+                                  name="periodic-scratch-sweep", daemon=True)
+        thread.start()
+    except Exception as exc:
+        logger.warning(f"[startup] periodic scratch sweep could not start: {exc}")
+        return None
+    _periodic_sweeps = (thread, stop)
+    return thread
+
+
+def stop_periodic_sweeps():
+    """Ask the periodic sweep to end; never waits for a pass in progress."""
+    if _periodic_sweeps is not None:
+        _periodic_sweeps[1].set()
 
 
 def list_left_run_folders():
@@ -679,6 +731,18 @@ def check_runtime_dependencies():
         logger.warning(f"[startup] db pool check failed: {exc}")
 
 
+def recover_graph_runs():
+    """Graph execution recovery. Its folder cleanup goes to a thread of its own (returned), so the port opens without
+    waiting for it."""
+    try:
+        from flowgate.flow.graph.run.execution.service import recover as recover_graph_executions
+
+        return recover_graph_executions(defer_cleanup=True)
+    except Exception as exc:
+        logger.warning(f"[startup] graph execution recovery failed: {exc}")
+        return None
+
+
 def run_all():
     """Run full bootstrap sequence (called on lifespan entry)."""
     configure_console_encoding()
@@ -710,12 +774,7 @@ def run_all():
     # (the scratch sweep may still be running: the recovery reads DB state, not scratch, and
     # a replayed AI start only requests its project's sweep on its own thread - the earlier implementation).
     recover_graph_time_machine()     # before any replay of the Flow's executions
-    try:
-        from flowgate.flow.graph.run.execution.service import recover as recover_graph_executions
-
-        recover_graph_executions()
-    except Exception as exc:
-        logger.warning(f"[startup] graph execution recovery failed: {exc}")
+    recover_graph_runs()             # its folder cleanup is never awaited here
     repair_graph_drafts()            # after the Graph recovery, off the lifespan
     start_remote_ai_supervisor()     # after the Graph recovery it may resume
     encrypt_ai_provider_keys()
@@ -729,3 +788,4 @@ def run_all():
     threading.Thread(target=voice_manager.startup, name="voice-startup", daemon=True).start()
     from flowgate.account.settings.system import help_build
     help_build.start()               # an update that only restarts the server gets its help site here
+    start_periodic_sweeps()          # hourly temporary folder cleanup, off the lifespan

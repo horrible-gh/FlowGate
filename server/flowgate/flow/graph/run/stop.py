@@ -30,7 +30,7 @@ Pause (``POST /runs/{run_id}/pause``) keeps the run's work going; Stop ends it, 
 
 A process whose end is not confirmed within the wait keeps the run ``stopping`` (a ``stop_pending`` run event names
 the reason) and nothing of (c)~(e) happens; the fence goes on refusing. Worktree disposal failures instead
-record ``cleanup_preserved`` and keep the source for startup cleanup; they no longer block Stop. the run's merge sessions (``graph_attempt_merge``) are aborted before (c) (the abort under the
+record ``cleanup_preserved`` and keep the source for a later clean-up; they no longer block Stop. the run's merge sessions (``graph_attempt_merge``) are aborted before (c) (the abort under the
 group's G, ``result_merge.abort_for_stop``); while one of them is still open (G busy, the Git abort failed) nothing of
 (c)~(e) happens — no attempt is invalidated, no token revoked, no worktree removed, no node reset — and the run stays
 stopping (``stop_pending``, ``merge_session_abort_pending``) until a repeated Stop or the server start aborts it. An

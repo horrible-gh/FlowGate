@@ -88,7 +88,7 @@
 
           <!-- Scratch retention period: scratch_ttl_value + scratch_ttl_unit, both in one PATCH, in the unit chosen.
                A stored pair the server would not accept stays editable: its rule is shown on the line until a valid
-               pair (or ↺, 7 day) is saved. -->
+               pair (or ↺, 1 day) is saved. -->
           <div class="fgs-sec" data-card="scratch">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.general.scratch.title') }}</h3></div>
             <div class="fgs-rows">
@@ -181,7 +181,7 @@
 //     (120 minute stays 120 minute) and a save sends the typed value in the chosen unit as it is. A value that breaks
 //     the server's rule (scratch_retention.parse: digits not starting with 0, minute/hour/day, no overflow) is shown
 //     on the line with the old messages and never sent ("06" is refused, not read as 6). A stored pair that breaks
-//     the rule (unit week) stays on the line with that message, so a valid pair or ↺ (7 day) can be saved over it.
+//     the rule (unit week) stays on the line with that message, so a valid pair or ↺ (1 day) can be saved over it.
 //   · Attachment upload limit: attach_upload_max_mb alone, MB per file, 1~100. It replaced
 //     the AI attachment read limit (attach_read_max_mb, gone: an AI reads up to this limit). The input is turned
 //     into a whole number in range before it is saved (over 100 → 100, not a number or 0 and below → 1); no range
@@ -231,8 +231,8 @@ const MINUTES_PER_UNIT: Record<ScratchUnit, number> = { minute: 1, hour: 60, day
 // The server turns the pair into a Python timedelta(minutes=…); beyond 999999999 days it overflows
 // and answers 422 "too large". The same bound here keeps such a pair from being sent at all.
 const MAX_SCRATCH_MINUTES = 999999999n * 1440n + 1439n
-/** The server's default pair (scratch_retention.DEFAULT_VALUE / DEFAULT_UNIT): 7 day. */
-const SCRATCH_DEFAULT_MINUTES = 7 * 1440
+/** The server's default pair (scratch_retention.DEFAULT_VALUE / DEFAULT_UNIT): 1 day. */
+const SCRATCH_DEFAULT_MINUTES = 1 * 1440
 const SCRATCH_LINE = 'scratch_ttl'
 const ATTACH_UPLOAD_MIN_MB = 1
 const ATTACH_UPLOAD_MAX_MB = 100
@@ -377,20 +377,38 @@ const scratchModel = computed<number | string>(() => {
   return Number(pair.value) * MINUTES_PER_UNIT[pair.unit as ScratchUnit]
 })
 
-/** The line commits minutes and the unit chosen; the pair sent is the typed value in that unit, unchanged. */
+/** The pair committed last and not sent yet. */
+let scratchNext: { value: string; unit: ScratchUnit } | null = null
+
+/** The line commits minutes and the unit chosen; the pair sent is the typed value in that unit, unchanged.
+ *  Leaving the amount and choosing a unit right after it commit twice: the second pair waits for the first save, so
+ *  the pair committed last is the one stored. Only the last pair's result is reported. */
 async function saveScratch(minutes: number, chosen: string) {
   if (!(SCRATCH_UNITS as readonly string[]).includes(chosen)) return // the line refuses such a unit before committing
   const unit = chosen as ScratchUnit
-  const value = String(minutes / MINUTES_PER_UNIT[unit])
+  scratchNext = { value: String(minutes / MINUTES_PER_UNIT[unit]), unit }
+  if (saving.value[SCRATCH_LINE]) return // the save that is out sends it next
   await saveLine(SCRATCH_LINE, async () => {
-    const answered = scratchIn(await saveScratchRetention(value, unit))
-    if (!answered || answered.value !== value || answered.unit !== unit) {
-      await rereadScratch()
-      throw failed('unconfirmed')
+    while (scratchNext) {
+      const pair = scratchNext
+      scratchNext = null
+      try {
+        await sendScratch(pair.value, pair.unit)
+      } catch (err) {
+        if (!scratchNext) throw err
+      }
     }
-    const reread = await rereadScratch()
-    if (!reread || reread.value !== value || reread.unit !== unit) throw failed('reread_mismatch')
   })
+}
+
+async function sendScratch(value: string, unit: ScratchUnit) {
+  const answered = scratchIn(await saveScratchRetention(value, unit))
+  if (!answered || answered.value !== value || answered.unit !== unit) {
+    await rereadScratch()
+    throw failed('unconfirmed')
+  }
+  const reread = await rereadScratch()
+  if (!reread || reread.value !== value || reread.unit !== unit) throw failed('reread_mismatch')
 }
 
 /** Re-read after a save; the stored pair becomes the line's value (shown only once the save is confirmed). */

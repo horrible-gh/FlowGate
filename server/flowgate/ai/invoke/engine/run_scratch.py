@@ -38,7 +38,10 @@ def _sanitize_project_name(name: str) -> str:
 # earlier runs made theirs, so it is still validated and swept until it is empty.
 _SCRATCH_LAYOUTS = (("runtime", "ai", "run"), ("scratch",))
 # Folders in the earlier ``scratch`` folder that belong to no project.
-_EARLIER_SHARED_FOLDERS = ("_manual_git", "_ai_evaluation")
+_EVALUATION_OWNER = "_ai_evaluation"
+_EARLIER_SHARED_FOLDERS = ("_manual_git", _EVALUATION_OWNER)
+# The sweep claim of the folders of no listed project; no project id is empty.
+_UNLISTED_CLAIM = ""
 
 
 def _scratch_chains(project_id: str) -> list[tuple[Path, ...]]:
@@ -386,63 +389,6 @@ def _terminal_scratch_run(project_id: str, run_id: str, now: datetime) -> tuple[
     return row, "terminal"
 
 
-def _legacy_candidate(project_id: str, run_id: str, child: Path, now: datetime) -> tuple[bool, str]:
-    """Classify only a pre-503daac8, manifest-absent direct managed child."""
-    if not _RUN_ID_RE.fullmatch(run_id):
-        return False, "invalid_run_id"
-    try:
-        run_date = datetime.strptime(run_id[4:12], "%Y%m%d").date()
-        if run_date >= _MANIFEST_INTRODUCED_DATE:
-            return False, "not_pre_manifest"
-        chain = _scratch_chain_of(project_id, child.parent)
-        root = chain[-1]
-        if any(_svc()._is_reparse_or_symlink(part) for part in (*chain[1:], child)):
-            return False, "reparse_or_symlink"
-        root_resolved = root.resolve(strict=True)
-        resolved = child.resolve(strict=True)
-        if resolved.parent != root_resolved or child.parent.resolve(strict=True) != root_resolved:
-            return False, "outside_or_nested"
-        if not resolved.is_dir() or resolved.name != run_id:
-            return False, "path_identity_mismatch"
-        if any((resolved / name).exists() or (resolved / name).is_symlink() for name in (
-            SCRATCH_MANIFEST_NAME, SCRATCH_MANIFEST_NAME + ".tmp",
-            SCRATCH_MANIFEST_NAME + ".update",
-        )):
-            return False, "manifest_present_invalid"
-        modified = datetime.fromtimestamp(child.stat().st_mtime, timezone.utc)
-        if now - modified < scratch_retention.effective_retention():
-            return False, "legacy_recently_modified"
-    except (OSError, RuntimeError, ValueError):
-        return False, "legacy_path_unverifiable"
-    return True, "legacy_candidate"
-
-
-def _delete_legacy_scratch(project_id: str, run_id: str, child: Path, now: datetime) -> tuple[bool, str]:
-    """Recheck path, manifest absence, and durable state immediately before removal."""
-    try:
-        with storage_fs.journal_lock("ai-run", project_id, run_id):
-            valid, reason = _legacy_candidate(project_id, run_id, child, now)
-            if not valid:
-                return False, reason
-            row, reason = _terminal_scratch_run(project_id, run_id, now)
-            if row is None:
-                return False, reason
-            if row.get("execution_nonce") or ai_run_identity.get_store()._fetch_one(
-                    "SELECT run_id FROM ai_run_owners WHERE run_id = ?", [run_id]):
-                return False, "legacy_owner_conflict"
-            if storage_fs.journal_exists("ai-run", project_id, run_id):
-                return False, "delete_failed"
-            modified = datetime.fromtimestamp(child.stat().st_mtime, timezone.utc).isoformat()
-            record = _scratch_delete_record(project_id, run_id, child, reason="legacy_terminal",
-                eligibility={"basis": "legacy_mtime", "at": modified, "finished_at": row["finished_at"]})
-            _remove_journaled_scratch(project_id, run_id, record)
-    except Exception as exc:
-        _scratch_delete_failure(run_id, "legacy_delete", exc)
-        return False, "delete_failed"
-    _safe_scratch_log(project_id, run_id, child, "deleted", "verified_legacy_terminal")
-    return True, "deleted"
-
-
 def _recorded_scratch_eligible(project_id: str, run_id: str, record: dict, now: datetime) -> bool:
     """Resume evidence only; never broaden the ordinary manifest/legacy validators."""
     if _svc().is_run_live(run_id) or db_group_ai_leases.get_by_run_id(run_id) is not None:
@@ -528,14 +474,6 @@ def _resume_pending_scratches(project_id: str, now: datetime) -> set[str]:
     return pending
 
 
-def _scratch_children(project_id: str):
-    """What lies in the project's scratch roots, the earlier one included."""
-    for chain in _scratch_chains(project_id):
-        root = chain[-1]
-        if root.is_dir() and not _svc()._is_reparse_or_symlink(root):
-            yield from root.iterdir()
-
-
 def _remove_empty_earlier_scratch(project_id: str) -> None:
     """``rmdir`` what is left empty of the earlier ``scratch`` folder: the project's root, then the folder itself."""
     chain = _scratch_chains(project_id)[1]
@@ -546,71 +484,89 @@ def _remove_empty_earlier_scratch(project_id: str) -> None:
         storage_fs.remove_if_empty(folder)
 
 
+def _delete_proven_scratch(project_id: str, child: Path, now: datetime) -> bool:
+    """Delete a folder whose manifest and owner check out; anything else is left to ``run_scratch_leftover``."""
+    run_id = child.name
+    if not child.is_dir() or _svc()._is_reparse_or_symlink(child):
+        _safe_scratch_log(project_id, run_id, child, "skipped", "not_owned_directory")
+        return False
+    manifest, reason = _validate_scratch_manifest(project_id, run_id, child)
+    if manifest is None:
+        _safe_scratch_log(project_id, run_id, child, "skipped", reason)
+        return False
+    expected_nonce = manifest.get("execution_nonce")
+    if not ai_run_identity.scratch_owner(project_id, run_id, expected_nonce):
+        _safe_scratch_log(project_id, run_id, child, "retained", "execution_owner_mismatch")
+        return False
+    durable = db_ai_invoke_runs.get(run_id)
+    if durable is not None and durable.get("execution_nonce") != expected_nonce:
+        _safe_scratch_log(project_id, run_id, child, "retained", "record_owner_mismatch")
+        return False
+    completed = _aware_time(manifest.get("completed_at"))
+    if completed is None:
+        if manifest.get("completed_at") is not None:
+            _safe_scratch_log(project_id, run_id, child, "skipped", "completion_time_invalid")
+            return False
+        created = _aware_time(manifest.get("created_at"))
+        row, reason = _terminal_scratch_run(project_id, run_id, now)
+        finished = _aware_time(row.get("finished_at")) if row else None
+        if created is None or finished is None or created > finished:
+            reason = "orphan_evidence_mismatch" if row else reason
+            _safe_scratch_log(project_id, run_id, child, "skipped", reason)
+            return False
+        # No manifest rewrite is needed: the durable terminal timestamp is
+        # authoritative, and deletion still revalidates manifest identity.
+    elif now - completed < scratch_retention.effective_retention():
+        _safe_scratch_log(project_id, run_id, child, "retained", "retention_active")
+        return False
+    if _svc().is_run_live(run_id):
+        _safe_scratch_log(project_id, run_id, child, "retained", "live_run")
+        return False
+    try:
+        if db_group_ai_leases.get_by_run_id(run_id) is not None:
+            _safe_scratch_log(project_id, run_id, child, "retained", "lease_present")
+            return False
+    except Exception:
+        _safe_scratch_log(project_id, run_id, child, "retained", "durable_state_unavailable")
+        return False
+    deleted, delete_reason = _svc()._delete_owned_scratch(project_id, run_id, child, expected_nonce)
+    if not deleted:
+        _safe_scratch_log(project_id, run_id, child, "retained", delete_reason)
+    return deleted
+
+
 def _cleanup_retained_scratches(project_id: str) -> None:
-    """Sweep proven retained, crash orphan, and pre-manifest run scratch."""
+    """Sweep the project's run scratch: proven retained and crash orphan folders, then what is left of the rest.
+
+    A folder that fails is logged and the others go on.
+    """
+    from flowgate.ai.invoke.engine import run_scratch_leftover  # it builds on this module
+
     try:
         now = datetime.now(timezone.utc)
-        pending = _resume_pending_scratches(project_id, now)
-        for child in _scratch_children(project_id):
-            run_id = child.name
-            if run_id in pending:
-                continue
-            if not child.is_dir() or _svc()._is_reparse_or_symlink(child):
-                _safe_scratch_log(project_id, run_id, child, "skipped", "not_owned_directory")
-                continue
-            manifest, reason = _validate_scratch_manifest(project_id, run_id, child)
-            if manifest is None:
-                if reason != "manifest_missing":
-                    _safe_scratch_log(project_id, run_id, child, "skipped", reason)
-                    continue
-                valid, reason = _legacy_candidate(project_id, run_id, child, now)
-                if valid:
-                    row, reason = _terminal_scratch_run(project_id, run_id, now)
-                    valid = row is not None
-                if valid:
-                    deleted, reason = _delete_legacy_scratch(project_id, run_id, child, now)
-                    if deleted:
-                        continue
-                _safe_scratch_log(project_id, run_id, child, "skipped", reason)
-                continue
-            expected_nonce = manifest.get("execution_nonce")
-            if not ai_run_identity.scratch_owner(project_id, run_id, expected_nonce):
-                _safe_scratch_log(project_id, run_id, child, "retained", "execution_owner_mismatch")
-                continue
-            durable = db_ai_invoke_runs.get(run_id)
-            if durable is not None and durable.get("execution_nonce") != expected_nonce:
-                _safe_scratch_log(project_id, run_id, child, "retained", "record_owner_mismatch")
-                continue
-            completed = _aware_time(manifest.get("completed_at"))
-            if completed is None:
-                if manifest.get("completed_at") is not None:
-                    _safe_scratch_log(project_id, run_id, child, "skipped", "completion_time_invalid")
-                    continue
-                created = _aware_time(manifest.get("created_at"))
-                row, reason = _terminal_scratch_run(project_id, run_id, now)
-                finished = _aware_time(row.get("finished_at")) if row else None
-                if created is None or finished is None or created > finished:
-                    reason = "orphan_evidence_mismatch" if row else reason
-                    _safe_scratch_log(project_id, run_id, child, "skipped", reason)
-                    continue
-                # No manifest rewrite is needed: the durable terminal timestamp is
-                # authoritative, and deletion still revalidates manifest identity.
-            elif now - completed < scratch_retention.effective_retention():
-                _safe_scratch_log(project_id, run_id, child, "retained", "retention_active")
-                continue
-            if _svc().is_run_live(run_id):
-                _safe_scratch_log(project_id, run_id, child, "retained", "live_run")
+        try:
+            pending = _resume_pending_scratches(project_id, now)
+        except Exception as exc:
+            _scratch_delete_failure("", "resume", exc)
+            pending = set()
+        for chain in _scratch_chains(project_id):
+            root = chain[-1]
+            if not root.is_dir() or _svc()._is_reparse_or_symlink(root):
                 continue
             try:
-                if db_group_ai_leases.get_by_run_id(run_id) is not None:
-                    _safe_scratch_log(project_id, run_id, child, "retained", "lease_present")
-                    continue
-            except Exception:
-                _safe_scratch_log(project_id, run_id, child, "retained", "durable_state_unavailable")
+                children = list(root.iterdir())
+            except OSError as exc:
+                _scratch_delete_failure("", "sweep", exc)
                 continue
-            deleted, delete_reason = _svc()._delete_owned_scratch(project_id, run_id, child, expected_nonce)
-            if not deleted:
-                _safe_scratch_log(project_id, run_id, child, "retained", delete_reason)
+            for child in children:
+                try:
+                    # A delete record that could not be resumed must not keep its folder for good.
+                    if child.name not in pending and _delete_proven_scratch(project_id, child, now):
+                        continue
+                    if child.is_dir():
+                        run_scratch_leftover.delete_leftover(project_id, root.name, child, chain, now)
+                except Exception as exc:
+                    _scratch_delete_failure(child.name, "sweep", exc)
         _remove_empty_earlier_scratch(project_id)
     except Exception as exc:
         _scratch_delete_failure("", "sweep", exc)
@@ -682,17 +638,27 @@ def request_run_scratch_sweep(project_id: str) -> threading.Thread | None:
 
 
 def startup_sweep_run_scratches() -> int:
-    """Sweep all known projects after startup lease recovery, including inactive ones.
+    """Sweep all known projects after startup lease recovery, including inactive ones, then the folders no project
+    of the database owns. Also the periodic sweep of a running server.
 
-    Runs on the bootstrap's scratch sweep thread under the same per-project claim, so a
-    project a request is already sweeping gets one more pass there instead of a second sweep.
+    Each owner is swept under the same per-project claim as a request's sweep, so one a request is already sweeping
+    gets one more pass there instead of a second sweep. A failing one does not stop the others.
     """
+    from flowgate.ai.invoke.engine import run_scratch_leftover  # it builds on this module
+
     projects = db_projects.list_projects()
-    for project in projects:
-        if _claim_run_sweep(project["project_id"]):
-            _run_claimed_sweep(project["project_id"], _cleanup_retained_scratches)
+    # The AI evaluation's scratch belongs to no project.
+    owners = [*(project["project_id"] for project in projects), _EVALUATION_OWNER]
+    sweeps = [(owner, _cleanup_retained_scratches) for owner in owners]
+    sweeps.append((_UNLISTED_CLAIM, lambda _claim: run_scratch_leftover.sweep_unlisted(owners)))
+    for claim, sweep in sweeps:
+        try:
+            if _claim_run_sweep(claim):
+                _run_claimed_sweep(claim, sweep)
+        except Exception:
+            logger.warning("ai-run scratch sweep failed for %s", claim or "unlisted folders", exc_info=True)
     try:
-        _remove_empty_earlier_scratch("_ai_evaluation")  # the folders of no project, also with no project left
+        _remove_empty_earlier_scratch(_EVALUATION_OWNER)  # the folders of no project, also with no project left
     except Exception as exc:
         _scratch_delete_failure("", "sweep", exc)
     return len(projects)

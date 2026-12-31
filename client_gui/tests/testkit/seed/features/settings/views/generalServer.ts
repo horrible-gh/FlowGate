@@ -40,7 +40,7 @@ export function serveGeneral(): GeneralServer {
       flow_work_dir: { value: '', type: 'string' },
       log_level: { value: 'INFO', type: 'string' },
       scratch_ttl_unit: { value: 'day', type: 'string' },
-      scratch_ttl_value: { value: '7', type: 'integer' },
+      scratch_ttl_value: { value: '1', type: 'integer' },
       source_mode: { value: 'remote', type: 'string' },
       storage_root: { value: '/data/stored-root', type: 'string' },
       test_image_format: { value: 'png256_webp', type: 'string' },
