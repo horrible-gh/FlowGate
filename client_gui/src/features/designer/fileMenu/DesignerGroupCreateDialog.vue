@@ -50,6 +50,13 @@
           <p v-if="showNameEmptyError" class="dfm-field-error">{{ t('gui.designer.file_menu.id_required') }}</p>
           <p v-else-if="showNameFormatError" class="dfm-field-error">{{ t('gui.designer.file_menu.id_format') }}</p>
         </div>
+
+        <!-- Hidden only once the Project is known not to use Git; 「지정 안 함」 needs no branch list. -->
+        <div v-if="baseState !== 'disabled'" class="dfm-field" data-test="designer-group-create-base-field">
+          <label class="dfm-label" for="dgc-base">{{ t('gui.designer.file_menu.base_branch') }} <span class="dfm-optional">{{ t('gui.group_base.optional') }}</span></label>
+          <BranchSelect id="dgc-base" v-model="workBaseRef" :options="baseOptions"
+            :label="t('gui.designer.file_menu.base_branch')" :disabled="submitting" data-test="designer-group-create-base" />
+        </div>
       </form>
     </template>
 
@@ -73,7 +80,8 @@ import IconButton from '../../../components/ui/IconButton.vue'
 import Input from '../../../components/ui/Input.vue'
 import ModalShell from '../../../components/ui/ModalShell.vue'
 import Select, { type SelectOption } from '../../../components/ui/Select.vue'
-import { useProjectStore, type CreatedGroup } from '@/features/project'
+import { useProjectStore, type CreatedGroup, type WorkBaseOptions } from '@/features/project'
+import BranchSelect from './BranchSelect.vue'
 
 const props = defineProps<{
   open: boolean
@@ -130,6 +138,39 @@ const showNameEmptyError = computed(() => attemptedSubmit.value && nameEmpty.val
 const showNameFormatError = computed(() => !nameEmpty.value && !nameFormatValid.value)
 const showNameError = computed(() => showNameEmptyError.value || showNameFormatError.value)
 const canSubmit = computed(() => titleValid.value && !nameEmpty.value && nameFormatValid.value && !submitting.value)
+
+// The Group's base branch: '' = 「지정 안 함」, the value every open and every Project starts from.
+const workBaseRef = ref('')
+const baseState = ref<'loading' | 'ready' | 'disabled' | 'failed'>('loading')
+const branches = ref<WorkBaseOptions['branches']>([])
+const baseOptions = computed(() => [
+  { value: '', label: t('gui.group_base.unset') },
+  ...branches.value.map((branch) => ({
+    value: branch.name, label: branch.name,
+    ...(branch.isProjectBase ? { tag: t('gui.group_base.project_default') } : {}),
+  })),
+])
+let baseRequest = 0
+
+async function loadBranches() {
+  const request = ++baseRequest
+  workBaseRef.value = ''
+  branches.value = []
+  baseState.value = 'loading'
+  const pid = props.projectId
+  if (!props.open || !pid) return
+  try {
+    const options = await projectStore.loadWorkBaseOptions(pid, { force: true })
+    if (request !== baseRequest) return
+    // A Group cannot store a branch that is only on the remote.
+    branches.value = options.branches.filter((branch) => !branch.remoteOnly)
+    baseState.value = options.gitEnabled ? 'ready' : 'disabled'
+  } catch {
+    if (request === baseRequest) baseState.value = 'failed'
+  }
+}
+
+watch([() => props.open, () => props.projectId], () => { void loadBranches() }, { immediate: true })
 
 // Every open is a new session: a response of an earlier session never reaches this one.
 let generation = 0
@@ -222,7 +263,10 @@ async function submit() {
   submitting.value = true
   submitError.value = null
   try {
-    const created = await projectStore.createGroup(pid, { name: name.value.trim(), title: title.value.trim() })
+    const created = await projectStore.createGroup(pid, {
+      name: name.value.trim(), title: title.value.trim(),
+      ...(baseState.value === 'ready' && workBaseRef.value ? { workBaseRef: workBaseRef.value } : {}),
+    })
     if (myGeneration !== generation) return
     emit('created', created)
   } catch (err) {
@@ -282,6 +326,12 @@ async function submit() {
 .dfm-id-row > :first-child {
   flex: 1;
   min-width: 0;
+}
+
+.dfm-optional {
+  margin-left: 3px;
+  font-weight: 450;
+  color: var(--fg2-muted-2, var(--fg2-muted));
 }
 
 .dfm-field-error {

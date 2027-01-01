@@ -336,6 +336,15 @@ export default {
     "confirm_failed": "保存確認に失敗",
     "retry": "再読み込み"
 },
+  group_base: {
+    "title": "グループのベースブランチ",
+    "current": "現在",
+    "change": "変更",
+    "unset": "指定しない",
+    "optional": "（任意）",
+    "group_default": "グループ既定",
+    "project_default": "プロジェクト既定"
+  },
   flow_base: {
     "title": "ベースブランチ",
     "current": "現在のブランチ",

@@ -162,6 +162,8 @@
     />
     <FlowBaseBranchDialog :open="flowBaseTarget !== null" :project-id="flowBaseTarget?.projectId ?? projectId"
       :group-id="flowBaseTarget?.flowId ?? null" @close="flowBaseTarget = null" @saved="refreshExplorerFor(flowBaseTarget?.projectId ?? projectId)" />
+    <GroupBaseBranchDialog :open="groupBaseTarget !== null" :project-id="groupBaseTarget?.projectId ?? projectId"
+      :group-id="groupBaseTarget?.groupId ?? null" @close="groupBaseTarget = null" @saved="refreshExplorerFor(groupBaseTarget?.projectId ?? projectId)" />
     <AiRoleSetupModeless :data="aiSetup.state.data" :saving="aiSetup.state.saving" :error="aiSetup.state.error" @close="aiSetup.cancel" @save="aiSetup.save" />
     <!-- the run result windows — the 1st only for a command that ended completed or failed. -->
     <!-- both name the result's own Flow (runResultFlowName), not the active tab's. -->
@@ -260,6 +262,7 @@ import { copyToClipboard } from '@/core/interaction/clipboard'
 import type { ArrangeKind } from '../center/designerCenterSession'
 import DesignerFlowCreateDialog from '../fileMenu/DesignerFlowCreateDialog.vue'
 import FlowBaseBranchDialog from '../fileMenu/FlowBaseBranchDialog.vue'
+import GroupBaseBranchDialog from '../fileMenu/DesignerGroupBaseBranchDialog.vue'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
 import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
@@ -512,7 +515,8 @@ onBeforeUnmount(() => {
 
 const dialog = ref<FileMenuDialog>(null)
 const flowBaseTarget = ref<{ projectId: string; flowId: string } | null>(null)
-watch(projectId, () => { flowBaseTarget.value = null }, { flush: 'sync' })
+const groupBaseTarget = ref<{ projectId: string; groupId: string } | null>(null)
+watch(projectId, () => { flowBaseTarget.value = null; groupBaseTarget.value = null }, { flush: 'sync' })
 
 // The Project Explorer's current selection, kept for Group Close (which Group to fold) and for the
 // default Group of New Flow. It is not a work target (0042): nothing here activates on it.
@@ -921,6 +925,10 @@ const contextMenu = useDesignerContextMenu({
   openFlowBaseBranch: (pid, flowId) => {
     flowBaseTarget.value = { projectId: pid, flowId }
   },
+  openGroupBaseBranch: (pid, groupId) => {
+    groupBaseTarget.value = { projectId: pid, groupId }
+  },
+  readProjectGit: (pid) => projectStore.loadWorkBaseOptions(pid),
   // a row's menu opens the dialog on that row's Project.
   openGroupCreate: (pid) => {
     if (isMenuCommandEnabled('group.new', runPhase.value, menuTargets.value)) openFileDialog('group-new', pid)

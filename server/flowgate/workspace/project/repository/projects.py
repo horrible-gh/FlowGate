@@ -304,6 +304,14 @@ def get_project_modules(project_id: str) -> list[dict]:
     )
 
 
+def get_module_work_base_ref(project_id: str, module: str) -> Optional[str]:
+    """The work base stored on the Group (``project_modules`` row) ``module``; None when not set or there is no row."""
+    row = get_store()._fetch_one(
+        sa.select(_pm.work_base_ref).where(_pm.project_id == project_id, _pm.name == module)
+    )
+    return (row or {}).get("work_base_ref")
+
+
 def get_project_settings() -> list[dict]:
     """Return all project_settings with schema fields mapped to compatibility keys.
 

@@ -336,6 +336,15 @@ export default {
     "confirm_failed": "Save confirmation failed",
     "retry": "Reload"
 },
+  group_base: {
+    "title": "Group base branch",
+    "current": "Current",
+    "change": "Change to",
+    "unset": "Not set",
+    "optional": "(optional)",
+    "group_default": "Group default",
+    "project_default": "Project default"
+  },
   flow_base: {
     "title": "Base branch",
     "current": "Current branch",

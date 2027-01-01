@@ -23,6 +23,7 @@
   >
     <ExplorerIcon class="row-icon" :name="expanded ? 'folder-open' : 'folder'" />
     <span class="row-label" data-test="project-explorer-label">{{ group.name }}</span>
+    <span v-if="group.workBaseRef" class="row-base" :title="group.workBaseRef" data-test="project-explorer-group-base">⑂ {{ group.workBaseRef }}</span>
     <span v-if="group.archived" class="row-archived" data-test="project-explorer-archived">{{ t('gui.designer.project_explorer.archived') }}</span>
     <span class="row-count" aria-hidden="true">{{ group.flows.length }}</span>
     <button
@@ -80,6 +81,17 @@ const { t } = useI18n()
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.row-base {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--fg2-muted);
 }
 
 .row-archived {

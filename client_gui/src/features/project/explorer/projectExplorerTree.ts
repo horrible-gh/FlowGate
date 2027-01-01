@@ -57,6 +57,8 @@ export interface ExplorerGroup {
    * which follows the tree's filters. What the Group menu says ahead of a delete; absent when the server did not say.
    */
   flowTotal?: number
+  /** the Group's stored base branch, drawn beside its name. Absent = not set. */
+  workBaseRef?: string
   /**
    * the widest Flow number of the Group, in characters (`F77` = 3, `F100` = 4). Every Flow row
    * of the Group gives its number that width, so the names start at the same place on every line.
@@ -201,6 +203,7 @@ export function buildExplorerProject(
       flows: [],
       ...(moduleNode.archivedAt ? { archived: true } : {}),
       ...(typeof moduleNode.flowTotal === 'number' ? { flowTotal: moduleNode.flowTotal } : {}),
+      ...(moduleNode.workBaseRef ? { workBaseRef: moduleNode.workBaseRef } : {}),
     }
     // Depth-first over non-document descendants so nested groups stay in reading order.
     const stack = [...(byParent.get(moduleNode.id) ?? [])].reverse()

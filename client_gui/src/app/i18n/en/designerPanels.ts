@@ -437,7 +437,6 @@ export default {
     // remote-only base branches in New Flow (mock ①).
     remote_group: 'Remote only',
     remote_needed: 'Import required',
-    remote_selected: 'This is a remote branch. Import it before creating the flow.',
     import: 'Import',
     importing: 'Importing',
     imported: 'Imported.',

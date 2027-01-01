@@ -53,6 +53,8 @@ export interface GroupTreeNode {
    * alike, whatever the tree's own filters. Only what a Group delete may be offered on; the delete itself decides.
    */
   flowTotal?: number
+  /** a module (v0.2 Group) node's stored base branch. Absent = not set. */
+  workBaseRef?: string
   /** Server key/label (for a module, its key; for a group, its display name). */
   label: string
   /** Server display title, when the node has one separate from `label`. */
@@ -354,6 +356,8 @@ export interface RecentFlow {
 export interface CreateGroupInput {
   name: string
   title: string
+  /** The Group's base branch; omitted = not set. */
+  workBaseRef?: string
 }
 
 /** The created Group as the Designer sees it: `id` is the group tree node id. */

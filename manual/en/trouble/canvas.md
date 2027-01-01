@@ -24,7 +24,7 @@ The full steps are in [Create projects, groups and Flows](../start/project-flow.
 | The left panel shows **No groups.** | The project has no group. A Flow is created inside a group. | Create a group first with **New Group** in the **File** menu. |
 | **Could not load base branches.** | Neither the branch list nor the name of the project's base branch could be read. | Press **Reload branches** in the field. |
 | The **Base branch** field has only one name and the list does not open. | The server has no repository, Git has a problem, or the repository has no branches. | You can press **Create** as it is. The Flow starts from that branch. To choose another branch, see [When Git connections or Git work are blocked](git.md), fix it, then press **Reload branches**. |
-| **This is a remote branch. Import it before creating the flow.** appears and **Create** cannot be pressed. | You chose a branch that is only on the remote. | Press **Import**, then **Create**. Or choose another branch. |
+| The **Base branch** field shows **Import required** and **Create** cannot be pressed. | You chose a branch that is only on the remote. | Press **Import**, then **Create**. Or choose another branch. |
 | **Import** cannot be pressed and **Project settings permission is required** appears. | You have no permission to import branches. | Ask someone who has the permission, or choose a branch already imported. |
 | **A local branch named (name) already exists, so it was not imported.** | A branch with the same name already exists. | Choose that branch in the list. |
 | **Names starting with fg/ are reserved for FlowGate, so this branch cannot be imported.** | FlowGate uses this name. | Choose another branch. |

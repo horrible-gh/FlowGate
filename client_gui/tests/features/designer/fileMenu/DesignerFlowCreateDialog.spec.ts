@@ -47,12 +47,12 @@ describe('remote branch import', () => {
     await input('title', 'Flow')
     // [Import] sits beside the field from the start and is off until a remote branch is chosen.
     expect(importButton().disabled).toBe(true)
-    expect(importButton().textContent?.trim()).toBe('가져오기')
+    expect(importButton().getAttribute('aria-label')).toBe('가져오기')
     el('base').click()
     await settle()
     const list = el('base-list')
     expect(el('base').getAttribute('aria-expanded')).toBe('true')
-    expect([...list.children].map((item) => item.textContent?.trim())).toEqual(['main', '원격에만 있음', 'origin/feature/remote가져오기 필요'])
+    expect([...list.children].map((item) => item.textContent?.trim())).toEqual(['main프로젝트 기본', '원격에만 있음', 'origin/feature/remote가져오기 필요'])
     const option = list.querySelector<HTMLElement>('[data-value="feature/remote"]')!
     expect(option.classList.contains('is-remote')).toBe(true)
     expect(option.querySelector('.dfm-remote-badge')?.textContent).toBe('가져오기 필요')
@@ -63,16 +63,16 @@ describe('remote branch import', () => {
     expect(disabled()).toBe(true)
     expect(importButton().disabled).toBe(!allowed)
     if (!allowed) {
-      expect(el('base-hint').textContent).toContain('원격 브랜치입니다')
+      expect(hint()).toBe('')
       expect(document.querySelector('[data-test="designer-flow-import-tip"]')?.textContent).toBe('프로젝트 설정 권한이 필요합니다')
       expect(importButton().getAttribute('aria-describedby')).toBe('dfc-import-tip')
       return
     }
     expect(importButton().classList.contains('is-on')).toBe(true)
-    expect(hint()).toBe('원격 브랜치입니다. 가져온 뒤에 플로우를 만들 수 있습니다.')
+    expect(hint()).toBe('')
     importButton().click()
     await settle()
-    expect(importButton().textContent?.trim()).toBe('가져오는 중')
+    expect(importButton().getAttribute('aria-label')).toBe('가져오는 중')
     expect(importButton().classList.contains('is-busy')).toBe(true)
     expect(el('base').textContent?.trim()).toBe('origin/feature/remote')
     imported = true
@@ -85,7 +85,7 @@ describe('remote branch import', () => {
     expect(hint()).toBe('가져왔습니다.')
     expect(el('base-hint').classList.contains('is-ok')).toBe(true)
     expect(importButton().disabled).toBe(true)
-    expect(importButton().textContent?.trim()).toBe('가져오기')
+    expect(importButton().getAttribute('aria-label')).toBe('가져오기')
     expect(disabled()).toBe(false)
   })
 
@@ -184,7 +184,8 @@ describe('creation states and independent reads', () => {
     apiFake.on(OPTIONS_ROUTE, reply)
     await openDialog()
     await settle()
-    expect(el('base').textContent?.trim()).toBe('main')
+    expect(el<HTMLButtonElement>('base').value).toBe('main')
+    expect(el('base-tag').textContent).toBe('프로젝트 기본')
     expect(el<HTMLButtonElement>('base').disabled).toBe(true)
     expect(el('base-error')).toBeNull()
     expect(document.querySelector('[data-test="designer-flow-import-branch"]')).toBeNull()

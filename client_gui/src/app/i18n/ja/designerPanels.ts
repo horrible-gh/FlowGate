@@ -436,7 +436,6 @@ export default {
     // remote-only base branches in New Flow (mock ①).
     remote_group: 'リモートのみ',
     remote_needed: '取得が必要',
-    remote_selected: 'リモートブランチです。取得してからフローを作成できます。',
     import: '取得',
     importing: '取得中',
     imported: '取得しました。',

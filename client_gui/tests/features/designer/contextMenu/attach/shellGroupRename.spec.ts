@@ -38,8 +38,8 @@ describe('Rename Group and Rename Flow in the Shell: Group', () => {
     const w = await mountShell()
     rightClick(explorerRow(w, 'UI 개선').element)
     await flush()
-    // The Shell also connects Archive Group and Delete Group (each after its separator).
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
+    // The Shell also connects the Group's base branch, and Archive Group and Delete Group (each after its separator).
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.baseBranch', 'false', ''], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
     await choose('group.rename')
     expect(dialog()?.dataset.kind).toBe('group.rename')
     // Only the name and identifier inputs: no facts, note or hint, and no message before typing.
