@@ -15,10 +15,10 @@
     <div v-if="history" ref="scroller" class="graph-scroll" data-test="graph-scroll" @scroll="measure">
       <div class="graph-rows" :class="{ 'is-dim': ownLine }" role="list" :style="{ height: `${graph.rows.length * ROW}px` }">
         <div
-          v-for="{ row, index, pick: own, end, ops, fit, rest, restStates } in visible"
+          v-for="{ row, index, pick: own, marks, lead, ops, fit, rest, restStates } in visible"
           :key="row.key"
           class="graph-row"
-          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-squeezed': fit.squeezed, 'is-over': fit.acts !== null, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', 'is-merge_from': marks.some(({ end }) => end === 'merge_from'), 'is-merge_into': marks.some(({ end }) => end === 'merge_into'), 'is-squeezed': fit.squeezed, 'is-over': fit.acts !== null, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
           role="listitem"
           :data-sha="row.commit.sha"
           :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
@@ -41,12 +41,15 @@
           >{{ row.expanded ? '▾' : '▸' }}</button>
           <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
           <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)" :style="[{ minWidth: `${fit.title}px` }, atMost(fit.acts === null ? null : fit.title)]">{{ titleOf(row) }}</button>
-          <span v-if="end" class="graph-end" :data-end="end" :title="word(end)" :style="atMost(fit.mark)">{{ word(end) }}</span>
-          <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" :style="atMost(fit.label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
-            <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
-            <span class="graph-label-text">{{ fit.whole ? label.text : tailOf(label.text) }}</span>
-            <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
-          </button>
+          <span v-for="mark in lead" :key="mark.end" class="graph-end" :data-end="mark.end" :title="markHint(mark, marks)" :style="atMost(markMost(fit, marks))">{{ word(mark.end) }}</span>
+          <template v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`">
+            <span v-for="mark in marks.filter((item) => !lead.includes(item) && isMarked(label, item))" :key="mark.end" class="graph-end" :data-end="mark.end" :title="markHint(mark, marks)" :style="atMost(markMost(fit, marks))">{{ word(mark.end) }}</span>
+            <button type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" :style="atMost(fit.label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
+              <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
+              <span class="graph-label-text">{{ fit.whole ? label.text : tailOf(label.text) }}</span>
+              <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
+            </button>
+          </template>
           <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" :size="16" /></span>
           <span v-if="rest.length" class="graph-more" :title="rest.map(nameOf).join('\n')" :style="atMost(fit.more)">
             <span class="graph-more-text">{{ moreText(rest.length) }}</span>
@@ -157,17 +160,29 @@ const ownLine = computed(() => graph.value.rows[pickedRow.value]?.owner ?? '')
 const flashed = ref<string | null>(null)
 const freshRow = computed(() => (props.fresh && props.fresh !== flashed.value ? graph.value.rowOf(props.fresh) : -1))
 type End = 'merge_from' | 'merge_into'
-/** The rows of the merge being set up. */
+interface Mark {
+  end: End
+  /** The branch it is about. */
+  name: string
+}
+/** The rows of the merge being set up; both of its branches may be in one. */
 const endsAt = computed(() => {
   const { history, ends } = props
-  const rows = new Map<number, End>()
+  const rows = new Map<number, Mark[]>()
   if (!history || !ends) return rows
-  for (const [side, name] of [['merge_into', ends.target], ['merge_from', ends.source]] as const) {
+  for (const [end, name] of [['merge_from', ends.source], ['merge_into', ends.target]] as const) {
     const sha = pickedSha(history, { kind: 'branch', name, remote: false })
-    if (sha) rows.set(graph.value.rowOf(sha), side)
+    if (!sha) continue
+    const index = graph.value.rowOf(sha)
+    rows.set(index, [...(rows.get(index) ?? []), { end, name }])
   }
   return rows
 })
+const isMarked = (label: GraphLabel, mark: Mark): boolean => (label.kind === 'base' || label.kind === 'local') && label.name === mark.name
+/** Two marks in one row tell their branches apart, also where a label is left out. */
+const markHint = (mark: Mark, marks: readonly Mark[]): string => (marks.length > 1 ? `${word(mark.end)} · ${mark.name}` : word(mark.end))
+/** The most that each mark of a row gets. */
+const markMost = (fit: RowFit, marks: readonly Mark[]): number | null => (fit.mark === null ? null : (fit.mark - PART.gap * (marks.length - 1)) / marks.length)
 const range = computed(() => {
   const first = Math.min(Math.floor(top.value / ROW), Math.max(0, graph.value.rows.length - 1))
   return { from: Math.max(0, first - AROUND), to: first + Math.ceil(height.value / ROW) + AROUND }
@@ -175,11 +190,13 @@ const range = computed(() => {
 const visible = computed(() => graph.value.rows.slice(range.value.from, range.value.to).map((row, at) => {
   const index = range.value.from + at
   const pick = rowPick(row)
-  const end = endsAt.value.get(index)
+  const marks = endsAt.value.get(index) ?? []
   const ops = props.actionsOf(pick).filter(({ op, blocked }) => blocked === null && !MENU_ONLY.includes(op)).map(({ op }) => op)
-  const fit = fitOf(row, end, ops.length)
+  const fit = fitOf(row, marks, ops.length)
   const rest = row.labels.slice(fit.labels)
-  return { row, index, pick, end, ops, fit, rest, restStates: statesIn(rest) }
+  // One mark stands before all labels; of two, each stands before the label of its branch.
+  const lead = marks.length > 1 ? marks.filter((mark) => !row.labels.slice(0, fit.labels).some((label) => isMarked(label, mark))) : marks
+  return { row, index, pick, marks, lead, ops, fit, rest, restStates: statesIn(rest) }
 }))
 
 function measure(): void {
@@ -213,7 +230,7 @@ const laneSpace = computed(() => {
   if (!width.value) return all
   const others = graph.value.rows.reduce((most, row, index) => {
     const { full, closer } = fixedOf(row)
-    return Math.max(most, full - closer + leastRow(row.labels.length, endsAt.value.has(index)))
+    return Math.max(most, full - closer + leastRow(row.labels.length, endsAt.value.get(index)?.length ?? 0))
   }, 0)
   return Math.min(all, Math.max(laneX(0) + 8, Math.floor(Math.min(width.value / 5, width.value - others))))
 })
@@ -278,9 +295,9 @@ function fixedOf(row: GraphRow): { full: number; closer: number; under: number }
     closer: PART.sides - PART.closeSides + after.length * (PART_GAP.full - PART_GAP.close),
   }
 }
-function fitOf(row: GraphRow, end: End | undefined, icons: number): RowFit {
+function fitOf(row: GraphRow, marks: readonly Mark[], icons: number): RowFit {
   const drawn = row.labels.slice(0, MAX_LABELS)
-  if (!width.value) return rowFit(drawn.length, !!end)
+  if (!width.value) return rowFit(drawn.length, marks.length > 0)
   const { full, closer, under } = fixedOf(row)
   const acts = icons && icons * (PART.act + PART.actGap) - PART.actGap
   return fitRow({
@@ -295,7 +312,8 @@ function fitOf(row: GraphRow, end: End | undefined, icons: number): RowFit {
     side: (count) => PART.gap + Math.max(PART.time + (row.count && count ? PART.gap + textWidth(countText(row.count), 'plain') : 0), acts),
     acts,
     under,
-    mark: end ? PART.endSides + textWidth(word(end), 'end') : 0,
+    mark: marks.reduce((sum, { end }, at) => sum + (at ? PART.gap : 0) + PART.endSides + textWidth(word(end), 'end'), 0),
+    marks: marks.length,
   })
 }
 /** `sides` is the padding that `px` leaves out: a width holds the padding too. */
@@ -396,7 +414,7 @@ defineExpose({ goTo, goToOld, startOver })
 .graph-row.is-fresh { animation: graph-fresh 1.6s; }
 @keyframes graph-fresh { 0%, 60% { background: var(--fg2-splitter-active-bg); } }
 .graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
-.is-merge_into .graph-end { background: var(--fg2-status-info-fg); }
+.graph-end[data-end='merge_into'] { background: var(--fg2-status-info-fg); }
 .graph-lines { flex: none; }
 .is-dim .graph-lines > * { opacity: .38; }
 .is-dim .graph-lines > .is-own { opacity: 1; stroke-width: 3.2; }

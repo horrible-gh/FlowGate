@@ -266,7 +266,7 @@ describe('Git station graph room', () => {
     const more = (drawn: number) => (drawn < 3 ? 52 : 0)
     const closer = 10
     for (const [mark, acts, under] of [[0, 0, 5], [104, 0, 22], [0, 59, 5], [104, 59, 5], [104, 59, 22]]) {
-      for (let room = leastRow(labels.length, mark > 0) - closer; room < 700; room += 1) {
+      for (let room = leastRow(labels.length, mark > 0 ? 1 : 0) - closer; room < 700; room += 1) {
         const fit = fitRow({ room, closer, title: 300, labels, more, side: (count) => (count ? 140 : 95), acts, under, mark })
         const wide = (parts: number[]) => parts.filter((part) => part > 0).reduce((sum, part) => sum + (fit.tight ? 5 : 8) + part, 0)
         const names = labels.slice(0, fit.labels).map((label) => fit.label ?? (fit.squeezed ? 46 : fit.whole ? label.whole : label.tail))

@@ -324,7 +324,8 @@ function step(event: KeyboardEvent): void {
 .popup-pair > b, .popup-route b, .popup-from { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-weight: 650; }
 .popup-pair > span { display: flex; flex: 1 1 170px; align-items: center; gap: 10px; min-width: 0; color: var(--fg2-text-2); }
 .popup-pair i { font-style: normal; }
-.popup-pair select { flex: 1; }
+/* A closed field has one line: a longer name ends in dots, and the directions below show all of it. */
+.popup-pair select { flex: 1; text-overflow: ellipsis; }
 .popup fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .popup legend { margin-bottom: 6px; padding: 0; color: var(--fg2-text-2); font-weight: 650; }
 .popup label.popup-way { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); font-weight: 400; cursor: pointer; }

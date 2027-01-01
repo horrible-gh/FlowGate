@@ -158,6 +158,34 @@ describe('Git station graph rows', () => {
     expect(['c1', 'c0'].map((sha) => titleLeast(w, sha))).toEqual([60, 60])
   })
 
+  it('marks both branches of a merge in one row, each before its own label', async () => {
+    const refs = [ref('main', 'base'), ref('stg')]
+    for (const [source, target] of [['main', 'stg'], ['stg', 'main']]) {
+      const { w } = await graphOf(TWO, { ...TWO_BASE, refs }, { ends: { source, target } })
+      const row = w.find('[data-sha=c1]')
+      const parts = row.findAll('.graph-end, .graph-label').map((part) => part.attributes('data-end') ?? part.text())
+      const markOf = (name: string) => (name === source ? 'merge_from' : 'merge_into')
+      expect(parts).toEqual([markOf('main'), 'main', markOf('stg'), 'stg'])
+      expect(w.findAll('[data-sha=c0] .graph-end')).toHaveLength(0)
+      w.unmount()
+    }
+  })
+
+  it('keeps two marks inside a narrow row and names the branch whose label is left out', async () => {
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      for (const width of [345, 430, 508]) {
+        const { w } = await graphOf(TWO, { ...TWO_BASE, refs: [ref('main', 'base'), ref('stg')] }, { ends: { source: 'main', target: 'stg' }, ...TWO_ICONS }, width, locale)
+        const row = w.find('[data-sha=c1]')
+        const marks = row.findAll<HTMLElement>('.graph-end')
+        expect(marks.map((mark) => mark.attributes('data-end')).sort()).toEqual(['merge_from', 'merge_into'])
+        expect(row.find('[data-end=merge_into]').attributes('title')).toContain('· stg')
+        for (const mark of marks) expect(Number.parseFloat(mark.element.style.maxWidth || '26')).toBeGreaterThanOrEqual(26)
+        expect(leastWidth(row, width)).toBeLessThanOrEqual(width)
+        w.unmount()
+      }
+    }
+  })
+
   it('keeps the least title and a label beside a long mark in a narrow graph, and cuts the mark instead', async () => {
     const seen = async (locale: 'en' | 'ja') => {
       const { w } = await merging(3, 345, locale)
