@@ -9,6 +9,15 @@
     @close="menu.closeBaseBranch()"
     @saved="menu.baseBranchSaved()"
   />
+  <GroupBaseBranchDialog
+    v-if="menu.groupBaseBranch.value"
+    :open="true"
+    :project-id="menu.groupBaseBranch.value.projectId"
+    :group-id="menu.groupBaseBranch.value.groupId"
+    :still-valid="menu.groupBaseBranch.value.stillValid"
+    @close="menu.closeGroupBaseBranch()"
+    @saved="menu.baseBranchSaved()"
+  />
 </template>
 
 <script setup lang="ts">
@@ -17,6 +26,7 @@ import { defineAsyncComponent } from 'vue'
 import { MobileTreeMenuWindows, type MobileTreeMenu } from './useMobileTreeMenu'
 
 const FlowBaseBranchDialog = defineAsyncComponent(() => import('@/features/designer/fileMenu/FlowBaseBranchDialog.vue'))
+const GroupBaseBranchDialog = defineAsyncComponent(() => import('@/features/designer/fileMenu/DesignerGroupBaseBranchDialog.vue'))
 
 defineProps<{ menu: MobileTreeMenu }>()
 </script>

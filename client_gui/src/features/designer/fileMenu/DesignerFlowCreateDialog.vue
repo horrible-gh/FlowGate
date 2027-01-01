@@ -70,11 +70,12 @@
               <button id="dfc-base" ref="baseTrigger" type="button" class="dfm-base-trigger" role="combobox"
                 aria-haspopup="listbox" :aria-expanded="listOpen ? 'true' : 'false'" aria-controls="dfc-base-list"
                 :aria-activedescendant="listOpen && activeIndex >= 0 ? `dfc-base-opt-${activeIndex}` : undefined"
-                :value="baseState === 'ready-enabled' ? workBaseRef : baseState === 'ready-default' ? defaultBase : ''" :disabled="baseTriggerDisabled"
+                :value="baseState === 'ready-enabled' ? workBaseRef : baseState === 'ready-default' ? defaultName : ''" :disabled="baseTriggerDisabled"
                 :aria-invalid="baseState === 'error' || undefined"
                 :aria-describedby="baseHint ? 'dfc-base-hint' : undefined"
                 data-test="designer-flow-create-base" @click="toggleList" @keydown="onTriggerKeydown" @blur="closeList">
                 <span class="dfm-base-text" :class="`is-${baseDisplay.tone}`">{{ baseDisplay.text }}</span>
+                <span v-if="shownTag" class="dfm-base-tag" data-test="designer-flow-create-base-tag">{{ shownTag }}</span>
               </button>
               <span v-if="baseBusy" class="dfm-spinner" role="status"
                 :aria-label="t('gui.designer.file_menu.base_branch_loading')" data-test="designer-flow-create-base-loading" />
@@ -96,6 +97,7 @@
                   :aria-selected="branch === workBaseRef ? 'true' : 'false'" :data-value="branch"
                   data-test="designer-flow-create-base-option" @click="pickBranch(branch)" @mousemove="activeIndex = index">
                   <span class="dfm-branch-name">{{ branch }}</span>
+                  <span v-if="tagOf(branch)" class="dfm-base-tag">{{ tagOf(branch) }}</span>
                 </li>
                 <li v-if="remoteBranches.length" role="presentation" class="dfm-branch-group"
                   data-test="designer-flow-create-base-remote-group">{{ t('gui.designer.file_menu.remote_group') }}</li>
@@ -106,6 +108,7 @@
                   data-test="designer-flow-create-base-option" @click="pickBranch(branch)"
                   @mousemove="activeIndex = localBranches.length + offset">
                   <span class="dfm-branch-name">origin/{{ branch }}</span>
+                  <span v-if="tagOf(branch)" class="dfm-base-tag">{{ tagOf(branch) }}</span>
                   <span class="dfm-remote-badge">{{ t('gui.designer.file_menu.remote_needed') }}</span>
                 </li>
               </ul>
@@ -197,7 +200,10 @@ const nodes = ref<GroupTreeNode[]>([])
 const loading = ref(false)
 const groupId = ref('')
 const groupPicked = ref(false)
+// Picking a Group here drops a directly chosen base branch, so the field follows that Group. The Group list arriving,
+// or the calling Group changing under the dialog, keeps the choice.
 function pickGroup(value: string) {
+  if (value !== groupId.value) pickedBranch.value = null
   groupId.value = value
   groupPicked.value = true
 }
@@ -224,7 +230,28 @@ type BaseState = 'unknown' | 'loading' | 'ready-enabled' | 'ready-default' | 're
 const baseState = ref<BaseState>('unknown')
 const defaultBase = ref('')
 const branchOptions = ref<SelectOption[]>([])
-const workBaseRef = ref('')
+/** The project base branch as the last branch read named it; '' = unknown. */
+const projectBase = ref('')
+/** The branch the person chose here; null = none, the field follows the Group. */
+const pickedBranch = ref<string | null>(null)
+const groups = computed<ExplorerGroup[]>(() =>
+  (props.projectId ? (buildExplorerProject(nodes.value, projectNodeId(props.projectId))?.groups ?? []) : [])
+    .filter((group) => !group.archived || group.id === props.groupId),
+)
+const groupOptions = computed<SelectOption[]>(() => groups.value.map((group) => ({ value: group.id, label: group.name })))
+const selectedGroup = computed(() => groups.value.find((group) => group.id === groupId.value) ?? null)
+
+/** The selected Group's stored base branch; '' = not set (or no Group yet). */
+const groupBase = computed(() => selectedGroup.value?.workBaseRef ?? '')
+// Derived from the two reads, so it is the same whichever answers first. A branch that is not in the list is never
+// replaced by another: the field stays empty and asks for a choice.
+const workBaseRef = computed<string>({
+  get: () => {
+    const name = pickedBranch.value ?? (groupBase.value || projectBase.value)
+    return branchOptions.value.some((option) => option.value === name) ? name : ''
+  },
+  set: (name) => { pickedBranch.value = name },
+})
 const remoteNames = ref<string[]>([])
 const canImport = ref(false)
 const importing = ref(false)
@@ -280,8 +307,18 @@ const baseTriggerDisabled = computed(() => baseState.value !== 'ready-enabled' |
 const basePlaceholder = computed(() => t(baseBusy.value
   ? 'gui.designer.file_menu.loading'
   : baseState.value === 'error' ? 'gui.designer.file_menu.base_branch_unavailable' : 'gui.designer.file_menu.base_branch_required'))
+/** With no list to pick from, the Flow starts from the Group's branch, else the project base. */
+const defaultName = computed(() => groupBase.value || defaultBase.value)
+/** 「그룹 기본」 wins when a branch is both. */
+function tagOf(name: string): string {
+  if (!name) return ''
+  if (name === groupBase.value) return t('gui.group_base.group_default')
+  return name === (baseState.value === 'ready-default' ? defaultBase.value : projectBase.value) ? t('gui.group_base.project_default') : ''
+}
+const shownTag = computed(() => tagOf(baseState.value === 'ready-default' ? defaultName.value
+  : baseState.value === 'ready-enabled' ? workBaseRef.value : ''))
 const baseDisplay = computed<{ text: string; tone: 'placeholder' | 'dim' | 'value' }>(() => {
-  if (baseState.value === 'ready-default') return { text: defaultBase.value, tone: 'value' }
+  if (baseState.value === 'ready-default') return { text: defaultName.value, tone: 'value' }
   const name = baseState.value === 'ready-enabled' ? workBaseRef.value : ''
   if (!name) return { text: basePlaceholder.value, tone: 'placeholder' }
   if (remoteSelected.value) {
@@ -354,7 +391,6 @@ function onTriggerKeydown(event: KeyboardEvent) {
   event.preventDefault()
 }
 watch(baseTriggerDisabled, isDisabled => { if (isDisabled) closeList() })
-let selectedOnce = false
 let optionsGeneration = 0
 
 async function loadOptions(retry = false) {
@@ -370,13 +406,7 @@ async function loadOptions(retry = false) {
     remoteNames.value = options.branches.filter(branch => branch.remoteOnly).map(branch => branch.name)
     canImport.value = options.canImport === true
     branchOptions.value = options.branches.map((branch) => ({ value: branch.name, label: branch.name, muted: branch.remoteOnly === true }))
-    if (selectedOnce) {
-      if (!branchOptions.value.some(option => option.value === workBaseRef.value)) workBaseRef.value = ''
-    } else {
-      workBaseRef.value = options.baseBranch && branchOptions.value.some((b) => b.value === options.baseBranch) ? options.baseBranch : ''
-    }
-    // An empty list chose nothing: the first list with branches still starts from its default.
-    selectedOnce = options.branches.length > 0
+    projectBase.value = options.baseBranch ?? ''
     if (options.gitEnabled && !options.branches.length && options.baseBranch) startFromBase(options.baseBranch)
     else baseState.value = options.gitEnabled ? 'ready-enabled' : 'ready-disabled'
   } catch (error) {
@@ -406,14 +436,6 @@ async function retryOptions(event: MouseEvent) {
   if (target && !target.hasAttribute('disabled')) target.focus()
 }
 
-const groups = computed<ExplorerGroup[]>(() =>
-  (props.projectId ? (buildExplorerProject(nodes.value, projectNodeId(props.projectId))?.groups ?? []) : [])
-    .filter((group) => !group.archived || group.id === props.groupId),
-)
-
-const groupOptions = computed<SelectOption[]>(() => groups.value.map((group) => ({ value: group.id, label: group.name })))
-
-const selectedGroup = computed(() => groups.value.find((group) => group.id === groupId.value) ?? null)
 
 const titleValid = computed(() => title.value.trim() !== '')
 const showTitleError = computed(() => attemptedSubmit.value && !titleValid.value)
@@ -465,11 +487,11 @@ watch(
       groupId.value = props.groupId ?? ''
       groupPicked.value = false
       // another Project starts from its own default base branch.
-      workBaseRef.value = ''
-      selectedOnce = false
+      pickedBranch.value = null
     }
     if (opening) title.value = t('gui.designer.file_menu.flow_new_title')
     branchOptions.value = []
+    projectBase.value = ''
     submitError.value = null
     attemptedSubmit.value = false
     if (pid) {
@@ -500,10 +522,13 @@ async function submit() {
   const myGeneration = generation
   submitting.value = true
   submitError.value = null
+  // A Group branch shown without a list is sent as shown; without one the server takes the project base.
+  const base = baseState.value === 'ready-enabled' ? workBaseRef.value
+    : baseState.value === 'ready-default' ? group.workBaseRef : undefined
   try {
     const created = await projectStore.createFlow({
       projectId: pid, moduleName: group.moduleName, title: title.value.trim(),
-      ...(baseState.value === 'ready-enabled' ? { workBaseRef: workBaseRef.value } : {}),
+      ...(base ? { workBaseRef: base } : {}),
       ...(props.withRequirement === true ? { withRequirement: true } : {}),
     })
     if (myGeneration !== generation) return
@@ -640,7 +665,19 @@ async function submit() {
   outline: none;
 }
 .dfm-base-trigger:disabled { cursor: default; }
-.dfm-base-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dfm-base-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dfm-base-trigger .dfm-base-tag { margin-left: 8px; }
+.dfm-branch-option .dfm-branch-name { flex: 1; min-width: 0; }
+.dfm-base-tag {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--fg2-theme-info-line, #2f5f8c);
+  border-radius: var(--fg2-theme-r, 5px);
+  background: var(--fg2-theme-info-bg, #16324d);
+  color: var(--fg2-theme-text, #9fd0ff);
+  font-size: var(--fg2-theme-fs-xs, 10.5px);
+  line-height: 14px;
+}
 .dfm-base-text.is-placeholder { color: var(--fg2-theme-muted, #7f96ae); }
 .dfm-base-text.is-dim { color: var(--fg2-theme-muted, #6e8299); }
 .dfm-branch-list {
@@ -778,6 +815,11 @@ async function submit() {
 .dfm-actions :deep(.ui-btn--primary) { min-width: 74px; background: var(--fg2-accent, linear-gradient(#508ff0, #3373d7)); border-color: var(--fg2-accent, #548fe9); color: var(--fg2-on-blue, #fff); box-shadow: inset 0 1px rgba(255, 255, 255, .15); }
 .dfm-actions :deep(.ui-btn--primary:hover:not(:disabled)) { background: var(--fg2-accent, linear-gradient(#69a0f7, #4783e6)); filter: none; }
 .dfm-actions :deep(.ui-btn--primary:disabled) { opacity: .43; box-shadow: none; }
+/* A phone: the branch field takes the whole line, [Import] goes under it. */
+@media (max-width: 420px) {
+  .dfm-branch-row { flex-wrap: wrap; justify-content: flex-end; }
+  .dfm-branch-row .dfm-branch-control { flex-basis: 100%; }
+}
 @media (max-width: 500px) {
   .dfm-head { padding: 23px 20px 21px; }
   .dfm-form { gap: 17px; }

@@ -97,6 +97,10 @@ export function serveShell(): ShellServer {
       })),
     },
   }))
+  // The same answer as the status above: the Project uses Git.
+  apiFake.on('GET /api/v1/projects/:project/git/work-base-options', apiFake.ok({
+    git_enabled: true, base_branch: 'v0.2', branches: [{ name: 'v0.2', is_project_base: true }],
+  }))
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/tree', () => server.fileTreeError
     ?? apiFake.ok({ data: { branch: 'flow', commit: 'c0ffee', nodes: server.fileNodes } }))
   apiFake.on('GET /api/v1/projects/:project/git/groups/:group/changes', (request) => apiFake.ok({

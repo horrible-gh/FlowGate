@@ -27,12 +27,16 @@ export function projectTreeMenu({ target, available: v, connected }: PartInput<P
     : [s('group-delete'), a('group.delete', 'groupDelete', '×', false, true)]
   // a root of another open Project makes its New group there.
   const newGroupOff = !v.currentProject && !v.newGroupElsewhere
+  // a Group's base branch: only in a Project known to use Git (not while that is unread or its read failed), and
+  // never on the bucket of Flows without a Group.
+  const groupBase = target.kind === 'group' && v.gitEnabled === true && !isUngroupedBucket(target)
+    ? [a('group.baseBranch', 'baseBranch', '⑂')] : []
   const items = target.kind === 'project'
     ? target.more
       ? [a('project.newGroup', 'newGroup', '＋', newGroupOff), a('project.refresh', 'refresh', '↻'), a('project.close', 'closeProject', '×')]
       : [a('project.newGroup', 'newGroup', '＋', newGroupOff)]
     : target.kind === 'group'
-      ? [a('group.newFlow', 'newFlow', '＋'), s('group-rename'), a('group.rename', 'rename', '✎'), ...groupArchive, ...groupDelete]
+      ? [a('group.newFlow', 'newFlow', '＋'), s('group-rename'), a('group.rename', 'rename', '✎'), ...groupBase, ...groupArchive, ...groupDelete]
       : [a('flow.rename', 'rename', '✎', !!v.disposed || !!v.archived), ...(v.gitEnabled === false ? [] : [a('flow.baseBranch', 'baseBranch', '⑂', !!v.archived)]), s('flow-archive'), flowArchive, s('flow-delete'), a('flow.delete', 'delete', '×', !!v.disposed || !!v.archived, true)]
   // flow.delete requests the existing DC workflow; it never performs permanent deletion.
   return makeMenu(target, items, connected)

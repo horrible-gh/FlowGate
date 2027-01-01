@@ -198,6 +198,10 @@ export interface DesignerContextMenuDeps {
   readonly selectAll: (flowId: string) => void
   /** File › New Group (the top menu's dialog and create path). */
   readonly openFlowBaseBranch?: (projectId: string, flowId: string) => void
+  /** The Group base branch window on the row's Project. */
+  readonly openGroupBaseBranch?: (projectId: string, groupId: string) => void
+  /** Reads whether the Project uses Git, for a menu opened before that is known. */
+  readonly readProjectGit?: (projectId: string) => Promise<unknown>
   /**
    * the card menu's Copy ID (absent: the item is not shown). It is handed the
    * card's full display id (`flowgate.v02test.F77-12`), or its document id while the card has no number.
@@ -247,7 +251,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   /** The menu the host shows now, with what it was built from (replaced on every open). */
   const open = shallowRef<OpenMenu | null>(null)
   /** What runs: the 2-B commands only while the Shell lends their server paths. */
-  const connected: readonly MenuCommand[] = [...(deps.server ? CONNECTED_COMMANDS : CLIENT_COMMANDS), ...(deps.openFlowBaseBranch ? ['flow.baseBranch' as const] : []), ...(deps.archive ? ['flow.archive' as const, 'flow.restore' as const] : []), ...(deps.copyDocumentId ? ['node.copyId' as const] : []), ...(deps.server?.archiveGroup && deps.server?.restoreGroup ? ['group.archive' as const, 'group.restore' as const] : []), ...(deps.server?.deleteGroup ? ['group.delete' as const] : []), 'project.refresh', 'project.close']
+  const connected: readonly MenuCommand[] = [...(deps.server ? CONNECTED_COMMANDS : CLIENT_COMMANDS), ...(deps.openFlowBaseBranch ? ['flow.baseBranch' as const] : []), ...(deps.openGroupBaseBranch ? ['group.baseBranch' as const] : []), ...(deps.archive ? ['flow.archive' as const, 'flow.restore' as const] : []), ...(deps.copyDocumentId ? ['node.copyId' as const] : []), ...(deps.server?.archiveGroup && deps.server?.restoreGroup ? ['group.archive' as const, 'group.restore' as const] : []), ...(deps.server?.deleteGroup ? ['group.delete' as const] : []), 'project.refresh', 'project.close']
   /** the one 2-B window open now (a new one replaces it). */
   const pending = shallowRef<PendingMenuAction | null>(null)
   let actionSeq = 0
@@ -316,6 +320,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       if (request.command === 'project.newGroup') deps.openGroupCreate(scope.projectId)
       else if (request.command === 'group.newFlow' && scope.kind === 'group') deps.openFlowCreate(scope.projectId, scope.groupId)
       else if (request.command === 'flow.baseBranch' && scope.kind === 'flow') deps.openFlowBaseBranch?.(scope.projectId, scope.flowId)
+      else if (request.command === 'group.baseBranch' && scope.kind === 'group') deps.openGroupBaseBranch?.(scope.projectId, scope.groupId)
       else if (request.command === 'flow.archive' && scope.kind === 'flow' && recheck()) void deps.archive?.archiveFlow(scope.projectId, scope.flowId)
       else if (request.command === 'flow.restore' && scope.kind === 'flow' && recheck()) void deps.archive?.restoreFlow(scope.projectId, scope.flowId)
       // Archive Group asks first (its window); Restore Group runs at once (the Shell reports a refusal).
@@ -335,6 +340,15 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
       }
     }, fallback)
     const generation = host.current.value?.generation
+    // A Project not asked about Git yet: the open menu is rebuilt once it answers — the Group's base branch joins it
+    // on "yes", the Flow's base branch leaves it on "no".
+    if (opened && generation !== undefined && target.kind !== 'project' && deps.readProjectGit && deps.projectGitEnabled?.(target.projectId) === undefined) {
+      void deps.readProjectGit(target.projectId).then(() => {
+        if (!live() || host.current.value?.generation !== generation) return
+        const model = build()
+        if (model) host.update(model, generation)
+      }).catch(() => { /* Not known: the menu stays as it is; the next menu asks again. */ })
+    }
     // Read the clicked row, independently of the toolbar's open Flow. Late replies cannot replace another menu.
     if (opened && generation !== undefined && target.kind === 'flow' && deps.archive) {
       void deps.archive.read(target.flowId).then((state) => {
