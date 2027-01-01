@@ -18,7 +18,7 @@
           v-for="{ row, index, pick: own, end, ops, fit, rest, restStates } in visible"
           :key="row.key"
           class="graph-row"
-          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', [`is-${end}`]: !!end, 'is-squeezed': fit.squeezed, 'is-over': fit.acts !== null, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
+          :class="{ 'is-picked': index === pickedRow, 'is-child': row.child, 'is-plain': mode === 'all', 'is-inner': mode === 'all' && row.commit.kind === 'internal_merge', 'is-merge_from': end === 'merge_from', 'is-merge_into': end === 'merge_into', 'is-squeezed': fit.squeezed, 'is-over': fit.acts !== null, 'is-tight': fit.tight, 'is-fresh': index === freshRow }"
           role="listitem"
           :data-sha="row.commit.sha"
           :style="{ top: `${index * ROW}px`, height: `${ROW}px` }"
@@ -41,12 +41,13 @@
           >{{ row.expanded ? '▾' : '▸' }}</button>
           <span v-else-if="mode === 'flow'" class="graph-open" aria-hidden="true" />
           <button type="button" class="graph-title" :aria-current="index === pickedRow || undefined" :title="titleOf(row)" :style="[{ minWidth: `${fit.title}px` }, atMost(fit.acts === null ? null : fit.title)]">{{ titleOf(row) }}</button>
-          <span v-if="end" class="graph-end" :data-end="end" :title="word(end)" :style="atMost(fit.mark)">{{ word(end) }}</span>
-          <button v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`" type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" :style="atMost(fit.label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
-            <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
-            <span class="graph-label-text">{{ fit.whole ? label.text : tailOf(label.text) }}</span>
-            <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
-          </button>
+          <template v-for="label in row.labels.slice(0, fit.labels)" :key="`${label.kind}:${label.name}`">
+            <button type="button" class="graph-label" :class="`is-${label.kind}`" :title="hintOf(label)" :style="atMost(fit.label)" @click.stop="emit('pick', labelPick(label))" @contextmenu.prevent.stop="openMenu(labelPick(label), $event)">
+              <GitIcon :name="KIND_ICONS[label.kind]" :size="13" />
+              <span class="graph-label-text">{{ fit.whole ? label.text : tailOf(label.text) }}</span>
+              <span v-for="state in statesOf(label)" :key="state" class="graph-state" role="img" :style="{ color: STATE_COLORS[state] }" :title="word(`state.${state}`)" :aria-label="word(`state.${state}`)"><GitIcon :name="state" :size="14" /></span>
+            </button>
+          </template>
           <span v-if="row.state" class="graph-state" role="img" :style="{ color: STATE_COLORS[row.state] }" :title="word(`state.${row.state}`)" :aria-label="word(`state.${row.state}`)"><GitIcon :name="row.state" :size="16" /></span>
           <span v-if="rest.length" class="graph-more" :title="rest.map(nameOf).join('\n')" :style="atMost(fit.more)">
             <span class="graph-more-text">{{ moreText(rest.length) }}</span>
@@ -127,7 +128,7 @@ const AROUND = 12
 const AHEAD = 20
 const MAX_LABELS = 3
 /** What each part of a row takes, by the styles below. */
-const PART = { gap: PART_GAP.full, sides: 22, closeSides: 16, open: 20, openTouch: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, endSides: 16, up: 12, time: 82, act: 28, actGap: 3, actSides: 9 }
+const PART = { gap: PART_GAP.full, sides: 22, closeSides: 16, open: 20, openTouch: 32, state: 16, moreState: 17, labelState: 18, labelSides: 31, up: 12, time: 82, act: 28, actGap: 3, actSides: 9 }
 /** What a row offers only in its menu. */
 const MENU_ONLY: readonly StationOp[] = ['delete', 'fetch', 'push']
 const KIND_ICONS = { base: 'star', local: 'git', remote: 'cloud', flow: 'flow' } as const
@@ -157,14 +158,14 @@ const ownLine = computed(() => graph.value.rows[pickedRow.value]?.owner ?? '')
 const flashed = ref<string | null>(null)
 const freshRow = computed(() => (props.fresh && props.fresh !== flashed.value ? graph.value.rowOf(props.fresh) : -1))
 type End = 'merge_from' | 'merge_into'
-/** The rows of the merge being set up. */
+/** The rows of the merge being set up. One that both of its branches are in is the receiving one. */
 const endsAt = computed(() => {
   const { history, ends } = props
   const rows = new Map<number, End>()
   if (!history || !ends) return rows
-  for (const [side, name] of [['merge_into', ends.target], ['merge_from', ends.source]] as const) {
+  for (const [end, name] of [['merge_from', ends.source], ['merge_into', ends.target]] as const) {
     const sha = pickedSha(history, { kind: 'branch', name, remote: false })
-    if (sha) rows.set(graph.value.rowOf(sha), side)
+    if (sha) rows.set(graph.value.rowOf(sha), end)
   }
   return rows
 })
@@ -175,11 +176,10 @@ const range = computed(() => {
 const visible = computed(() => graph.value.rows.slice(range.value.from, range.value.to).map((row, at) => {
   const index = range.value.from + at
   const pick = rowPick(row)
-  const end = endsAt.value.get(index)
   const ops = props.actionsOf(pick).filter(({ op, blocked }) => blocked === null && !MENU_ONLY.includes(op)).map(({ op }) => op)
-  const fit = fitOf(row, end, ops.length)
+  const fit = fitOf(row, ops.length)
   const rest = row.labels.slice(fit.labels)
-  return { row, index, pick, end, ops, fit, rest, restStates: statesIn(rest) }
+  return { row, index, pick, end: endsAt.value.get(index), ops, fit, rest, restStates: statesIn(rest) }
 }))
 
 function measure(): void {
@@ -211,9 +211,9 @@ const laneX = (lane: number): number => 9 + lane * gap.value
 const laneSpace = computed(() => {
   const all = Math.ceil(Math.max(graph.value.lanes * gap.value + 6, laneX(graph.value.lanes - 1) + 8))
   if (!width.value) return all
-  const others = graph.value.rows.reduce((most, row, index) => {
+  const others = graph.value.rows.reduce((most, row) => {
     const { full, closer } = fixedOf(row)
-    return Math.max(most, full - closer + leastRow(row.labels.length, endsAt.value.has(index)))
+    return Math.max(most, full - closer + leastRow(row.labels.length))
   }, 0)
   return Math.min(all, Math.max(laneX(0) + 8, Math.floor(Math.min(width.value / 5, width.value - others))))
 })
@@ -234,7 +234,7 @@ function titleOf(row: GraphRow): string {
 }
 const countText = (n: number): string => t('gui.git.station.row_commits', { n })
 const moreText = (n: number): string => t('gui.git.station.more_labels', { n })
-const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, props.history, props.history?.base.branch, word)
+const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, props.history, word)
 
 /** A name without its folder. */
 const tailOf = (text: string): string => text.slice(text.lastIndexOf('/') + 1)
@@ -244,12 +244,12 @@ const hintOf = (label: GraphLabel): string => `${word(`group.${label.kind === 'f
 // ── The widths of the texts in a row ──
 const LABEL_FONT = "ui-monospace, Consolas, 'Liberation Mono', monospace"
 const pen = typeof CanvasRenderingContext2D === 'undefined' ? null : document.createElement('canvas').getContext('2d')
-type RowText = 'title' | 'label' | 'end' | 'plain'
+type RowText = 'title' | 'label' | 'plain'
 const fonts = shallowRef<Record<RowText, string> | null>(null)
 function readFonts(element: HTMLElement): void {
   const style = getComputedStyle(element)
   const font = (weight: number, size: string, family = style.fontFamily): string => `${weight} ${style.getPropertyValue(`--fg2-fs-${size}`).trim()} ${family}`
-  fonts.value = { title: font(600, 'body'), label: font(600, 'xs', LABEL_FONT), end: font(750, 'xs'), plain: font(400, 'sub') }
+  fonts.value = { title: font(600, 'body'), label: font(600, 'xs', LABEL_FONT), plain: font(400, 'sub') }
 }
 /** The width of a text, rounded up; a generous guess where it cannot be measured. */
 function textWidth(text: string, as: RowText): number {
@@ -278,9 +278,9 @@ function fixedOf(row: GraphRow): { full: number; closer: number; under: number }
     closer: PART.sides - PART.closeSides + after.length * (PART_GAP.full - PART_GAP.close),
   }
 }
-function fitOf(row: GraphRow, end: End | undefined, icons: number): RowFit {
+function fitOf(row: GraphRow, icons: number): RowFit {
   const drawn = row.labels.slice(0, MAX_LABELS)
-  if (!width.value) return rowFit(drawn.length, !!end)
+  if (!width.value) return rowFit(drawn.length)
   const { full, closer, under } = fixedOf(row)
   const acts = icons && icons * (PART.act + PART.actGap) - PART.actGap
   return fitRow({
@@ -295,7 +295,6 @@ function fitOf(row: GraphRow, end: End | undefined, icons: number): RowFit {
     side: (count) => PART.gap + Math.max(PART.time + (row.count && count ? PART.gap + textWidth(countText(row.count), 'plain') : 0), acts),
     acts,
     under,
-    mark: end ? PART.endSides + textWidth(word(end), 'end') : 0,
   })
 }
 /** `sides` is the padding that `px` leaves out: a width holds the padding too. */
@@ -395,8 +394,6 @@ defineExpose({ goTo, goToOld, startOver })
 .graph-row:has(.graph-title:focus-visible) { outline: 2px solid var(--fg2-focus); outline-offset: -2px; }
 .graph-row.is-fresh { animation: graph-fresh 1.6s; }
 @keyframes graph-fresh { 0%, 60% { background: var(--fg2-splitter-active-bg); } }
-.graph-end { flex: none; box-sizing: border-box; padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; border-radius: var(--fg2-theme-r, 6px); background: var(--fg2-status-success-fg); color: var(--fg2-bg); font-size: var(--fg2-fs-xs); font-weight: 750; }
-.is-merge_into .graph-end { background: var(--fg2-status-info-fg); }
 .graph-lines { flex: none; }
 .is-dim .graph-lines > * { opacity: .38; }
 .is-dim .graph-lines > .is-own { opacity: 1; stroke-width: 3.2; }

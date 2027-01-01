@@ -103,7 +103,7 @@ export type StationRequest =
   | { op: 'push' }
   | { op: 'fetch' }
 
-/** The two branches of the merge being set up; an empty name is not chosen yet. */
+/** The two branches of the merge being set up, once its direction is chosen. */
 export interface MergeEnds {
   source: string
   target: string
@@ -115,7 +115,8 @@ export type StationPopup =
   /** The branches that can be the base. */
   | { kind: 'base' }
   | { kind: 'create'; from: string }
-  | ({ kind: 'merge' } & MergeEnds)
+  /** `branch` is the one it was opened from; `other` is the one it starts with, empty when that is not chosen yet. */
+  | { kind: 'merge'; branch: string; other: string }
   | { kind: 'delete'; branch: StationBranch }
   | { kind: 'push' }
   | { kind: 'abort'; merge: StationMerge }
@@ -350,8 +351,8 @@ export function flowOfPick(pick: StationPick, history: StationHistory | null): S
   return history?.flows.find((flow) => flow.groupId === groupId) ?? null
 }
 
-/** What an action of a pick is called, in the menu and on the icons of a row. `base` is the name of the chosen base. */
-export function opLabel(op: StationOp, pick: StationPick, history: StationHistory | null, base: string | undefined, word: (key: string) => string): string {
+/** What an action of a pick is called, in the menu and on the icons of a row. */
+export function opLabel(op: StationOp, pick: StationPick, history: StationHistory | null, word: (key: string) => string): string {
   if (op === 'open_flow') {
     const flow = flowOfPick(pick, history)
     return `${flow ? flowNumber(flow) : ''} ${word(op)}`.trim()
@@ -360,7 +361,7 @@ export function opLabel(op: StationOp, pick: StationPick, history: StationHistor
   if (op === 'copy') return word('copy_commit')
   // Both work on the project's base, whichever base is chosen.
   if ((op === 'fetch' || op === 'push') && pick.kind === 'branch') return `${pick.name} ${word(op)}`
-  return word(op === 'merge' && pick.kind === 'branch' && !pick.remote && pick.name === base ? 'merge_here' : op)
+  return word(op)
 }
 
 /** What may be done with a pick, in the order of the menu, without what the person has no permission for. */

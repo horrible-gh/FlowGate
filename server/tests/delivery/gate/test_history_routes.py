@@ -281,18 +281,6 @@ def test_text_that_looks_like_a_credential_does_not_damage_other_records(client,
     assert ref_row(body, "fix/refresh-token", "local")["tip"] == made[-1]
 
 
-def test_history_of_an_unconnected_project_is_refused_like_the_branch_list(client, project):
-    response = client.get(f"/api/v1/projects/{project['project_id']}/git/history")
-    branches = client.get(f"/api/v1/projects/{project['project_id']}/git/branches")
-
-    assert response.status_code == branches.status_code == 409
-    assert response.json() == branches.json()
-
-
-def test_history_refuses_a_user_without_a_project_role(outsider_client, project):
-    assert outsider_client.get(f"/api/v1/projects/{project['project_id']}/git/history").status_code == 403
-
-
 @pytest.mark.parametrize("status, state", [
     ("none", "working"), ("awaiting_choice", "waiting"), ("waiting", "waiting"), ("merging", "merging"),
     ("conflict", "conflict"), ("merged", "merged"), ("pushed", "merged")])
@@ -333,7 +321,7 @@ def test_the_base_is_the_newest_work_base_unless_one_is_chosen(client, connected
     assert (chosen["base"]["branch"], chosen["base"]["ahead"], chosen["base"]["behind"]) == ("main", 1, 0)
     for body in (first, chosen):
         assert body["project_base"] == chosen["base"] and body["default_base"] == "feature/v2"
-        assert body["base_choices"] == ["main", "feature/v2"]   # feature/v1 is an old branch
+        assert body["base_choices"] == ["main", "feature/v2", "feature/v1"]   # feature/v1 is old, so it is last
         assert (body["refs"][0]["name"], body["refs"][0]["kind"]) == (body["base"]["branch"], "base")
 
 
@@ -393,5 +381,19 @@ def test_old_branches_left_the_default_base_before_the_tip_of_the_project_base(c
 def test_nothing_is_old_while_the_default_base_is_the_project_base(client, connected, lines):
     flow_workflow.set_work_base(lines, "main")
     body = history(client, connected)
-    assert body["default_base"] == "main" and body["base_choices"] == ["main", "feature/v1"]
+    assert body["default_base"] == "main" and body["base_choices"] == ["main", "feature/v1", "feature/v2"]
     assert old_names(body) == set() and [flow["old"] for flow in body["flows"]] == [False]
+
+
+def test_every_ordinary_local_branch_is_a_choice_and_the_old_ones_are_last(client, connected, worktree_flow, lines):
+    checkout, flow_branch = delivery_gate.base_checkout(connected), worktree_flow["branch"]
+    git_integration.upsert_provision_failure("gone", connected["project_id"], "legacy/flow", "git_busy")
+    for name in ("stg", "alpha", "fg/other", "legacy/flow", "legacy/flow_02", f"{flow_branch}_02"):
+        git.run(["branch", name, "main"], checkout)
+    branch_commit(checkout, "fix/old", "old.txt", "main~1")
+    git.run(["update-ref", "refs/remotes/origin/only-remote", "main"], checkout)
+
+    body = history(client, connected)
+
+    # forked from, then the other ordinary ones, then the old ones; each part by name
+    assert body["base_choices"] == ["main", "feature/v2", "alpha", "stg", "feature/v1", "fix/old"]

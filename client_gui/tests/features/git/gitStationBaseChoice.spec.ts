@@ -188,9 +188,43 @@ describe('Git station base', () => {
     expect(value('branch-source')).toBe(NEXT)
     expect(w.findAll('[data-test=branch-source] option').map((option) => option.text())).toEqual(['main', `${NEXT} (기준)`, 'topic'])
     await act(w, 'topic', 'merge')
-    expect([value('merge-source'), value('merge-target')]).toEqual(['topic', NEXT])
+    expect(value('merge-other')).toBe(NEXT)
+    expect(w.findAll('[data-test=merge-other] option').map((option) => option.text())).toEqual(['브랜치 선택', 'main', `${NEXT} (기준)`])
     await act(w, NEXT, 'merge')
-    expect([value('merge-source'), value('merge-target')]).toEqual(['', NEXT])
+    expect(value('merge-other')).toBe('')
+  })
+
+  it('sends the same merge from either of its two branches', async () => {
+    apiFake.on('POST /api/v1/projects/:id/git/branches/merge', apiFake.ok({ ok: true, status: 'merged' }))
+    const w = await open()
+    await act(w, 'topic', 'merge')
+    await w.find('[data-way=in] input').setValue()
+    await submit(w)
+    await act(w, NEXT, 'merge')
+    await w.find('[data-test=merge-other]').setValue('topic')
+    await w.find('[data-way=out] input').setValue()
+    await submit(w)
+    const body = { source_branch: NEXT, target_branch: 'topic', push: false }
+    expect(sent('POST', '/branches/merge')).toEqual([body, body])
+  })
+
+  const [main, next, topic] = BRANCHES
+  const shut = { ...main, can_be_create_source: false }
+  // A branch that is open in another folder: it can be the base, but nothing can be merged with it.
+  const held = branch('x', 'external_worktree')
+  it.each([
+    ['the base, several others', NEXT, NEXT, BRANCHES, ''],
+    ['the base, one other', NEXT, NEXT, [main, next], 'main'],
+    ['the base, no other', NEXT, NEXT, [shut, next], ''],
+    ['the project base', NEXT, 'main', BRANCHES, NEXT],
+    ['another branch', NEXT, 'topic', BRANCHES, NEXT],
+    ['a base that cannot be merged: the project base', 'x', 'topic', [...BRANCHES, held], 'main'],
+    ['a base that cannot be merged: the only other', 'x', 'main', [main, topic, held], 'topic'],
+    ['a base that cannot be merged: several others', 'x', 'main', [...BRANCHES, held], ''],
+  ])('starts the other side of a merge: %s', async (_case, base, from, branches, expected) => {
+    const w = await openStation({ branches: branches as Raw[], histories: [answer(base)] })
+    await act(w, from, 'merge')
+    expect(w.find<HTMLSelectElement>('[data-test=merge-other]').element.value).toBe(expected)
   })
 })
 

@@ -114,6 +114,7 @@ def read_history(project_id: str, limit: int = DEFAULT_LIMIT, cursor: Optional[s
     """One page of the history, children before their parents. ``cursor`` is an earlier page's ``next_cursor``;
     ``base`` is the local branch the graph is drawn around, the default base when it is left out."""
     from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.infra.git.base.group_work import _flowgate_owner
     _, base_root, project_base = _branch_context(project_id)
     start, seen_digest = _decode_cursor(cursor) if cursor else (0, None)
     rows = _gs.db_git.list_states_of_project_any(project_id)
@@ -150,14 +151,19 @@ def read_history(project_id: str, limit: int = DEFAULT_LIMIT, cursor: Optional[s
         return {"branch": branch, "tip": local[branch], "remote_tip": remote.get(branch), "ahead": ahead,
                 "behind": behind}
 
+    # The choices: every ordinary local branch. Those a Flow was started from stand first, the older ones last.
+    forked = names.work_bases()
+    ordinary = [name for name in local if name != project_base and _flowgate_owner(
+        name, ledger=rows, project_id=project_id, base_root=None, base_branch=project_base) is None]
+
     end = start + limit
     return {
         "ok": True,
         "base": base_row(chosen),
         "project_base": base_row(project_base),
         "default_base": default_base,
-        "base_choices": [project_base, *sorted(name for name in names.work_bases() - old - {project_base}
-                                               if name in local and not names.is_flow(name))],
+        "base_choices": [project_base, *sorted(
+            ordinary, key=lambda name: (2 if name in old else 0 if name in forked else 1, name))],
         "refs": refs,
         "flows": _mark_flows(_flow_rows(rows, groups, names), by_sha, local, old, default_base, project_base, reach),
         "commits": commits[start:end],

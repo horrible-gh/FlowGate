@@ -42,7 +42,7 @@ describe('Git station bar', () => {
     for (let i = 0; i < 3; i += 1) expect(await shownIn(100)).toBe('f1716')
     expect(whole.find('.station-base-text').attributes('data-text')).toBe('feature/f1716')
     expect(whole.attributes('aria-hidden')).toBe('true')
-    expect(box.find('button').text()).toBe('f1716▾')
+    expect(box.find('button').text()).toBe('기준f1716▾')
   })
 
   it('goes on with the name of another base, whole when it has no folder', async () => {
@@ -57,7 +57,7 @@ describe('Git station bar', () => {
 
   it('stands before fetch and push with their numbers', async () => {
     const w = await openStation({ base: { branch: 'main', behind: 1834 } })
-    expect(w.findAll('.graph-sync button').map((part) => part.text())).toEqual(['main▾', 'main받아오기1834', 'main푸시13'])
+    expect(w.findAll('.graph-sync button').map((part) => part.text())).toEqual(['기준main▾', 'main받아오기1834', 'main푸시13'])
     expect(w.find('[data-test=station-fetch] .station-act-name').text()).toBe('main')
   })
 

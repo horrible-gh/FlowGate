@@ -201,6 +201,7 @@ describe('Git station on a phone', () => {
     const w = await open()
     await choose(w, 'feat/topic')
     await press(w, '[data-test=station-detail] [data-op=merge]')
+    await w.find('[data-way=out] input').setValue()
     apiFake.on('GET /api/v1/projects/:id/git/history', page({
       base: { branch: 'main', tip: 'm4', remote_tip: 'm1', ahead: 14, behind: 0 }, refs: [{ ...REFS[0], tip: 'm4' }, ...REFS.slice(1)],
       commits: [commit('m4', ['m3', 't2'], { kind: 'branch_merge', subject: "Merge branch 'feat/topic' into 'main'" }), ...COMMITS],
@@ -218,6 +219,7 @@ describe('Git station on a phone', () => {
     const w = await open()
     await choose(w, 'feat/topic')
     await press(w, '[data-test=station-detail] [data-op=merge]')
+    await w.find('[data-way=out] input').setValue()
     await submit(w)
     held.release(apiFake.ok({ ok: true, status: 'merged' }))
     await press(w, '[data-test=phone-back]')

@@ -82,7 +82,6 @@ function partsOf(row: Row, width: number): { part: Element; wide: number }[] {
       const count = part.querySelector('.graph-commits')
       return Math.max(part.querySelector('.graph-time') ? 82 + (count ? 8 + text(count.textContent!) : 0) : 0, part.querySelectorAll('.graph-act').length * 31 - 3)
     }
-    if (part.matches('.graph-end')) return 16 + text(part.textContent!)
     return part.matches('.graph-open') ? 20 : part.matches('.graph-up') ? 12 : text(part.textContent!)
   }
   const parts = [...row.element.children].filter((part) => !(has('is-over') && part.matches('.graph-side')))
@@ -104,7 +103,7 @@ const widthOf = (row: Row, parts: { wide: number }[]): number =>
 const leastWidth = (row: Row, width: number): number => widthOf(row, partsOf(row, width))
 /** Where the last label of a row ends and where the box of its icons begins, those that lie over the end of the row. */
 function labelAndIcons(row: Row, width: number): [number, number] {
-  const upToLabel = partsOf(row, width).filter(({ part }) => part.matches('.graph-lines, .graph-open, .graph-title, .graph-end, .graph-label'))
+  const upToLabel = partsOf(row, width).filter(({ part }) => part.matches('.graph-lines, .graph-open, .graph-title, .graph-label'))
   const { maxWidth } = row.find<HTMLElement>('.graph-acts').element.style
   return [widthOf(row, upToLabel) - 4, width - Number.parseFloat(maxWidth)]
 }
@@ -148,38 +147,53 @@ describe('Git station graph rows', () => {
     expect(await seen(310)).toEqual([1, true, false, 60])
   })
 
-  it('marks the two rows of a merge being set up in the place of their count and time', async () => {
-    const { w } = await graphOf(TWO, { ...TWO_BASE, refs: [ref('main', 'base'), ref('old', 'local', null, 'c0')] }, { ends: { source: 'old', target: 'main' } }, 330)
-    expect(w.findAll('.graph-row').map((row) => row.find('[data-end]').attributes('data-end'))).toEqual(['merge_into', 'merge_from'])
-    expect(w.find('[data-sha=c1]').classes()).toContain('is-merge_into')
-    expect(w.find('[data-sha=c1] .graph-up').exists()).toBe(true)
-    expect(w.findAll('.graph-time, .graph-commits, .graph-more, .graph-side')).toHaveLength(0)
-    expect(w.findAll('.graph-label').map((label) => label.text())).toEqual(['main', 'old'])
-    expect(['c1', 'c0'].map((sha) => titleLeast(w, sha))).toEqual([60, 60])
+  it('colors the two rows of a merge being set up and changes nothing else in them', async () => {
+    const seen = async (ends: Raw | null) => {
+      const { w } = await graphOf(TWO, { ...TWO_BASE, refs: [ref('main', 'base'), ref('old', 'local', null, 'c0')] }, { ends }, 330)
+      const colors = ['c1', 'c0'].map((sha) => w.find(`[data-sha=${sha}]`).classes().filter((name) => name.startsWith('is-merge_')))
+      const rest = w.find('.graph-rows').html().replace(/ is-merge_(from|into)/g, '')
+      w.unmount()
+      return { colors, rest }
+    }
+    const plain = await seen(null)
+    const merge = await seen({ source: 'old', target: 'main' })
+    expect(plain.colors).toEqual([[], []])
+    expect(merge.colors).toEqual([['is-merge_into'], ['is-merge_from']])
+    expect(merge.rest).toBe(plain.rest)
   })
 
-  it('keeps the least title and a label beside a long mark in a narrow graph, and cuts the mark instead', async () => {
+  it('gives a row with both branches of a merge the color of the receiving one', async () => {
+    for (const [source, target] of [['main', 'stg'], ['stg', 'main']]) {
+      const { w } = await graphOf(TWO, { ...TWO_BASE, refs: [ref('main', 'base'), ref('stg')] }, { ends: { source, target } })
+      expect(w.findAll('.is-merge_into').map((row) => row.attributes('data-sha'))).toEqual(['c1'])
+      expect(w.findAll('.is-merge_from')).toHaveLength(0)
+      expect(w.findAll('[data-sha=c1] .graph-label').map((label) => label.text())).toEqual(['main', 'stg'])
+      w.unmount()
+    }
+  })
+
+  it('keeps the least title and a label in a narrow graph, and cuts the count of labels instead', async () => {
     const seen = async (locale: 'en' | 'ja') => {
       const { w } = await merging(3, 345, locale)
-      const [end, more] = ['.graph-end', '.graph-more'].map((part) => w.find<HTMLElement>(`[data-sha=b2] ${part}`))
-      const result = [laneSpaces(w), titleLeast(w, 't1'), titleLeast(w, 'b2'), end.text(), end.attributes('title'), end.element.style.maxWidth, more.text(), more.element.style.maxWidth]
+      const more = w.find<HTMLElement>('[data-sha=b2] .graph-more')
+      const result = [laneSpaces(w), titleLeast(w, 't1'), titleLeast(w, 'b2'), more.text(), more.element.style.maxWidth]
       expect(w.findAll('[data-sha=b2] .graph-label')).toHaveLength(1)
       w.unmount()
       return result
     }
-    expect(await seen('ja')).toEqual([[66], 60, 60, '受け取るブランチ', '受け取るブランチ', '39.5px', '他 1 件', ''])
-    expect(await seen('en')).toEqual([[66], 60, 60, 'Receiving branch', 'Receiving branch', '39px', '1 more', ''])
+    expect(await seen('ja')).toEqual([[66], 90, 60, '他 1 件', '25px'])
+    expect(await seen('en')).toEqual([[66], 90, 60, '1 more', '25px'])
   })
 
-  it('keeps a place for the icons in every row of eleven lanes in the first window, also where the time is hidden', async () => {
+  it('keeps a place for the icons in every row of eleven lanes, also where the time is hidden', async () => {
     for (const locale of ['ko', 'en', 'ja'] as const) {
-      const { w } = await merging(10, 508, locale)
-      const ends = w.findAll('.graph-row').filter((row) => row.find('[data-end]').exists())
+      const { w } = await merging(10, 360, locale)
+      const ends = w.findAll('.graph-row').filter((row) => row.classes().some((name) => name.startsWith('is-merge_')))
       expect(ends.map((row) => row.attributes('data-sha'))).toEqual(['t1', 'b2'])
       for (const row of ends) {
         expect(row.find('.graph-time').exists()).toBe(false)
         expect(row.findAll('.graph-side .graph-act')).toHaveLength(2)
-        expect(leastWidth(row, 508)).toBeLessThanOrEqual(508)
+        expect(leastWidth(row, 360)).toBeLessThanOrEqual(360)
       }
       expect(w.findAll('.is-over')).toHaveLength(0)
       w.unmount()
@@ -189,11 +203,11 @@ describe('Git station graph rows', () => {
   it('lays the icons over the end of a row only in a narrow graph, and never over a label', async () => {
     for (const locale of ['ko', 'en', 'ja'] as const) {
       for (const branches of [3, 10, 19]) {
-        const { w } = await merging(branches, 345, locale)
+        const { w } = await merging(branches, 330, locale)
         const over = w.findAll('.is-over')
         expect(over.map((row) => row.attributes('data-sha'))).toContain('b2')
         for (const row of over) {
-          const [label, icons] = labelAndIcons(row, 345)
+          const [label, icons] = labelAndIcons(row, 330)
           expect(icons).toBeGreaterThanOrEqual(label)
         }
         w.unmount()
@@ -204,14 +218,14 @@ describe('Git station graph rows', () => {
   it('ends the label of the branch to merge before the icons, also where its commit has a second one', async () => {
     for (const locale of ['ko', 'en', 'ja'] as const) {
       for (const branches of [3, 10, 19]) {
-        const { w } = await merging(branches, 345, locale, ['hotfix/session', 'test/graph'])
+        const { w } = await merging(branches, 320, locale, ['hotfix/session', 'test/graph'])
         const row = w.find('.is-over[data-sha=t1]')
         expect(row.findAll('.graph-label').map((label) => label.text())).toEqual(['session'])
-        const [label, icons] = labelAndIcons(row, 345)
+        const [label, icons] = labelAndIcons(row, 320)
         expect(icons).toBeGreaterThanOrEqual(label)
         const { minWidth, maxWidth } = row.find<HTMLElement>('.graph-title').element.style
         expect([minWidth, maxWidth]).toEqual(['60px', '60px'])
-        expect(leastWidth(row, 345)).toBeLessThanOrEqual(345)
+        expect(leastWidth(row, 320)).toBeLessThanOrEqual(320)
         const before = row.html()
         await row.trigger('mouseenter')
         await row.trigger('mouseover')
@@ -223,7 +237,7 @@ describe('Git station graph rows', () => {
 
   it('leaves the icons over the end of a row their full width with any number of lanes', async () => {
     for (const branches of [3, 11, 12, 19]) {
-      const { w } = await merging(branches, 345, 'ja')
+      const { w } = await merging(branches, 330, 'ja')
       expect(w.findAll('.is-over').map(iconWidth).every((wide) => wide === 28)).toBe(true)
       w.unmount()
     }

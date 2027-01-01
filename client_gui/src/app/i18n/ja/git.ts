@@ -9,10 +9,10 @@ export default {
     station: {
       title: 'Git ステーション', fill: '全画面', unfill: '元のサイズ', to_tab: 'タブで開く', to_window: '小さいウィンドウで開く',
       project: 'プロジェクト', find: 'ブランチを検索', branches: 'ブランチ', refresh: '再読み込み', loading: '読み込み中', name: '名前', import: 'ローカルに取り込む',
-      merge_here: 'ここへマージ', create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (基準)', base_branch: '基準ブランチ', old_branches: '以前のブランチ', swap: '入れ替え', no_remote: 'リモートなし',
+      create_here: 'ここから新しいブランチ', copy_commit: 'コミット番号をコピー', base_mark: '{name} (基準)', base_branch: '基準ブランチ', base_word: '基準', old_branches: '以前のブランチ', no_remote: 'リモートなし',
       to_remote: '{name} → リモート', push_count: 'コミット {n} 件をプッシュ', conflicts: 'マージ競合 {n}', conflicts_unknown: 'マージ競合', resize_left: '左の列の幅を調節', resize_right: '右の列の幅を調節',
       delete_title: 'ブランチを削除', merge_running: 'マージ進行中',
-      merge_stop: { choose: 'ブランチを選んでください', held: 'このブランチはマージ進行中', empty: 'マージするコミットがありません', behind: '先にベースを取得してください' },
+      merge_stop: { choose: 'ブランチを選んでください', held: 'このブランチはマージ進行中', empty: 'マージするコミットがありません', way: '向きを選んでください', behind: '先にベースを取得してください' },
       done: {
         merged: '{source} → {target}', merged_pushed: '{source} → {target} · プッシュ完了', pushed: 'コミット {n} 件をプッシュ', fetched: '{branch} のコミット {n} 件を取得',
         created: '{name} を作成', deleted: '{name} を削除', imported: '{name} を取り込み', aborted: 'マージを中止', refreshed: '再読み込み完了', copied: '{sha} をコピー', conflicts: '競合 {n} 件',
@@ -23,8 +23,8 @@ export default {
       picked: '選択中', commit: 'コミット', status: '状態', back: '戻る',
       copy: '番号をコピー', copy_failed: 'コピー失敗', open_flow: 'デザイナーで開く',
       state: { conflict: '競合', failed: '作成失敗', merging: 'マージ中', waiting: 'マージ待ち', working: '作業中', merged: 'マージ済み' },
-      create: '新しいブランチ', make: '作成', more: 'その他', close: '閉じる', source: '開始点', choose: '選択',
-      merge: 'マージ', merge_from: 'マージするブランチ', merge_into: '受け取るブランチ', commits: 'コミット {n} 件', with_push: 'プッシュも行う', backlog: '未プッシュのコミット {n} 件を含む',
+      create: '新しいブランチ', make: '作成', more: 'その他', close: '閉じる', source: '開始点', choose: 'ブランチを選択',
+      merge: 'マージ', merge_way: 'どちら向きにマージしますか？', commits: 'コミット {n} 件', with_push: 'マージ後にプッシュ', backlog: '未プッシュのコミット {n} 件を含む',
       delete: '削除', remote_stays: 'リモートには残ります', push: 'プッシュ', fetch: '取得', cannot_fetch: '取得できません', abort: '中止',
       group: { base: '基準', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
       blocked: {
