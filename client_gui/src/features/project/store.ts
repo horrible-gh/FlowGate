@@ -71,6 +71,7 @@ import {
   importRemoteBranch as importRemoteBranchApi,
   fetchFlowWorkBase,
   updateFlowWorkBase,
+  updateGroupWorkBase,
   fetchProjectGroupTree as fetchProjectGroupTreeApi,
   renameFlow as renameFlowApi,
   renameGroup as renameGroupApi,
@@ -647,6 +648,12 @@ export const useProjectStore = defineStore('project', () => {
     invalidateWorkBaseOptions(projectId)
   }
 
+  // The Group's stored base branch is on its tree node, so a save drops the Project's cached trees.
+  async function saveGroupWorkBase(projectId: string, moduleName: string, workBaseRef: string | null): Promise<void> {
+    await updateGroupWorkBase(projectId, moduleName, workBaseRef)
+    invalidateGroupTree(projectId)
+  }
+
   // ── Group / Flow creation ──────────────────────────────────────
   // Stateless like the loaders below: the create dialogs own their own submit / stale guards.
   // The Project list session's `requestEpoch` does not gate these.
@@ -797,6 +804,7 @@ export const useProjectStore = defineStore('project', () => {
     invalidateGroupTree,
     fetchGroupTree,
     createGroup,
+    saveGroupWorkBase,
     createFlow,
     renameGroup,
     setGroupArchived,

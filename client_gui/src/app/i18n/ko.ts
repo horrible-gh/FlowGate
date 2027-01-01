@@ -339,6 +339,15 @@ export default {
     "confirm_failed": "저장 확인 실패",
     "retry": "다시 조회"
 },
+  group_base: {
+    "title": "그룹 베이스 브랜치",
+    "current": "현재",
+    "change": "변경",
+    "unset": "지정 안 함",
+    "optional": "(선택 사항)",
+    "group_default": "그룹 기본",
+    "project_default": "프로젝트 기본"
+  },
   flow_base: {
     "title": "베이스 브랜치",
     "current": "현재 브랜치",

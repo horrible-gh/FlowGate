@@ -125,6 +125,14 @@ watch(() => session.value?.generation, async (generation, previous) => {
   if (rect) mainPosition.value = menuPosition(session.value.position, rect, viewport())
   focusFirst(0)
 }, { immediate: true, flush: 'post' })
+// An item can join the open menu (a late Git answer): the taller panel is placed inside the viewport again.
+watch(() => session.value?.model.items.length, async () => {
+  const generation = session.value?.generation
+  await nextTick()
+  if (!session.value || session.value.generation !== generation) return
+  const rect = panelElement(0)?.getBoundingClientRect()
+  if (rect) mainPosition.value = menuPosition(session.value.position, rect, viewport())
+}, { flush: 'post' })
 
 async function openSubmenu(item: MenuSubmenu, element: HTMLElement, focus: boolean) {
   if (item.disabled) return

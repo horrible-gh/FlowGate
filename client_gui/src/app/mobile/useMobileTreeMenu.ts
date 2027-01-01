@@ -57,7 +57,7 @@ export interface MobileTreeMenuOptions {
 
 const CONNECTED: readonly MenuCommand[] = [
   'project.newGroup', 'project.refresh', 'project.close',
-  'group.newFlow', 'group.rename', 'group.archive', 'group.restore', 'group.delete',
+  'group.newFlow', 'group.rename', 'group.baseBranch', 'group.archive', 'group.restore', 'group.delete',
   'flow.rename', 'flow.baseBranch', 'flow.archive', 'flow.restore', 'flow.delete',
 ]
 
@@ -116,17 +116,23 @@ export function useMobileTreeMenu(options: MobileTreeMenuOptions) {
     row.value = next
     asked.value = model.value !== null
     if (asked.value && next.kind === 'flow') void archive.readFlow(next.flowId)
+    // A Project not asked about Git yet: the Group's base branch joins the sheet once it answers "yes", and the
+    // Flow's base branch leaves it once it answers "no".
+    if (asked.value && next.kind !== 'project' && projectStore.knownGitEnabled[next.projectId] === undefined) {
+      void projectStore.loadWorkBaseOptions(next.projectId).catch(() => { /* Not known: the sheet stays as it is; the next menu asks again. */ })
+    }
   }
 
   // ── the windows ──
   const pending = shallowRef<PendingMenuAction | null>(null)
   const pendingRow = shallowRef<MobileTreeRow | null>(null)
   const baseBranch = shallowRef<{ readonly projectId: string; readonly flowId: string; readonly stillValid: () => boolean } | null>(null)
+  const groupBaseBranch = shallowRef<{ readonly projectId: string; readonly groupId: string; readonly stillValid: () => boolean } | null>(null)
   let actionSeq = 0
 
   // The archive state was read when the menu opened. Once the row's archive mark changes under the open menu or one of
   // its windows (archived or restored elsewhere) that answer is old: it is read again, and the mark counts until then.
-  const inUse = () => asked.value || !!pending.value || !!baseBranch.value || !!archive.confirmDialog.value
+  const inUse = () => asked.value || !!pending.value || !!baseBranch.value || !!groupBaseBranch.value || !!archive.confirmDialog.value
   watch([row, () => (row.value?.kind === 'flow' ? row.value.archived() : null)], ([at], [before]) => {
     if (at?.kind === 'flow' && at === before && inUse()) void archive.readFlow(at.flowId)
   }, { flush: 'sync' })
@@ -192,6 +198,7 @@ export function useMobileTreeMenu(options: MobileTreeMenuOptions) {
       if (command === 'group.newFlow') options.newFlow?.(projectId, groupId)
       else if (command === 'group.archive') archive.archiveGroup(group, { stillValid })
       else if (command === 'group.restore') void archive.restoreGroup(group)
+      else if (command === 'group.baseBranch') groupBaseBranch.value = { projectId, groupId, stillValid }
       else if (command === 'group.rename' || command === 'group.delete') openWindow({ kind: command, projectId, groupId })
     } else {
       const { groupId, flowId } = at
@@ -214,6 +221,8 @@ export function useMobileTreeMenu(options: MobileTreeMenuOptions) {
     baseBranch,
     closeBaseBranch: () => { baseBranch.value = null },
     baseBranchSaved: () => ctx.refreshTree(),
+    groupBaseBranch,
+    closeGroupBaseBranch: () => { groupBaseBranch.value = null },
   }
 }
 

@@ -52,7 +52,7 @@ describe('remote branch import', () => {
     await settle()
     const list = el('base-list')
     expect(el('base').getAttribute('aria-expanded')).toBe('true')
-    expect([...list.children].map((item) => item.textContent?.trim())).toEqual(['main', '원격에만 있음', 'origin/feature/remote가져오기 필요'])
+    expect([...list.children].map((item) => item.textContent?.trim())).toEqual(['main프로젝트 기본', '원격에만 있음', 'origin/feature/remote가져오기 필요'])
     const option = list.querySelector<HTMLElement>('[data-value="feature/remote"]')!
     expect(option.classList.contains('is-remote')).toBe(true)
     expect(option.querySelector('.dfm-remote-badge')?.textContent).toBe('가져오기 필요')
@@ -184,7 +184,8 @@ describe('creation states and independent reads', () => {
     apiFake.on(OPTIONS_ROUTE, reply)
     await openDialog()
     await settle()
-    expect(el('base').textContent?.trim()).toBe('main')
+    expect(el<HTMLButtonElement>('base').value).toBe('main')
+    expect(el('base-tag').textContent).toBe('프로젝트 기본')
     expect(el<HTMLButtonElement>('base').disabled).toBe(true)
     expect(el('base-error')).toBeNull()
     expect(document.querySelector('[data-test="designer-flow-import-branch"]')).toBeNull()

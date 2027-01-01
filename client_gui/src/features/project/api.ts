@@ -53,6 +53,7 @@ export {
   fetchWorkBaseOptions,
   importRemoteBranch,
   updateFlowWorkBase,
+  updateGroupWorkBase,
 } from './flowCreateApi'
 export {
   createSourceEntry,
@@ -186,6 +187,8 @@ interface RawGroupTreeNode {
   number?: string | null
   /** a group (Flow) node's subflows. */
   subflows?: unknown
+  /** a module node's stored base branch; null = not set. */
+  work_base_ref?: string | null
 }
 
 /** The `subflows` list of a Flow node; a malformed row is skipped. */
@@ -224,6 +227,7 @@ function toGroupTreeNode(raw: RawGroupTreeNode): GroupTreeNode | null {
     kind,
     ...('archived_at' in raw ? { archivedAt: raw.archived_at ?? null } : {}),
     ...(typeof raw.flow_total === 'number' ? { flowTotal: raw.flow_total } : {}),
+    ...(kind === 'module' && raw.work_base_ref ? { workBaseRef: raw.work_base_ref } : {}),
     ...(raw.flow_label ? { flowLabel: raw.flow_label } : {}),
     ...(raw.is_discarded ? { discarded: true } : {}),
     ...(subflows.length ? { subflows } : {}),
