@@ -56,7 +56,7 @@ describe('New Group: base branch', () => {
   it('starts as not set, lists local branches only, and creates without a branch', async () => {
     await open()
     expect(el('base').textContent?.trim()).toBe('지정 안 함')
-    expect(el<HTMLButtonElement>('import').disabled).toBe(true)
+    expect(el('import')).toBeNull()
     el('base').click()
     await settle()
     expect([...el('base-list').children].map((item) => item.textContent?.trim())).toEqual(['지정 안 함', 'main프로젝트 기본', 'feature'])

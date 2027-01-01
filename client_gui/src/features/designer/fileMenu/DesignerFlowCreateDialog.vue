@@ -115,10 +115,13 @@
             </div>
             <span v-if="baseState !== 'ready-default'" class="dfm-import-wrap" :class="{ 'is-denied': importDenied }">
               <button type="button" class="dfm-import" :class="{ 'is-on': importReady, 'is-busy': importing }"
-                :disabled="!importReady" :aria-describedby="importDenied ? 'dfc-import-tip' : undefined"
+                :disabled="!importReady" :aria-label="importLabel" :title="importDenied ? undefined : importLabel"
+                :aria-describedby="importDenied ? 'dfc-import-tip' : undefined"
                 data-test="designer-flow-import-branch" @click="importBranch">
                 <span v-if="importing" class="dfm-import-spinner" aria-hidden="true" />
-                {{ t(importing ? 'gui.designer.file_menu.importing' : 'gui.designer.file_menu.import') }}
+                <svg v-else viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M10 3v9m-3.5-3.5L10 12l3.5-3.5M4 13.5V16h12v-2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </button>
               <span v-if="importDenied" id="dfc-import-tip" class="dfm-import-tip" role="tooltip"
                 data-test="designer-flow-import-tip">{{ t('gui.designer.file_menu.import_permission') }}</span>
@@ -262,6 +265,7 @@ const remoteSelected = computed(() => remoteNames.value.includes(workBaseRef.val
 const importReady = computed(() => baseState.value === 'ready-enabled' && remoteSelected.value && canImport.value
   && !importing.value && !submitting.value)
 const importDenied = computed(() => baseState.value === 'ready-enabled' && remoteSelected.value && !canImport.value)
+const importLabel = computed(() => t(importing.value ? 'gui.designer.file_menu.importing' : 'gui.designer.file_menu.import'))
 const localBranches = computed(() => branchOptions.value.filter(option => !option.muted).map(option => option.value))
 const remoteBranches = computed(() => branchOptions.value.filter(option => option.muted).map(option => option.value))
 const flatBranches = computed(() => [...localBranches.value, ...remoteBranches.value])
@@ -729,22 +733,19 @@ async function submit() {
 }
 .dfm-import-wrap { position: relative; flex: none; display: inline-flex; }
 .dfm-import {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  display: inline-grid;
+  place-items: center;
+  width: 43px;
   height: 43px;
-  padding: 0 14px;
+  padding: 0;
   box-sizing: border-box;
   border: 1px solid var(--fg2-theme-line-strong, #36506b);
   border-radius: var(--fg2-theme-r, 9px);
   background: transparent;
   color: var(--fg2-theme-text-2, #c2d0df);
-  font-family: inherit;
-  font-size: var(--fg2-theme-fs-body, 12.5px);
-  font-weight: 650;
-  white-space: nowrap;
   cursor: pointer;
 }
+.dfm-import svg { width: 17px; height: 17px; }
 .dfm-import:disabled { opacity: .42; cursor: not-allowed; }
 .dfm-import.is-on { background: var(--fg2-accent, linear-gradient(#508ff0, #3373d7)); border-color: var(--fg2-accent, #548fe9); color: var(--fg2-on-blue, #fff); }
 .dfm-import.is-on:hover { background: var(--fg2-accent, linear-gradient(#69a0f7, #4783e6)); }
@@ -815,11 +816,6 @@ async function submit() {
 .dfm-actions :deep(.ui-btn--primary) { min-width: 74px; background: var(--fg2-accent, linear-gradient(#508ff0, #3373d7)); border-color: var(--fg2-accent, #548fe9); color: var(--fg2-on-blue, #fff); box-shadow: inset 0 1px rgba(255, 255, 255, .15); }
 .dfm-actions :deep(.ui-btn--primary:hover:not(:disabled)) { background: var(--fg2-accent, linear-gradient(#69a0f7, #4783e6)); filter: none; }
 .dfm-actions :deep(.ui-btn--primary:disabled) { opacity: .43; box-shadow: none; }
-/* A phone: the branch field takes the whole line, [Import] goes under it. */
-@media (max-width: 420px) {
-  .dfm-branch-row { flex-wrap: wrap; justify-content: flex-end; }
-  .dfm-branch-row .dfm-branch-control { flex-basis: 100%; }
-}
 @media (max-width: 500px) {
   .dfm-head { padding: 23px 20px 21px; }
   .dfm-form { gap: 17px; }

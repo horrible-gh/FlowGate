@@ -54,14 +54,8 @@
         <!-- Hidden only once the Project is known not to use Git; 「지정 안 함」 needs no branch list. -->
         <div v-if="baseState !== 'disabled'" class="dfm-field" data-test="designer-group-create-base-field">
           <label class="dfm-label" for="dgc-base">{{ t('gui.designer.file_menu.base_branch') }} <span class="dfm-optional">{{ t('gui.group_base.optional') }}</span></label>
-          <div class="dfm-branch-row">
-            <BranchSelect id="dgc-base" v-model="workBaseRef" class="dfm-branch-control" :options="baseOptions"
-              :label="t('gui.designer.file_menu.base_branch')" :disabled="submitting" data-test="designer-group-create-base" />
-            <!-- a Group stores local branches only, so nothing listed here can be imported (New Flow imports). -->
-            <Button type="button" variant="secondary" size="sm" disabled data-test="designer-group-create-import">
-              {{ t('gui.designer.file_menu.import') }}
-            </Button>
-          </div>
+          <BranchSelect id="dgc-base" v-model="workBaseRef" :options="baseOptions"
+            :label="t('gui.designer.file_menu.base_branch')" :disabled="submitting" data-test="designer-group-create-base" />
         </div>
       </form>
     </template>
@@ -338,17 +332,6 @@ async function submit() {
   margin-left: 3px;
   font-weight: 450;
   color: var(--fg2-muted-2, var(--fg2-muted));
-}
-
-.dfm-branch-row {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.dfm-branch-control {
-  flex: 1;
-  min-width: 0;
 }
 
 .dfm-field-error {

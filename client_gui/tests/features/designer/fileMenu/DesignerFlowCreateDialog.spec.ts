@@ -47,7 +47,7 @@ describe('remote branch import', () => {
     await input('title', 'Flow')
     // [Import] sits beside the field from the start and is off until a remote branch is chosen.
     expect(importButton().disabled).toBe(true)
-    expect(importButton().textContent?.trim()).toBe('가져오기')
+    expect(importButton().getAttribute('aria-label')).toBe('가져오기')
     el('base').click()
     await settle()
     const list = el('base-list')
@@ -72,7 +72,7 @@ describe('remote branch import', () => {
     expect(hint()).toBe('원격 브랜치입니다. 가져온 뒤에 플로우를 만들 수 있습니다.')
     importButton().click()
     await settle()
-    expect(importButton().textContent?.trim()).toBe('가져오는 중')
+    expect(importButton().getAttribute('aria-label')).toBe('가져오는 중')
     expect(importButton().classList.contains('is-busy')).toBe(true)
     expect(el('base').textContent?.trim()).toBe('origin/feature/remote')
     imported = true
@@ -85,7 +85,7 @@ describe('remote branch import', () => {
     expect(hint()).toBe('가져왔습니다.')
     expect(el('base-hint').classList.contains('is-ok')).toBe(true)
     expect(importButton().disabled).toBe(true)
-    expect(importButton().textContent?.trim()).toBe('가져오기')
+    expect(importButton().getAttribute('aria-label')).toBe('가져오기')
     expect(disabled()).toBe(false)
   })
 
