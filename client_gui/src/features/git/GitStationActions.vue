@@ -2,7 +2,7 @@
   <form
     ref="box"
     class="popup"
-    :class="{ 'is-menu': isMenu, 'is-sheet': sheet }"
+    :class="{ 'is-menu': isMenu, 'is-long': isLong, 'is-sheet': sheet }"
     :role="isMenu ? 'menu' : 'dialog'"
     :aria-label="title"
     tabindex="-1"
@@ -38,13 +38,22 @@
         </template>
 
         <template v-else-if="view.kind === 'merge'">
-          <label>{{ word('merge_from') }}<select v-model="source" :disabled="busy" data-test="merge-source"><option value="" disabled>{{ word('choose') }}</option><option v-for="item in sources" :key="item.name" :value="item.name" :disabled="item.name === target">{{ item.text }}</option></select></label>
-          <div class="popup-swap">
-            <button type="button" class="popup-icon is-boxed" :title="word('swap')" :aria-label="word('swap')" :disabled="busy" data-test="merge-swap" @click="[source, target] = [target, source]"><GitIcon name="swap" /></button>
-            <b v-if="count !== null" data-test="merge-count">{{ t('gui.git.station.commits', { n: count }) }}</b>
+          <div class="popup-pair">
+            <b data-test="merge-branch">{{ view.branch }}</b>
+            <span><i aria-hidden="true">↔</i><select v-model="other" :aria-label="word('choose')" :disabled="busy" data-test="merge-other"><option value="" disabled>{{ word('choose') }}</option><option v-for="item in others" :key="item.name" :value="item.name">{{ item.text }}</option></select></span>
           </div>
-          <label>{{ word('merge_into') }}<select v-model="target" :disabled="busy" data-test="merge-target"><option value="" disabled>{{ word('choose') }}</option><option v-for="item in sources" :key="item.name" :value="item.name" :disabled="item.name === source">{{ item.text }}</option></select></label>
-          <label v-if="remote" class="popup-check"><input v-model="push" type="checkbox" :disabled="busy" data-test="merge-push" />{{ word('with_push') }}<small v-if="backlog" data-test="merge-backlog">{{ t('gui.git.station.backlog', { n: backlog }) }}</small></label>
+          <fieldset v-if="ways.length">
+            <legend>{{ word('merge_way') }}</legend>
+            <label v-for="row in ways" :key="row.id" class="popup-way" :class="{ 'is-on': way === row.id, 'is-empty': row.count === 0 }" :data-way="row.id">
+              <input v-model="way" type="radio" name="merge-way" :value="row.id" :disabled="busy || row.count === 0" />
+              <span class="popup-route">
+                <span class="popup-from">{{ row.source }}</span>
+                <span class="popup-to"><b>→&nbsp;{{ row.target }}</b><small v-if="row.count" data-test="merge-count">{{ t('gui.git.station.commits', { n: row.count }) }}</small></span>
+                <small v-if="row.count === 0" class="popup-none">{{ word('merge_stop.empty') }}</small>
+              </span>
+            </label>
+          </fieldset>
+          <label v-if="remote && chosen" class="popup-check"><input v-model="push" type="checkbox" :disabled="busy" data-test="merge-push" />{{ word('with_push') }}<small v-if="backlog" data-test="merge-backlog">{{ t('gui.git.station.backlog', { n: backlog }) }}</small></label>
         </template>
 
         <template v-else-if="view.kind === 'delete'">
@@ -105,8 +114,8 @@ const emit = defineEmits<{
   /** A branch was chosen as the base. */
   base: [name: string]
   run: [request: StationRequest]
-  /** The two branches chosen for a merge. */
-  ends: [ends: MergeEnds]
+  /** The two branches of a merge in its chosen direction; null while that is not chosen. */
+  ends: [ends: MergeEnds | null]
   close: []
 }>()
 
@@ -127,7 +136,7 @@ const rows = computed(() => props.actions.map((action, at) => ({
   ...action,
   line: at > 0 && (action.op === 'delete' || (SYNC.includes(action.op) && !SYNC.includes(props.actions[at - 1]!.op))),
 })))
-const labelOf = (op: StationOp): string => (props.view.kind === 'menu' ? opLabel(op, props.view.pick, props.history, baseName.value, word) : '')
+const labelOf = (op: StationOp): string => (props.view.kind === 'menu' ? opLabel(op, props.view.pick, props.history, word) : '')
 
 const title = computed(() => {
   const { view } = props
@@ -143,19 +152,40 @@ const title = computed(() => {
 
 // ── What is asked ──
 const name = ref('')
-const source = ref(props.view.kind === 'create' ? props.view.from : props.view.kind === 'merge' ? props.view.source : '')
-const target = ref(props.view.kind === 'merge' ? props.view.target : '')
+const source = ref(props.view.kind === 'create' ? props.view.from : '')
+/** The other side of a merge, and which way it goes: `out` from the branch it was opened on, `in` into it. */
+const other = ref(props.view.kind === 'merge' ? props.view.other : '')
+const way = ref<'' | 'out' | 'in'>('')
 const push = ref(false)
 const sources = computed(() => props.branches
   .filter((branch) => (props.view.kind === 'merge' ? canMerge(branch) : branch.canBeSource))
   .map((branch) => ({ name: branch.name, text: branch.name === baseName.value ? t('gui.git.station.base_mark', { name: branch.name }) : branch.name })))
 const isSource = (wanted: string): boolean => sources.value.some((item) => item.name === wanted)
-const count = computed(() => (props.view.kind === 'merge' && source.value && target.value ? commitsBetween(props.history, source.value, target.value) : null))
+const others = computed(() => {
+  const { view } = props
+  return view.kind === 'merge' ? sources.value.filter((item) => item.name !== view.branch) : []
+})
+/** Both directions, each with its commits; `count` is null when the pages read so far cannot tell. */
+const ways = computed(() => {
+  const { view } = props
+  if (view.kind !== 'merge' || !isSource(other.value)) return []
+  return ([['out', view.branch, other.value], ['in', other.value, view.branch]] as const)
+    .map(([id, from, to]) => ({ id, source: from, target: to, count: commitsBetween(props.history, from, to) }))
+})
+const chosen = computed(() => ways.value.find((row) => row.id === way.value) ?? null)
+/** Long names: a wider window, and the receiving name on its own line. */
+const isLong = computed(() => props.view.kind === 'merge' && (props.view.branch + other.value).length > 24)
 /** The chosen base or the project's, when the merge goes into one of them. */
-const into = computed(() => [props.history?.projectBase, props.history?.base].find((base) => base?.branch === target.value) ?? null)
+const into = computed(() => [props.history?.projectBase, props.history?.base].find((base) => base?.branch === chosen.value?.target) ?? null)
 /** Its own commits that a push of the merge takes along. */
 const backlog = computed(() => (push.value ? into.value?.ahead ?? 0 : 0))
-if (props.view.kind === 'merge') watch([source, target], () => emit('ends', { source: source.value, target: target.value }), { immediate: true })
+if (props.view.kind === 'merge') {
+  watch(other, () => { way.value = '' })
+  watch(way, () => { push.value = false })
+  // A direction that has nothing left to bring after a new read is no longer chosen.
+  watch(() => chosen.value?.count, (amount) => { if (amount === 0) way.value = '' })
+  watch(chosen, (row) => emit('ends', row ? { source: row.source, target: row.target } : null), { immediate: true })
+}
 const pushed = computed(() => {
   const { view, history } = props
   if (view.kind !== 'push' || !history) return []
@@ -169,12 +199,15 @@ const stop = computed(() => {
     return code ? word(`error.${code}`) : ''
   }
   if (props.view.kind !== 'merge') return ''
-  if (!isSource(source.value) || !isSource(target.value)) return word('merge_stop.choose')
-  if ([source.value, target.value].some((branch) => isMerging(props.merges, branch))) return word('merge_stop.held')
-  if (count.value === 0) return word('merge_stop.empty')
+  const { branch } = props.view
+  if (!isSource(branch) || !isSource(other.value)) return word('merge_stop.choose')
+  if ([branch, other.value].some((name) => isMerging(props.merges, name))) return word('merge_stop.held')
+  if (ways.value.every((row) => row.count === 0)) return word('merge_stop.empty')
+  if (!chosen.value) return word('merge_stop.way')
+  if (chosen.value.count === 0) return word('merge_stop.empty')
   // The server refuses a branch that has parted from origin. Only the project's base can be fetched.
   if (!props.remote || !into.value?.ahead || !into.value.behind) return ''
-  return word(target.value === props.history?.projectBase.branch ? 'merge_stop.behind' : 'error.branch_merge_target_diverged')
+  return word(chosen.value.target === props.history?.projectBase.branch ? 'merge_stop.behind' : 'error.branch_merge_target_diverged')
 })
 /** What to know before it runs, in the place of the reason. */
 const note = computed(() => (props.view.kind === 'delete' && props.view.branch.hasRemote ? word('remote_stays') : ''))
@@ -191,7 +224,10 @@ const request = computed((): StationRequest | null => {
   const { view } = props
   switch (view.kind) {
     case 'create': return name.value.trim() && isSource(source.value) ? { op: 'create', name: name.value.trim(), source: source.value } : null
-    case 'merge': return isSource(source.value) && isSource(target.value) && source.value !== target.value ? { op: 'merge', source: source.value, target: target.value, push: push.value && props.remote } : null
+    case 'merge': {
+      const row = chosen.value
+      return row && isSource(row.source) && isSource(row.target) ? { op: 'merge', source: row.source, target: row.target, push: push.value && props.remote } : null
+    }
     case 'delete': return { op: 'delete', name: view.branch.name }
     case 'abort': return { op: 'abort', merge: view.merge }
     case 'push': return { op: 'push' }
@@ -255,7 +291,7 @@ onMounted(() => {
   ;(first ?? box.value)?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => { stopDrag?.(); resized?.disconnect() })
-watch([count, backlog, stop, pushed, () => props.actions, () => props.error, () => props.view], () => { void nextTick(fit) })
+watch([ways, chosen, isLong, backlog, stop, pushed, () => props.actions, () => props.error, () => props.view], () => { void nextTick(fit) })
 /** Up and down go through the menu's rows. */
 function step(event: KeyboardEvent): void {
   if (!isMenu.value) return
@@ -284,7 +320,28 @@ function step(event: KeyboardEvent): void {
 .popup input[type='text'], .popup select { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); color: var(--fg2-text); font: inherit; font-weight: 500; }
 .popup input::placeholder { color: var(--fg2-muted-2); }
 .popup select option { background: var(--fg2-panel); color: var(--fg2-text); }
-.popup-swap { display: flex; align-items: center; gap: 9px; margin: -3px 0; }
+.popup-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.popup-pair > b, .popup-route b, .popup-from { min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, 'Liberation Mono', monospace; font-weight: 650; }
+.popup-pair > span { display: flex; flex: 1 1 170px; align-items: center; gap: 10px; min-width: 0; color: var(--fg2-text-2); }
+.popup-pair i { font-style: normal; }
+.popup-pair select { flex: 1; }
+.popup fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.popup legend { margin-bottom: 6px; padding: 0; color: var(--fg2-text-2); font-weight: 650; }
+.popup label.popup-way { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); background: var(--fg2-control-surface-flat); font-weight: 400; cursor: pointer; }
+.popup label.popup-way + label.popup-way { margin-top: 6px; }
+.popup label.popup-way.is-on { border-color: var(--fg2-status-info-border); background: var(--fg2-status-info-bg); }
+.popup label.popup-way.is-empty { opacity: .6; cursor: default; }
+.popup-way input { flex: none; margin: 2px 0 0; }
+/* The sending name is grey and the arrow with the receiving name blue; the line breaks before the arrow only. */
+.popup-route, .popup-to { display: flex; flex-wrap: wrap; gap: 1px 8px; min-width: 0; }
+.popup-route { flex: 1; }
+.popup-to { flex: 1 1 auto; }
+.popup-from { color: var(--fg2-muted); }
+.popup-to b { color: var(--fg2-status-info-fg); }
+.popup .popup-way small { margin-left: auto; color: var(--fg2-text-2); white-space: nowrap; }
+.popup .popup-way small.popup-none { flex-basis: 100%; color: var(--fg2-status-warning-fg); white-space: normal; }
+.popup.is-long { width: min(440px, calc(100% - 16px)); }
+.popup.is-long .popup-route { flex-direction: column; flex-wrap: nowrap; }
 .popup-list { max-height: 180px; margin: 0; padding: 0; border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius-lg); list-style: none; overflow: auto; }
 .popup-list li { padding: 7px 10px; color: var(--fg2-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popup-list li + li { border-top: 1px solid var(--fg2-line); }
@@ -311,6 +368,8 @@ function step(event: KeyboardEvent): void {
 /* A field 44px high, the buttons with a 44px area. */
 html[data-device]:not([data-device='desktop']) .popup input[type='text'],
 html[data-device]:not([data-device='desktop']) .popup select { min-height:44px; font-size:16px }
+html[data-device]:not([data-device='desktop']) .popup label.popup-way { min-height:46px; align-items:center }
+html[data-device]:not([data-device='desktop']) .popup-way input { margin:0 }
 html[data-device]:not([data-device='desktop']) .popup .popup-icon,
 html[data-device]:not([data-device='desktop']) .popup footer button { position: relative; min-width: 32px; min-height: 32px; }
 html[data-device]:not([data-device='desktop']) .popup .popup-icon::after,

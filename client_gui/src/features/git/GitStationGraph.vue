@@ -234,7 +234,7 @@ function titleOf(row: GraphRow): string {
 }
 const countText = (n: number): string => t('gui.git.station.row_commits', { n })
 const moreText = (n: number): string => t('gui.git.station.more_labels', { n })
-const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, props.history, props.history?.base.branch, word)
+const opText = (op: StationOp, pick: StationPick): string => opLabel(op, pick, props.history, word)
 
 /** A name without its folder. */
 const tailOf = (text: string): string => text.slice(text.lastIndexOf('/') + 1)
