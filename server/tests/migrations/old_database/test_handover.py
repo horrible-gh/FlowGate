@@ -257,6 +257,19 @@ def test_revisions_after_the_baseline_are_applied_after_the_handover(old, baseli
     assert "later" in old.scratch.schema()["tables"]
 
 
+def test_old_database_gets_the_work_base_column_of_a_group_from_its_revision(old):
+    old.scratch.execute("INSERT INTO project_modules (module_id, project_id, name, created_at, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?)", ["p_old:kept", "p_old", "kept", "2026-01-01", "2026-01-01"])
+
+    hand_over(examine(old.target).judgement)
+    applied = apply_revisions(examine(old.target).judgement)
+
+    assert "20270101_1203_9c4e" in [revision.revision for revision in applied.revisions]
+    assert state_of(old, SCRIPT_LOCATION) is State.CURRENT
+    rows = old.scratch.query("SELECT name, work_base_ref FROM project_modules WHERE project_id = 'p_old'")
+    assert [(row["name"], row["work_base_ref"]) for row in rows] == [("kept", None)]
+
+
 # ── foreign keys that a module rename left DEFERRABLE ───────────────────────
 
 def test_deferrable_foreign_keys_are_put_back_by_the_handover_and_not_before(deferrable, baseline_only):

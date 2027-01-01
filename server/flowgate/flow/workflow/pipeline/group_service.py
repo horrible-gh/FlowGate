@@ -44,8 +44,8 @@ def create_group(
             project_id, work_base_ref
         )
     else:
-        # pin the creation-time project base (Git projects only).
-        work_base_ref = git_service.default_work_base_ref_for_new_group(project_id)
+        # pin the Group's base, else the creation-time project base (Git projects only).
+        work_base_ref = git_service.default_work_base_ref_for_new_group(project_id, module)
 
     now = now_iso()
     return db_groups.create(

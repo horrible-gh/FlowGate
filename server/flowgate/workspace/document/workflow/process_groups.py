@@ -252,10 +252,10 @@ def create_group(
             }
 
     if stored_work_base_ref is None:
-        # pin the creation-time project base (Git projects only).
+        # pin the Group's base, else the creation-time project base (Git projects only).
         from flowgate.delivery.gate.merge import review as git_service
         try:
-            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project_id)
+            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project_id, module)
         except GitServiceError as exc:
             return {
                 "status": "error",

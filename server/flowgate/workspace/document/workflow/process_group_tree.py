@@ -48,6 +48,10 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
         ((row.get("name") or "").strip() or "none"): row
         for row in pm_rows if row.get("archived_at") is not None
     }
+    module_work_bases = {
+        ((row.get("name") or "").strip() or "none"): row.get("work_base_ref")
+        for row in pm_rows
+    }
     # Keep all ids known before filtering, so hidden documents never become orphans.
     archive_hidden = set()
     if not include_archived:
@@ -218,6 +222,7 @@ def get_group_tree(project_id: str, visible_group_ids: set[str] | None = None, *
                 "has_md": False,
                 "md_path": None,
                 "flow_total": flow_totals.get(label, 0),
+                "work_base_ref": module_work_bases.get(label),
             }
             archived_row = archived_modules.get(label)
             if archived_row is not None:

@@ -988,7 +988,8 @@ document_type_template_contents = table("document_type_template_contents", *map(
 # Modules, subgroups and numbering
 
 project_modules = table("project_modules", *map(column, (
-    "module_id", "project_id", "name", "title", "created_at", "updated_at", "archived_at", "archived_by")))
+    "module_id", "project_id", "name", "title", "created_at", "updated_at", "archived_at", "archived_by",
+    "work_base_ref")))
 
 sub_groups = table("sub_groups", *map(column, (
     "sub_group_id", "group_id", "title", "status", "created_at", "updated_at")))

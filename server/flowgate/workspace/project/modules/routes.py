@@ -137,7 +137,8 @@ def list_modules(
             "SELECT COUNT(*) as cnt FROM project_modules WHERE project_id = ?"
         )
         data_sql = (
-            "SELECT pm.module_id AS module_id, pm.name AS name, pm.title AS title "
+            "SELECT pm.module_id AS module_id, pm.name AS name, pm.title AS title, "
+            "pm.work_base_ref AS work_base_ref "
             "FROM project_modules pm "
             "WHERE pm.project_id = ? "
             "ORDER BY pm.name LIMIT ? OFFSET ?"
@@ -148,7 +149,8 @@ def list_modules(
         visible_sql, visible_params = _readable_clause(auth, "pm.project_id")
         count_sql = "SELECT COUNT(*) as cnt FROM project_modules pm WHERE 1 = 1" + visible_sql
         data_sql = (
-            "SELECT pm.module_id AS module_id, pm.name AS name, pm.title AS title "
+            "SELECT pm.module_id AS module_id, pm.name AS name, pm.title AS title, "
+            "pm.work_base_ref AS work_base_ref "
             "FROM project_modules pm WHERE 1 = 1" + visible_sql + " "
             "ORDER BY pm.name LIMIT ? OFFSET ?"
         )
@@ -161,6 +163,7 @@ def list_modules(
             "module_id": r["name"],   # backward compat: module_id is exposed as slug (name)
             "name": r["name"],
             "title": r["title"] or r["name"],  # fallback to name when title is empty
+            "work_base_ref": r["work_base_ref"],
         }
         for r in rows
     ]
@@ -172,6 +175,7 @@ def list_modules(
             "module_id": "none",
             "name": "none",
             "title": "All",
+            "work_base_ref": None,
         })
     
     return JSONResponse(content={
@@ -431,9 +435,29 @@ def list_predecessor_docs(request: Request, doc_id: str, limit: int = 2):
 
 # ── POST /projects/{project_id}/modules ────────────────────────────────
 
+def _checked_work_base_ref(project_id: str, value: Optional[str]) -> Optional[JSONResponse]:
+    """The refusal of ``value`` as a Group's work base; None when it may be stored (None = not set).
+
+    The rule is the one of a new Flow's ``work_base_ref`` (``validate_group_work_base_ref``)."""
+    if value is None:
+        return None
+    from flowgate.delivery.gate.merge import review as git_service
+    try:
+        git_service.validate_group_work_base_ref(project_id, value)
+    except git_service.GitServiceError as exc:
+        content = {"ok": False, "http_status": exc.status, "code": exc.code,
+                   "error_message": exc.message, "help_url": help_url()}
+        if exc.details:
+            content["details"] = exc.details
+        return JSONResponse(status_code=exc.status, content=content)
+    return None
+
+
 class _CreateModuleBody(BaseModel):
     name: str
     title: Optional[str] = None
+    # Branch new Flows of the Group start from. Omitted or null = not set.
+    work_base_ref: Optional[str] = None
 
 
 @router.post("/projects/{project_id}/modules", status_code=201)
@@ -470,12 +494,17 @@ def create_module(request: Request, project_id: str, body: _CreateModuleBody):
     if existing:
         return _fail(409, f"Module '{name}' already exists")
 
+    refused = _checked_work_base_ref(project_id, body.work_base_ref)
+    if refused is not None:
+        return refused
+
     title = (body.title or "").strip() or name
     now = now_iso()
     module_id = f"{project_id}:{name}"
 
     store._execute(sa.insert(tables.project_modules).values(
         module_id=module_id, project_id=project_id, name=name, title=title, created_at=now, updated_at=now,
+        work_base_ref=body.work_base_ref,
     ))
 
     return JSONResponse(status_code=201, content={
@@ -484,6 +513,7 @@ def create_module(request: Request, project_id: str, body: _CreateModuleBody):
         "project_id": project_id,
         "name": name,
         "title": title,
+        "work_base_ref": body.work_base_ref,
         "created_at": now,
     })
 
@@ -495,6 +525,8 @@ class _PatchModuleBody(BaseModel):
     title: Optional[str] = None
     # New exposed identifier. Omitted keeps it.
     name: Optional[str] = None
+    # Omitted keeps the Group's work base, null clears it, a name stores it (``model_fields_set``).
+    work_base_ref: Optional[str] = None
 
 
 def _fail_code(status: int, code: str, message: str) -> JSONResponse:
@@ -507,7 +539,7 @@ def _fail_code(status: int, code: str, message: str) -> JSONResponse:
 
 @router.patch("/projects/{project_id}/modules/{module_name}")
 def patch_module(request: Request, project_id: str, module_name: str, body: _PatchModuleBody):
-    """Update a module's display name (title) and/or its identifier.
+    """Update a module's display name (title), its identifier and/or its work base branch.
 
     The identifier is the module's key itself. Changing it renames the key everywhere
     (``services.module_rename.rename_module``): ``groups.module``, ``documents.module``, every
@@ -516,6 +548,8 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
     module's groups (409 ``module_rename_busy``) or when another group uses the identifier
     (409 ``module_identifier_taken``, ``details`` names that group).
     Title and identifier are independent: either, both or neither may change.
+    ``work_base_ref`` is the branch new Flows of the Group start from: omitted keeps it, null clears it, a name
+    is validated before anything is saved. Existing Flows keep their own work base.
     """
     from flowgate.workspace.project.repository import module_identifiers
     from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
@@ -525,8 +559,9 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
     if isinstance(auth, JSONResponse):
         return auth
 
-    if body.title is None and body.name is None:
-        return _fail_code(400, "module_patch_empty", "title or name is required")
+    work_base_sent = "work_base_ref" in body.model_fields_set
+    if body.title is None and body.name is None and not work_base_sent:
+        return _fail_code(400, "module_patch_empty", "title, name or work_base_ref is required")
     title_in = None if body.title is None else body.title.strip()
     if title_in is not None and not title_in:
         return _fail_code(400, "module_title_required", "title is required")
@@ -540,7 +575,7 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
 
     store = get_store()
     existing = store._fetch_one(
-        sa.select(_pm.module_id, _pm.name, _pm.title)
+        sa.select(_pm.module_id, _pm.name, _pm.title, _pm.work_base_ref)
         .where(_pm.project_id == project_id, _pm.name == module_name)
     )
     if existing is None:
@@ -567,20 +602,28 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
         if refused is not None:
             return refused
 
+    work_base_ref = body.work_base_ref if work_base_sent else (existing or {}).get("work_base_ref")
+    changes: dict = {"title": new_title}
+    if work_base_sent:
+        refused = _checked_work_base_ref(project_id, work_base_ref)
+        if refused is not None:
+            return refused
+        changes["work_base_ref"] = work_base_ref
+
     now = now_iso()
     module_id = (existing or {}).get("module_id") or f"{project_id}:{module_name}"
-    if existing is None or title_changed:
+    if existing is None or title_changed or work_base_sent:
         with store.transaction():
             if existing is None:
                 store._execute(sa.insert(tables.project_modules).values(
-                    module_id=module_id, project_id=project_id, name=module_name, title=new_title,
-                    created_at=now, updated_at=now,
+                    module_id=module_id, project_id=project_id, name=module_name,
+                    created_at=now, updated_at=now, **changes,
                 ))
             else:
                 store._execute(
                     sa.update(tables.project_modules)
                     .where(_pm.project_id == project_id, _pm.name == module_name)
-                    .values(title=new_title, updated_at=now)
+                    .values(updated_at=now, **changes)
                 )
 
     renamed = None
@@ -595,8 +638,8 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
                 content={"ok": False, "http_status": exc.status, "code": exc.code,
                          "error_message": exc.message, "details": exc.details,
                          "help_url": help_url(),
-                         # The title above is already saved; say so, so the client does not resend it.
-                         "title_changed": title_changed, "title": new_title},
+                         # The title and work base above are already saved; say so, so the client does not resend them.
+                         "title_changed": title_changed, "title": new_title, "work_base_ref": work_base_ref},
             )
         module_id = f"{project_id}:{new_identifier}"
         ai_run_ports.chat_edge_source_changed(auth)
@@ -608,6 +651,7 @@ def patch_module(request: Request, project_id: str, module_name: str, body: _Pat
         "name": new_identifier,
         "previous_name": module_name,
         "title": new_title,
+        "work_base_ref": work_base_ref,
         "title_changed": title_changed,
         "identifier_changed": identifier_changed,
         # Old id -> new id for every renamed group (the client follows open tabs, recents, the tree).
