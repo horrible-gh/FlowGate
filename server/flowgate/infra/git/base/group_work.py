@@ -17,6 +17,7 @@ import sqlalchemy as sa
 from flowgate.infra.db import dialect as db_dialect
 from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.infra.db import operation_job as db_jobs
 from flowgate.infra.db.connection import get_store, in_transaction
 
@@ -159,12 +160,15 @@ def validate_group_work_base_ref(project_id: str, value: str) -> str:
     return ref
 
 
-def default_work_base_ref_for_new_group(project_id: str) -> Optional[str]:
+def default_work_base_ref_for_new_group(project_id: str, module: str) -> Optional[str]:
     """The work base a NEW group pins when none was requested.
 
-    A Git-active project stores its base branch name AT CREATION TIME, so a later
-    project base change can no longer move an existing group's work base.  Non-Git
-    (or unreadable-config) projects keep NULL: they have no Git work base at all.
+    A Git-active project stores a branch name AT CREATION TIME, so a later change
+    of the project base or of the Group's base can no longer move an existing
+    group's work base.  The name is the one stored on the Group (``module``), else
+    the project base branch.  A stored Group base that no longer validates raises;
+    no other branch takes its place.  Non-Git (or unreadable-config) projects keep
+    NULL: they have no Git work base at all.
     """
     from flowgate.delivery.gate.merge import review as _gs
 
@@ -174,6 +178,9 @@ def default_work_base_ref_for_new_group(project_id: str) -> Optional[str]:
         return None
     if cfg is None or not cfg.get("enabled"):
         return None
+    picked = db_projects.get_module_work_base_ref(project_id, module)
+    if picked is not None:
+        return validate_group_work_base_ref(project_id, picked)
     base = _project_base_branch(cfg)
     # The omitted-ref default obeys the same ownership rule as an explicit pick.
     base_root = _gs._base_root_of(project_id)

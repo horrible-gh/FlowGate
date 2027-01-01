@@ -126,11 +126,11 @@ def create_workflow_root(
         return {"status": "error", "errors": errors}
 
     if stored_work_base_ref is None and not group_id:
-        # a new Git group pins the project base AS OF NOW instead of
-        # following whatever the project base becomes later.
+        # a new Git group pins the Group's base, else the project base, AS OF NOW
+        # instead of following whatever either becomes later.
         from flowgate.delivery.gate.merge import review as git_service
         try:
-            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project)
+            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project, module or "none")
         except GitServiceError as exc:
             error = {"code": exc.code, "message": exc.message}
             if exc.details:
