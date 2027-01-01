@@ -24,7 +24,7 @@ export default {
       copy: 'Copy hash', copy_failed: 'Copy failed', open_flow: 'Open in Designer',
       state: { conflict: 'Conflict', failed: 'Creation failed', merging: 'Merging', waiting: 'Waiting to merge', working: 'In progress', merged: 'Merged' },
       create: 'New branch', make: 'Create', more: 'More', close: 'Close', source: 'Start point', choose: 'Select a branch',
-      merge: 'Merge', merge_way: 'Which way should it merge?', merge_from: 'Branch to merge', merge_into: 'Receiving branch', commits: 'Commits: {n}', with_push: 'Push after merging', backlog: 'Includes unpushed commits: {n}',
+      merge: 'Merge', merge_way: 'Which way should it merge?', commits: 'Commits: {n}', with_push: 'Push after merging', backlog: 'Includes unpushed commits: {n}',
       delete: 'Delete', remote_stays: 'Stays on the remote', push: 'Push', fetch: 'Fetch', cannot_fetch: 'Cannot fetch', abort: 'Abort',
       group: { base: 'Base', local: 'Ordinary', remote: 'Remote', managed: `Managed by ${PRODUCT_NAME}` },
       blocked: {

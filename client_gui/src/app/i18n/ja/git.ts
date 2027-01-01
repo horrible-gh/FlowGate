@@ -24,7 +24,7 @@ export default {
       copy: '番号をコピー', copy_failed: 'コピー失敗', open_flow: 'デザイナーで開く',
       state: { conflict: '競合', failed: '作成失敗', merging: 'マージ中', waiting: 'マージ待ち', working: '作業中', merged: 'マージ済み' },
       create: '新しいブランチ', make: '作成', more: 'その他', close: '閉じる', source: '開始点', choose: 'ブランチを選択',
-      merge: 'マージ', merge_way: 'どちら向きにマージしますか？', merge_from: 'マージするブランチ', merge_into: '受け取るブランチ', commits: 'コミット {n} 件', with_push: 'マージ後にプッシュ', backlog: '未プッシュのコミット {n} 件を含む',
+      merge: 'マージ', merge_way: 'どちら向きにマージしますか？', commits: 'コミット {n} 件', with_push: 'マージ後にプッシュ', backlog: '未プッシュのコミット {n} 件を含む',
       delete: '削除', remote_stays: 'リモートには残ります', push: 'プッシュ', fetch: '取得', cannot_fetch: '取得できません', abort: '中止',
       group: { base: '基準', local: '一般', remote: 'リモート', managed: `${PRODUCT_NAME} 管理` },
       blocked: {

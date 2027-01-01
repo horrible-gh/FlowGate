@@ -24,7 +24,7 @@ export default {
       copy: '번호 복사', copy_failed: '복사 실패', open_flow: '디자이너에서 열기',
       state: { conflict: '충돌', failed: '만들기 실패', merging: '합치는 중', waiting: '병합 대기', working: '작업 중', merged: '병합됨' },
       create: '새 브랜치', make: '만들기', more: '더 보기', close: '닫기', source: '시작점', choose: '브랜치 선택',
-      merge: '합치기', merge_way: '어느 쪽으로 합칠까요?', merge_from: '합칠 브랜치', merge_into: '받을 브랜치', commits: '커밋 {n}개', with_push: '합친 뒤 푸시', backlog: '밀린 커밋 {n}개 포함',
+      merge: '합치기', merge_way: '어느 쪽으로 합칠까요?', commits: '커밋 {n}개', with_push: '합친 뒤 푸시', backlog: '밀린 커밋 {n}개 포함',
       delete: '지우기', remote_stays: '원격에는 남습니다', push: '푸시', fetch: '받아오기', cannot_fetch: '받아올 수 없음', abort: '그만두기',
       group: { base: '기준', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
       blocked: {

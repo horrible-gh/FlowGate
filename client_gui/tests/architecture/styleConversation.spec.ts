@@ -198,7 +198,6 @@ describe('git touch sizes: only input fields keep a visible 44px', () => {
       { selector: '.graph-row', has: ['background: var(--row)'] },
       { selector: '.graph-row.is-tight', has: ['gap: 5px', 'padding-right: 4px'] },
       { selector: '.is-tight :is(.graph-lines, .graph-open)', has: ['margin-right: 3px'] },
-      { selector: '.graph-end', has: ['box-sizing: border-box', 'overflow: hidden', 'text-overflow: ellipsis'] },
       { selector: '.graph-more-text', has: ['min-width: 0', 'text-overflow: ellipsis'] },
       { selector: '.is-over .graph-side', has: ['position: absolute'], lacks: ['background'] },
       { selector: '.is-over .graph-acts', has: ['padding: 0 4px 0 5px', 'linear-gradient(var(--row), var(--row)), var(--fg2-panel)'], lacks: ['box-sizing'] },

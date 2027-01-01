@@ -149,10 +149,9 @@ export const LABEL_MOST = 156
 export const LABEL_LEAST = 46
 /** Between the parts after the title: normally, and once a row has nothing else left to give. */
 export const PART_GAP = { full: 8, close: 5 }
-/** The least a title keeps: normally, without the count of commits, and beside the mark of a merge or without the time. */
+/** The least a title keeps: normally, without the count of commits, and without the time. */
 const TITLE_LEAST = { full: 104, uncounted: 90, short: 60 }
-/** The least that the mark of a merge and the count of the labels left out keep. */
-const MARK_LEAST = 26
+/** The least that the count of the labels left out keeps. */
 const MORE_LEAST = 24
 const LANE = 15
 const LANE_LEAST = 6
@@ -178,8 +177,7 @@ export interface RowFit {
   title: number
   /** The gaps after the title and the right end are closer. */
   tight: boolean
-  /** The most that the mark of a merge and the count of the labels left out get; null for their own widths. */
-  mark: number | null
+  /** The most that the count of the labels left out gets; null for its own width. */
   more: number | null
   /** The most that the icons get where they lie over the end of the row; null where they have a place of their own. */
   acts: number | null
@@ -203,21 +201,14 @@ export interface RowParts {
   acts: number
   /** What the icons may lie over besides the count of the labels left out, with the closer gaps. */
   under: number
-  /** The marks of a merge being set up, with the gap between two; 0 without one. */
-  mark: number
-  /** How many marks that is: two where both branches of the merge are in this row. One when it is left out. */
-  marks?: number
 }
 
-export const rowFit = (labels: number, marked: boolean): RowFit =>
-  ({ whole: true, labels, count: !marked, squeezed: false, time: !marked, title: marked ? TITLE_LEAST.short : TITLE_LEAST.full, tight: false, mark: null, more: null, acts: null, label: null })
-
-/** The least that the marks of a merge keep, with the gaps between them. */
-const marksLeast = (marks: number): number => marks * MARK_LEAST + Math.max(0, marks - 1) * PART_GAP.full
+export const rowFit = (labels: number): RowFit =>
+  ({ whole: true, labels, count: true, squeezed: false, time: true, title: TITLE_LEAST.full, tight: false, more: null, acts: null, label: null })
 
 /** What the parts of `RowParts` still take when every one has given way, with the gaps before them. */
-export function leastRow(labels: number, marks: number): number {
-  const others = [...(labels ? [LABEL_LEAST] : []), ...(labels > 1 ? [MORE_LEAST] : []), ...(marks ? [marksLeast(marks)] : [])]
+export function leastRow(labels: number): number {
+  const others = [...(labels ? [LABEL_LEAST] : []), ...(labels > 1 ? [MORE_LEAST] : [])]
   return others.reduce((sum, part) => sum + PART_GAP.close + part, TITLE_LEAST.short)
 }
 
@@ -226,16 +217,15 @@ export function leastRow(labels: number, marks: number): number {
  * The icons have a place of their own, seen or not. Only where all that is not enough do they lie over the end of the
  * row, and never over a label.
  */
-export function fitRow({ room, closer, title, labels, more, side, acts, under, mark, marks = 1 }: RowParts): RowFit {
-  const marked = mark > 0
-  const fit = rowFit(labels.length, marked)
+export function fitRow({ room, closer, title, labels, more, side, acts, under }: RowParts): RowFit {
+  const fit = rowFit(labels.length)
   /** Some parts, each with the gap before it. */
   const taken = (...parts: number[]): number =>
     parts.reduce((sum, part) => (part > 0 ? sum + (fit.tight ? PART_GAP.close : PART_GAP.full) + part : sum), 0)
   /** The px the row lacks up to its last label. */
   const lackBefore = (least = fit.title): number => {
     const names = labels.slice(0, fit.labels).map(({ whole, tail }) => (fit.squeezed ? LABEL_LEAST : fit.whole ? whole : tail))
-    return least + taken(...names, fit.mark ?? mark) - room - (fit.tight ? closer : 0)
+    return least + taken(...names) - room - (fit.tight ? closer : 0)
   }
   /** The px the row lacks. */
   const lack = (least?: number): number => {
@@ -244,13 +234,12 @@ export function fitRow({ room, closer, title, labels, more, side, acts, under, m
     return lackBefore(least) + rest + (fit.time ? side(fit.count) : taken(acts))
   }
   const over = (least?: number): boolean => lack(least) > 0
-  function cutTexts(): void {
-    if (marked && over()) fit.mark = Math.max(marksLeast(marks), mark - lack())
+  function cutMore(): void {
     if (more(fit.labels) && over()) fit.more = Math.max(MORE_LEAST, more(fit.labels) - lack())
   }
   if (labels.some(({ whole }) => whole > LABEL_MOST) || over(Math.max(fit.title, title))) fit.whole = false
   while (fit.labels > 1 && over()) fit.labels -= 1
-  if (!marked && over()) {
+  if (over()) {
     fit.count = false
     fit.title = TITLE_LEAST.uncounted
   }
@@ -258,13 +247,12 @@ export function fitRow({ room, closer, title, labels, more, side, acts, under, m
   if (over()) fit.time = false
   if (over()) fit.title = TITLE_LEAST.short
   if (over()) fit.tight = true
-  cutTexts()
+  cutMore()
   if (acts && over()) {
     fit.acts = Math.max(0, Math.min(acts, under - lackBefore() - PART_GAP.close))
-    // The place that was kept for the icons goes back to the two texts.
-    fit.mark = null
+    // The place that was kept for the icons goes back to that count.
     fit.more = null
-    cutTexts()
+    cutMore()
     fit.label = Math.min(...labels.slice(0, fit.labels).map(({ tail }) => tail), LABEL_LEAST + Math.max(0, -lack()))
   }
   return fit

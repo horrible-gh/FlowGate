@@ -15,6 +15,8 @@ const other = (w: Wrapper) => w.find<HTMLSelectElement>('[data-test=merge-other]
 const routes = (w: Wrapper) => w.findAll('[data-way]').map((row) => `${row.find('.popup-from').text()} ${row.find('.popup-to b').text()}`.replace(/\s/g, ' '))
 const counts = (w: Wrapper) => w.findAll('[data-test=merge-count]').map((part) => part.text())
 const stopText = (w: Wrapper) => w.find('[data-test=popup-stop]').text()
+/** The rows of the graph in the colors of a merge. */
+const colored = (w: Wrapper) => w.findAll('.is-merge_from, .is-merge_into').map((row) => [row.attributes('data-sha'), row.classes('is-merge_into') ? 'into' : 'from'])
 
 describe('Git station actions', () => {
   it('creates a branch from the base whatever is picked, and reads everything again', async () => {
@@ -49,25 +51,24 @@ describe('Git station actions', () => {
     expect(source()).toBe('held')
   })
 
-  it('merges without a push unless it is asked for, and marks both branches meanwhile', async () => {
+  it('merges without a push unless it is asked for, and colors the rows of both branches meanwhile', async () => {
     apiFake.on('POST /api/v1/projects/:id/git/branches/merge', apiFake.ok({ ok: true, status: 'merged' }))
     const w = await openStation()
     await act(w, 'feat/topic', 'merge')
     expect([w.find('[data-test=merge-branch]').text(), other(w).element.value, other(w).attributes('aria-label')]).toEqual(['feat/topic', 'main', '브랜치 선택'])
     expect(routes(w)).toEqual(['feat/topic → main', 'main → feat/topic'])
     expect(counts(w)).toEqual(['커밋 2개', '커밋 1개'])
-    // No direction is chosen at first: nothing can be sent, and neither the push choice nor the marks are there.
-    expect([checked(w), stopText(w), w.find('[data-test=merge-push]').exists(), w.find('[data-end]').exists()]).toEqual([[false, false], '방향을 고르세요', false, false])
+    // No direction is chosen at first: nothing can be sent, and neither the push choice nor the colors are there.
+    expect([checked(w), stopText(w), w.find('[data-test=merge-push]').exists(), colored(w)]).toEqual([[false, false], '방향을 고르세요', false, []])
     expect(w.find<HTMLButtonElement>('[data-test=popup-submit]').element.disabled).toBe(true)
     await submit(w)
     expect(sent('POST', '/branches/merge')).toEqual([])
     await way(w, 'out')
-    expect(w.find('[data-sha=t2] [data-end=merge_from]').exists()).toBe(true)
-    expect(w.find('[data-sha=m2] [data-end=merge_into]').exists()).toBe(true)
+    expect(Object.fromEntries(colored(w))).toEqual({ t2: 'from', m2: 'into' })
     expect(w.find('[data-test=merge-backlog]').exists()).toBe(false)
     await submit(w)
     expect(toast()).toBe('feat/topic → main')
-    expect(w.find('[data-end]').exists()).toBe(false)
+    expect(colored(w)).toEqual([])
     await act(w, 'feat/topic', 'merge')
     await way(w, 'out')
     await w.find('[data-test=merge-push]').setValue(true)
@@ -116,11 +117,10 @@ describe('Git station actions', () => {
     apiFake.on('POST /api/v1/projects/:id/git/branches/merge', apiFake.ok({ ok: true, status: 'merged' }))
     const w = await openStation()
     await act(w, 'feat/topic', 'merge')
-    const marks = () => ['t2', 'm2'].map((sha) => w.find(`[data-sha=${sha}] [data-end]`).attributes('data-end'))
     await way(w, 'in')
-    expect(marks()).toEqual(['merge_into', 'merge_from'])
+    expect(Object.fromEntries(colored(w))).toEqual({ t2: 'into', m2: 'from' })
     await way(w, 'out')
-    expect(marks()).toEqual(['merge_from', 'merge_into'])
+    expect(Object.fromEntries(colored(w))).toEqual({ t2: 'from', m2: 'into' })
     apiFake.on('GET /api/v1/projects/:id/git/history', movedOn())
     await submit(w)
     expect(w.find('.graph-row.is-picked').attributes('data-sha')).toBe('m3')
@@ -155,7 +155,7 @@ describe('Git station actions', () => {
     topicAt('m1')
     await press(w, '[data-test=graph-refresh]')
     await settle(3)
-    expect([checked(w), stopText(w), w.find('[data-end]').exists()]).toEqual([[false, false], '방향을 고르세요', false])
+    expect([checked(w), stopText(w), colored(w)]).toEqual([[false, false], '방향을 고르세요', []])
     expect(w.find<HTMLInputElement>('[data-way=out] input').element.disabled).toBe(true)
     expect([w.find('[data-way=out] .popup-none').text(), counts(w)]).toEqual(['가져올 커밋이 없습니다', ['커밋 1개']])
     topicAt('m2')
