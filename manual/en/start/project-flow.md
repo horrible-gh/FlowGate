@@ -78,7 +78,7 @@ You need a group to create a Flow. If **No groups.** is shown under the project 
 
 - **Create** cannot be pressed until the base branch is set. In a project that does not use Git, this field does not exist and the button can be pressed right away.
 - A Flow created before the repository was connected never had a base branch chosen. Such a Flow uses the branch entered in **Base branch** when the repository was connected as its base branch.
-- Branches in the **Remote only** group at the bottom of the list are marked **Import required**. If you choose one, **This is a remote branch. Import it before creating the flow.** appears. Press **Import**, and press **Create** after **Imported.** appears.
+- Branches in the **Remote only** group at the bottom of the list are marked **Import required**. If you choose one, **Create** turns off and **Import** turns on. Press **Import**, and press **Create** after **Imported.** appears.
 - If **Project settings permission is required** appears next to **Import**, ask someone who has that permission.
 - If the repository has not been fetched yet, Git has a problem, or the repository has no branches, the field is filled with the name of the project's base branch instead of a list. You cannot choose another branch, but **Create** can be pressed right away. To read the list again, press **Reload branches** in the field.
 

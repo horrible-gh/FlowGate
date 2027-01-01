@@ -5,13 +5,14 @@ import { projectTreeMenu, type ProjectAvailability } from '@/features/designer/c
 import type { MenuCommand, ProjectTarget } from '@/features/designer/contextMenu/types'
 import { useProjectStore } from '@/features/project'
 import { apiFake } from '@testkit/network/apiFake'
+import { httpError } from '@testkit/network/httpErrors'
 import {
-  menuItems, mountMobile, openRowMenu, serveMobileTree, sheet, shownItems, treeRow, type MobileTreeServer,
+  chooseItem, menuItems, mountMobile, openRowMenu, serveMobileTree, sheet, shownItems, treeRow, type MobileTreeServer,
 } from '@testkit/seed/app/mobile/treeMenu'
 import { settle } from '@testkit/time/settle'
 
 const CONNECTED: MenuCommand[] = [
-  'project.newGroup', 'project.refresh', 'project.close', 'group.newFlow', 'group.rename', 'group.archive', 'group.restore', 'group.delete',
+  'project.newGroup', 'project.refresh', 'project.close', 'group.newFlow', 'group.rename', 'group.baseBranch', 'group.archive', 'group.restore', 'group.delete',
   'flow.rename', 'flow.baseBranch', 'flow.archive', 'flow.restore', 'flow.delete',
 ]
 const listed = (target: ProjectTarget, available: Partial<ProjectAvailability> = {}) =>
@@ -48,11 +49,19 @@ describe('mobile tree row menus', () => {
   })
 
   it('a Group row has the whole Group menu, with its icons and separators', async () => {
-    const w = await mountPicker()
+    const w = await mountPicker({ gitEnabled: true })
     await openRowMenu(w, 'group', 'UI')
-    expect(shownItems()).toEqual(listed(group('ui')))
-    expect(keys()).toEqual(['group.newFlow', '|', 'group.rename', '|', 'group.archive', '|', 'group.delete'])
+    expect(shownItems()).toEqual(listed(group('ui'), { gitEnabled: true }))
+    expect(keys()).toEqual(['group.newFlow', '|', 'group.rename', 'group.baseBranch', '|', 'group.archive', '|', 'group.delete'])
     expect(headText()).toBe('UI그룹 · 플로우 2개')
+  })
+
+  it('a Group row opens the Group base branch window', async () => {
+    const w = await mountPicker({ gitEnabled: true })
+    await openRowMenu(w, 'group', 'UI')
+    await chooseItem('group.baseBranch')
+    expect(document.querySelector('[data-test="group-base-current"]')?.textContent).toBe('지정 안 함')
+    expect(document.querySelector('[data-test="group-base"]')?.getAttribute('data-state')).toBe('editable')
   })
 
   it('an archived Group offers its restore in the place of the archive', async () => {
@@ -63,9 +72,9 @@ describe('mobile tree row menus', () => {
   })
 
   it('the bucket of ungrouped Flows has a menu too, with New flow and Rename only', async () => {
-    const w = await mountPicker()
+    const w = await mountPicker({ gitEnabled: true })
     await openRowMenu(w, 'group', 'All')
-    expect(shownItems()).toEqual(listed(group('none'), { groupArchivable: false }))
+    expect(shownItems()).toEqual(listed(group('none'), { gitEnabled: true, groupArchivable: false }))
     expect(keys()).toEqual(['group.newFlow', '|', 'group.rename'])
   })
 
@@ -111,6 +120,33 @@ describe('mobile tree row menus', () => {
     await openRowMenu(w, 'flow', 'Canvas')
     expect(shownItems()).toEqual(listed(flow('p.ui.0002'), { archived: false, archiveEligible: true, gitEnabled: false }))
     expect(keys()).not.toContain('flow.baseBranch')
+  })
+
+  it('a Group menu of a Project not asked about Git yet gets the base branch only once it answers yes', async () => {
+    const held = apiFake.hold()
+    apiFake.on('GET /api/v1/projects/:project/git/work-base-options', held.reply)
+    const w = await mountPicker()
+    await openRowMenu(w, 'group', 'UI')
+    expect(keys()).toContain('group.rename')
+    expect(keys()).not.toContain('group.baseBranch')
+    held.release(apiFake.ok({ git_enabled: true, branches: [] }))
+    await settle(3)
+    expect(keys()).toContain('group.baseBranch')
+  })
+
+  it('a Group menu of a Project without Git never shows the base branch', async () => {
+    const w = await mountPicker({ gitEnabled: false })
+    await openRowMenu(w, 'group', 'UI')
+    expect(keys()).toContain('group.rename')
+    expect(keys()).not.toContain('group.baseBranch')
+  })
+
+  it('a Group menu leaves the base branch out when the Git read fails', async () => {
+    apiFake.on('GET /api/v1/projects/:project/git/work-base-options', httpError(500, { ok: false }))
+    const w = await mountPicker()
+    await openRowMenu(w, 'group', 'UI')
+    expect(keys()).toContain('group.rename')
+    expect(keys()).not.toContain('group.baseBranch')
   })
 
   it('pressing a row menu opens no Flow, and the menu closes when its row leaves the tree', async () => {

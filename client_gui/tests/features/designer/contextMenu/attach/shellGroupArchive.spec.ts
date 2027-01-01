@@ -50,7 +50,7 @@ describe('Archive Group and Restore Group in the Shell', () => {
     expect(ui().attributes('aria-expanded')).toBe('false')
     menuButton(w, 'UI 개선').click()
     await flush()
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.baseBranch', 'false', ''], ['group.archive', 'false', ''], ['group.delete', 'false', '']])
     expect(item('group.archive').textContent).toContain('그룹 아카이브')
     expect(ui().attributes('aria-expanded')).toBe('false')
     expect(ui().attributes('aria-selected')).toBe('false')
@@ -83,7 +83,7 @@ describe('Archive Group and Restore Group in the Shell', () => {
 
     rightClick(explorerRow(w, 'UI 개선').element)
     await flush()
-    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.restore', 'false', ''], ['group.delete', 'false', '']])
+    expect(states()).toEqual([['group.newFlow', 'false', ''], ['group.rename', 'false', ''], ['group.baseBranch', 'false', ''], ['group.restore', 'false', ''], ['group.delete', 'false', '']])
     expect(item('group.restore').textContent).toContain('그룹 복원')
     await choose('group.restore')
     expect(dialog()).toBeNull()

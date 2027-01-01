@@ -31,12 +31,30 @@ export async function createGroup(projectId: string, input: CreateGroupInput): P
   try {
     const response = await postRequest<RawCreatedModule>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/modules`,
-      { name: input.name, title: input.title },
+      { name: input.name, title: input.title, ...(input.workBaseRef ? { work_base_ref: input.workBaseRef } : {}) },
     )
     const name = response.data?.name || input.name
     return { id: `module:${projectId}:${name}`, name, title: response.data?.title || input.title }
   } catch (error) {
-    throw new Error(serverDetailOf(error))
+    throw new Error(moduleDetailOf(error))
+  }
+}
+
+/** The module routes word their refusals in `error_message`, which the shared reader does not look at. */
+function moduleDetailOf(error: unknown): string {
+  const sent = (error as { response?: { data?: { error_message?: unknown } | null } } | null)?.response?.data?.error_message
+  return typeof sent === 'string' && sent.trim() ? sent.trim() : serverDetailOf(error)
+}
+
+/** PATCH /api/v1/projects/{pid}/modules/{name} — a Group's base branch; null clears it. Existing Flows keep theirs. */
+export async function updateGroupWorkBase(projectId: string, moduleName: string, workBaseRef: string | null): Promise<void> {
+  try {
+    await patchRequest(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/modules/${encodeURIComponent(moduleName)}`,
+      { work_base_ref: workBaseRef },
+    )
+  } catch (error) {
+    throw new Error(moduleDetailOf(error))
   }
 }
 

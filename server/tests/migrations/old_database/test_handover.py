@@ -11,6 +11,7 @@ from db_migration.revisions import SCRIPT_LOCATION
 from db_migration.runner import apply_revisions
 from db_migration.state import State
 from db_migration.target import Target
+from testkit.seed.migrations_probe import insert_row
 
 VERSION_ONLY = ((), ("alembic_version",))
 LETTERED = ("089_user_ui_settings.sql", "089a_user_ui_settings.sql")
@@ -255,6 +256,19 @@ def test_revisions_after_the_baseline_are_applied_after_the_handover(old, baseli
     assert [revision.revision for revision in applied.revisions] == ["later"]
     assert old.versions() == ["later"]
     assert "later" in old.scratch.schema()["tables"]
+
+
+def test_old_database_gets_the_work_base_column_of_a_group_from_its_revision(old):
+    insert_row(old.scratch, "project_modules", {"module_id": "p_old:kept", "project_id": "p_old", "name": "kept",
+                                                "created_at": "2026-01-01", "updated_at": "2026-01-01"})
+
+    hand_over(examine(old.target).judgement)
+    applied = apply_revisions(examine(old.target).judgement)
+
+    assert "20270101_1203_9c4e" in [revision.revision for revision in applied.revisions]
+    assert state_of(old, SCRIPT_LOCATION) is State.CURRENT
+    rows = old.scratch.query("SELECT name, work_base_ref FROM project_modules WHERE project_id = 'p_old'")
+    assert [(row["name"], row["work_base_ref"]) for row in rows] == [("kept", None)]
 
 
 # ── foreign keys that a module rename left DEFERRABLE ───────────────────────

@@ -445,7 +445,6 @@ export default {
     // remote-only base branches in 새 플로우 (mock ①).
     remote_group: '원격에만 있음',
     remote_needed: '가져오기 필요',
-    remote_selected: '원격 브랜치입니다. 가져온 뒤에 플로우를 만들 수 있습니다.',
     import: '가져오기',
     importing: '가져오는 중',
     imported: '가져왔습니다.',

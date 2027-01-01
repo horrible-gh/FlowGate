@@ -49,6 +49,33 @@ describe('the Group menu part: archive and restore', () => {
   })
 })
 
+describe('the Group menu part: base branch', () => {
+  const CONNECTED = ['group.newFlow', 'group.rename', 'group.baseBranch', 'group.archive', 'group.delete'] as const
+
+  it('sits right after Rename and requests the window for that Group', () => {
+    const menu = projectTreeMenu({ target: group, available: { currentProject: true, gitEnabled: true }, connected: CONNECTED })
+    expect(keysOf(menu)).toEqual(['group.newFlow', '|', 'group.rename', 'group.baseBranch', '|', 'group.archive', '|', 'group.delete'])
+    expect(menu.items.find((item) => item.kind === 'action' && item.key === 'group.baseBranch'))
+      .toMatchObject({ icon: '⑂', labelKey: 'baseBranch', disabled: false })
+    expect(menu.request('group.baseBranch')).toEqual({ command: 'group.baseBranch', target: group })
+  })
+
+  it('is left out of a Project without Git and of the bucket of Flows without a Group', () => {
+    const noGit = projectTreeMenu({ target: group, available: { currentProject: true, gitEnabled: false }, connected: CONNECTED })
+    expect(keysOf(noGit)).not.toContain('group.baseBranch')
+    const bucket = projectTreeMenu({
+      target: { ...group, groupId: 'module:p:none' }, available: { currentProject: true, gitEnabled: true, groupArchivable: false }, connected: CONNECTED,
+    })
+    expect(keysOf(bucket)).toEqual(['group.newFlow', '|', 'group.rename'])
+  })
+
+  it('is left out while it is not known whether the Project uses Git', () => {
+    const unknown = projectTreeMenu({ target: group, available: { currentProject: true }, connected: CONNECTED })
+    expect(keysOf(unknown)).not.toContain('group.baseBranch')
+    expect(unknown.request('group.baseBranch')).toBeNull()
+  })
+})
+
 describe('the Group menu part: delete', () => {
   it('ends with the delete item (danger) after its own separator, enabled, with no hint line, whatever the Flow count', () => {
     const empty = projectTreeMenu({ target: group, available: { currentProject: true }, connected: ALL })
