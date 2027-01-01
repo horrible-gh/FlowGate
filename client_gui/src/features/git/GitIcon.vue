@@ -55,7 +55,6 @@ export const GIT_ICON_PATHS = {
   undo: 'M9 14L4 9l5-5 M4 9h10a5.5 5.5 0 0 1 0 11h-3',
   copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
   designer: 'M3 4.5h8v6H3z M13 13.5h8v6h-8z M7 10.5v6h6',
-  swap: 'M8 4v15 M4.5 15.5L8 19l3.5-3.5 M16 20V5 M12.5 8.5L16 5l3.5 3.5',
 } as const
 
 export type GitIconName = keyof typeof GIT_ICON_PATHS

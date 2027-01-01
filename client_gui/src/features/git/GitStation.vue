@@ -78,8 +78,8 @@
         </template>
         <template #sync>
           <span v-if="baseName" ref="baseRoom" class="station-base" data-test="station-base">
-            <span ref="baseWhole" class="station-base-box is-whole" aria-hidden="true"><GitIcon name="star" :size="13" /><span class="station-base-text" :data-text="baseName" /><i>▾</i></span>
-            <button type="button" class="station-base-box" aria-haspopup="menu" :aria-expanded="popup?.view.kind === 'base'" :title="`${word('base_branch')} · ${baseName}`" :aria-label="`${word('base_branch')} · ${baseName}`" data-test="station-base-pick" @click="toggleBases($event.currentTarget as HTMLElement)"><GitIcon name="star" :size="13" /><span class="station-base-text">{{ baseCut ? tailOf(baseName) : baseName }}</span><i aria-hidden="true">▾</i></button>
+            <span ref="baseWhole" class="station-base-box is-whole" aria-hidden="true"><span class="station-base-word">{{ word('base_word') }}</span><span class="station-base-text" :data-text="baseName" /><i>▾</i></span>
+            <button type="button" class="station-base-box" aria-haspopup="menu" :aria-expanded="popup?.view.kind === 'base'" :title="`${word('base_branch')} · ${baseName}`" :aria-label="`${word('base_branch')} · ${baseName}`" data-test="station-base-pick" @click="toggleBases($event.currentTarget as HTMLElement)"><span class="station-base-word">{{ word('base_word') }}</span><span class="station-base-text">{{ baseCut ? tailOf(baseName) : baseName }}</span><i aria-hidden="true">▾</i></button>
           </span>
           <button v-for="{ op, name, title, count, blocked } in sync" :key="op" type="button" class="station-act" :class="{ 'is-go': count && !blocked }" :disabled="busy || blocked" :title="title" :aria-label="[name, word(op), count || ''].join(' ').trim()" :data-test="`station-${op}`" @click="actOnBase(op, $event.currentTarget as HTMLElement)"><GitIcon :name="OP_ICONS[op]" /><span class="station-act-name">{{ name }}</span><span class="station-wide">{{ word(op) }}</span><b v-if="count">{{ count }}</b></button>
           <span v-if="remote === false" class="station-none" data-test="station-no-remote"><GitIcon name="cloud" />{{ word('no_remote') }}</span>
@@ -452,8 +452,11 @@ function act(op: StationOp, picked: StationPick, button?: HTMLElement): void {
   else if (op === 'create') showAt({ kind: 'create', from: branch.name }, place)
   else if (op === 'delete') showAt({ kind: 'delete', branch }, place)
   else if (op === 'merge') {
-    const target = bases.value.find(canMerge)?.name ?? ''
-    showAt({ kind: 'merge', source: branch.name === target ? '' : branch.name, target }, place)
+    // The other side starts as the chosen base, then the project's. Opened on the chosen base itself, or with neither
+    // of them to merge with, it is the only branch there is, or not chosen.
+    const others = branches.value.filter(row => canMerge(row) && row.name !== branch.name)
+    const preferred = branch.name === bases.value[0]?.name ? undefined : bases.value.find(row => canMerge(row) && row.name !== branch.name)
+    showAt({ kind: 'merge', branch: branch.name, other: preferred?.name ?? (others.length === 1 ? others[0]!.name : '') }, place)
   }
   else if (op === 'import') { popup.value = null; void run({ op, name: branch.name }, place) }
 }
@@ -758,6 +761,7 @@ defineExpose({
 .station-base-box:hover { filter:brightness(1.15) }
 .station-base-box > :first-child, .station-base-box > i { flex:none }
 .station-base-box > i { font-size:var(--fg2-theme-fs-xs, 10px); font-style:normal }
+.station-base-word { color:var(--fg2-text-2); font-weight:500 }
 .station-base-box.is-whole { justify-self:start; width:max-content; max-width:none; visibility:hidden }
 .station-base-text { min-width:0; overflow:hidden; text-overflow:ellipsis }
 .is-whole .station-base-text::before { content:attr(data-text) }

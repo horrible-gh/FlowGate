@@ -85,6 +85,7 @@ describe('Git station and origin', () => {
     await menu(w, 'main')
     expect(w.findAll('[data-popup=menu] small').map((reason) => reason.text())).toEqual(['원격 없음', '원격 없음'])
     await act(w, 'topic', 'merge')
+    await w.find('[data-way=out] input').setValue()
     expect(w.find('[data-test=merge-push]').exists()).toBe(false)
   })
 
@@ -93,6 +94,7 @@ describe('Git station and origin', () => {
     expect(w.find('[data-test=station-fetch]').exists()).toBe(false)
     expect(w.find('[data-test=station-push]').exists()).toBe(false)
     await act(w, 'feat/topic', 'merge')
+    await w.find('[data-way=out] input').setValue()
     expect(w.find('[data-test=merge-push]').exists()).toBe(false)
   })
 
@@ -112,6 +114,7 @@ describe('Git station and origin', () => {
     expect(w.find<HTMLButtonElement>('[data-test=station-fetch]').element.disabled).toBe(false)
     expect(w.find<HTMLButtonElement>('[data-test=station-push]').element.disabled).toBe(false)
     await act(w, 'topic', 'merge')
+    await w.find('[data-way=out] input').setValue()
     expect(w.find('[data-test=merge-push]').exists()).toBe(true)
   })
 

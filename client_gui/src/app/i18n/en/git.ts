@@ -9,10 +9,10 @@ export default {
     station: {
       title: 'Git station', fill: 'Full screen', unfill: 'Original size', to_tab: 'Open as tab', to_window: 'Open in small window',
       project: 'Project', find: 'Find branches', branches: 'Branches', refresh: 'Refresh', loading: 'Loading', name: 'Name', import: 'Import locally',
-      merge_here: 'Merge into here', create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', base_branch: 'Base branch', old_branches: 'Older branches', swap: 'Swap', no_remote: 'No remote',
+      create_here: 'New branch from here', copy_commit: 'Copy commit hash', base_mark: '{name} (base)', base_branch: 'Base branch', base_word: 'Base', old_branches: 'Older branches', no_remote: 'No remote',
       to_remote: '{name} → remote', push_count: 'Push commits: {n}', conflicts: 'Merge conflicts: {n}', conflicts_unknown: 'Merge conflict', resize_left: 'Resize the left column', resize_right: 'Resize the right column',
       delete_title: 'Delete branch', merge_running: 'Merge in progress',
-      merge_stop: { choose: 'Choose the branches', held: 'This branch is being merged', empty: 'No commits to merge', behind: 'Fetch the base first' },
+      merge_stop: { choose: 'Choose the branches', held: 'This branch is being merged', empty: 'No commits to merge', way: 'Choose a direction', behind: 'Fetch the base first' },
       done: {
         merged: '{source} → {target}', merged_pushed: '{source} → {target} · pushed', pushed: 'Pushed commits: {n}', fetched: 'Fetched {branch} commits: {n}',
         created: 'Created {name}', deleted: 'Deleted {name}', imported: 'Imported {name}', aborted: 'Merge aborted', refreshed: 'Refreshed', copied: 'Copied {sha}', conflicts: 'Conflicts: {n}',
@@ -23,8 +23,8 @@ export default {
       picked: 'Selection', commit: 'Commit', status: 'Status', back: 'Back',
       copy: 'Copy hash', copy_failed: 'Copy failed', open_flow: 'Open in Designer',
       state: { conflict: 'Conflict', failed: 'Creation failed', merging: 'Merging', waiting: 'Waiting to merge', working: 'In progress', merged: 'Merged' },
-      create: 'New branch', make: 'Create', more: 'More', close: 'Close', source: 'Start point', choose: 'Choose',
-      merge: 'Merge', merge_from: 'Branch to merge', merge_into: 'Receiving branch', commits: 'Commits: {n}', with_push: 'Push too', backlog: 'Includes unpushed commits: {n}',
+      create: 'New branch', make: 'Create', more: 'More', close: 'Close', source: 'Start point', choose: 'Select a branch',
+      merge: 'Merge', merge_way: 'Which way should it merge?', merge_from: 'Branch to merge', merge_into: 'Receiving branch', commits: 'Commits: {n}', with_push: 'Push after merging', backlog: 'Includes unpushed commits: {n}',
       delete: 'Delete', remote_stays: 'Stays on the remote', push: 'Push', fetch: 'Fetch', cannot_fetch: 'Cannot fetch', abort: 'Abort',
       group: { base: 'Base', local: 'Ordinary', remote: 'Remote', managed: `Managed by ${PRODUCT_NAME}` },
       blocked: {

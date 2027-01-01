@@ -9,10 +9,10 @@ export default {
     station: {
       title: 'Git 스테이션', fill: '꽉 차게', unfill: '원래 크기로', to_tab: '탭으로', to_window: '작은 창으로',
       project: '프로젝트', find: '브랜치 찾기', branches: '브랜치', refresh: '새로고침', loading: '불러오는 중', name: '이름', import: '로컬로 가져오기',
-      merge_here: '여기로 합치기', create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (기준)', base_branch: '기준 브랜치', old_branches: '예전 브랜치', swap: '서로 바꾸기', no_remote: '원격 없음',
+      create_here: '여기서 새 브랜치', copy_commit: '커밋 번호 복사', base_mark: '{name} (기준)', base_branch: '기준 브랜치', base_word: '기준', old_branches: '예전 브랜치', no_remote: '원격 없음',
       to_remote: '{name} → 원격', push_count: '커밋 {n}개 푸시', conflicts: '합치기 충돌 {n}', conflicts_unknown: '합치기 충돌', resize_left: '왼쪽 칸 폭 조절', resize_right: '오른쪽 칸 폭 조절',
       delete_title: '브랜치 지우기', merge_running: '합치기 진행 중',
-      merge_stop: { choose: '브랜치를 고르세요', held: '이 브랜치는 합치기 진행 중', empty: '가져올 커밋이 없습니다', behind: '베이스를 먼저 받아오세요' },
+      merge_stop: { choose: '브랜치를 고르세요', held: '이 브랜치는 합치기 진행 중', empty: '가져올 커밋이 없습니다', way: '방향을 고르세요', behind: '베이스를 먼저 받아오세요' },
       done: {
         merged: '{source} → {target}', merged_pushed: '{source} → {target} · 푸시 완료', pushed: '커밋 {n}개 푸시', fetched: '{branch} 커밋 {n}개 받아옴',
         created: '{name} 만듦', deleted: '{name} 지움', imported: '{name} 가져옴', aborted: '합치기 그만둠', refreshed: '새로고침 완료', copied: '{sha} 복사', conflicts: '충돌 {n}개',
@@ -23,8 +23,8 @@ export default {
       picked: '고른 것', commit: '커밋', status: '상태', back: '뒤로',
       copy: '번호 복사', copy_failed: '복사 실패', open_flow: '디자이너에서 열기',
       state: { conflict: '충돌', failed: '만들기 실패', merging: '합치는 중', waiting: '병합 대기', working: '작업 중', merged: '병합됨' },
-      create: '새 브랜치', make: '만들기', more: '더 보기', close: '닫기', source: '시작점', choose: '고르기',
-      merge: '합치기', merge_from: '합칠 브랜치', merge_into: '받을 브랜치', commits: '커밋 {n}개', with_push: '푸시도 같이', backlog: '밀린 커밋 {n}개 포함',
+      create: '새 브랜치', make: '만들기', more: '더 보기', close: '닫기', source: '시작점', choose: '브랜치 선택',
+      merge: '합치기', merge_way: '어느 쪽으로 합칠까요?', merge_from: '합칠 브랜치', merge_into: '받을 브랜치', commits: '커밋 {n}개', with_push: '합친 뒤 푸시', backlog: '밀린 커밋 {n}개 포함',
       delete: '지우기', remote_stays: '원격에는 남습니다', push: '푸시', fetch: '받아오기', cannot_fetch: '받아올 수 없음', abort: '그만두기',
       group: { base: '기준', local: '일반', remote: '원격', managed: `${PRODUCT_NAME} 관리` },
       blocked: {

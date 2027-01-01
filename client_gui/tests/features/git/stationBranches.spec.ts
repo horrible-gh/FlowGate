@@ -113,13 +113,13 @@ describe('station branch groups', () => {
 })
 
 describe('station action names', () => {
-  it('names the Flow it opens, the start of a new branch, a merge into the base and the branch that is fetched or pushed', () => {
+  it('names the Flow it opens, the start of a new branch, a merge and the branch that is fetched or pushed', () => {
     const read = history({ flows: FLOWS, commits: [{ sha: 'c1', parents: [], kind: 'commit', group_id: 'g8' }] })
-    const label = (op: Parameters<typeof opLabel>[0], pick: StationPick) => opLabel(op, pick, read, 'main', (key) => key)
+    const label = (op: Parameters<typeof opLabel>[0], pick: StationPick) => opLabel(op, pick, read, (key) => key)
     const main: StationPick = { kind: 'branch', name: 'main', remote: false }
     const topic: StationPick = { kind: 'branch', name: 'topic', remote: false }
     expect([label('open_flow', { kind: 'flow', groupId: 'g3' }), label('open_flow', { kind: 'commit', sha: 'c1' })]).toEqual(['F3 open_flow', 'F8 open_flow'])
-    expect([label('merge', main), label('merge', topic), label('merge', { ...main, remote: true })]).toEqual(['merge_here', 'merge', 'merge'])
+    expect([label('merge', main), label('merge', topic), label('merge', { ...main, remote: true })]).toEqual(['merge', 'merge', 'merge'])
     expect([label('create', topic), label('copy', { kind: 'commit', sha: 'c1' }), label('delete', topic)]).toEqual(['create_here', 'copy_commit', 'delete'])
     expect([label('fetch', main), label('push', main)]).toEqual(['main fetch', 'main push'])
   })
