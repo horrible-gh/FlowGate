@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from flowgate.infra import db
 from flowgate.infra.db import tables
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.project.numbering import service as numbering_service
 from flowgate.workspace.document.core.roots.live import is_live_root as _is_live_root
 from flowgate.infra.git.credentials import GitServiceError
@@ -255,7 +256,9 @@ def create_group(
         # pin the Group's base, else the creation-time project base (Git projects only).
         from flowgate.delivery.gate.merge import review as git_service
         try:
-            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project_id, module)
+            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(
+                project_id, db_projects.get_module_work_base_ref(project_id, module)
+            )
         except GitServiceError as exc:
             return {
                 "status": "error",

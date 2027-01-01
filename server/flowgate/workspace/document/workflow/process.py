@@ -130,7 +130,9 @@ def create_workflow_root(
         # instead of following whatever either becomes later.
         from flowgate.delivery.gate.merge import review as git_service
         try:
-            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(project, module or "none")
+            stored_work_base_ref = git_service.default_work_base_ref_for_new_group(
+                project, db_projects.get_module_work_base_ref(project, module or "none")
+            )
         except GitServiceError as exc:
             error = {"code": exc.code, "message": exc.message}
             if exc.details:

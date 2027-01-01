@@ -11,6 +11,7 @@ from db_migration.revisions import SCRIPT_LOCATION
 from db_migration.runner import apply_revisions
 from db_migration.state import State
 from db_migration.target import Target
+from testkit.seed.migrations_probe import insert_row
 
 VERSION_ONLY = ((), ("alembic_version",))
 LETTERED = ("089_user_ui_settings.sql", "089a_user_ui_settings.sql")
@@ -258,8 +259,8 @@ def test_revisions_after_the_baseline_are_applied_after_the_handover(old, baseli
 
 
 def test_old_database_gets_the_work_base_column_of_a_group_from_its_revision(old):
-    old.scratch.execute("INSERT INTO project_modules (module_id, project_id, name, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?)", ["p_old:kept", "p_old", "kept", "2026-01-01", "2026-01-01"])
+    insert_row(old.scratch, "project_modules", {"module_id": "p_old:kept", "project_id": "p_old", "name": "kept",
+                                                "created_at": "2026-01-01", "updated_at": "2026-01-01"})
 
     hand_over(examine(old.target).judgement)
     applied = apply_revisions(examine(old.target).judgement)

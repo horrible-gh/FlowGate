@@ -6,6 +6,7 @@ from typing import Any
 
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.infra.db.connection import now_iso
 from flowgate.flow.workflow.pipeline.errors import PermissionError, TransitionError
 from flowgate.flow.workflow.pipeline.event_logger import log_group_approved, log_state_changed
@@ -45,7 +46,9 @@ def create_group(
         )
     else:
         # pin the Group's base, else the creation-time project base (Git projects only).
-        work_base_ref = git_service.default_work_base_ref_for_new_group(project_id, module)
+        work_base_ref = git_service.default_work_base_ref_for_new_group(
+            project_id, db_projects.get_module_work_base_ref(project_id, module)
+        )
 
     now = now_iso()
     return db_groups.create(
