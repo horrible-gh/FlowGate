@@ -63,13 +63,13 @@ describe('remote branch import', () => {
     expect(disabled()).toBe(true)
     expect(importButton().disabled).toBe(!allowed)
     if (!allowed) {
-      expect(el('base-hint').textContent).toContain('원격 브랜치입니다')
+      expect(hint()).toBe('')
       expect(document.querySelector('[data-test="designer-flow-import-tip"]')?.textContent).toBe('프로젝트 설정 권한이 필요합니다')
       expect(importButton().getAttribute('aria-describedby')).toBe('dfc-import-tip')
       return
     }
     expect(importButton().classList.contains('is-on')).toBe(true)
-    expect(hint()).toBe('원격 브랜치입니다. 가져온 뒤에 플로우를 만들 수 있습니다.')
+    expect(hint()).toBe('')
     importButton().click()
     await settle()
     expect(importButton().getAttribute('aria-label')).toBe('가져오는 중')

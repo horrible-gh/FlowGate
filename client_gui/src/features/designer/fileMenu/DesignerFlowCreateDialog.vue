@@ -335,8 +335,7 @@ const baseHintState = computed<{ text: string; tone: 'error' | 'info' | 'ok' }>(
   if (baseState.value === 'error') return { text: t('gui.designer.file_menu.base_branch_failed'), tone: 'error' }
   if (baseState.value !== 'ready-enabled') return { text: '', tone: 'info' }
   if (importError.value) return { text: importError.value, tone: 'error' }
-  if (importing.value) return { text: '', tone: 'info' }
-  if (remoteSelected.value) return { text: t('gui.designer.file_menu.remote_selected'), tone: 'info' }
+  if (importing.value || remoteSelected.value) return { text: '', tone: 'info' }
   if (importedName.value && importedName.value === workBaseRef.value) return { text: t('gui.designer.file_menu.imported'), tone: 'ok' }
   if (!branchValid.value) return { text: t('gui.designer.file_menu.base_branch_required'), tone: 'error' }
   return { text: '', tone: 'info' }
