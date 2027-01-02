@@ -17,6 +17,7 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.self_check import progress as progress
 from flowgate.delivery.report.self_check import proof as proof
 from flowgate.delivery.report.self_check import result as result_block
+from flowgate.shared import locale as request_locale
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.report.self_check.service")
@@ -77,7 +78,8 @@ def public(row: dict) -> dict:
     if row.get("verify_stage_key"):
         from flowgate.delivery.report.self_check import quota as quota
         result["verification"] = quota.allowance({"stage_key": row["verify_stage_key"],
-            "max_runs": row["verify_max_runs"], "run_timeout_sec": row["verify_timeout_sec"]})
+            "max_runs": row["verify_max_runs"], "run_timeout_sec": row["verify_timeout_sec"]},
+            request_locale.current_locale())
     return result
 
 

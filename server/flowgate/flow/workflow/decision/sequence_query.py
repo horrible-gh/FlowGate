@@ -9,6 +9,7 @@ from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 from flowgate.flow.workflow.repository.workflow_sequences import protected_row_ids
 from flowgate.flow.workflow.decision.service import _safe_label
 from flowgate.flow.workflow.decision.continuation_options import provider_view_of, resolve_row_provider
+from flowgate.shared import locale as request_locale
 
 
 # ── Internal helpers ─────────────────────────────────────────────────────────────────
@@ -120,7 +121,7 @@ def get_workflow_sequence(doc_id: str) -> dict:
             # rows already corrupted before this fix shipped still live in
             # workflow_sequence_items; degrade their display to the type name so the dialog
             # never shows "?????". No DB migration needed — the read path heals the view.
-            "label": _safe_label(it["label"], it["type"]),
+            "label": _safe_label(it["label"], it["type"], request_locale.current_locale()),
             "doc_class": it["doc_class"],
             "sort_order": it["sort_order"],
             "status": it["status"],

@@ -9,7 +9,7 @@ from testkit import rules
 
 CONTEXT = settings.CONTEXT.rstrip("/")
 # Outermost first: the request id wraps everything, the request scope sits outside the rate limit.
-MIDDLEWARE_OUTSIDE_IN = ["RequestIdMiddleware", "ClientDisconnectMiddleware", "CORSMiddleware",
+MIDDLEWARE_OUTSIDE_IN = ["RequestIdMiddleware", "ClientDisconnectMiddleware", "CORSMiddleware", "LocaleMiddleware",
                          "AccessBoundaryMiddleware", "GroupMutationPolicyMiddleware", "RequestScopeMiddleware",
                          "SlowAPIMiddleware", "CloseUploads"]
 BOOT_ROUTES = {"POST /api/v1/client-reports/tree-read-failed", "POST /api/v1/client-reports/run-start-trouble",

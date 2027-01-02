@@ -33,6 +33,8 @@ import json
 import logging
 from typing import Callable, Optional
 
+from flowgate.shared import locale as request_locale
+
 _log = logging.getLogger(__name__)
 
 TS, TR2 = "TS", "TR2"
@@ -110,7 +112,8 @@ def _admit(doc: dict, parsed: dict, selected: list, runner_id: str) -> dict:
     """The test run admitted (inside the caller's transaction): ``{run, tsr_doc_id, selected_case_ids}``."""
     from flowgate.ai.invoke import spec_execution as spec_execution_service  # noqa: PLC0415
 
-    return spec_execution_service.admit_on_approval(doc, parsed, selected, runner_id=runner_id, locale=LOCALE)
+    return spec_execution_service.admit_on_approval(doc, parsed, selected, runner_id=runner_id,
+                                                    locale=request_locale.current_locale())
 
 
 def _announce(doc: dict, admitted: dict) -> None:

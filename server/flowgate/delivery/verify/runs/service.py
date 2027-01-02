@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import HTTPException
+from flowgate.shared import locale as request_locale
 
 from flowgate.delivery.verify.runs.run_state import (  # noqa: F401
     CANCEL_TEARDOWN_BUDGET_SEC, CANCEL_TEARDOWN_STEP_TIMEOUT_SEC, CASE_EXIT_PASS, CASE_TIMEOUT_SEC,
@@ -640,7 +641,7 @@ def _execute_run_inner(run: dict) -> None:
                                 doc,
                                 finished_for_tsr,
                                 all_final_items,
-                                locale=finished_for_tsr.get("locale") or "ko",
+                                locale=request_locale.normalize(finished_for_tsr.get("locale")),
                             )
                         except Exception as exc:
                             # a passed run with no report is not a success — record it as a

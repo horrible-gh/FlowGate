@@ -1,6 +1,9 @@
 """Durable precheck records, including reuse and rejected registration attempts."""
 import json
 from flowgate.infra.db.connection import get_store, now_iso, after_rollback
+from flowgate.shared import locale as request_locale
+
+NO_RECORD_LABELS = {"ko": "기록 없음", "en": "No record", "ja": "記録なし"}
 
 
 def get(precheck_id):
@@ -43,5 +46,5 @@ def for_doc(doc_id):
 
 def summary(record):
     if not record:
-        return {"searched": None, "status": "no_record", "label": "기록 없음"}
+        return {"searched": None, "status": "no_record", "label": NO_RECORD_LABELS[request_locale.current_locale()]}
     return {k: record.get(k) for k in ("precheck_id", "searched", "status", "found_count", "returned_count", "reused_answer", "reuse_rejection_reason", "algorithm_version", "decision_reason")}

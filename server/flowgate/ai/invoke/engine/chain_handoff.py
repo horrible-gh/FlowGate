@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 from flowgate.infra.db.connection import now_iso
+from flowgate.shared import locale as request_locale
 
 from flowgate.ai.invoke.engine import finalize
 from flowgate.ai.invoke.engine.providers import terminal
@@ -83,7 +84,7 @@ def _handoff_bundle(pending: dict, run: Optional[dict]) -> dict:
             if pending.get("auto_approve_item_seqs") is not None
             else run.get("continuation_auto_approve_item_seqs")
         ),
-        "locale": pending.get("locale") or run.get("continuation_locale") or "ko",
+        "locale": request_locale.normalize(pending.get("locale") or run.get("continuation_locale")),
         "issued_to": pending.get("issued_to") or run.get("issued_to"),
         "api_base_url": pending.get("api_base_url") or run.get("api_base_url"),
         # the queued value wins when it has one. The inbox's payload never carries

@@ -28,6 +28,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from flowgate.shared import locale as request_locale
 from flowgate.workspace.document.repository import templates as db_templates
 from flowgate.workspace.document.core.constants import (
     STEP_NOTE_MAX_CHARS,
@@ -486,7 +487,7 @@ def load_body(
             enforce_provider_scope=False,
         )
     except WorkPlanValidationError as exc:
-        first = render_errors(exc.errors, FALLBACK_LOCALE)[0]
+        first = render_errors(exc.errors, request_locale.current_locale())[0]
         raise WorkPlanUnreadable(
             "schema_invalid", f"{first['loc']}: {first['msg']}", raw=raw
         ) from exc

@@ -11,6 +11,7 @@ from flowgate.workspace.document.repository import documents
 from flowgate.delivery.report.self_check.executor import OUTPUT_BYTES
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.delivery.verify.runs import spec as spec
+from flowgate.shared import locale as request_locale
 from flowgate.workspace.document.attachments import flow
 from flowgate.workspace.document.attachments import service
 from flowgate.workspace.document.attachments.errors import AttachmentError
@@ -361,7 +362,7 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr, output_r
         raise HTTPException(409, detail={"error": "execution_case_not_found"})
     test_runs.update_case_observation(case_id=row["id"], exit_code=exit_code,
                                     duration_ms=duration_ms, output_tail=stderr[-4000:])
-    locale = run.get("locale") or "ko"
+    locale = request_locale.normalize(run.get("locale"))
     words = {"ko": ("정상 종료", "에러 종료", "종료 코드", "걸린 시간"),
              "ja": ("正常終了", "エラー終了", "終了コード", "所要時間"),
              "en": ("Normal exit", "Error exit", "Exit code", "Duration")}.get(locale)

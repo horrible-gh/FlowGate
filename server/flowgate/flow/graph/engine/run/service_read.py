@@ -17,6 +17,7 @@ from flowgate.flow.graph.ports import card_settings_ports, run_state_ports
 from flowgate.flow.graph.engine.nodes import approval as node_approval, dispatch as node_dispatch
 from flowgate.flow.graph.engine.run.apply import RunContext, apply_decision, dispatch_block, emit_node_state, emit_run_status, load_context
 from flowgate.flow.graph.engine.run.apply import START_FAILURE_KEY, start_failure_of
+from flowgate.shared import locale as request_locale
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.flow.graph.engine.run.service")
@@ -230,6 +231,9 @@ QA_PENDING_GRACE_SEC = 600      # how long an unclaimed question counts as the A
 QA_RESPONDING_CODE = "qa_responding"        # ``resume_run`` refused while an AI answers a card's question
 
 
+QA_RESPONDER_LABELS = {"ko": "{name} · Q 답변", "en": "{name} · Q answer", "ja": "{name} · Q回答"}
+
+
 def qa_responders(run_id: str, flow_id: str, node_keys: Iterable[str]) -> list[dict]:
     """the run tab's Q-answer AIs — one entry per question of ``node_keys`` (the run's
     ``qa_responding_node_keys``) that is the AI's turn: ``label`` "<card name> · Answer Q", the card (``node_key``,
@@ -251,6 +255,7 @@ def qa_responders(run_id: str, flow_id: str, node_keys: Iterable[str]) -> list[d
         _log.warning("qa responder card titles read failed flow=%s", flow_id, exc_info=True)
         titles = {}
     out: list[dict] = []
+    label = QA_RESPONDER_LABELS[request_locale.current_locale()]
     try:
         for key in keys:
             name = titles.get(key) or key
@@ -261,7 +266,7 @@ def qa_responders(run_id: str, flow_id: str, node_keys: Iterable[str]) -> list[d
                         continue
                     seen.add(item.get("id"))
                     dispatched = item.get("responder_state") == "dispatched" and item.get("responder_run_id")
-                    out.append({"label": f"{name} · Q 답변", "node_key": key, "card_name": name,
+                    out.append({"label": label.format(name=name), "node_key": key, "card_name": name,
                                 "item_id": item.get("id"), "seq": item.get("seq"),
                                 "doc_id": item.get("anchor_doc_id"),
                                 "responder_run_id": item.get("responder_run_id") if dispatched else None,

@@ -17,6 +17,7 @@ from typing import Optional
 from flowgate.workspace.conversation.turns import wire_format as legacy_conversation
 from flowgate.workspace.conversation.repository import conversation_turns as turn_store
 from flowgate.infra.db.connection import now_iso
+from flowgate.shared import locale as request_locale
 from flowgate.workspace.document.core import service as document_service
 from flowgate.workspace.conversation.turns.turn import (
     CONVERSATION_TYPE_CODES,
@@ -25,6 +26,8 @@ from flowgate.workspace.conversation.turns.turn import (
 )
 
 _log = logging.getLogger(__name__)
+
+DELETED_BODIES = {"ko": "삭제된 메세지", "en": "Deleted message", "ja": "削除されたメッセージ"}
 
 
 def _row_to_legacy_turn(row: dict) -> legacy_conversation.Turn:
@@ -35,10 +38,14 @@ def _row_to_legacy_turn(row: dict) -> legacy_conversation.Turn:
     header's provider slot), never a live provider/session lookup. ``ts`` is the
     stored ``created_at`` string verbatim — it is not re-parsed or re-formatted.
     """
+    body = row.get("body") or ""
+    if row.get("deleted_at"):
+        # the turn's own stored language keeps the rendering the same for every reader.
+        body = DELETED_BODIES[request_locale.normalize(row.get("locale") or request_locale.current_locale())]
     turn: legacy_conversation.Turn = {
         "speaker": row["speaker"],
         "ts": row["created_at"],
-        "body": "삭제된 메세지" if row.get("deleted_at") else (row.get("body") or ""),
+        "body": body,
     }
     if row["speaker"] == "ai":
         if row.get("display_name"):
