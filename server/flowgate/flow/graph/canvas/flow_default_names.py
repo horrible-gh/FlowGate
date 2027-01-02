@@ -7,6 +7,7 @@ by callers before renaming, even when the text matches a default.
 from __future__ import annotations
 
 from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAMES
+from flowgate.shared.root_titles import REQUIREMENT_TITLES
 
 FLOW_NAMES = {"ko": "새 플로우", "ja": "新規フロー", "en": "New Flow"}
 CHAT_NAMES = {"ko": "새 대화", "ja": "新しい会話", "en": "New conversation"}
@@ -31,5 +32,8 @@ def is_default_title(text: str | None, target: str, *, doc_type: str | None = No
     Exact matching avoids treating a person's differently cased/spaced name as
     an untouched creation default. Callers separately enforce manual edits.
     """
-    return any(text == default_title(target, locale, doc_type=doc_type)
-               for locale in ("ko", "ja", "en"))
+    if any(text == default_title(target, locale, doc_type=doc_type)
+           for locale in ("ko", "ja", "en")):
+        return True
+    # A bug's start card can show its document title, whose Japanese name is not the card name.
+    return target == "root" and doc_type == "B" and text == REQUIREMENT_TITLES["ja"][1]

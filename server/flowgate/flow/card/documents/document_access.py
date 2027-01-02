@@ -30,6 +30,7 @@ from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_rollback, get_store, in_transaction
 from flowgate.infra.storage.files import StorageUnwritable, write_new_file
+from flowgate.shared import root_titles
 from flowgate.flow.graph.http import envelope, v01_contact
 from flowgate.flow.graph.model.canvas_mapping import CANCELLED_STATUS, is_alive
 from flowgate.flow.graph.model.supersede import live_end
@@ -52,7 +53,7 @@ _rev = tables.document_reviews.c
 _map = tables.graph_run_token_map.c
 _tok = tables.tokens.c
 
-TITLE_MAX_LEN = 100            # v0.1 related-document title limit
+TITLE_MAX_LEN = root_titles.TITLE_MAX_LEN  # v0.1 related-document title limit
 
 __all__ = ["CANCELLED_STATUS", "is_alive", "live_end", "flow_documents", "document", "supersede", "invalidated_documents",
            "create_document", "delete_document", "approvable_body", "review_counts", "rejection_count", "history_count",

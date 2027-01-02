@@ -20,7 +20,7 @@ starts right after the commit or the rollback never loses the body or the attach
 
 A root of a Graph Flow, one with child documents, or a member of a succession chain, converts by
 succession — a new document of the other type (the same seq when that number is free, else one reservation
-inside the guard) takes over the body copy (identity values only), the review state, the attachment copies,
+inside the guard) takes over the body copy (identity values and title only), the review state, the attachment copies,
 the card lines and the draft cards or root references; the original keeps everything and only gets ``superseded_by``,
 ``meta.converted_to`` and ``updated_at``. A succeeded root is refused (``root_superseded``) with its live root.
 ``preview_root_conversion`` puts the judgement on the console document read.
@@ -53,6 +53,7 @@ from flowgate.infra.storage.body import body_read_state
 from flowgate.infra.storage.files import (
     file_identity, referenced_by_any_document, remove_owned_file, write_new_file,
 )
+from flowgate.shared.root_titles import converted_title
 
 _log = logging.getLogger(__name__)
 
@@ -113,6 +114,7 @@ class StagedFile:
     staged: Optional[Path] = None                 # the new body file (None: no body file)
     old_abs: Optional[Path] = None
     old_identity: Optional[tuple] = None          # the old body as read: the only file its cleanup removes
+    title: Optional[str] = None                   # the new row's title, worked out once for the body and the row
 
 
 def _code(doc_id: str) -> str:
@@ -340,11 +342,12 @@ def prepare_converted_file(doc: dict, new_id: str, new_type: str, mode: str):
     doc_id = doc["doc_id"]
     old_code, new_code = _code(doc_id), _code(new_id)
     filename = document_service._converted_filename(doc.get("filename"), old_code, new_code)
+    title = converted_title(doc.get("title"), (doc.get("type_code") or "").upper(), new_type)
     raw = (doc.get("file_path") or "").strip()
     if not raw:
         if mode == SUCCESSION:                                     # the body went missing after the judgement
             raise ConversionRefused("root_body_unreadable", doc_id=doc_id, reason="file_path_missing", mode=mode)
-        return StagedFile(doc.get("file_path"), filename), None          # number swap: the value stays as it is
+        return StagedFile(doc.get("file_path"), filename, title=title), None    # number swap: the value stays
     try:
         old_abs, state = storage_paths.locate_storage_path(raw, doc.get("project_id"), doc.get("branch") or "main")
     except (OSError, UnicodeError):
@@ -352,7 +355,7 @@ def prepare_converted_file(doc: dict, new_id: str, new_type: str, mode: str):
     if old_abs is None:
         if mode == SUCCESSION:                                     # the body went missing after the judgement
             raise ConversionRefused("root_body_unreadable", doc_id=doc_id, reason=state, mode=mode)
-        return StagedFile(_converted_path_string(raw, old_code, new_code), filename), None
+        return StagedFile(_converted_path_string(raw, old_code, new_code), filename, title=title), None
     new_name = document_service._converted_filename(old_abs.name, old_code, new_code)
     if new_name == old_abs.name:
         new_name = f"{new_code}_{old_abs.name}"                    # a name that does not start with the code
@@ -362,6 +365,7 @@ def prepare_converted_file(doc: dict, new_id: str, new_type: str, mode: str):
         data = old_abs.read_bytes()
         data.decode("utf-8")
         data = identity.rewrite(data, doc.get("type_code") or "", old_code, new_type, new_code)
+        data = identity.rewrite_title(data, doc.get("title"), title)
     except identity.IdentityUnsafe as exc:
         raise ConversionRefused("front_matter_identity_unsafe", doc_id=doc_id, reason=exc.check.reason,
                                 field=exc.check.field)
@@ -370,7 +374,7 @@ def prepare_converted_file(doc: dict, new_id: str, new_type: str, mode: str):
     if doc.get("filename") == old_abs.name:
         filename = new_abs.name
     return StagedFile(storage_paths.to_storage_relative(new_abs, doc.get("project_id")), filename,
-                      new_abs, old_abs, old_identity), data
+                      new_abs, old_abs, old_identity, title), data
 
 
 def _remove_old_body(old_abs: Path, old_identity: Optional[tuple]) -> None:
@@ -455,6 +459,7 @@ def _convert_by_number_swap(doc: dict, judged: Judgement, actor: Optional[str]) 
     inserted = document_service.convert_by_number_swap(
         doc, new_id, new_type, staged.path_value, staged.filename, actor,
         before_delete=lambda: attachment_conversion.reassign_attachment_rows(doc, new_id, stage, mode),
+        new_title=staged.title,
         note_suffix=(f" mode={mode} children=0 attachments={stage.reassigned_count}/0"
                      f" ghosts={stage.ghost_count}"),
     )
@@ -492,6 +497,7 @@ def _convert_by_succession(doc: dict, judged: Judgement, actor: Optional[str]) -
     inserted = document_service.convert_by_succession(
         doc, new_id, new_type, staged.path_value, staged.filename, children, actor,
         after_original=lambda: attachment_conversion.copy_attachments(doc, new_id, stage, mode),
+        new_title=staged.title,
     )
     draft_node_keys = v01_contact.follow_root_conversion(doc, inserted, old_type=old_type, new_type=new_type,
                                                          actor=actor)

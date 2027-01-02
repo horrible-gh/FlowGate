@@ -45,6 +45,20 @@ def test_a_placed_test_card_comes_with_its_card_scenario(worker_client, flow_id,
     assert card["scenario_api"]["cases"].endswith(f"/test-scenarios/{row['scenario_id']}/cases")
 
 
+@pytest.mark.parametrize("spoken, header, title", [
+    ("ko", None, "버그"), ("en", None, "Bug"), ("ja", None, "バグレポート"), (None, None, "버그"), ("en", "ja", "バグレポート")])
+def test_a_bug_start_card_is_named_in_the_language_of_the_chat(worker_client, flow_id, say_later, spoken, header, title):
+    say_later("Place a bug start card.", locale=spoken)
+    say_later("Placing it.", speaker="ai")
+
+    placed = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"doc_type": "B"}]},
+                                headers={"X-Locale": header} if header else {})
+
+    assert placed.status_code == 201, placed.text
+    card = placed.json()["cards"][0]
+    assert flow_card.document(card["requirement"]["doc_id"])["title"] == title
+
+
 def test_a_card_placed_after_an_unknown_anchor_is_refused(worker_client, flow_id, placed):
     refused = worker_client.post(f"/api/v2/chat/flows/{flow_id}/cards", json={"cards": [{"label": "y"}], "after": "n99"})
 

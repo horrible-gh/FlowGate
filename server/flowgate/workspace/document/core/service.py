@@ -606,6 +606,7 @@ def convert_by_number_swap(
     *,
     before_delete=None,
     note_suffix: str = "",
+    new_title: Optional[str] = None,
 ) -> dict:
     """The DB part of a number-swap conversion, inside the caller's transaction.
 
@@ -631,6 +632,8 @@ def convert_by_number_swap(
     new_row.pop("id", None)  # let the backend assign a fresh SERIAL id
     new_row["doc_id"] = new_doc_id
     new_row["type_code"] = new_type
+    if new_title is not None:
+        new_row["title"] = new_title
     new_row["file_path"] = new_file_path
     new_row["filename"] = new_filename
     new_row["updated_at"] = now_iso()
@@ -667,9 +670,10 @@ def convert_by_number_swap(
 
 
 # Columns of a succession's new row that are not copied from the original: the identity, the
-# file, the per-document history (revisions, rejections live on the original) and the timestamps.
+# title (it follows the new type), the file, the per-document history (revisions, rejections live on
+# the original) and the timestamps.
 _SUCCESSION_NOT_COPIED = frozenset({
-    "id", "doc_id", "type_code", "seq", "file_path", "filename", "superseded_by", "revision_no",
+    "id", "doc_id", "type_code", "seq", "title", "file_path", "filename", "superseded_by", "revision_no",
     "rejection_reason", "rejection_history", "meta", "created_at", "updated_at",
 })
 
@@ -690,11 +694,13 @@ def convert_by_succession(
     actor_user_id: Optional[str],
     *,
     after_original=None,
+    new_title: Optional[str] = None,
 ) -> dict:
     """The DB part of a succession conversion, in the caller's transaction.
 
-    A new row of ``new_type`` takes the original's columns — title, owner, status and review status included —
-    with the staged body copy, ``revision_no`` 0 and ``meta`` deep-copied plus ``converted_from``
+    A new row of ``new_type`` takes the original's columns — owner, status and review status included —
+    with ``new_title`` (the original's title without one), the staged body copy, ``revision_no`` 0 and
+    ``meta`` deep-copied plus ``converted_from``
     (``graph_card.created_empty`` forced to false: the copied body is no empty draft). The original changes in
     ``superseded_by``, ``meta.converted_to`` and ``updated_at`` only; no reference is rewritten, so child
     documents, reviews, events, revisions, tokens, Q&A and runs keep pointing at it. ``after_original`` runs
@@ -719,6 +725,7 @@ def convert_by_succession(
     new_row = {k: v for k, v in doc.items() if k not in _SUCCESSION_NOT_COPIED}
     new_row.update({
         "doc_id": new_doc_id, "type_code": new_type, "seq": new_seq, "file_path": new_file_path,
+        "title": new_title or doc.get("title"),
         "filename": new_filename, "superseded_by": None, "meta": json.dumps(new_meta, ensure_ascii=False),
         "created_at": now, "updated_at": now,
     })

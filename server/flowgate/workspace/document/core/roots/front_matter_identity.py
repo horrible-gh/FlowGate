@@ -214,6 +214,93 @@ def scalars(data: bytes, keys) -> Optional[dict]:
     return found
 
 
+def _closing_quote_end(text: bytes, start: int) -> Optional[int]:
+    """The position after the quote closing the value opened at ``start``; None when the line does not close it."""
+    quote, i = text[start:start + 1], start + 1
+    while i < len(text):
+        ch = text[i:i + 1]
+        if quote == b'"' and ch == b"\\":
+            i += 2
+        elif ch != quote:
+            i += 1
+        elif quote == b"'" and text[i + 1:i + 2] == quote:
+            i += 2
+        else:
+            return i + 1
+    return None
+
+
+def _title_span(text: bytes, colon_end: int, old_title: Optional[str]) -> Optional[tuple[int, int, str]]:
+    """(start, end, style) of the value of a one-line ``title:``; None when it must stay as it is."""
+    if b"\r" in text:
+        return None
+    start = colon_end
+    while text[start:start + 1] in (b" ", b"\t"):
+        start += 1
+    head = text[start:start + 1]
+    quoted = head in (b"'", b'"')
+    end = _closing_quote_end(text, start) if quoted else None
+    # A block mark and an unclosed quote stay, even on a line that is exactly the old title.
+    if head in (b"|", b">") or (quoted and end is None):
+        return None
+    # The server writes the title unquoted, so a line that is exactly the old title is all value,
+    # whatever ``#`` or ``[`` it holds.
+    if old_title and text[start:].rstrip(b" \t") == old_title.encode("utf-8"):
+        return start, len(text.rstrip(b" \t")), "plain"
+    if quoted:
+        if not _rest_is_blank_or_comment(text[end:]):
+            return None
+        return start, end, "single" if head == b"'" else "double"
+    if head == b"#":
+        return start, start, "plain"
+    marks = [at for at in (text.find(marker, start) for marker in (b" #", b"\t#")) if at >= 0]
+    return start, start + len(text[start:min(marks, default=len(text))].rstrip(b" \t")), "plain"
+
+
+def rewrite_title(data: bytes, old_title: Optional[str], new_title: Optional[str]) -> bytes:
+    """``data`` with the front matter ``title:`` value set to ``new_title``. Never refuses.
+
+    Nothing is added: without a front matter or a ``title:`` key the bytes stay. They also stay for a
+    front matter without its end, a duplicated key, a value over several lines and an unclosed quote.
+    The quote style and every other byte are kept. ``old_title`` tells an unquoted server-written value.
+    """
+    if not new_title or any(ch in new_title for ch in "\r\n"):
+        return data
+    bom, body = (BOM, data[len(BOM):]) if data.startswith(BOM) else (b"", data)
+    lines = _split_lines(body)
+    if not lines or _delimiter(lines[0]) != _START:
+        return data
+    end = next((i for i in range(1, len(lines)) if _delimiter(lines[i]) in _ENDS), None)
+    if end is None:
+        return data
+    found = [(i, m) for i, m in ((i, _KEY_RE.match(lines[i])) for i in range(1, end))
+             if m and m.group(1) == b"title"]
+    if len(found) != 1:
+        return data
+    i, m = found[0]
+    following = next((line for line in lines[i + 1:end] if _content(line).strip()), b"")
+    if following[:1] in (b" ", b"\t") or following.startswith(b"- "):
+        return data
+    text = _content(lines[i])
+    span = _title_span(text, m.end(), old_title)
+    if span is None:
+        return data
+    start, stop, style = span
+    if style == "single":
+        value = "'" + new_title.replace("'", "''") + "'"
+    elif style == "double":
+        value = '"' + new_title.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    else:
+        value = new_title
+    head, tail = lines[i][:start], lines[i][stop:]
+    if head.endswith(b":"):                       # an empty value: YAML needs the space
+        head += b" "
+    if tail.startswith(b"#"):                     # and a comment needs one before it
+        tail = b" " + tail
+    lines[i] = head + value.encode("utf-8") + tail
+    return bom + b"".join(lines)
+
+
 def rewrite(data: bytes, type_code: str, doc_code: str, new_type: str, new_code: str) -> bytes:
     """``data`` with only the identity values replaced; raises ``IdentityUnsafe`` when that is not safe."""
     found = check(data, type_code, doc_code)
