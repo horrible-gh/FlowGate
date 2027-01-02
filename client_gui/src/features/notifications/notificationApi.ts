@@ -1,4 +1,5 @@
 import { getRequest, postRequest } from '@shared/api'
+import i18n from '@shared/i18n'
 
 export interface InvokeRun {
   key: string
@@ -121,8 +122,9 @@ export interface ProjectQaResponder extends FlowNames {
 }
 export interface ProjectFlowActivity { readonly flows: readonly ProjectFlowActivityFlow[]; readonly responders: readonly ProjectQaResponder[] }
 const int = (v: unknown): number | null => typeof v === 'number' && Number.isInteger(v) ? v : null
-/** the run tab's label of a Q-answer AI, as the server's run read words it ("<card name> · Q Answer"). */
-export const qaResponderLabel = (cardName: string): string => `${cardName} · Q 답변`
+/** the run tab's label of a Q-answer AI in the screen's language, as the server's run read words it ("<card name> · Q answer"). */
+export const qaResponderLabel = (cardName: string): string =>
+  String(i18n.global.t('gui.designer.top.notifications.qa_label', { name: cardName }))
 
 export function normalizeFlowActivity(payload: unknown): ProjectFlowActivity {
   const data = record(payload)

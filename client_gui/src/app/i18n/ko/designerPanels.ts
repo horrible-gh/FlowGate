@@ -176,6 +176,7 @@ export default {
         open: '병합 열기',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_label: '{name} · Q 답변',
       qa_states: { answering: '답변 중', starting: '답변 AI 시작 대기', retry_wait: '다시 시도 대기' },
       qa_open: '질문 문서 열기',
       empty_ai: 'AI 알림이 없습니다.',
