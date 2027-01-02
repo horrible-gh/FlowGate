@@ -29,6 +29,8 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Optional
 
+from flowgate.shared.root_titles import REQUIREMENT_TITLES
+
 REQUIREMENT, DELEGATION, PLAN, DEPLOY = "requirement", "delegation", "plan", "deploy"
 INSTRUCTION, SCENARIO, REPORT = "instruction", "scenario", "report"
 BRIEF = "brief"
@@ -40,15 +42,15 @@ INSTRUCTED = "instruction_ai_or_human"
 # Document title suffix of each line, per locale (the stored document title, not a screen wording).
 SLOT_TITLES = {
     "ko": {
-        REQUIREMENT: "요구사항", DELEGATION: "AI 위임", PLAN: "작업계획", DEPLOY: "전개",
+        REQUIREMENT: REQUIREMENT_TITLES["ko"], DELEGATION: "AI 위임", PLAN: "작업계획", DEPLOY: "전개",
         INSTRUCTION: "지시서", BRIEF: "지시서", SCENARIO: "시나리오", REPORT: "레포트",
     },
     "en": {
-        REQUIREMENT: "Requirement", DELEGATION: "AI delegation", PLAN: "Work plan", DEPLOY: "Deploy",
+        REQUIREMENT: REQUIREMENT_TITLES["en"], DELEGATION: "AI delegation", PLAN: "Work plan", DEPLOY: "Deploy",
         INSTRUCTION: "Instruction", BRIEF: "Brief", SCENARIO: "Scenario", REPORT: "Report",
     },
     "ja": {
-        REQUIREMENT: ("要件", "バグレポート"), DELEGATION: "AI委任", PLAN: "作業計画", DEPLOY: "展開",
+        REQUIREMENT: REQUIREMENT_TITLES["ja"], DELEGATION: "AI委任", PLAN: "作業計画", DEPLOY: "展開",
         INSTRUCTION: "指示書", BRIEF: "指示書", SCENARIO: "シナリオ", REPORT: "レポート",
     },
 }

@@ -3,7 +3,7 @@ import pytest
 
 from testkit import seed
 from testkit.fakes.flow_card import card_flow, card_project, outsider, viewer  # noqa: F401  (fixtures)
-from testkit.seed import flow_card
+from testkit.seed import cards, flow_card
 
 
 def _path(flow, node_key, slot):
@@ -50,6 +50,20 @@ def test_new_document_title_follows_the_request_locale(client, card_flow, emptie
 
     assert response.status_code == 201, response.text
     assert flow_card.document(response.json()["doc_id"])["title"] == f"Login · {suffix}"
+
+
+@pytest.mark.parametrize("locale, title", [("ko", "버그"), ("en", "Bug"), ("ja", "バグレポート")])
+def test_new_bug_start_document_is_titled_as_a_bug(client, card_flow, admin_user, locale, title):
+    (node,) = cards.add_cards(card_flow, admin_user, ["Bug"], node_type="document", doc_type="B")
+    flow_card.delete_document(flow_card.line_document(card_flow, node, "requirement"), admin_user)
+
+    response = client.post(_path(card_flow, node["node_key"], "requirement"), json={"content": None},
+                           headers={"X-Locale": locale})
+
+    assert response.status_code == 201, response.text
+    doc_id = response.json()["doc_id"]
+    assert flow_card.document(doc_id)["title"] == title
+    assert f"\ntitle: {title}\n" in flow_card.body_text(doc_id)
 
 
 def test_line_that_shows_a_document_refuses_a_second_one(client, card_flow, admin_user):
