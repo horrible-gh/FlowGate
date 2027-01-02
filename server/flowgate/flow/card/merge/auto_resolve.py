@@ -21,9 +21,11 @@ import sqlalchemy as sa
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.delivery.gate.repository import git_integration as sessions
-from flowgate.delivery.gate.merge.resolver_continue import CONTINUE, ai_failure, decide, end_reason
+from flowgate.delivery.gate.merge.resolver_continue import CONTINUE, ai_failure_values, decide, end_reason
 from flowgate.flow.graph.store import run_store
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 
 log = logging.getLogger(__name__)
 TIMEOUT = 600
@@ -67,7 +69,9 @@ def save(row):
     row["state"] = data["state"]
 
 
-def wire(row):
+def wire(row, *, stored=False):
+    """The row as the screen reads it, the reasons in the request's language. ``stored``: the attempts as the row
+    keeps them, for an event each subscriber reads in its own language."""
     if not row:
         return None
     d = row["data"]
@@ -75,7 +79,7 @@ def wire(row):
     out["phase"] = d.get("phase")
     out["waiting"] = d.get("waiting")
     out["count"] = len(sessions.remaining_conflicts(row["merge_id"]))
-    return out
+    return out if stored else stored_messages.auto_resolve(out, request_locale.current_locale())
 
 
 def view(flow_id, node_key, attempt_id=None):
@@ -97,7 +101,10 @@ def start(attempt, merge_id):
     if not get(merge_id):
         run = run_store.run_by_id(attempt["run_id"])
         state = "skipped_paused" if not run or run["status"] in ("paused", "stopping") else "running"
-        d = dict(state=state, attempt=1, max_attempts=3, attempts=[], unresolved=[], phase="next", ai_run_id=None)
+        # ``locale``: the language of the execution that made this resolution; its later runs, on the coordinator's
+        # thread, speak it too.
+        d = dict(state=state, attempt=1, max_attempts=3, attempts=[], unresolved=[], phase="next", ai_run_id=None,
+                 locale=request_locale.current_locale())
         try:
             get_store()._execute(sa.insert(tables.graph_merge_auto_resolve).values(
                 merge_id=merge_id, attempt_id=attempt["attempt_id"], group_id=attempt["group_id"],
@@ -223,7 +230,7 @@ def notify(row):
     try:
         git._emit("git_status_changed", project, row["group_id"],
                   {"group_id": row["group_id"], "merge_id": row["merge_id"],
-                   "reason": "conflict_auto_" + row["data"]["state"], "auto_resolve": wire(row)})
+                   "reason": "conflict_auto_" + row["data"]["state"], "auto_resolve": wire(row, stored=True)})
     finally:
         result_merge._after(row["attempt_id"])
         execution.settle(row["group_id"])
@@ -275,31 +282,45 @@ def reopen_candidate(row):
         rm.git_commit._release_group_lock(lock)
 
 
+def check_failure_values(result, reason):
+    """The code and values of a failed merge check's verdict, None when ``reason`` is not one."""
+    if result != "check_failed" or not reason:
+        return None
+    try:
+        verdict = json.loads(str(reason))
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(verdict, dict):
+        return None
+    failures = []
+    for failure in (verdict.get("failures") or [])[:100]:       # far past what the one-line summary holds
+        location = failure.get("path") or "unknown file"
+        if failure.get("line") is not None:
+            location += ":" + str(failure["line"])
+        checker, message = failure.get("checker"), failure.get("message")
+        failures.append({"checker": str(checker)[:1000] if checker else None, "location": str(location)[:1000],
+                         "message": str(message)[:1000] if message else None})
+    return {"code": stored_messages.CHECK_FAILED, "failures": failures,
+            "status": str(verdict.get("status") or "unknown")}
+
+
 def reason_summary(result, reason):
     """Readable display text, with the original diagnostic kept in reason."""
     if not reason:
         return None
-    raw = str(reason)
-    if result == "check_failed":
-        try:
-            verdict = json.loads(raw)
-        except (ValueError, TypeError):
-            verdict = None
-        if isinstance(verdict, dict):
-            items = []
-            for failure in verdict.get("failures") or []:
-                location = failure.get("path") or "unknown file"
-                if failure.get("line") is not None:
-                    location += ":" + str(failure["line"])
-                items.append(f"{failure.get('checker') or '검사'} · {location}: {failure.get('message') or '검사 실패'}")
-            raw = "; ".join(items) or "병합 검사 실패: " + str(verdict.get("status") or "unknown")
-    return " ".join(raw.split())[:1000]
+    values = check_failure_values(result, reason)
+    raw = str(reason) if values is None else stored_messages.failure_text(values, "ko")
+    return stored_messages.summary_line(raw)
 
 
-def finish_attempt(row, result, reason=None):
+def finish_attempt(row, result, reason=None, failure=None):
+    """``failure``: the code and values of a ``reason`` the server worded, kept to word it for each reader."""
     d = row["data"]
     d["attempts"][-1].update(result=result, reason=" ".join(str(reason).splitlines())[:2000] if reason else None,
                               reason_summary=reason_summary(result, reason), ended_at=now_iso())
+    failure = failure or check_failure_values(result, reason)
+    if failure:
+        d["attempts"][-1][stored_messages.FAILURE_KEY] = failure
     d["ai_run_id"] = None
     if result == "check_failed":
         reopen_candidate(row)
@@ -393,6 +414,7 @@ def launch(row, group, user, provider):
     from flowgate.ai.invoke import service as ai
     base = api_base_url(user)
     parsed = urlsplit(base)
+    locale = request_locale.normalize(row["data"].get("locale"))
     request = Request({"type": "http", "method": "POST", "scheme": parsed.scheme,
                        "server": (parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)),
                        "path": parsed.path, "root_path": "", "query_string": b"", "headers": []})
@@ -405,12 +427,12 @@ def launch(row, group, user, provider):
         assert_running(row["merge_id"])
         ai.start_run(project_id=group["project_id"], module=group.get("module"), group_id=row["group_id"],
                      doc_ref="", action_scope="resolve_conflict", mode="single", continuation_target_seq=None,
-                     continuation_review_mode=False, continuation_instruction_mode=None, continuation_locale="ko",
+                     continuation_review_mode=False, continuation_instruction_mode=None, continuation_locale=locale,
                      issued_to=user, api_base_url=base, provider_id=provider["id"], provider_pinned=True,
                      continuation_step_timeout_sec=TIMEOUT, continuation_restart_max_attempts=0,
                      merge_id=row["merge_id"], mention_builder=_resolve_conflict_mention_builder(
                          group_id=row["group_id"], project_id=group["project_id"], merge_id=row["merge_id"],
-                         request=request, locale="ko", messages=messages))
+                         request=request, locale=locale, messages=messages))
     finally:
         _dispatch.reset(token)
 
@@ -550,7 +572,7 @@ def step(row):
             if provider is None:
                 d["attempts"][-1]["reason_code"] = "no_other_ai" if d["attempt"] == 3 else "no_available_ai"
                 finish_attempt(row, "no_other_ai" if d["attempt"] == 3 else "ai_error",
-                               "다른 AI 없음" if d["attempt"] == 3 else "사용 가능한 AI 없음")
+                               stored_messages.NO_AI_REASONS[d["attempts"][-1]["reason_code"]]["ko"])
                 return
             d["attempts"][-1]["provider"] = provider
             d["attempts"][-1]["reason_code"] = None if provider.get("name") else "provider_name_unavailable"
@@ -602,7 +624,7 @@ def step(row):
         if d.pop("timed_out", False):
             finish_attempt(row, "timeout", "Resolver exceeded 600 seconds")
             return
-        failure = ai_failure(record)
+        failure = ai_failure_values(record)
         remaining = len(sessions.remaining_conflicts(merge_id))
         if progressed(d, remaining, record):
             # Same attempt, same AI, a fresh TIMEOUT; no new attempts entry.
@@ -610,7 +632,7 @@ def step(row):
             save(row)
             return
         if failure:
-            finish_attempt(row, "ai_error", failure)
+            finish_attempt(row, "ai_error", stored_messages.failure_text(failure, "ko"), failure=failure)
             return
         if remaining:
             rejection = sessions.session_context(session).get("resolver_attempt") or {}

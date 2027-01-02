@@ -168,6 +168,7 @@ export default {
         open: 'Open merge',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_label: '{name} · Q answer',
       qa_states: { answering: 'Answering', starting: 'Waiting for the answering AI to start', retry_wait: 'Waiting to retry' },
       qa_open: 'Open the question document',
       empty_ai: 'No AI notifications.',

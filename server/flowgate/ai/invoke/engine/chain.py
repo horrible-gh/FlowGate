@@ -23,6 +23,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.infra.db.connection import now_iso
+from flowgate.shared import locale as request_locale
 from flowgate.ai.invoke import chat_run_hooks
 from flowgate.infra.process import process_runner
 from flowgate.account.settings.ai import service as ai_settings_service
@@ -146,7 +147,7 @@ def _spawn_auto_resume(group_id: str, pending: dict) -> None:
     target_seq = _resolve_continuation_target(doc_ref, pending.get("target_seq"), to_end=to_end)
     review_mode = bool(pending.get("review_mode"))
     instruction_mode = pending.get("instruction_mode")
-    locale = pending.get("locale") or "ko"
+    locale = request_locale.normalize(pending.get("locale"))
     issued_to = pending["issued_to"]
     api_base_url = pending["api_base_url"]
     overrides = pending.get("provider_overrides")

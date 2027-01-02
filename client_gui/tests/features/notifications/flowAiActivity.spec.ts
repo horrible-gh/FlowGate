@@ -62,6 +62,17 @@ describe('the run tab and the bell follow the Q-answer AIs', () => {
     expect(normalizeFlowActivity(null)).toEqual({ flows: [], responders: [] })
   })
 
+  it.each([['ko', 'Card B · Q 답변'], ['en', 'Card B · Q answer'], ['ja', 'Card B · Q回答']] as const)('the account-wide read words a responder row in the screen language (%s)', (locale, label) => {
+    const before = i18n.global.locale.value
+    i18n.global.locale.value = locale
+    try {
+      const read = normalizeFlowActivity({ runs: [{ run_id: 'air_x', group_id: 'f2', kind: 'qa_answer', node_key: 'gn_b', card_name: 'Card B' }] })
+      expect(read.responders.map((r) => r.label)).toEqual([label])
+    } finally {
+      i18n.global.locale.value = before
+    }
+  })
+
   it('mergeFlowAiActivity: a Flow nobody opened still turns the mark on and lists its rows; an open Flow\'s row is listed once', () => {
     const open = flowAiActivity([{ flowId: 'f1', flowName: 'Flow 1', projectId: 'p', projectName: 'Alpha', run: { status: 'running', qaResponding: true, qaResponders: [responder()] } }])
     const project = normalizeFlowActivity({ flows: [{ group_id: 'f1', ai_runs: 1 }, { group_id: 'f2', ai_runs: 1 }],

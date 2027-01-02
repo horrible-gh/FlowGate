@@ -9,6 +9,7 @@ import json
 import re
 import unicodedata
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import locale as request_locale
 
 ALGORITHM_VERSION = "or-fields-dice-v2"
 MAX_TERMS = 32
@@ -64,10 +65,14 @@ def query_from_text(text):
     return " ".join(picked)
 
 
+UNKNOWN_AUTHOR_LABELS = {"ko": "미확인", "en": "Unknown", "ja": "未確認"}
+
+
 def _decorate(row):
     row["algorithm_version"] = ALGORITHM_VERSION
     row["author_provider"] = {"ai_run_id": row.get("author_ai_run_id"), "ai_provider_id": row.get("author_actual_provider_id"), "ai_provider_name": row.get("author_actual_provider_name")}
-    row["author_label"] = row.get("author_actual_provider_name") or row.get("author_name") or "미확인"
+    row["author_label"] = (row.get("author_actual_provider_name") or row.get("author_name")
+                           or UNKNOWN_AUTHOR_LABELS[request_locale.current_locale()])
 
 
 def _finish(row, cap):

@@ -63,14 +63,16 @@ def _check_run(command: str, reason_code: str | None = None) -> dict:
             "command": command, "output_tail": "", "reason_code": reason_code}
 
 
-def _run_checks(evaluation_id: str, scratch: Path, workspace: Path, checks: dict, handle) -> dict:
+def _run_checks(evaluation_id: str, scratch: Path, workspace: Path, checks: dict, handle,
+                locale: str | None = None) -> dict:
     """Write the checks into the Scratch and run them on the test card command line. A failing
-    or unrunnable check never fails the evaluation; it is reported to the judge as it is."""
+    or unrunnable check never fails the evaluation; it is reported to the judge as it is.
+    ``locale``: the evaluation's language, for what the server adds to the command's output."""
     from flowgate.infra.process import command_queue, command_requests
     run = _check_run(checks["command"])
     try:
         _write_checks(workspace, checks["files"])
-        env_ref = _command_env(scratch, "eval-check")
+        env_ref = _command_env(scratch, "eval-check", locale=locale)
     except (OSError, _StageFailed):
         logger.warning("AI evaluation %s: writing the checks failed", evaluation_id, exc_info=True)
         return {**run, "reason_code": "checks_write_failed"}
@@ -83,7 +85,7 @@ def _run_checks(evaluation_id: str, scratch: Path, workspace: Path, checks: dict
     if handle.cancelled:
         raise probe.ProbeCancelled()
     result = command_requests.outcome(row)
-    output = _command_output(result)
+    output = _command_output(result, locale)
     passed, total = _unittest_counts(output)
     run.update(output_tail=repo.redact(output[-CHECK_OUTPUT_TAIL_CHARS:], CHECK_OUTPUT_TAIL_CHARS) or "",
                duration_ms=_duration_ms(result.row), passed=passed, total=total)
@@ -96,14 +98,14 @@ def _run_checks(evaluation_id: str, scratch: Path, workspace: Path, checks: dict
     return run
 
 
-def _command_env(scratch: Path, name: str, builder: str = "evalcheck") -> str:
+def _command_env(scratch: Path, name: str, builder: str = "evalcheck", locale: str | None = None) -> str:
     """The env of a server-run command (`evalcheck`: the checks, `evaltarget`: a target's command):
     HOME and temp under the Scratch's tmp/<name>/."""
     from flowgate.infra.process import command_requests
     runtime = scratch / "tmp" / name
     for folder in ("home", "tmp"):
         (runtime / folder).mkdir(parents=True, exist_ok=True)
-    return command_requests.env_ref(builder, home=str(runtime / "home"), tmp=str(runtime / "tmp"))
+    return command_requests.env_ref(builder, home=str(runtime / "home"), tmp=str(runtime / "tmp"), locale=locale)
 
 
 def _queue_command(evaluation_id: str, workspace: Path, argv: list[str], env_ref: str, timeout: int,
@@ -120,11 +122,11 @@ def _queue_command(evaluation_id: str, workspace: Path, argv: list[str], env_ref
         deadline is not None and time.monotonic() >= deadline))
 
 
-def _command_output(result) -> str:
+def _command_output(result, locale: str | None = None) -> str:
     from flowgate.infra.process import command_requests
     output = "\n".join(part for part in (result.stdout_tail, result.stderr_tail) if part)
     if not output and result.refusal is not None:
-        output = command_requests.refusal_text(result.refusal)
+        output = command_requests.refusal_text(result.refusal, locale)
     return output
 
 
@@ -194,7 +196,7 @@ def _target_command_argv(workspace: Path, runtime: Path, argv: list[str]) -> lis
 
 
 def _run_target_command(evaluation_id: str, scratch: Path, workspace: Path, command: str, deadline: float,
-                        handle) -> dict:
+                        handle, locale: str | None = None) -> dict:
     """Run one command a text-answer target asked for on the checks' command line, confined
     (target_sandbox.py) and in the evaltarget env; checks/ is gone first. The stage clock's `deadline`
     bounds both its wait in the queue and its run; a cancel is honoured before anything is queued."""
@@ -211,7 +213,7 @@ def _run_target_command(evaluation_id: str, scratch: Path, workspace: Path, comm
         return {**entry, "status": "timed_out", "output_tail": "not run: the time limit ran out"}
     try:
         _write_checks(workspace, [])
-        env_ref = _command_env(scratch, TARGET_COMMAND_RUNTIME, "evaltarget")
+        env_ref = _command_env(scratch, TARGET_COMMAND_RUNTIME, "evaltarget", locale)
         row = _queue_command(evaluation_id, workspace,
                              _target_command_argv(workspace, scratch / "tmp" / TARGET_COMMAND_RUNTIME, argv),
                              env_ref, max(1, int(min(TARGET_COMMAND_TIMEOUT_SEC, left))), handle, deadline)
@@ -223,7 +225,7 @@ def _run_target_command(evaluation_id: str, scratch: Path, workspace: Path, comm
     if handle.cancelled:
         raise probe.ProbeCancelled()
     result = command_requests.outcome(row)
-    output = _command_output(result)
+    output = _command_output(result, locale)
     if result.cancelled and time.monotonic() >= deadline:
         # Cancelled by the stage clock, in the queue or while it ran.
         output = (output + "\n" if output else "") + "stopped: the time limit ran out"

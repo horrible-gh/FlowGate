@@ -167,6 +167,7 @@ export default {
         open: 'マージを開く',
       },
       // the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_label: '{name} · Q回答',
       qa_states: { answering: '回答中', starting: '回答AIの開始待ち', retry_wait: '再試行待ち' },
       qa_open: '質問文書を開く',
       empty_ai: 'AI通知はありません。',

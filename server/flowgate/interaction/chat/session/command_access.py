@@ -12,6 +12,8 @@ from typing import Optional
 from flowgate.interaction.chat.session import command_policy as policy
 from flowgate.interaction.chat.session import contracts as c
 from flowgate.interaction.chat.session import backends
+from flowgate.shared import locale as request_locale
+from flowgate.workspace.conversation.repository import conversation_turns
 
 logger = logging.getLogger("flowgate.interaction.chat.session.commands")
 
@@ -54,6 +56,18 @@ def _now_iso() -> str:
 
 def _live_run(run_id: Optional[str]) -> Optional[dict]:
     return backends.get_run_record(run_id)
+
+
+def command_locale(run: Optional[dict]) -> str:
+    """The language of ``run``'s chat, for what the server adds to a command's output: the newest person turn of
+    its conversation, else ko. The executing thread has no request. Never raises."""
+    doc_id = (run or {}).get("doc_ref")
+    try:
+        language = conversation_turns.latest_user_locale(doc_id) if doc_id else None
+    except Exception:  # noqa: BLE001 -- the command goes on in ko
+        logger.debug("chat command language unreadable for %s", doc_id, exc_info=True)
+        language = None
+    return request_locale.normalize(language)
 
 
 def _provider_name(run: dict) -> Optional[str]:

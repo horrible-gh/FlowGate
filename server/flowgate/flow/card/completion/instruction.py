@@ -33,6 +33,7 @@ from typing import Optional
 from flowgate.account.identity.repository.users import SYSTEM_USER_ID
 from flowgate.flow.card.completion import gates, own_effects
 from flowgate.flow.card.completion import run_records as legacy
+from flowgate.shared import locale as request_locale
 
 APPROVED = ("approved", "wf_done")
 ALREADY, WRITTEN = "already", "written"
@@ -60,11 +61,11 @@ def approve(doc_id: str, *, requested_by: Optional[str], expected_revision: Opti
     if expected_revision is not None and int(expected_revision) != revision:
         raise RevisionMoved(doc_id)
     try:
-        gates.require_body(doc)
+        gates.require_body(doc, request_locale.current_locale())
     except gates.GateRefused as exc:
         raise InstructionRefused("body_refused", str(exc)) from exc
     try:
-        gates.require_test_gate(doc)                     # a TS's specification contract (no-op for other types)
+        gates.require_test_gate(doc, request_locale.current_locale())   # a TS's specification contract (else no-op)
     except gates.GateRefused as exc:
         raise InstructionRefused("test_gate_refused", str(exc)) from exc
 

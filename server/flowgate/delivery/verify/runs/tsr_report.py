@@ -4,6 +4,8 @@ from __future__ import annotations
 import time
 from typing import Optional
 
+from flowgate.shared import locale as request_locale
+
 from flowgate.delivery.verify.runs.run_state import (
     TSR_CASE_EXCERPT_CHARS, _broadcast, _read_doc_content_or_empty, db_docs, db_test_runs, logger, now_iso,
     storage_paths, test_spec_service,
@@ -212,7 +214,7 @@ def record_execution_progress(doc: dict, run_id: str, items: list[dict]) -> None
             return
         ts_doc = db_docs.get_by_id(doc["doc_id"]) or doc
         _write_tsr(ts_doc, run=run, kind="pending", state="running",
-                   locale=run.get("locale") or "ko", run_chain=False)
+                   locale=request_locale.normalize(run.get("locale")), run_chain=False)
         _broadcast("group_view_refresh", ts_doc,
                    {"group_id": ts_doc.get("group_id"), "reason": "test_case_recorded"})
     except Exception:
@@ -250,7 +252,7 @@ def _settle_execution_tsr(doc: dict, run: dict) -> None:
             state, reason = "failed", run.get("error") or "no_results"
         ts_doc = db_docs.get_by_id(doc["doc_id"]) or doc
         _write_tsr(ts_doc, run=run, kind="pending", state=state, reason=reason,
-                   locale=run.get("locale") or "ko", run_chain=False)
+                   locale=request_locale.normalize(run.get("locale")), run_chain=False)
     except Exception:
         logger.warning("settling the report of %s failed", run.get("run_id"), exc_info=True)
 

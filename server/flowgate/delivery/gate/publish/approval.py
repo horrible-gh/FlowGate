@@ -60,6 +60,7 @@ from typing import Optional
 
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.infra.db.connection import get_store, now_iso
+from flowgate.shared import locale as request_locale
 
 from flowgate.delivery.gate.publish import approval_freeze
 from flowgate.delivery.gate.publish import approval_intent
@@ -611,7 +612,7 @@ def _db_finalize(ctx: store.JobContext, origin: str, git: dict) -> Outcome:
         committed = commit_final_approval(
             doc_id=doc_id, actor_user_id=p.get("requested_by") or "",
             user_permissions=set(approval_intent._DEFERRED_PERMISSIONS),
-            locale=p.get("locale") or "ko", consume_hook=consume_hook)
+            locale=request_locale.normalize(p.get("locale")), consume_hook=consume_hook)
     except store.LeaseLost:
         raise
     except Exception as exc:

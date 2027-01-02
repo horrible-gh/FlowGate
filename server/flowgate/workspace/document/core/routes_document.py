@@ -21,6 +21,7 @@ from flowgate.workspace.document.core.constants import (
 from flowgate.workspace.conversation.turns import markdown as conversation_markdown_service
 from flowgate.workspace.conversation.turns import query as conversation_query_service
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.shared import locale as request_locale
 from flowgate.account.identity.rbac.access import require_target_permission as require_permission
 
 from flowgate.workspace.document.core.routes_common import (
@@ -471,7 +472,7 @@ def list_document_types(
     current_user: dict = Depends(get_current_user),
 ) -> list[dict]:
     """List document types."""
-    return document_types.list_types(project_id=project_id, series=series)
+    return document_types.list_types(project_id=project_id, series=series, locale=request_locale.current_locale())
 
 
 @router.post("/types", status_code=201)

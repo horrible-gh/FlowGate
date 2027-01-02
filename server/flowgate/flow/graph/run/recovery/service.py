@@ -19,6 +19,7 @@ from flowgate.flow.graph.engine.graph_service import require_writable
 from flowgate.flow.graph.run.execution import fencing, workspace
 from flowgate.flow.graph.run import stop
 from flowgate.flow.graph.run.recovery import basis, store
+from flowgate.shared import locale as request_locale
 
 _d = tables.graph_node_documents.c
 _e = tables.graph_attempt_runs.c
@@ -73,7 +74,7 @@ def fresh_result(group, node, user_id):
                 if r["slot"] == slot.slot and r["doc_type"] == slot.doc_type]
         if len(rows) != 1:
             refuse("result_slot_missing", node_key=node["node_key"])
-        doc_id = document_access.create_document(group, node, slot, user_id)
+        doc_id = document_access.create_document(group, node, slot, user_id, locale=request_locale.current_locale())
         if repository.retarget(group["group_id"], node["node_key"], slot.slot, slot.doc_type,
                                slot.doc_type, doc_id) != 1:
             raise RuntimeError("recovery result slot changed")

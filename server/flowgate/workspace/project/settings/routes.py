@@ -36,7 +36,9 @@ from flowgate.workspace.project.settings.service import (
 )
 from flowgate.account.settings.system import source_mode as source_mode_service
 from flowgate.workspace.project.repository import projects as projects_db
+from flowgate.shared import locale as request_locale
 from flowgate.shared.id_validators import validate_project_id
+from flowgate.workspace.document.repository.templates import localize_korean_type_texts
 from flowgate.infra.storage.migration import apply_storage_change
 from flowgate.infra.storage.paths import describe_storage_root
 from flowgate.workspace.project.settings.content_routes import (  # noqa: F401 - re-exported
@@ -345,11 +347,12 @@ def _work_plan_countable_view(entry: dict) -> dict:
 @router.get("/projects/{project_id}/document-types")
 def list_doc_types(
     project_id: str,
-    locale: str = Query("ko"),
+    locale: str | None = Query(None),
     user=Depends(require_permission("project.settings.read", "project_id")),
 ):
     from flowgate.flow.workplan.plan import service as work_plan_service
 
+    locale = locale or request_locale.current_locale()
     types = list_document_types(project_id, locale=locale)
     # task 2: additive — the existing `data` shape/order (series, sort_order,
     # type_code) stays exactly as settings screens expect it. This second array is the
@@ -439,7 +442,7 @@ def update_doc_type(
     row = update_document_type(project_id, type_id, updates)
     if not row:
         raise HTTPException(status_code=404, detail="Document type not found")
-    return row
+    return localize_korean_type_texts(row, request_locale.current_locale())
 
 
 @router.delete("/projects/{project_id}/document-types/{type_id}")

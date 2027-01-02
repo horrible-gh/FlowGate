@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
 from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.shared import locale as request_locale
 
 from flowgate.ai.invoke.engine import admission
 from flowgate.ai.invoke.engine import review
@@ -58,7 +59,7 @@ def park_for_server_test_run(
             doc_ref,
             issued_to=pending["issued_to"],
             api_base_url=pending.get("api_base_url"),
-            locale=pending.get("locale") or "ko",
+            locale=request_locale.normalize(pending.get("locale")),
             continuation_target_seq=target_seq,
             continuation_review_mode=bool(pending.get("review_mode")),
             continuation_instruction_mode=pending.get("instruction_mode"),
@@ -84,7 +85,7 @@ def park_for_server_test_run(
             try:
                 test_run_service.resume_test_gate_chain_for_hop(
                     handed["ts_doc_id"], api_base_url=pending.get("api_base_url"),
-                    locale=pending.get("locale"),
+                    locale=request_locale.normalize_stored(pending.get("locale")),
                 )
             except Exception:  # noqa: BLE001 -- the parked row stays resumable by hand
                 logger.warning("test-gate resume after hand-off failed for %s", group_id,

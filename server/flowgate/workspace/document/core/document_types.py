@@ -20,8 +20,9 @@ from flowgate.workspace.document.repository.templates import (
 def list_types(
     project_id: str | None = None,
     series: str | None = None,
+    locale: str = "ko",
 ) -> list[dict]:
-    """Return the list of document types.
+    """Return the list of document types, named and described in ``locale``.
 
     When project_id is specified, returns global (NULL) types plus the project's own types.
 
@@ -33,7 +34,7 @@ def list_types(
     from flowgate.flow.workplan.plan import service as work_plan_service
 
     return work_plan_service.annotate_types(
-        list_document_types(project_id=project_id, series=series)
+        list_document_types(project_id=project_id, series=series, locale=locale)
     )
 
 

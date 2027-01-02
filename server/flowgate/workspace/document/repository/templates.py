@@ -1,5 +1,6 @@
 """Document type / template CRUD."""
 from __future__ import annotations
+import re
 from typing import Optional, Any
 
 import sqlalchemy as sa
@@ -90,6 +91,37 @@ def list_document_types(
             .where(*conditions).order_by(_t.series, _t.sort_order, _t.type_code)
         )
         return _type_field_locales(store, rows, locale) if include_locales else rows
+
+
+_HANGUL = re.compile("[\uac00-\ud7a3]")
+# The raw ``document_types`` columns are Korean or language-neutral; these languages read the per-language rows.
+_TRANSLATED_LOCALES = ("en", "ja")
+
+
+def type_names_in(locale: str) -> dict[int, str]:
+    """``{document type id: name}`` of the ``locale`` rows, for en / ja; empty for ko, whose answers keep the column."""
+    if locale not in _TRANSLATED_LOCALES:
+        return {}
+    rows = get_store()._fetch_all(
+        sa.select(_n.document_type_id, _n.type_name).where(_n.locale == locale))
+    return {row["document_type_id"]: row["type_name"] for row in rows}
+
+
+def localize_korean_type_texts(row: dict, locale: str) -> dict:
+    """A copy of a raw ``document_types`` row whose Korean ``type_name`` / ``description`` read in ``locale``
+    (en / ja) where the type has that text. Other values, ko and the stored row stay as they are."""
+    if locale not in _TRANSLATED_LOCALES:
+        return row
+    result = dict(row)
+    for field, translated, columns in (("type_name", tables.document_type_names, _n),
+                                       ("description", tables.document_type_descriptions, _d)):
+        if not _HANGUL.search(result.get(field) or ""):
+            continue
+        found = get_store()._fetch_one(
+            sa.select(translated).where(columns.document_type_id == result["id"], columns.locale == locale))
+        if found and found.get(field):
+            result[field] = found[field]
+    return result
 
 
 def create_document_type(data: dict[str, Any]) -> dict:

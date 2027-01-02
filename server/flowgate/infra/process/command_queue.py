@@ -29,6 +29,7 @@ line is passed over, but when the oldest head waits for RAM no younger request t
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -60,6 +61,7 @@ from flowgate.infra.process.command_status import (  # noqa: F401 -- re-exported
     queued_counts,
     usage,
 )
+from flowgate.shared import locale as request_locale
 
 _log = logging.getLogger(__name__)
 _r = tables.tr_self_check_runs.c
@@ -108,6 +110,17 @@ def _resolve_env(env_ref: str | None) -> dict[str, str]:
     if builder is None:
         raise QueueError(ENV_UNKNOWN)
     return {str(k): str(v) for k, v in builder(arg or None).items()}
+
+
+def env_locale(env_ref: str | None) -> str:
+    """The language of the run a request belongs to, as its env reference carries it (``locale``), else ko. The
+    controller's thread has no request, so what it adds to a result is worded in this."""
+    _name, _, arg = (env_ref or "").partition(":")
+    try:
+        value = json.loads(arg).get("locale")
+    except (ValueError, AttributeError):
+        value = None
+    return request_locale.normalize(value)
 
 
 # ── public functions ────────────────────────────────────────────────────────
@@ -357,9 +370,8 @@ class Refused(Exception):
         super().__init__(detail or reason)
         self.reason, self.detail = reason, detail
 
-    @property
-    def text(self) -> str:
-        return command_limits.REFUSAL_TEXT.get(self.reason, self.reason)
+    def text(self, locale: str | None = None) -> str:
+        return command_limits.refusal_text(self.reason, locale)
 
     def code(self, prefix: str) -> str:
         return f"{prefix}_{self.reason}"
@@ -637,7 +649,7 @@ def _execute(row: dict, slot) -> dict | None:
             status, code = db.COMPLETED, None
         stderr = result.stderr_tail
         if result.memory_exceeded:
-            stderr = (stderr or "") + "\n" + command_limits.memory_note(slot)
+            stderr = (stderr or "") + "\n" + command_limits.memory_note(slot, env_locale(row.get("env_ref")))
         final = db.finish(rid, owner, status, exit_code=result.exit_code, timed_out=result.timed_out,
                           memory_exceeded=result.memory_exceeded, stdout_tail=result.stdout_tail,
                           stderr_tail=stderr, error_code=code,

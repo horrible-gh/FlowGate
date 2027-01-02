@@ -44,6 +44,7 @@ from flowgate.workspace.document.repository import documents
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.card.settings.runtime import run_reads, run_steps
+from flowgate.shared import locale as request_locale
 
 _log = logging.getLogger(__name__)
 
@@ -439,7 +440,8 @@ def _assembled_report(ts: Optional[dict], attempt_id: str) -> Optional[dict]:
     statuses = case_statuses(record)
     if not statuses or any(status in _OPEN for status in statuses.values()):
         return None
-    report_id = runner.assemble_tsr(ts, record, test_runs.list_cases(record["run_id"]), run_chain=False)
+    report_id = runner.assemble_tsr(ts, record, test_runs.list_cases(record["run_id"]),
+                                    locale=request_locale.normalize(record.get("locale")), run_chain=False)
     test_runs.set_run_tsr_doc(record["run_id"], report_id)
     report = documents.get_by_id(report_id)
     return report if report is not None and gates.tsr_refusal(report) is None else None

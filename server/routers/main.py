@@ -10,6 +10,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from flowgate.app.routers import include_routers
+from flowgate.app.http.locale_middleware import LocaleMiddleware
 from flowgate.app.http.request_scope_middleware import RequestScopeMiddleware
 from flowgate.infra.observability import ClientDisconnectMiddleware, RequestIdMiddleware, install_access_log_redaction
 from flowgate.delivery.gate.merge.review import GitServiceError
@@ -176,6 +177,8 @@ include_routers(app)
 # Every mutation route must carry an inventory classification. Group routes also name
 # the standard resolver used by GroupMutationPolicyMiddleware.
 annotate_mutation_routes(app)
+# inside CORS, outside the access and write boundaries: their refusals already know the request's language.
+app.add_middleware(LocaleMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGIN,

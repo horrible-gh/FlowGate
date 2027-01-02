@@ -20,6 +20,8 @@ from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.project.listing.flow_state import flow_states
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import locale as request_locale
+from flowgate.workspace.document.repository import templates as db_templates
 from flowgate.flow.card.identity import card_ids, document_cards
 from flowgate.ai.prompt import display_names
 from flowgate.ai.source.auth_outbound import (
@@ -633,10 +635,11 @@ def list_doc_types(
         sa.select(tables.document_types).where(_dt.is_active == 1)
         .order_by(_dt.sort_order, _dt.type_code).limit(limit).offset(offset)
     )
+    names = db_templates.type_names_in(request_locale.current_locale())
     items = [
         {
             "prefix": r["type_code"],
-            "name": r.get("type_name"),
+            "name": names.get(r["id"], r.get("type_name")),
             "description": r.get("series"),
             "category": r.get("series"),
             "is_active": bool(r.get("is_active", 1)),

@@ -243,6 +243,7 @@ def execute(job: dict) -> None:
     job_id = job["run_id"]
     doc = db_docs.get_by_id(job["doc_id"])
     active = runner._register_active_run(job_id)
+    active.locale = job.get("locale")
     scratch = None
     try:
         if doc is None:
