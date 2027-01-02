@@ -15,6 +15,7 @@ import uuid
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.flow.workflow.repository import events as db_events
 from flowgate.infra.db.connection import now_iso
+from flowgate.shared import locale as request_locale
 from flowgate.flow.graph.canvas import canvas_events
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard, with_read_snapshot
@@ -126,9 +127,9 @@ def _targets(flow_id, node_key, node, docs, slot, action, *, recovering=False):
     test_report = slot == "report" and str(doc.get("type_code") or "").upper() == "TSR"
     for target_slot, target, _cause in targets:
         try:
-            gates.require_body(target)
+            gates.require_body(target, request_locale.current_locale())
             if action == "approve" and not test_report:
-                gates.require_test_gate(target)
+                gates.require_test_gate(target, request_locale.current_locale())
         except gates.GateRefused as exc:
             if str(exc) == "scenario_no_cases":
                 context.refuse("scenario_no_cases", slot=target_slot)

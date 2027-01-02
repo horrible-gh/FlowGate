@@ -32,6 +32,7 @@ from flowgate.interaction.help import help_catalog
 from flowgate.ai.source.tools import remote_tool as remote_tool_service
 from flowgate.ai.source.tools import registry as tool_registry
 from flowgate.ai.source.auth_outbound import verify_bearer
+from flowgate.shared import locale as request_locale
 from flowgate.interaction.help.url import help_url, outbound_api_base
 from flowgate.interaction.help.render import has_file
 
@@ -49,7 +50,7 @@ def get_help_doc_type(request: Request):
     if isinstance(auth, JSONResponse):
         return auth
 
-    locale = template_provision.normalize_locale(auth.get("continuation_locale"))
+    locale = template_provision.normalize_locale(auth.get("continuation_locale") or request_locale.current_locale())
     rows = db_templates.list_document_types(project_id=None, locale=locale)
     result = [
         {
@@ -76,7 +77,7 @@ def get_help_question(request: Request):
     if isinstance(auth, JSONResponse):
         return auth
 
-    locale = template_provision.normalize_locale(auth.get("continuation_locale"))
+    locale = template_provision.normalize_locale(auth.get("continuation_locale") or request_locale.current_locale())
     names = ["question/" + child for child in ("register", "precheck", "answers", "policy")]
     if any(has_file(name, locale) for name in names):
         ctx = help_catalog.resolve_context(auth, locale, outbound_api_base())

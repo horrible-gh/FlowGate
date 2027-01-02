@@ -48,6 +48,7 @@ from flowgate.workspace.conversation.turns import markdown as conversation_markd
 from flowgate.workspace.conversation.turns import query as conversation_query_service
 from flowgate.workspace.conversation.turns import turn as conversation_turn_service
 from flowgate.infra.storage import paths as storage_paths
+from flowgate.shared import locale as request_locale
 from flowgate.infra.storage.paths import get_storage_root
 
 _log = _logging.getLogger(__name__)
@@ -457,7 +458,7 @@ def import_document_url(
     except url_import_service.UrlImportError as exc:
         raise HTTPException(
             status_code=exc.status_code,
-            detail={"code": exc.code, "message": str(exc)},
+            detail={"code": exc.code, "message": exc.message(request_locale.current_locale())},
         ) from exc
     return {"data": data}
 

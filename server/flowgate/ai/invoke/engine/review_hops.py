@@ -9,6 +9,7 @@ from typing import Optional
 from flowgate.workspace.document.repository import document_reviews as db_reviews
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases
+from flowgate.shared import locale as request_locale
 
 from flowgate.ai.invoke.engine.runtime import (
     HOP_HANDOFF_FAILED_STOP_CODE,
@@ -170,7 +171,7 @@ def _spawn_review_hop(group_id: str, bundle: dict, gate: dict) -> dict:
     parts = group_id.split(".")
     project_id = parts[0]
     module = parts[1] if len(parts) > 2 and parts[1] != "none" else None
-    locale = bundle.get("locale") or "ko"
+    locale = request_locale.normalize(bundle.get("locale"))
     api_base_url = bundle.get("api_base_url")
     issued_to = bundle.get("issued_to")
     reviewer_id = resolve_reviewer(
@@ -322,7 +323,7 @@ def _spawn_rework_hop(group_id: str, bundle: dict, gate: dict) -> dict:
     parts = group_id.split(".")
     project_id = parts[0]
     module = parts[1] if len(parts) > 2 and parts[1] != "none" else None
-    locale = bundle.get("locale") or "ko"
+    locale = request_locale.normalize(bundle.get("locale"))
     api_base_url = bundle.get("api_base_url")
     issued_to = bundle.get("issued_to")
     executor_id = bundle.get("reworker_provider_id")
@@ -440,7 +441,7 @@ def _materialize_work_plan_instruction_before_gate(bundle: dict) -> list[int]:
         spine_doc=spine_doc,
         seq=seq,
         actor_user_id=issued_to,
-        locale=bundle.get("locale") or "ko",
+        locale=request_locale.normalize(bundle.get("locale")),
         target_seq=bundle.get("target_seq"),
         instruction_mode=bundle.get("instruction_mode"),
         auto_approve_item_seqs=bundle.get("auto_approve_item_seqs"),

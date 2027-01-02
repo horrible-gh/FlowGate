@@ -23,6 +23,7 @@ from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.self_check import progress as progress
 from flowgate.delivery.report.self_check import policy as policy
 from flowgate.delivery.report.self_check.service_view import SelfCheckError, _emit, _with_baseline, public
+from flowgate.shared import locale as request_locale
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.delivery.report.self_check.service")
@@ -279,7 +280,7 @@ def _admit(target: dict, request: dict, requested_by: str | None) -> dict:
     program, args, relative_cwd, timeout = _validate_request(request)
     from flowgate.delivery.report.self_check import quota as quota
     limits = quota.resolve(target.get("caller_token") or target.get("attempt_token"), target)
-    if quota.allowance(limits)["remaining"] == 0:
+    if quota.allowance(limits, request_locale.current_locale())["remaining"] == 0:
         raise SelfCheckError(409, "selfcheck_quota_exhausted")
     target = {**target, "verify_limits": limits}
     timeout = min(request.get("timeout_seconds", limits["run_timeout_sec"]), limits["run_timeout_sec"])

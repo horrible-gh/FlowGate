@@ -15,11 +15,13 @@ from flowgate.flow.card.settings import repository as settings
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import locale as request_locale
 
 _ev = tables.graph_run_events.c
 
 REQUESTED = "gate_auto_confirm_requested"
 FAILED = "gate_auto_confirm_failed"
+MEMOS = {"ko": "자동 승인", "en": "Automatic approval", "ja": "自動承認"}
 
 
 def latest(run_id, key, attempt):
@@ -72,20 +74,22 @@ def schedule(ctx):
         actor = ctx.run.get("started_by")
         if not actor:
             continue
+        # The memo is part of what the request key is bound to, so a replay keeps the language of the first request.
+        language = request_locale.normalize(old.get("auto_locale")) if old else request_locale.current_locale()
         if not old:
             engine.emit_node_state(ctx, key, "open", "open", REQUESTED, None,
                 note={"actor_user_id": actor, "payload": {"auto_attempt_id": attempt,
-                      "auto_settings_version": version}})
+                      "auto_settings_version": version, "auto_locale": language}})
         queued.add(key)
-        ctx.jobs.append(lambda key=key, attempt=attempt, version=version, actor=actor:
-                        execute(ctx.flow_id, ctx.run_id, key, attempt, version, actor))
+        ctx.jobs.append(lambda key=key, attempt=attempt, version=version, actor=actor, language=language:
+                        execute(ctx.flow_id, ctx.run_id, key, attempt, version, actor, language))
 
 
-def execute(flow_id, run_id, key, attempt, version, actor):
+def execute(flow_id, run_id, key, attempt, version, actor, language="ko"):
     try:
         group = legacy.load_flow(flow_id)
         legacy.authorize(actor, group, "write")
-        intake.decide(group, run_id, key, "confirm", "자동 승인", actor,
+        intake.decide(group, run_id, key, "confirm", MEMOS[language], actor,
                       {"request_id": "auto-confirm:" + attempt, "expected_attempt_id": attempt,
                        "expected_settings_version": version, "automatic": True})
     except Exception as exc:

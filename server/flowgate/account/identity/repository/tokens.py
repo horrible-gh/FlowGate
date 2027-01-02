@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import after_commit, get_store, now_iso, iso_days_ago
+from flowgate.shared import locale as request_locale
 
 _t = tables.tokens.c
 
@@ -76,9 +77,12 @@ def _load_auto_approve_item_seqs(value: Any) -> list:
 
 
 def _decode_row(row: Optional[dict]) -> Optional[dict]:
-    """Read-path hook: turn the stored JSON-text column back into a list. Every SELECT * in this module funnels through here."""
+    """Read-path hook: turn the stored JSON-text column back into a list and fold a stored language to
+    ko / en / ja (the row itself is not rewritten). Every SELECT * in this module funnels through here."""
     if row is None:
         return None
+    if "continuation_locale" in row:
+        row["continuation_locale"] = request_locale.normalize_stored(row["continuation_locale"])
     row["continuation_auto_approve_item_seqs"] = _load_auto_approve_item_seqs(
         row.get("continuation_auto_approve_item_seqs")
     )

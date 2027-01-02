@@ -10,6 +10,7 @@ import sqlalchemy as sa
 
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import locale as request_locale
 from flowgate.flow.graph.model.frontier import RunEvent, resolve
 from flowgate.flow.graph.model.run_policies import policies_of
 from flowgate.flow.graph.engine.run import apply as run_apply, result_binder, service as run_service
@@ -46,7 +47,7 @@ def instruction_approval(flow_id, node, doc_id):
     from flowgate.flow.graph.time_machine import rejection_store
     carry = rejection_store.carried(flow_id, node['node_key'], doc)
     if approval or carry:
-        gates.require_gates(doc)
+        gates.require_gates(doc, request_locale.current_locale())
     return approval or ({'cause': 'preserved_instruction'} if carry else None)
 
 

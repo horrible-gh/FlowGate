@@ -23,6 +23,7 @@ from flowgate.flow.card.scenario import after_fix
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import locale as request_locale
 from flowgate.workspace.document.repository import documents as db_docs
 
 # run state (3.1): stored run states plus the computed ones
@@ -43,7 +44,12 @@ OUTPUT_EVIDENCE_MISSING, ENGINE_JOB_LOST, DEFINITION_CHANGED = (
     "output_evidence_missing", "engine_job_lost", "definition_changed")
 DISPLAY_FIELDS = ("title", "category", "order_no")
 EXEC_KIND = "scenario_execution"          # ``test_runs.result_meta.run_kind`` of a code case engine job
-GUIDE = "케이스·실행·검수는 시나리오 API로 관리합니다 (scenario_id: {scenario_id}).\n"
+GUIDES = {
+    "ko": "케이스·실행·검수는 시나리오 API로 관리합니다 (scenario_id: {scenario_id}).\n",
+    "en": "Cases, runs and reviews are managed through the scenario API (scenario_id: {scenario_id}).\n",
+    "ja": "ケース・実行・レビューはシナリオAPIで管理します (scenario_id: {scenario_id})。\n",
+}
+GUIDE = GUIDES["ko"]
 
 
 def refuse(status: int, code: str, **extra) -> HTTPException:
@@ -196,8 +202,8 @@ def _make_scenario(group: dict, node: dict, *, by, created_via, title, locale) -
         raise refuse(409, "scenario_document_written", doc_id=written)
     scenario_id = store.new_scenario_id()
     slot = slots.CardSlot(slots.SCENARIO, "TS", slots.RUN)
-    anchor_id = card_docs.create_document(group, node, slot, by, body=GUIDE.format(scenario_id=scenario_id),
-                                          locale=locale)
+    body = GUIDES[request_locale.normalize(locale)].format(scenario_id=scenario_id)
+    anchor_id = card_docs.create_document(group, node, slot, by, body=body, locale=locale)
     if line:
         lines.adopt_result(flow_id, node_key, anchor_id)
     else:

@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.shared import ai_run_ports
+from flowgate.shared import locale as request_locale
 
 log = logging.getLogger(__name__)
 
@@ -264,7 +265,7 @@ def _launch(session: dict, state: dict) -> None:
     group_id, merge_id = session["group_id"], int(session["merge_id"])
     group = ai_run_ports.group(group_id) or {}
     project_id = group.get("project_id") or db_git.session_project_id(session)
-    user, locale = state.get("user_id"), state.get("locale") or "ko"
+    user, locale = state.get("user_id"), request_locale.normalize(state.get("locale"))
     base = state.get("api_base_url") or ai_run_ports.api_base_url(user)
     parsed = urlsplit(base)
     request = Request({"type": "http", "method": "POST", "scheme": parsed.scheme,

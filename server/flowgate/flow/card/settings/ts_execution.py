@@ -9,6 +9,7 @@ from flowgate.flow.card.settings.runtime import run_reads, run_steps, question_r
 from flowgate.flow.card.settings.stages import assignment as stages
 from flowgate.flow.card.settings import test_cycle
 from flowgate.infra.db import tables
+from flowgate.shared import locale as request_locale
 
 _a = tables.graph_node_attempts.c
 _x = tables.graph_attempt_runs.c
@@ -120,7 +121,9 @@ def finish(work):
                     if int(latest.get("revision_no") or 0) == int(ts.get("revision_no") or 0):
                         # Rebuild even after a rejected worker TSR upload; the results are authoritative.
                         reason = "report_assembly_failed"
-                        report_id = runner.assemble_tsr(ts, latest, test_runs.list_cases(latest["run_id"]), run_chain=False)
+                        report_id = runner.assemble_tsr(ts, latest, test_runs.list_cases(latest["run_id"]),
+                                                        locale=request_locale.normalize(latest.get("locale")),
+                                                        run_chain=False)
                         test_runs.set_run_tsr_doc(latest["run_id"], report_id)
                         report = documents.get_by_id(report_id)
                         # a recorded FAIL is a written report that goes to its review, never a failed stage.
