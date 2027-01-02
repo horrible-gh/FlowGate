@@ -18,6 +18,7 @@ from flowgate.flow.graph.engine.nodes import approval as node_approval, dispatch
 from flowgate.flow.graph.engine.run.apply import RunContext, apply_decision, dispatch_block, emit_node_state, emit_run_status, load_context
 from flowgate.flow.graph.engine.run.apply import START_FAILURE_KEY, start_failure_of
 from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 
 # The logger of ``service.py``, where this code lived: log records keep their logger name.
 _log = logging.getLogger("flowgate.flow.graph.engine.run.service")
@@ -186,7 +187,9 @@ def question_wait_details(flow_id: str, row: dict, waiting: Optional[dict[int, s
             # (``handoff_kind``, ``handoff_reason``, ``handoff_policy_item``)
             detail = {"seq": item["seq"], "state": item.get("responder_state") or "pending",
                       "code": item.get("responder_error_code"),
-                      "message": (item.get("responder_error_message") or "")[:1000],
+                      "message": stored_messages.responder_message(
+                          item.get("responder_error_code"), (item.get("responder_error_message") or "")[:1000],
+                          request_locale.current_locale()),
                       "turn": question_turn.turn(item) or question_turn.HUMAN, **question_turn.handoff(item)}
             wait = loop_waits.get(int(item["id"]))
             if wait is not None:

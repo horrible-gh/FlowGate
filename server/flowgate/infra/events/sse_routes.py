@@ -44,6 +44,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from flowgate.account.identity.auth.jwt_service import decode_token
 from flowgate.infra.observability import current_request_id
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 from flowgate.account.identity.auth.token_store import is_blacklisted
 from flowgate.account.identity.auth.session_store import is_session_active
 from flowgate.account.identity.auth import cache as _auth_cache
@@ -213,11 +215,22 @@ def _authenticate(jwt_token: str) -> Optional[dict]:
     return ctx
 
 
+def _localized_payload(event_name: str, payload: dict, locale: str) -> dict:
+    """``payload`` with its stored reasons in ``locale``. A new dict: every subscriber is handed the same event."""
+    if event_name == "qna_responder_state_changed":
+        return {**payload, "message": stored_messages.responder_message(
+            payload.get("error_code"), payload.get("message"), locale)}
+    if event_name == "git_status_changed" and payload.get("auto_resolve"):
+        return {**payload, "auto_resolve": stored_messages.auto_resolve(payload["auto_resolve"], locale)}
+    return payload
+
+
 @router.get("/events/stream")
 async def sse_stream(
     request: Request,
     token: Optional[str] = None,
     project: Optional[str] = None,
+    locale: Optional[str] = None,
 ):
     """SSE UI push stream.
 
@@ -227,6 +240,10 @@ async def sse_stream(
     Because the interest is bound at connect time, the client reconnects when the
     user switches project — and its existing reconnect handler re-reads the screen,
     which covers the events missed during the switch.
+
+    ``locale`` is the language of this stream's stored reasons. Without it the
+    connect request's language is used: ``X-Locale``, else ``Accept-Language``
+    (all an ``EventSource`` sends), as ``LocaleMiddleware`` decided it.
     """
     jwt_token = _extract_jwt(request, token)
     if jwt_token is None:
@@ -255,6 +272,8 @@ async def sse_stream(
         )
     user_id = ctx["user_id"]
 
+    stream_locale = (request_locale.normalize(locale) if locale and locale.strip()
+                     else request_locale.current_locale())
     interest_project = project or None
     q = await subscribe(user_id, interest_project)
     logger.debug(f"[SSE] subscribed user={user_id} project={interest_project}")
@@ -314,7 +333,7 @@ async def sse_stream(
                     )
                     data = json.dumps({
                         "event_type": event_name,
-                        "payload": event.payload,
+                        "payload": _localized_payload(event_name, event.payload, stream_locale),
                         "timestamp": event.timestamp,
                         "project": event.project,
                         "group_id": event.group_id,

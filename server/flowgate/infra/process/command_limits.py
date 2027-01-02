@@ -31,6 +31,7 @@ from datetime import date, timedelta
 from typing import Callable, Optional
 
 from flowgate.infra.process import memory_limit
+from flowgate.shared import locale as request_locale
 
 _log = logging.getLogger(__name__)
 
@@ -62,18 +63,31 @@ WAIT_EXPIRED = "wait_expired"
 OVER_BUDGET = "ram_over_budget"
 CANCELLED = "cancelled"
 MEMORY_EXCEEDED = "memory_exceeded"
-MEMORY_EXCEEDED_TEXT = "메모리 초과로 중단"
-REFUSAL_TEXT = {
-    DISABLED: "명령 실행 금지 (동시 실행 0)",
-    WAIT_EXPIRED: "명령 실행 대기 시간 초과",
-    OVER_BUDGET: "RAM 상한이 명령 RAM 예산보다 큼",
-    CANCELLED: "대기 중 취소",
+MEMORY_EXCEEDED_TEXTS = {"ko": "메모리 초과로 중단", "en": "Stopped: memory limit exceeded", "ja": "メモリ超過のため中断"}
+REFUSAL_TEXTS = {
+    DISABLED: {"ko": "명령 실행 금지 (동시 실행 0)", "en": "Command execution is disabled (concurrency 0)",
+               "ja": "コマンドの実行は禁止されています（同時実行 0）"},
+    WAIT_EXPIRED: {"ko": "명령 실행 대기 시간 초과", "en": "Timed out waiting to run the command",
+                   "ja": "コマンド実行の待機時間を超過しました"},
+    OVER_BUDGET: {"ko": "RAM 상한이 명령 RAM 예산보다 큼",
+                  "en": "The RAM limit is larger than the command RAM budget",
+                  "ja": "RAM上限がコマンドのRAM予算を超えています"},
+    CANCELLED: {"ko": "대기 중 취소", "en": "Cancelled while waiting", "ja": "待機中にキャンセルされました"},
 }
+MEMORY_EXCEEDED_TEXT = MEMORY_EXCEEDED_TEXTS["ko"]
+REFUSAL_TEXT = {reason: texts["ko"] for reason, texts in REFUSAL_TEXTS.items()}
 
 
-def memory_note(slot: "Slot | None") -> str:
+def refusal_text(reason: str, locale: Optional[str] = None) -> str:
+    """Why a command did not start, in ``locale`` (ko without one); an unknown reason is itself."""
+    texts = REFUSAL_TEXTS.get(reason)
+    return texts[request_locale.normalize(locale)] if texts else reason
+
+
+def memory_note(slot: "Slot | None", locale: Optional[str] = None) -> str:
     """The line a result carries when its command went over its RAM ceiling."""
-    return MEMORY_EXCEEDED_TEXT if slot is None else f"{MEMORY_EXCEEDED_TEXT} (RAM {slot.limits.ram_mb} MB)"
+    text = MEMORY_EXCEEDED_TEXTS[request_locale.normalize(locale)]
+    return text if slot is None else f"{text} (RAM {slot.limits.ram_mb} MB)"
 
 
 def key(line: str, field: str) -> str:

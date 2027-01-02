@@ -49,6 +49,7 @@ from pathlib import Path
 from flowgate.infra.events.publisher import FlowEvent, broadcast_event_threadsafe, publish_event_threadsafe
 from flowgate.ai.evaluation.repository import ai_evaluations as repo
 from flowgate.infra.db.connection import now_iso
+from flowgate.shared import locale as request_locale
 from flowgate.ai.providers import connection_test as connection
 from flowgate.ai.invoke.engine import runtime as probe
 
@@ -235,7 +236,8 @@ def start(target_id: str, judge_id: str, created_by: str | None,
                      "shared": shared, "trusted_checks": _trusted_checks(judge, viewer),
                      "target_commands": _trusted_target_commands(target, judge, viewer),
                      "target_limit_sec": target_limit_sec,
-                     "language": _LANGUAGES.get((locale or "").split("-")[0].lower(), "English")}
+                     "language": _LANGUAGES.get((locale or "").split("-")[0].lower(), "English"),
+                     "locale": request_locale.normalize(locale) if locale else request_locale.current_locale()}
             _RUNS[row["evaluation_id"]] = state
             _emit("updated", row)
             threading.Thread(target=_worker, args=(row["evaluation_id"], state), daemon=True,
@@ -607,7 +609,8 @@ def _worker(evaluation_id: str, state: dict) -> None:
         if text_target and state.get("trusted_checks") and state.get("target_commands"):
             # The server may run the target's commands (confined): the target works in rounds.
             report, target_rounds = _text_rounds(evaluation_id, target, task, handle, scratch, workspace, root,
-                                                 limit_sec, target_started, run_id, execution_nonce)
+                                                 limit_sec, target_started, run_id, execution_nonce,
+                                                 state.get("locale"))
         else:
             try:
                 report = _call(target, _target_prompt(task, not text_target, root, limit_sec), handle,
@@ -622,7 +625,7 @@ def _worker(evaluation_id: str, state: dict) -> None:
 
         # The server runs the judge's checks, which the target never saw.
         if task.get("checks"):
-            check_run = _run_checks(evaluation_id, scratch, workspace, task["checks"], handle)
+            check_run = _run_checks(evaluation_id, scratch, workspace, task["checks"], handle, state.get("locale"))
         else:
             check_run = _check_run(untrusted, reason_code=CHECKS_UNTRUSTED) if untrusted else None
 

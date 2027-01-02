@@ -34,6 +34,9 @@ import threading
 import time
 from typing import Optional
 
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
+
 _log = logging.getLogger(__name__)
 
 AI, HUMAN = "ai", "human"
@@ -61,7 +64,8 @@ RETRY_RECHECK_SEC = 60                          # a timer whose reconcile put no
 KIND_POLICY = "policy"
 KIND_NO_RESPONDER = "no_independent_responder"
 KIND_STOPPED = "stopped_by_user"
-POLICY_PREFIX = "[방침 항목] "                  # rule 3: the escalation's policy item, first line of its message
+# rule 3: the escalation's policy item, first line of its message (a stored format)
+POLICY_PREFIX = stored_messages.POLICY_PREFIX
 
 _retries: dict[tuple[int, int], int] = {}
 _backoff: dict[int, float] = {}                 # item id -> when its spent retries began their wait (monotonic)
@@ -230,8 +234,9 @@ def turn(item: dict) -> Optional[str]:
 
 
 def handoff(item: dict) -> dict:
-    """Why a person's-turn question is a person's (Q-3): ``handoff_kind`` and ``handoff_reason`` (the stored message),
-    plus ``handoff_policy_item`` for a policy hand-off that named its item (rule 3). Empty for the AI's turn."""
+    """Why a person's-turn question is a person's (Q-3): ``handoff_kind`` and ``handoff_reason`` (the stored message
+    in the request's language), plus ``handoff_policy_item`` for a policy hand-off that named its item (rule 3).
+    Empty for the AI's turn."""
     if turn(item) != HUMAN:
         return {}
     code = item.get("responder_error_code") or ""
@@ -244,7 +249,8 @@ def handoff(item: dict) -> dict:
         kind = KIND_NO_RESPONDER
     else:
         kind = None
-    out = {"handoff_kind": kind, "handoff_reason": message or None}
+    shown = stored_messages.responder_message(code, message, request_locale.current_locale())
+    out = {"handoff_kind": kind, "handoff_reason": shown or None}
     if kind == KIND_POLICY:
         out["handoff_policy_item"] = policy_item_of(message)
     return out
@@ -325,7 +331,7 @@ def stop_ai_turns(flow_id: str, user_id: Optional[str]) -> list[int]:
     from flowgate.workspace.question.repository import question_items as db_items  # noqa: PLC0415
     from flowgate.flow.card.settings.runtime import question_reads  # noqa: PLC0415
 
-    message = "Q 답변 중에 사람이 실행을 중지해 사람 차례로 넘어왔습니다."
+    message = stored_messages.RESPONDER_MESSAGES[STOPPED_BY_USER]["ko"]     # stored; read in the reader's language
     handed: list[int] = []
     cancel: list[str] = []
     try:

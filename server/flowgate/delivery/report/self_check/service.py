@@ -79,7 +79,8 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             before: dict, runtime: Path, command: policy.ResolvedCommand, args: list[str], cwd: Path,
             env: dict[str, str], timeout: int, keeper: "_LockKeeper | None" = None,
             attempt_lock: str | None = None, spawned: threading.Event | None = None,
-            claim: str | None = None, lease_lost: threading.Event | None = None) -> None:
+            claim: str | None = None, lease_lost: threading.Event | None = None,
+            locale: str | None = None) -> None:
     """``spawned`` (a Graph attempt run): set once the spawn is over -- the child
     exists and the run is marked running, or the spawn failed.
 
@@ -92,7 +93,8 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
     ``lease_lost`` event. Every write below -- the spawn stamp and process records, running,
     the terminal records, the recovery hold -- is fenced to that claim, so a worker that
     resumes after its lease lapsed and the run was handed over neither spawns nor touches the
-    row of the worker that took it over; it ends without writing (``_claim_lost``)."""
+    row of the worker that took it over; it ends without writing (``_claim_lost``).
+    ``locale``: the request's language (``ko`` without one), for the note the server adds to stderr."""
     from flowgate.delivery.report.self_check import queue as queue
     holder = ctx.ctx_id if ctx is not None else None
     control = None
@@ -189,7 +191,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
                                              timed_out=result.timed_out, claim=claim, **tails, **fields)
         elif getattr(result, "memory_exceeded", False):
             # the tree went over the Self-check line's RAM ceiling and was ended. A failure.
-            note = f"{command_limits.MEMORY_EXCEEDED_TEXT} (RAM {slot.limits.ram_mb} MB)"
+            note = command_limits.memory_note(slot, locale)
             tails["stderr_tail"] = f"{tails['stderr_tail']}\n{note}" if tails["stderr_tail"] else note
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_command_memory_exceeded",
                                              exit_code=result.exit_code, timed_out=result.timed_out,

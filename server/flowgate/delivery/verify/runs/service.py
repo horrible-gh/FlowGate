@@ -513,6 +513,7 @@ def execute_run(run: dict) -> None:
 def _execute_run_inner(run: dict) -> None:
     run_id = run["run_id"]
     active = _register_active_run(run_id)
+    active.locale = run.get("locale")
     try:
         doc = db_docs.get_by_id(run["doc_id"])
         if doc is None:

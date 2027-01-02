@@ -67,7 +67,8 @@ def _target_timing(subject, limit_sec: int, started: float, agent_job: dict | No
 
 
 def _text_rounds(evaluation_id: str, target, task: dict, handle, scratch: Path, workspace: Path, root: str,
-                 limit_sec: int, started: float, run_id: str, execution_nonce: str) -> tuple[str, dict]:
+                 limit_sec: int, started: float, run_id: str, execution_nonce: str,
+                 locale: str | None = None) -> tuple[str, dict]:
     """A text-answer target works in rounds on one clock (the target's calls and the server's
     command runs both count): write the reply's files, run its RUN lines, give the results to the
     next round. Returns (the last reply, target_rounds). target_rounds is saved after every round
@@ -139,7 +140,7 @@ def _text_rounds(evaluation_id: str, target, task: dict, handle, scratch: Path, 
                     if remaining() <= 0:
                         break
                     current["commands"].append(_run_target_command(
-                        evaluation_id, scratch, workspace, command, deadline, handle))
+                        evaluation_id, scratch, workspace, command, deadline, handle, locale))
             entry, current = current, None
             entry["elapsed_sec"] = int(max(0.0, time.monotonic() - started))
             if done or not runs:

@@ -48,7 +48,8 @@ from flowgate.interaction.chat.session import repository as repo
 # used to define there is re-exported here, so ``flowgate.interaction.chat.session.commands`` keeps its API.
 from flowgate.interaction.chat.session.command_access import (  # noqa: F401
     _live_run, _now_iso, _provider_name, _require_command_access, _require_execute_scope, _run_token_id,
-    _token_expired, chat_run_budget_sec, note_progress, resolve_policy, stored_execute_scope, worktree_root,
+    _token_expired, chat_run_budget_sec, command_locale, note_progress, resolve_policy, stored_execute_scope,
+    worktree_root,
 )
 from flowgate.interaction.chat.session.command_results import (  # noqa: F401
     TOOL_DESCRIPTION, TOOL_NAME, TOOL_PROMPT_HINT, TOOL_SCHEMA, _CANCEL_MESSAGES, _RESULT_BUILD_ATTEMPTS,
@@ -600,7 +601,9 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         resolved, cwd, path_value = policy.resolve(command, root, execute=stored_execute_scope(row.get("token_id")))
         runtime = run_folders.make(row["project_id"], row["group_id"], "chat", request_id)
         # policy.environment: the scrubbed env plus prompt-free git, built where the command starts
-        env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False)
+        locale = command_locale(_live_run(row["ai_run_id"]))
+        env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False,
+                                           locale=locale)
         # Last gate before the request exists. The check, the registration and the handle install
         # happen under the run's launch gate, so no cancellation begins in between.
         # a Graph attempt token's judgement (``_live_refusal``) keeps the Stop gate's shared
@@ -649,7 +652,7 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         if result.refusal is not None and not reason:
             final = repo.transition_command(request_id, (c.RUNNING,), c.FAILED,
                                             error_code="chat_command_" + result.refusal,
-                                            stderr_tail=command_requests.refusal_text(result.refusal),
+                                            stderr_tail=command_requests.refusal_text(result.refusal, locale),
                                             duration_ms=elapsed_ms())
             return
         if result.spawn_failed and not reason:

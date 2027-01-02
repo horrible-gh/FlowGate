@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import locale as request_locale
 from flowgate.flow.graph.model.graph_model import COMMAND_NODE_TYPE
 from flowgate.flow.graph.canvas import canvas_events
 from flowgate.flow.graph.engine.errors import GraphApiError
@@ -249,7 +250,7 @@ def registering(flow_id: str, graph_run_id: Optional[str], ends: Optional[Callab
     return register
 
 
-def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) -> None:
+def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end, locale: str = "ko") -> None:
     flow_id, node_key, run_id = run["group_id"], run["node_key"], run["command_run_id"]
     results = run["results"]
     status, succeeded, stopped_at = repository.FAILED, 0, 1 if items else None
@@ -265,7 +266,8 @@ def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) ->
                                                    group_id=flow_id, run_id=run_id,
                                                    stopped=lambda: to_end(run),
                                                    register=registering(flow_id, run["graph_run_id"],
-                                                                        lambda: to_end(run)))
+                                                                        lambda: to_end(run)),
+                                                   locale=locale)
     except Exception:  # noqa: BLE001 - the record must end whatever broke
         _log.exception("command card run failed flow=%s node=%s run=%s", flow_id, node_key, run_id)
     finally:
@@ -304,9 +306,11 @@ def start(flow_id: str, node_key: str, project_id: Optional[str], trigger: str, 
     run, items = with_flow_guard(flow_id, body)
     engine.run_started(flow_id, node_key, project_id)
     _publish(project_id, flow_id, node_key, user_id)
+    # Read here: the commands' thread has no request. A start outside one is ko.
+    locale = request_locale.current_locale()
     if wait:
-        _execute(run, items, project_id, engine.run_ended)
+        _execute(run, items, project_id, engine.run_ended, locale)
         return run_wire(repository.by_id(run["command_run_id"]))
-    threading.Thread(target=_execute, args=(run, items, project_id, engine.run_ended), daemon=True,
+    threading.Thread(target=_execute, args=(run, items, project_id, engine.run_ended, locale), daemon=True,
                      name=f"command-card-{run['command_run_id']}").start()
     return run_wire(run)

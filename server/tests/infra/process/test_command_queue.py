@@ -249,7 +249,7 @@ def test_selfcheck_run_on_a_switched_off_line_is_refused(store, command_settings
     with pytest.raises(command_queue.Refused) as refused:
         command_queue.selfcheck_slot("scr_1", wait_sec=0)
     assert refused.value.reason == command_limits.DISABLED and refused.value.code("selfcheck") == "selfcheck_disabled"
-    assert refused.value.text == command_limits.REFUSAL_TEXT[command_limits.DISABLED]
+    assert refused.value.text() == command_limits.REFUSAL_TEXT[command_limits.DISABLED]
 
 
 @pytest.mark.parametrize("cancelled, reason, detail", [

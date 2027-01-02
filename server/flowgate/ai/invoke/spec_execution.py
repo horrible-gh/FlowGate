@@ -388,9 +388,10 @@ class ExistingRunnerAdapter:
         argv = [_python(env), "-m", "pytest", nodeid, "-q", "-p", "no:cacheprovider",
                 "--junitxml=" + str(junit_path)]
         timeout = _case_timeout(case, active)
+        locale = getattr(active, "locale", None)
         outcome = _queued_case(argv, cwd or root, command_requests.env_ref(
-            "testrun", port=port, scratch=str(scratch), root=str(root), command=None), timeout, active)
-        reason = _not_run(outcome)
+            "testrun", port=port, scratch=str(scratch), root=str(root), command=None, locale=locale), timeout, active)
+        reason = _not_run(outcome, locale)
         if reason is not None:
             return "error", "", None, reason, _execution_ms(outcome)
         output = outcome.stdout_tail + outcome.stderr_tail
@@ -443,10 +444,12 @@ class ExistingRunnerAdapter:
         argv = [resolved.executable, *resolved.argv_prefix, *args]
         timeout = _case_timeout(case, active)
         # the env (``command_env``) is built again where the queued command starts
+        locale = getattr(active, "locale", None)
         outcome = _queued_case(argv, cwd, command_requests.env_ref(
-            "testrun", port=port, scratch=str(scratch), root=str(root), path=True, command=None), timeout, active)
+            "testrun", port=port, scratch=str(scratch), root=str(root), path=True, command=None, locale=locale),
+            timeout, active)
         base["duration_ms"] = _execution_ms(outcome)
-        reason = _not_run(outcome)
+        reason = _not_run(outcome, locale)
         if reason is not None:
             return blocked(reason)
         base["exit_code"] = None if outcome.timed_out else outcome.exit_code
@@ -553,6 +556,7 @@ def execute(run: dict) -> None:
     spec_cases = meta["spec_cases"]
     selected_ids = set(meta["selected_case_ids"])
     active = runner._register_active_run(run_id)
+    active.locale = run.get("locale")
     scratch = None
     try:
         if runner._bail_if_cancelled(run_id, doc, active):

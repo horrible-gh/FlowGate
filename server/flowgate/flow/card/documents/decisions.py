@@ -329,6 +329,7 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
                 user_permissions=context.permissions(user_id),
                 mutation_principal=system_principal(user_id=user_id, group_id=flow_id),
                 expected_revision=int(tr2.get("revision_no") or 0), request_key="graph:" + digest[:48],
+                locale=request_locale.current_locale(),
                 completion_hook=finalized, decision_check=check,
                 finalize_guard=lambda fn: with_flow_guard(flow_id, fn))
         except tr2_service.Tr2ValidationError as exc:

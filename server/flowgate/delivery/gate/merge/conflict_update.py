@@ -17,6 +17,7 @@ from flowgate.delivery.gate.repository.git_integration import (
 )
 from flowgate.delivery.gate.merge.finalize import target as merge_target
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.shared import stored_messages
 from flowgate.delivery.gate.merge.conflict import RESOLVER_ATTEMPT_KEY, commit_group_update
 from flowgate.delivery.gate.merge import resolver_continue
 from flowgate.delivery.gate.merge.conflict_files import _git_text, _real_path
@@ -221,12 +222,15 @@ def _note_resolver_finished(merge_id: int, run: dict) -> bool:
         "code": str(run.get("stop_code") or run.get("end_reason") or "no_resolution"),
         "provider": run.get("provider_name") or run.get("provider_id"),
     }
-    failure = None if stopped else resolver_continue.ai_failure(run)
+    values = None if stopped else resolver_continue.ai_failure_values(run)
     if stopped:
         attempt["code"] = "cancelled"
         attempt.pop("reason_summary", None)
-    elif failure:
-        attempt.update(code="ai_error", reason_summary=" ".join(failure.split())[:1000])
+        attempt.pop(stored_messages.FAILURE_KEY, None)
+    elif values:
+        text = stored_messages.failure_text(values, "ko")
+        attempt.update({"code": "ai_error", "reason_summary": stored_messages.summary_line(text),
+                        stored_messages.FAILURE_KEY: values})
     attempt.update(state="failed", at=now_iso(), remaining=remaining)
     context[RESOLVER_ATTEMPT_KEY] = attempt
     _gs.db_git.set_session_context(int(merge_id), context)

@@ -9,6 +9,8 @@ import logging
 from typing import Any, Optional
 
 from flowgate.shared import ai_run_ports
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 from flowgate.workspace.question.repository import questions as db_questions
 from flowgate.workspace.question.repository import question_items as db_question_items
 from flowgate.workspace.question.repository import answers as db_answers
@@ -71,7 +73,7 @@ def _responder_view(item_dict: dict) -> Optional[dict]:
         "requested_provider_id": requested,
         "provider_source": source,
         "error_code": code,
-        "error_message": message,
+        "error_message": stored_messages.responder_message(code, message, request_locale.current_locale()),
         "attempts": int(attempts or 0),
         "updated_at": updated_at,
     }
