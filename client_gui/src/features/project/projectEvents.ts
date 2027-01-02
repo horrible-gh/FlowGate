@@ -15,11 +15,15 @@
 // subscribers once, on its open; a stream
 // whose first attempt failed resyncs on its first open too (what was read meanwhile may be stale). The window
 // listeners exist while a hub does and go with the last unsubscribe.
+// The stream's URL also names the screen's language, which the server writes its stored reasons in. A language change
+// replaces every stream, an open one too, so each subscriber's resync reads what it shows again in the new language.
 // Events are signals, never state: the hub keeps no frame. It parses each frame into its event name,
 // payload, group_id and doc_id and hands it to the subscribers of that name; reading the resource
 // again is the subscriber's job. The Designer reaches this only through the project store
 // (subscribeProjectEvents).
+import { watch } from 'vue'
 import { isAuthRejection, renewExpiredAccessToken } from '@shared/api'
+import i18n from '@shared/i18n'
 
 /** Wait before an interrupted or refused stream is opened again with the current token. */
 export const PROJECT_STREAM_RETRY_MS = 3000
@@ -78,6 +82,8 @@ function streamUrl(projectId: string, token: string): string {
   const params = new URLSearchParams()
   if (token) params.set('token', token)
   params.set('project', projectId)
+  // EventSource sends no X-Locale header.
+  params.set('locale', String(i18n.global.locale.value))
   return `${base}/api/v1/events/stream?${params.toString()}`
 }
 
@@ -241,11 +247,22 @@ const onFocus = () => revive('focus')
 const onVisibility = () => {
   if (document.visibilityState === 'visible') revive('visible')
 }
+/** The screen's language changed: what was read before is in the old one, so the first open resyncs too. */
+function onLocaleChanged() {
+  if (typeof EventSource === 'undefined') return
+  for (const [projectId, hub] of [...hubs]) {
+    hub.missed = true
+    replace(projectId, hub)
+  }
+}
+let stopLocaleWatch: (() => void) | null = null
 let windowListening = false
 
 function watchConnection(on: boolean) {
   if (on === windowListening || typeof window === 'undefined') return
   windowListening = on
+  stopLocaleWatch?.()
+  stopLocaleWatch = on ? watch(() => i18n.global.locale.value, onLocaleChanged) : null
   if (on) {
     window.addEventListener('fg:connection_recovered', onRecovered)
     window.addEventListener('fg:access_token_refreshed', onTokenRefreshed)
