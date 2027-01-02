@@ -490,8 +490,17 @@ def targets(flow_id, chat_doc_id, *, chat_only=False, root=True):
                 for view in views:
                     shown_row = next((n for n in view.nodes if n["node_key"] == binding.node_key), None)
                     if shown_row is not None:
-                        shown = (st or {}).get("title") or card_title_source(shown_row, card_document(view, shown_row, by_id))[1]
-                        display_custom |= not is_default_title(shown, "root", doc_type=binding.doc_type)
+                        document = card_document(view, shown_row, by_id)
+                        source, text, _ = card_title_source(shown_row, document)
+                        shown, doc_types = (st or {}).get("title"), [binding.doc_type]
+                        if not shown:
+                            shown = text
+                            # A converted Graph Flow keeps the binding's old type while its document holds the
+                            # new one (or an old title left by an earlier conversion): a default of either counts.
+                            held = (document.get("type_code") or "").upper() if source == "document" else ""
+                            if held in ("R", "B"):
+                                doc_types.append(held)
+                        display_custom |= not any(is_default_title(shown, "root", doc_type=t) for t in doc_types)
                 out["root"] = {"id": binding.node_key, "doc_type": binding.doc_type,
                                "title": (st or {}).get("title") or row.get("label"),
                                "manual": display_custom or bool(st and (st["human_edited"] or st["opportunity_state"] != "unused")),
