@@ -162,15 +162,15 @@ def flow_id(worktree_flow):
 
 @pytest.fixture
 def say_later(worktree_chat):
-    """``say_later(body, speaker="user")`` adds a message to the chat of ``worktree_flow`` sent after everything the
-    test did so far; stored times of messages have no fraction of a second."""
+    """``say_later(body, speaker="user", locale=None)`` adds a message to the chat of ``worktree_flow`` sent after
+    everything the test did so far; stored times of messages have no fraction of a second."""
     from flowgate.workspace.conversation.repository import conversation_turns
 
-    def go(body: str, speaker: str = "user") -> None:
+    def go(body: str, speaker: str = "user", locale=None) -> None:
         seq = conversation_turns.current_head_seq(worktree_chat["doc_id"]) + 1
         conversation_turns.insert_migrated_turn(
             doc_id=worktree_chat["doc_id"], seq=seq, speaker=speaker, participant_key=f"{speaker}:later",
-            display_name=speaker, locale=None, body=body, body_hash="b" * 64, based_on_seq=seq - 1,
+            display_name=speaker, locale=locale, body=body, body_hash="b" * 64, based_on_seq=seq - 1,
             idempotency_key=f"later-key-{seq:06d}", idempotency_hash=f"{seq:064d}",
             created_at="2999-01-01T09:00:00+09:00")
 

@@ -19,6 +19,7 @@ from flowgate.ai.invoke import response_slim as ai_response_slim
 from flowgate.interaction.chat.control import authz, card_roles, placement_roles, service, recovery
 from flowgate.account.identity.tokens import client_device
 from flowgate.interaction.chat.runtime import card_followup
+from flowgate.workspace.conversation.repository import conversation_turns
 
 # every address here is the card surface; for a mobile-screen chat token it is absent (plain 404).
 router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"], dependencies=[Depends(client_device.guard)])
@@ -55,13 +56,21 @@ def _locale(request):
         return None
 
 
+def _place_locale(request, caller):
+    """The language placed cards and their documents are named in: the request's ``X-Locale``, else the one of the
+    newest message a person wrote in this chat (an AI worker sends no ``X-Locale``)."""
+    if request.headers.get("x-locale") or not caller.chat_doc_id:
+        return _locale(request)
+    return conversation_turns.latest_user_locale(caller.chat_doc_id)
+
+
 @router.post("/flows/{flow_id}/cards")
 async def post_cards(flow_id: str, request: Request):
     raw = await request.body()
 
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
-        return service.place(caller.group, caller.scope.user_id, _body(raw), _locale(request),
+        return service.place(caller.group, caller.scope.user_id, _body(raw), _place_locale(request, caller),
                              owner=authz.owner(caller.scope, caller.chat_doc_id))
 
     return await run_in_threadpool(response, request, handle, 201)
