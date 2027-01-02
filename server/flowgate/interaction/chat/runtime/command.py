@@ -42,6 +42,7 @@ from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.infra.db.connection import now_iso
 from flowgate.interaction.chat.runtime import command_policy as policy
 from flowgate.interaction.chat.runtime import settings as chat_settings_service
+from flowgate.interaction.chat.session.command_access import command_locale
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.self_check import executor
 from flowgate.delivery.report.self_check.service import _redact
@@ -578,7 +579,9 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         resolved, cwd, path_value = policy.resolve(command, root)
         runtime = run_folders.make(row["project_id"], row["group_id"], "chat", request_id)
         # policy.environment: the scrubbed env plus prompt-free git, built where the command starts
-        env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False)
+        locale = command_locale(_live_run(row["ai_run_id"]))
+        env_ref = command_requests.env_ref("scrubbed", worktree=str(root), runtime=str(runtime), git_prompt=False,
+                                           locale=locale)
         # Last gate before the request exists: the run may have been stopped, cancelled or
         # finalized while this request waited for approval or for this thread to start.
         # The check, the registration and the handle install happen under the run's launch gate,
@@ -617,7 +620,8 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
             was_cancelled = result.cancelled or early_cancel or request_id in _cancel_requested
         if result.refusal is not None and not was_cancelled:
             final = db.transition(request_id, ("running",), "failed", error_code="chat_command_" + result.refusal,
-                                  stderr_tail=command_requests.refusal_text(result.refusal), duration_ms=elapsed)
+                                  stderr_tail=command_requests.refusal_text(result.refusal, locale),
+                                  duration_ms=elapsed)
             return
         if result.spawn_failed and not was_cancelled:
             final = db.transition(request_id, ("running",), "failed",

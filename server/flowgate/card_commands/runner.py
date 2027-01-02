@@ -62,13 +62,14 @@ class Stopped(Exception):
 
 
 def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int, source: str,
-             register: Callable) -> tuple[Optional[int], bool, str, Optional[str]]:
+             register: Callable, locale: str = "ko") -> tuple[Optional[int], bool, str, Optional[str]]:
     """``(exit code, timed out, output, error code)`` of one process.
 
     the command is registered on the command queue (card command line) through ``register`` (``run``) and waited
     for; the queue's controller starts it under the line's limits (``command_queue``). The error code
     is ``command_<reason>`` when it could not start (refused, waited too long) or went over its
-    RAM ceiling (``command_memory_exceeded``, output ending with "메모리 초과로 중단"). ``Stopped``: not registered."""
+    RAM ceiling (``command_memory_exceeded``, output ending with the memory note in the run's ``locale``).
+    ``Stopped``: not registered."""
     from flowgate.infra.process import command_limits, command_queue, command_requests
 
     request = register(lambda: command_queue.enqueue(
@@ -77,7 +78,7 @@ def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int, sou
         raise Stopped()
     result = command_requests.outcome(command_queue.wait(request["run_id"]))
     if result.refusal is not None:
-        return None, False, command_requests.refusal_text(result.refusal), "command_" + result.refusal
+        return None, False, command_requests.refusal_text(result.refusal, locale), "command_" + result.refusal
     if result.error_code == command_queue.INTERRUPTED:      # its process ended with the server
         return None, False, INTERRUPTED_TEXT, command_queue.INTERRUPTED
     if result.spawn_failed:
@@ -103,13 +104,14 @@ def run(commands: list, results: list, worktree: Optional[Path],
         progress: Callable[[list, int], None], missing: str = "",
         source: Optional[str] = None, *, project_id: Optional[str], group_id: str,
         run_id: str, stopped: Callable[[], bool] = lambda: False,
-        register: Callable = lambda enqueue: enqueue()) -> tuple[str, int, Optional[int]]:
+        register: Callable = lambda enqueue: enqueue(), locale: str = "ko") -> tuple[str, int, Optional[int]]:
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
     command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
     Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it).
     ``source``: the queue requests' ``source_ref`` (``source_ref``). The commands share one run folder of the Flow
     ``group_id`` (``run_folders``), named by ``run_id`` and removed when the list ends. ``stopped()``: the run is to end
-    now; asked before each command and after each one, however it ended. ``register(enqueue)`` puts one command on the
+    now; asked before each command and after each one, however it ended. ``locale``: the language the run was started
+    in, for the texts the server adds to an output. ``register(enqueue)`` puts one command on the
     queue and answers its request, or None when the run is to end: the last look, in one step with the registration
     (``service.registering``). That command and the ones after it are skipped."""
     from flowgate.delivery.gate import run_folders
@@ -122,7 +124,7 @@ def run(commands: list, results: list, worktree: Optional[Path],
     source = source or f"card:{uuid.uuid4().hex[:12]}"
     try:
         path_value = policy.controlled_path(worktree)[0] if worktree is not None else ""
-        env_ref = command_requests.env_ref("scrubbed", worktree=str(worktree), runtime=str(runtime))
+        env_ref = command_requests.env_ref("scrubbed", worktree=str(worktree), runtime=str(runtime), locale=locale)
         for i, command in enumerate(commands):
             entry = results[i]
             interrupted = interrupted or (stopped_at is None and stopped())
@@ -143,7 +145,8 @@ def run(commands: list, results: list, worktree: Optional[Path],
                 if not program:
                     raise ValueError("program_not_found: " + argv[0])
                 code, timed_out, output, error = _run_one([program, *argv[1:]], _folder(worktree, command["cwd"]),
-                                                          env_ref, int(command["timeout_seconds"]), source, register)
+                                                          env_ref, int(command["timeout_seconds"]), source, register,
+                                                          locale)
             except Stopped:
                 interrupted = True
                 entry.update(status=SKIPPED, started_at=None)

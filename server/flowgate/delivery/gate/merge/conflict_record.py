@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Optional
 
 from flowgate.infra.git.credentials import GitServiceError, _author_env_from_cfg
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 from flowgate.delivery.gate.merge.conflict_state import (
     UPDATE_RECORD_FAILURE_KEY,
     _rejection_summary,
@@ -170,10 +172,10 @@ def _clear_resolver_attempt(merge_id: int) -> None:
 
 
 def resolver_attempt(session: Optional[dict]) -> Optional[dict]:
-    """The session's last AI attempt record, or None."""
+    """The session's last AI attempt record in the request's language, or None."""
     from flowgate.delivery.gate.merge import review as _gs
     value = _gs.db_git.session_context(session).get(RESOLVER_ATTEMPT_KEY) if session else None
-    return value if isinstance(value, dict) else None
+    return stored_messages.resolver_attempt(value, request_locale.current_locale()) if isinstance(value, dict) else None
 
 
 def resolver_continuing(session: Optional[dict]) -> Optional[dict]:

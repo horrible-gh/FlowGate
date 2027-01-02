@@ -34,11 +34,12 @@ def command_env(env: dict, root: Path) -> dict:
     return out
 
 
-def _not_run(result) -> str | None:
-    """Why a queued Case never gave a result (refused, could not start, interrupted), else None."""
+def _not_run(result, locale: str | None = None) -> str | None:
+    """Why a queued Case never gave a result (refused, could not start, interrupted), else None.
+    ``locale``: the run's language, for a refusal."""
     from flowgate.infra.process import command_requests
     if result.refusal is not None:
-        return command_requests.refusal_text(result.refusal)
+        return command_requests.refusal_text(result.refusal, locale)
     if result.spawn_failed:
         return "process owner unavailable: " + (result.stderr_tail or result.error_code or "")
     if result.unfinished and not result.timed_out and not result.cancelled:

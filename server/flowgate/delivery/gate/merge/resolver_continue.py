@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.shared import ai_run_ports
 from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 
 log = logging.getLogger(__name__)
 
@@ -51,18 +52,25 @@ def decide(start_remaining: int, end_remaining: int, stalls: int, end_reason: Op
     return (HAND_OVER if stalls >= limit else CONTINUE), stalls
 
 
-def ai_failure(record):
+def ai_failure_values(record) -> Optional[dict]:
+    """The code and values of a resolver run that failed (``stored_messages.failure_text``), None for one that did not."""
     if not record:
-        return "AI 실행 등록 전에 중단되었습니다"
+        return {"code": stored_messages.AI_NOT_REGISTERED}
     failed = (record.get("outcome") in ("error", "failed")
               or record.get("end_reason") in ("worker_error", "timeout", "provider_failed")
               or record.get("stop_code") == "provider_failed"
               or record.get("exit_code") not in (None, 0))
     if not failed:
         return None
-    detail = record.get("error_message") or record.get("message") or record.get("end_reason") or record.get("stop_code") or "실행 실패"
-    exit_code = record.get("exit_code")
-    return f"AI 실행 실패 (exit code {exit_code}): {detail}" if exit_code not in (None, 0) else f"AI 실행 실패: {detail}"
+    detail = record.get("error_message") or record.get("message") or record.get("end_reason") or record.get("stop_code")
+    return {"code": stored_messages.AI_FAILED, "exit_code": record.get("exit_code"),
+            "detail": str(detail) if detail else None}
+
+
+def ai_failure(record):
+    """``ai_failure_values`` as the text that is stored (ko)."""
+    values = ai_failure_values(record)
+    return None if values is None else stored_messages.failure_text(values, "ko")
 
 
 def end_reason(run: dict) -> str:

@@ -13,6 +13,8 @@ from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db import tables
 from flowgate.infra.db.connection import now_iso
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 from flowgate.workspace.document.workflow import process as process_service
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.gate.merge.review import GitServiceError
@@ -361,6 +363,24 @@ def archive_group_endpoint(
     return {"group_id": group_id, "deleted_at": updated["deleted_at"]}
 
 
+_RESPONDER_EVENTS = ("qna_responder_failed", "qna_user_decision_required")
+
+
+def _localized_event(row: dict, locale: str) -> dict:
+    """A timeline row with its stored responder message in ``locale``; any other row as it is."""
+    if row.get("event_type") not in _RESPONDER_EVENTS:
+        return row
+    try:
+        meta = json.loads(row.get("metadata") or "")
+        message = meta.get("message")
+        shown = stored_messages.responder_message(meta.get("error_code"), message, locale)
+    except (ValueError, TypeError, AttributeError):
+        return row
+    if shown == message:
+        return row
+    return {**row, "metadata": json.dumps({**meta, "message": shown}, ensure_ascii=False)}
+
+
 @router.get("/groups/{gid}/timeline")
 def group_timeline_endpoint(
     gid: str,
@@ -387,4 +407,5 @@ def group_timeline_endpoint(
     events = store._fetch_all(
         sa.select(tables.workflow_events).where(in_group).order_by(columns.created_at.desc()).limit(limit)
     )
-    return {"group_id": gid, "events": events, "total": len(events)}
+    locale = request_locale.current_locale()
+    return {"group_id": gid, "events": [_localized_event(dict(row), locale) for row in events], "total": len(events)}

@@ -42,10 +42,12 @@ class _ActiveRun:
     resolve their ``_ActiveRun`` annotations at runtime without importing ``service``.
     """
 
-    __slots__ = ("run_id", "cancel_event", "lock", "proc", "service_procs", "control")
+    __slots__ = ("run_id", "cancel_event", "lock", "proc", "service_procs", "control", "locale")
 
     def __init__(self, run_id: str) -> None:
         self.run_id = run_id
+        # the run's stored language (``test_runs.locale``), for what the server adds to a command's output
+        self.locale: Optional[str] = None
         self.cancel_event = threading.Event()
         self.lock = threading.Lock()
         self.proc: Optional[subprocess.Popen] = None

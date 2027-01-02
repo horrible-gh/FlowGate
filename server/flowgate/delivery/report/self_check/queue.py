@@ -71,6 +71,7 @@ from pathlib import Path
 
 from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
 from flowgate.delivery.report.self_check import policy as policy
+from flowgate.shared import locale as request_locale
 from flowgate.delivery.report.self_check.queue_place import (  # noqa: F401 (re-exported)
     WAIT_LIMIT_ENV, LEASE_ENV, AUTOSTART_ENV, WAIT_LIMIT_DEFAULT, LEASE_DEFAULT, POLL_SEC, MAINTAIN_EVERY_SEC,
     SHARED_DIRS, META_FILE, TEST_DIR, FLOW_COPY, LINE_DIR, RUN_DIR, REQUEST_DIR, STATE_DIR, LIST_FILE,
@@ -231,7 +232,9 @@ def enqueue(target: dict, *, program: str, args: list[str], relative_cwd: str, t
                            "source_before": before, "worktree": str(root), "program": program,
                            "work": str(place.work), "copy": place.name,
                            "executable_target": getattr(command, "target", "") or None,
-                           "executable_target_id": list(target_id) if target_id else None})
+                           "executable_target_id": list(target_id) if target_id else None,
+                           # the request's language, for what the server adds to the run's output
+                           "locale": request_locale.current_locale()})
         env_keys = _env_keys(path_value, base)
     except Exception as exc:
         snapshot_error = exc if isinstance(exc, QueueError) else QueueError(
@@ -503,7 +506,7 @@ def execute(row: dict, instance_id: str) -> dict | None:
         worker = threading.Thread(target=service._finish,
                                   args=(rid, None, None, None, before, runtime, command,
                                         list(row.get("args") or []), cwd, env, row["timeout_seconds"]),
-                                  kwargs={"claim": claim, "lease_lost": keeper.lost},
+                                  kwargs={"claim": claim, "lease_lost": keeper.lost, "locale": meta.get("locale")},
                                   daemon=True, name=f"selfcheck-{rid}")
         worker.start()
         worker.join()

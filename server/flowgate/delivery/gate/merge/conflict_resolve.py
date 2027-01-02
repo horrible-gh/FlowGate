@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Optional
 
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.shared import locale as request_locale
+from flowgate.shared import stored_messages
 from flowgate.delivery.gate.merge import conflict_companions
 # Names from modules on the import cycle (``finalize.target``, ``git_integration``), the
 # delivery -> flow port and the process-starting helpers come through ``conflict``: the
@@ -159,7 +161,8 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
         "abort_failure": context.get("abort_failure"),
         # The last AI resolver attempt that was refused or
         # ended with conflicts left - {run_id, state, code, path, lines, provider, at} - or None.
-        "resolver_attempt": context.get(RESOLVER_ATTEMPT_KEY),
+        "resolver_attempt": stored_messages.resolver_attempt(
+            context.get(RESOLVER_ATTEMPT_KEY), request_locale.current_locale()),
         # The two commits a finalize merge joined, for reading either side's whole file
         # (`/remote/read` with `ref`). None for a TR session, which has no MERGE_HEAD.
         # An update conflict (base merged INTO the group worktree) has

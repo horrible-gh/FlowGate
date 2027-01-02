@@ -30,6 +30,9 @@ RUN_COMMAND_ENV = "FLOWGATE_RUN_COMMAND"
 
 
 def env_ref(name: str, **arg) -> str:
+    """``arg["locale"]``: the run's language (``command_queue.env_locale``); ko is the default and is left out."""
+    if arg.get("locale") in (None, "ko"):
+        arg.pop("locale", None)
     return f"{name}:{json.dumps(arg, sort_keys=True, ensure_ascii=False)}" if arg else name
 
 
@@ -192,9 +195,9 @@ def refusal(row: dict | None) -> str | None:
     return None
 
 
-def refusal_text(reason: str) -> str:
+def refusal_text(reason: str, locale: str | None = None) -> str:
     from flowgate.infra.process import command_limits
-    return command_limits.REFUSAL_TEXT.get(reason, reason)
+    return command_limits.refusal_text(reason, locale)
 
 
 

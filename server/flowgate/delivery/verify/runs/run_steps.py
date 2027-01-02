@@ -214,7 +214,7 @@ def _execute_case(
                                        "duration_ms": duration_ms, "actual": None,
                                        "comparison_result": None}, idx, total)
         return
-    argv, cwd, env_ref = _test_request(cmd, case["cmd"], mask, port, scratch, root)
+    argv, cwd, env_ref = _test_request(cmd, case["cmd"], mask, port, scratch, root, getattr(active, "locale", None))
     # an assert grades the whole stdout (``stdout_copy``), not the queue's output tail
     stdout_path = scratch / f"stdout-{uuid.uuid4().hex[:12]}.txt" if case.get("assert_mode") else None
     result, exit_code, output, stdout_raw = _run_shell_command(
@@ -283,7 +283,7 @@ def _execute_step_command(
     except UnresolvedVariableError as exc:
         _mark_unknown_variable(step, started, exc)
         return "fail"
-    argv, cwd, env_ref = _test_request(cmd, step["cmd"], mask, port, scratch, root)
+    argv, cwd, env_ref = _test_request(cmd, step["cmd"], mask, port, scratch, root, getattr(active, "locale", None))
     result, exit_code, output, _stdout_raw = _run_shell_command(
         cmd,
         root,
@@ -340,7 +340,8 @@ def _start_service_step(
             output_tail=SERVICE_CONCURRENCY_TEXT.format(concurrency=concurrency, need=need),
         )
         return "fail"
-    argv, cwd, env_ref = _test_request(cmd, step["cmd"], mask, port, scratch, root)
+    locale = getattr(active, "locale", None)
+    argv, cwd, env_ref = _test_request(cmd, step["cmd"], mask, port, scratch, root, locale)
     try:
         queued = command_queue.enqueue(command_limits.TEST, argv, cwd, env_ref=env_ref, timeout_seconds=0)
     except Exception as exc:
@@ -352,7 +353,8 @@ def _start_service_step(
             result="fail",
             exit_code=None,
             duration_ms=int((time.monotonic() - started) * 1000),
-            output_tail=mask(command_requests.refusal_text(reason) if reason else str(queued.get("error_code")))[-OUTPUT_TAIL_CHARS:],
+            output_tail=mask(command_requests.refusal_text(reason, locale) if reason
+                             else str(queued.get("error_code")))[-OUTPUT_TAIL_CHARS:],
         )
         return "fail"
     handle = command_requests.QueueHandle(queued["run_id"])
@@ -424,14 +426,14 @@ SERVICE_CONCURRENCY_TEXT = ("test card line concurrency {concurrency} < {need} (
 
 
 def _test_request(cmd: str, template: str, mask, port: int, scratch: Path,
-                  root: Path) -> tuple[list[str], str, str]:
+                  root: Path, locale: Optional[str] = None) -> tuple[list[str], str, str]:
     """``(argv, cwd, env_ref)`` of a test card shell command. A command carrying registered values
     (``mask``) is resolved again where it starts (``testrun`` env builder), so those values never
     reach the queue row."""
     from flowgate.infra.process import command_requests
     masked = mask is not no_mask
     env_ref = command_requests.env_ref("testrun", port=port, scratch=str(scratch), root=str(root),
-                                       command=template if masked else None)
+                                       command=template if masked else None, locale=locale)
     if masked:
         cwd = process_runner.unc_safe_shell("", root)[1] or os.getcwd()
         return command_requests.indirect_shell_argv(), cwd, env_ref
@@ -485,7 +487,7 @@ def _run_shell_command(
     if result.timed_out:
         return "timeout", None, output, stdout
     if result.refusal is not None:
-        return "fail", None, command_requests.refusal_text(result.refusal), ""
+        return "fail", None, command_requests.refusal_text(result.refusal, getattr(active, "locale", None)), ""
     if result.unfinished:
         return "fail", None, output or str(result.error_code or "command_failed"), stdout
     verdict = "pass" if result.exit_code == CASE_EXIT_PASS else "fail"
